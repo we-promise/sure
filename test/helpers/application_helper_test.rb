@@ -323,4 +323,21 @@ class ApplicationHelperTest < ActionView::TestCase
 
     assert_equal "https://example.com/account.png", security_logo_url(security, account: account)
   end
+
+  test "#security_logo_url preloads uploaded account logo for fund scheme transaction and holding views" do
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    # Transaction rows pass a single account; holdings pass accounts: [...]
+    [ [ :account, accounts(:investment) ], [ :accounts, [ accounts(:depository) ] ] ].each do |key, value|
+      account = key == :accounts ? value.first : value
+      account.stubs(:institution_domain).returns(nil)
+      account.stubs(:logo_brandfetch?).returns(false)
+      account.stubs(:logo_url).returns("https://example.com/uploaded.png")
+      account.association(:logo_attachment).reset
+
+      @_account_logo_urls = {}
+
+      assert_equal "https://example.com/uploaded.png", security_logo_url(security, key => value)
+    end
+  end
 end

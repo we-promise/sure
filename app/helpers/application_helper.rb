@@ -384,13 +384,19 @@ module ApplicationHelper
   end
 
   # Avoids N+1 on fund-scheme holdings: use cheap brandfetch-domain logo when
-  # possible; only touch attachment/provider-backed logo paths when preloaded.
+  # possible; preload uploaded logos when a row needs them and they were not
+  # already included by the caller.
   def cheap_account_logo_url(account)
     brandfetch = Setting.brand_fetch_icon_url(account.institution_domain) if account.institution_domain.present?
     return brandfetch if account.logo_brandfetch? && brandfetch.present?
 
+    unless account.association(:logo_attachment).loaded?
+      ActiveRecord::Associations::Preloader.new(records: [ account ], associations: { logo_attachment: :blob }).call
+    end
+
     if account.association(:logo_attachment).loaded?
-      return account.logo_url.presence
+      logo = account.logo_url.presence
+      return logo if logo.present?
     end
 
     return brandfetch if brandfetch.present?

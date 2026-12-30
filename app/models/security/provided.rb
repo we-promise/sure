@@ -575,9 +575,10 @@ module Security::Provided
         failed = true unless response.error.is_a?(Provider::TinkoffInvest::UnknownInstrumentError)
         next
       end
-      # A name lookup is a fuzzy search, so only accept the answer when the
-      # provider returned the same instrument rather than another fund.
-      next if by_name && !brand_logo_name_matches?(response.data, symbol)
+      # A fuzzy/non-exact lookup can return a different instrument. Only trust
+      # an exact identifier match: ticker lookups must resolve to the same
+      # symbol, name lookups must resolve to the same name.
+      next unless brand_logo_lookup_matches?(response.data, symbol, by_name: by_name)
 
       if response.data.logo_url.present?
         update(logo_url: response.data.logo_url)
@@ -599,8 +600,19 @@ module Security::Provided
   end
 
   # A fuzzy provider search can return a different instrument whose name only
-  # resembles the query. Require the returned name to match after normalizing
-  # case, punctuation and spacing before trusting its logo.
+  # resembles the query. Require an exact identifier match before trusting a
+  # logo: ticker lookups must resolve to the same symbol, name lookups must
+  # resolve to the same normalized name.
+  def brand_logo_lookup_matches?(info, expected, by_name:)
+    return false if info.blank?
+
+    if by_name
+      brand_logo_name_matches?(info, expected)
+    else
+      info.symbol.present? && info.symbol.to_s.casecmp?(expected.to_s)
+    end
+  end
+
   def brand_logo_name_matches?(info, expected_name)
     return false if info&.name.blank?
 
@@ -610,7 +622,7 @@ module Security::Provided
   def normalize_brand_logo_name(value)
     value.to_s.downcase.gsub(/[^[:alnum:]]+/, " ").strip
   end
-  private :brand_logo_name_matches?, :normalize_brand_logo_name
+  private :brand_logo_lookup_matches?, :brand_logo_name_matches?, :normalize_brand_logo_name
 
   # A Brandfetch URL written by the ticker-based fallback carries
   # `/icon/fallback/lettermark/`, which is also how Brandfetch serves a real

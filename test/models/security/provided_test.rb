@@ -861,6 +861,34 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal logo, security.reload.logo_url
   end
 
+  test "import_brand_logo rejects unrelated ticker hit before a correct name match" do
+    logo = "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    security = Security.create!(
+      ticker: "0P0000YWL1",
+      name: "Nippon India Small Cap Fund",
+      logo_url: logo
+    )
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "UNRELATED", name: "Air India", links: nil, logo_url: "https://example.com/air-india.png",
+        description: nil, kind: "stock", exchange_operating_mic: nil
+      ))
+    )
+    provider.expects(:fetch_security_info).with(symbol: "Nippon India Small Cap Fund", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "NIPSC", name: "Nippon India Small Cap Fund", links: nil, logo_url: "https://example.com/nippon.png",
+        description: nil, kind: "mutual fund", exchange_operating_mic: nil
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal "https://example.com/nippon.png", security.reload.logo_url
+  end
+
   test "import_brand_logo retries the name after metadata supplies it" do
     logo = "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
     security = Security.create!(ticker: "0P0000YWL1", logo_url: logo)
