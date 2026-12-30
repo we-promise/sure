@@ -9,10 +9,11 @@ You can use Sentry's hosted service or [run Sentry yourself](https://develop.sen
 Sure sends Sentry more than error reports:
 
 - **Errors** from web requests and background jobs.
+- **Who was signed in.** Reports for signed-in users include their user ID, email address, display name and IP address.
 - **App logs.** Some lines contain users' email addresses. For example, each API request logs the email of the user who made it.
 - **Performance data** for 25% of requests and jobs, with profiles for some of those.
 
-If you use the hosted service, this data goes to Sentry. Check that this fits your privacy obligations first.
+If you use the hosted service, this personal data goes to Sentry. Check that this fits your privacy obligations first.
 
 ## Setup
 
