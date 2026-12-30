@@ -514,6 +514,75 @@ class QifImportTest < ActiveSupport::TestCase
     assert_equal "-99.00", QifParser.parse(SAMPLE_QIF)[0].amount
   end
 
+  test "parse reads a decimal comma as the decimal mark" do
+    qif = <<~QIF
+      !Type:Bank
+      D04.06.2020
+      T-12,50
+      PBakery
+      ^
+      D05.06.2020
+      T-1.234,56
+      PRent
+      ^
+      D06.06.2020
+      T2.500,5
+      PSalary
+      ^
+    QIF
+
+    amounts = QifParser.parse(qif, date_format: "%d.%m.%Y").map(&:amount)
+
+    assert_equal [ "-12.50", "-1234.56", "2500.5" ], amounts
+  end
+
+  test "parse keeps commas as thousands separators when no decimal comma is present" do
+    qif = <<~QIF
+      !Type:Bank
+      D6/4/2020
+      T-1,234
+      PCar
+      ^
+      D6/5/2020
+      T1,234,567.89
+      PHouse
+      ^
+    QIF
+
+    assert_equal [ "-1234", "1234567.89" ], QifParser.parse(qif).map(&:amount)
+  end
+
+  test "parse_opening_balance reads a decimal comma amount" do
+    qif = <<~QIF
+      !Type:Bank
+      D01.01.2020
+      T1.500,25
+      POpening Balance
+      ^
+    QIF
+
+    assert_equal BigDecimal("1500.25"), QifParser.parse_opening_balance(qif, date_format: "%d.%m.%Y")[:amount]
+  end
+
+  test "parse_investment_transactions reads decimal comma price, quantity and amount" do
+    qif = <<~QIF
+      !Type:Invst
+      D04.06.2020
+      NBuy
+      YACME
+      I12,5
+      Q1.000,25
+      T12.503,13
+      ^
+    QIF
+
+    trade = QifParser.parse_investment_transactions(qif, date_format: "%d.%m.%Y").first
+
+    assert_equal "12.5", trade.price
+    assert_equal "1000.25", trade.qty
+    assert_equal "12503.13", trade.amount
+  end
+
   test "parse extracts payee" do
     transactions = QifParser.parse(SAMPLE_QIF)
     assert_equal "Merchant A",   transactions[0].payee
@@ -687,6 +756,26 @@ class QifImportTest < ActiveSupport::TestCase
     @import.generate_rows_from_csv
 
     assert_equal 3, @import.reload.rows_count
+  end
+
+  test "import! books a decimal-comma amount at its value" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Type:Bank
+      D04.06.2020
+      T-12,50
+      PBakery
+      ^
+      D25.06.2020
+      T-1.234,56
+      PRent
+      ^
+    QIF
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    @import.import!
+
+    amounts = @account.entries.where(name: %w[Bakery Rent]).order(:date).map(&:amount)
+    assert_equal [ BigDecimal("12.50"), BigDecimal("1234.56") ], amounts
   end
 
   test "generates row with correct date and amount" do
@@ -1509,6 +1598,364 @@ class QifImportTest < ActiveSupport::TestCase
     assert sell_entry.amount.negative?, "Sell trade should be an inflow (negative amount)"
   end
 
+  # ── Investment (Invst) QIF: cash moved to or from another account ───────────
+
+  test "SellX sells the shares and moves the proceeds out" do
+    entries = import_investment_records(<<~QIF)
+      D1/17'22
+      NSellX
+      YACME
+      I50.00
+      Q4
+      U198.00
+      T198.00
+      O2.00
+      L[Checking]
+      $198.00
+      ^
+    QIF
+
+    assert_equal [ [ "Trade", -198 ], [ "Transaction", 198 ] ], entries.map { |e| [ e.entryable_type, e.amount.to_i ] }.sort
+    assert_equal(-4, entries.find(&:trade?).trade.qty)
+    assert_equal "Cash Transfer Out", entries.find(&:transaction?).name
+  end
+
+  test "BuyX buys the shares with cash moved in" do
+    entries = import_investment_records(<<~QIF)
+      D1/17'22
+      NBuyX
+      YACME
+      I25.00
+      Q10
+      U250.00
+      T250.00
+      L[Checking]
+      $250.00
+      ^
+    QIF
+
+    assert_equal [ [ "Trade", 250 ], [ "Transaction", -250 ] ], entries.map { |e| [ e.entryable_type, e.amount.to_i ] }.sort
+    assert_equal 10, entries.find(&:trade?).trade.qty
+    assert_equal "Cash Transfer In", entries.find(&:transaction?).name
+  end
+
+  test "BuyX moves in only the transferred amount when part is paid from the account's cash" do
+    entries = import_investment_records(<<~QIF)
+      D1/17'22
+      NBuyX
+      YACME
+      I25.00
+      Q10
+      T250.00
+      L[Checking]
+      $100.00
+      ^
+    QIF
+
+    assert_equal 250, entries.find(&:trade?).amount
+    assert_equal(-100, entries.find(&:transaction?).amount)
+  end
+
+  # Quicken writes both sides when both accounts are exported: BuyX in the
+  # brokerage and a withdrawal in checking.
+  test "a BuyX purchase is counted once when the file holds both accounts" do
+    import = QifImport.create!(family: @family)
+    import.update!(raw_file_str: <<~QIF)
+      !Account
+      NQIF Checking
+      TBank
+      ^
+      !Type:Bank
+      D1/ 1'22
+      T1,000.00
+      POpening Balance
+      L[QIF Checking]
+      ^
+      D1/17'22
+      T-250.00
+      PBroker
+      L[QIF Brokerage]
+      ^
+      !Account
+      NQIF Brokerage
+      TInvst
+      ^
+      !Type:Invst
+      D1/17'22
+      NBuyX
+      YACME
+      I25.00
+      Q10
+      T250.00
+      L[QIF Checking]
+      $250.00
+      ^
+    QIF
+    import.generate_rows_from_csv
+    import.sync_mappings
+    Security::Resolver.any_instance.stubs(:resolve).returns(securities(:aapl))
+    import.import!
+
+    checking  = @family.accounts.find_by!(name: "QIF Checking")
+    brokerage = @family.accounts.find_by!(name: "QIF Brokerage")
+
+    assert_equal 750, Balance::ForwardCalculator.new(checking).calculate.last.balance
+    assert_equal 0, Balance::ForwardCalculator.new(brokerage).calculate.last.cash_balance
+    assert_equal 10, brokerage.trades.sum(:qty)
+
+    @family.auto_match_transfers!
+
+    withdrawal = checking.entries.find_by!(entryable_type: "Transaction").entryable
+    assert_equal brokerage, withdrawal.reload.transfer.inflow_transaction.entry.account
+  end
+
+  test "short sales and covers move shares, and the X versions move their cash too" do
+    { "CvrShrt" => [ 2, 250 ], "CvrShrtX" => [ 2, 0 ], "ShtSell" => [ -2, -250 ], "ShtSellX" => [ -2, 0 ] }.each do |action, (qty, cash)|
+      entries = import_investment_records(<<~QIF)
+        D1/17'22
+        N#{action}
+        YACME
+        I125.00
+        Q2
+        T250.00
+        ^
+      QIF
+
+      assert_equal qty, entries.find(&:trade?)&.trade&.qty, action
+      assert_equal cash, entries.sum(&:amount), action
+    end
+  end
+
+  test "income moved to another account is booked as income and a transfer out" do
+    %w[DivX IntIncX CGLongX CGShortX CGMidX MiscIncX RtrnCapX].each do |action|
+      entries = import_investment_records(<<~QIF)
+        D1/17'22
+        N#{action}
+        T40.00
+        L[Checking]
+        $40.00
+        ^
+      QIF
+
+      assert_equal [ -40, 40 ], entries.map { |e| e.amount.to_i }.sort, action
+      assert_equal "Cash Transfer Out", entries.find { |e| e.amount.positive? }.name, action
+    end
+  end
+
+  test "MargIntX is booked as interest paid by a transfer in" do
+    entries = import_investment_records("D1/17'22\nNMargIntX\nT10.00\nL[Checking]\n$10.00\n^\n")
+
+    assert_equal [ [ -10, "Cash Transfer In" ], [ 10, "Margin Interest" ] ], entries.map { |e| [ e.amount.to_i, e.name ] }.sort
+  end
+
+  test "MiscExpX is booked as an expense paid by a transfer in" do
+    entries = import_investment_records(<<~QIF)
+      D1/17'22
+      NMiscExpX
+      PAdvisor
+      T40.00
+      L[Checking]
+      $40.00
+      ^
+    QIF
+
+    assert_equal 40, entries.find { |e| e.name == "Advisor" }.amount
+    assert_equal(-40, entries.find { |e| e.name == "Cash Transfer In" }.amount)
+  end
+
+  # Quicken leaves out the "$" amount here and puts the account after the category.
+  test "MiscIncX without a transfer amount moves the total and keeps its category" do
+    import = investment_import(<<~QIF)
+      D1/17'22
+      NMiscIncX
+      T40.00
+      LBonus/WORK|[Checking]
+      ^
+    QIF
+
+    income, transfer = import.rows.ordered.to_a
+
+    assert_equal [ "MiscInc", "40.00", "Bonus", "WORK" ], [ income.entity_type, income.amount, income.category, income.tags ]
+    assert_equal [ "XOut", "40.00", "", "" ], [ transfer.entity_type, transfer.amount, transfer.category, transfer.tags ]
+  end
+
+  test "the transfer account is left out of the category and tags wherever it is written" do
+    [ "Bonus/WORK|[Checking]", "Bonus|[Checking]/WORK", "Bonus/|[Checking]/WORK" ].each do |category|
+      row = investment_import("D1/17'22\nNMiscIncX\nT40.00\nL#{category}\n^\n").rows.ordered.first
+
+      assert_equal [ "Bonus", "WORK" ], [ row.category, row.tags ], category
+    end
+  end
+
+  test "Cash rows keep the direction of their sign" do
+    entries = import_investment_records(<<~QIF)
+      D1/17'22
+      NCash
+      PVest income
+      T300.00
+      ^
+      D1/17'22
+      NCash
+      PVest tax
+      T-120.00
+      ^
+    QIF
+
+    assert_equal(-300, entries.find { |e| e.name == "Vest income" }.amount)
+    assert_equal 120, entries.find { |e| e.name == "Vest tax" }.amount
+  end
+
+  test "an investment account's Opening Balance row is counted once" do
+    import = QifImport.create!(family: @family)
+    import.update!(raw_file_str: <<~QIF)
+      !Account
+      NQIF Brokerage
+      TInvst
+      ^
+      !Type:Invst
+      D1/17'22
+      NCash
+      POpening Balance
+      T500.00
+      L[QIF Brokerage]
+      ^
+      D1/18'22
+      NCash
+      PVest income
+      T300.00
+      ^
+    QIF
+    import.generate_rows_from_csv
+    import.sync_mappings
+    import.import!
+
+    brokerage = @family.accounts.find_by!(name: "QIF Brokerage")
+
+    assert_equal 800, Balance::ForwardCalculator.new(brokerage).calculate.last.balance
+  end
+
+  test "money received in an investment account is an inflow" do
+    %w[ContribX CGMid RtrnCap].each do |action|
+      entries = import_investment_records("D1/17'22\nN#{action}\nT40.00\n^\n")
+
+      assert_equal [ -40 ], entries.map { |e| e.amount.to_i }, action
+    end
+  end
+
+  test "WithdrwX is an outflow named like a transfer" do
+    entries = import_investment_records("D1/17'22\nNWithdrwX\nT40.00\n^\n")
+
+    assert_equal [ [ 40, "Cash Transfer Out" ] ], entries.map { |e| [ e.amount.to_i, e.name ] }
+  end
+
+  # ── Entries dated after today ───────────────────────────────────────────────
+
+  QIF_WITH_FUTURE_ENTRIES = <<~QIF
+    !Account
+    NQIF Checking
+    TBank
+    ^
+    !Type:Bank
+    D1/ 5'27
+    T-90.00
+    PScheduled Bill
+    L--Split--
+    SFuture Only/LATER
+    $-90.00
+    ^
+    D12/20'26
+    T-50.00
+    PGrocery Store
+    L--Split--
+    SFood
+    $-30.00
+    SHousehold
+    $-20.00
+    ^
+    !Account
+    NQIF Brokerage
+    TInvst
+    ^
+    !Type:Invst
+    D12/27'26
+    NBuy
+    YACME
+    I10.00
+    Q2
+    T20.00
+    ^
+    D12/28'26
+    NSellX
+    YACME
+    I10.00
+    Q1
+    T10.00
+    L[QIF Checking]
+    $10.00
+    ^
+    D3/15'30
+    NShrsIn
+    YACME
+    Q5
+    ^
+  QIF
+
+  test "entries dated after today are left out and counted" do
+    travel_to Time.utc(2026, 12, 27, 12) do
+      @import.update!(raw_file_str: QIF_WITH_FUTURE_ENTRIES)
+      @import.generate_rows_from_csv
+
+      assert_equal %w[2026-12-20 2026-12-27], @import.rows.ordered.map(&:date)
+      assert_equal 2, @import.rows_count
+      assert_equal 3, @import.skipped_future_entries_count
+      assert @import.rows.all?(&:valid?)
+    end
+  end
+
+  test "what was left out does not change as the dates pass" do
+    travel_to(Time.utc(2026, 12, 27, 12)) do
+      @import.update!(raw_file_str: QIF_WITH_FUTURE_ENTRIES)
+      @import.generate_rows_from_csv
+    end
+
+    travel_to(Time.utc(2027, 2, 1, 12)) do
+      import = QifImport.find(@import.id)
+      assert_equal 3, import.skipped_future_entries_count
+      assert_equal %w[Food Household], import.row_categories
+      assert_empty import.row_tags
+    end
+  end
+
+  test "splits stay with their own transaction when an earlier entry is left out" do
+    travel_to Time.utc(2026, 12, 27, 12) do
+      @import.update!(raw_file_str: QIF_WITH_FUTURE_ENTRIES)
+      @import.generate_rows_from_csv
+      @import.sync_mappings
+      Security::Resolver.any_instance.stubs(:resolve).returns(securities(:aapl))
+      @import.import!
+
+      grocery = @family.entries.find_by!(name: "Grocery Store")
+      assert_equal [ 20, 30 ], grocery.child_entries.map { |e| e.amount.to_i }.sort
+    end
+  end
+
+  test "categories and tags found only on left out splits are not offered" do
+    travel_to Time.utc(2026, 12, 27, 12) do
+      @import.update!(raw_file_str: QIF_WITH_FUTURE_ENTRIES)
+      @import.generate_rows_from_csv
+
+      assert_equal %w[Food Household], @import.row_categories
+      assert_empty @import.row_tags
+    end
+  end
+
+  test "no entries are counted as left out of a file without future dates" do
+    @import.update!(raw_file_str: SAMPLE_QIF)
+    @import.generate_rows_from_csv
+
+    assert_equal 0, @import.skipped_future_entries_count
+  end
+
   test "will_adjust_opening_anchor? returns false for investment accounts" do
     import = QifImport.create!(family: @family, account: accounts(:investment))
     import.update!(raw_file_str: SAMPLE_INVST_QIF)
@@ -1537,6 +1984,25 @@ class QifImportTest < ActiveSupport::TestCase
 
   test "normalize_qif_date converts apostrophe 2-digit year" do
     assert_equal "6/4/2020", QifParser.send(:normalize_qif_date, "6/ 4'20")
+  end
+
+  test "normalize_qif_date reads an apostrophe year after this one as 20xx" do
+    travel_to Time.utc(2026, 12, 27, 12) do
+      assert_equal "12/15/2027", QifParser.send(:normalize_qif_date, "12/15'27")
+      assert_equal "3/15/2030", QifParser.send(:normalize_qif_date, "3/15'30")
+    end
+  end
+
+  test "normalize_qif_date keeps apostrophe years from the 1990s in the 1990s" do
+    travel_to Time.utc(2026, 12, 27, 12) do
+      assert_equal "12/15/1997", QifParser.send(:normalize_qif_date, "12/15'97")
+    end
+  end
+
+  test "normalize_qif_date reads a year without an apostrophe as past" do
+    travel_to Time.utc(2026, 12, 27, 12) do
+      assert_equal "12/15/1927", QifParser.send(:normalize_qif_date, "12/15/27")
+    end
   end
 
   test "normalize_qif_date converts apostrophe 4-digit year" do
@@ -1972,4 +2438,21 @@ class QifImportTest < ActiveSupport::TestCase
     assert_equal "2026-06-12", mdy[:preview]
     assert_includes formats.map { |f| f[:format] }, "%d.%m.%Y"
   end
+
+  private
+    def investment_import(records)
+      import = QifImport.create!(family: @family, account: accounts(:investment))
+      import.update!(raw_file_str: "!Type:Invst\n#{records}")
+      import.generate_rows_from_csv
+      import.sync_mappings
+      import
+    end
+
+    # Imports the records and returns the entries they created.
+    def import_investment_records(records)
+      Security::Resolver.any_instance.stubs(:resolve).returns(securities(:aapl))
+      import = investment_import(records)
+      import.import!
+      Entry.where(import: import).to_a
+    end
 end

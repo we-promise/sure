@@ -78,6 +78,11 @@ class Ai::LegacyEnvConfig
     [ ENV["LLM_JSON_MODE"].presence, Setting.openai_json_mode.presence ].find { JSON_MODES.include?(_1) } || "auto"
   end
 
+  # Items sent per LLM call: LLM_MAX_ITEMS_PER_CALL, then the saved setting, then the default.
+  def self.batch_size
+    [ ENV["LLM_MAX_ITEMS_PER_CALL"], Setting.llm_max_items_per_call ].map(&:to_i).find(&:positive?) || Ai::Config::Model::DEFAULT_BATCH_SIZE
+  end
+
   def self.fingerprint
     [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) } ].hash
   end
@@ -127,7 +132,7 @@ class Ai::LegacyEnvConfig
       provider = Provider::Registry.get_provider(:openai)
       endpoint = Ai::Config::Endpoint.new(
         name: custom ? "openai_compatible" : "openai", protocol: :compatible, preset: (:openai unless custom),
-        base_url: uri_base, api_key: token, extra_headers: self.class.static_openai_headers, location: Ai::Config::Endpoint.location_for(uri_base),
+        base_url: uri_base, api_key: token, extra_headers: Provider::Openai.extra_headers, location: Ai::Config::Endpoint.location_for(uri_base),
         timeout_seconds: Provider::Openai.request_timeout, responses_api: provider&.supports_responses_endpoint? || false,
         vector_store:, json_mode: self.class.openai_json_mode
       )
@@ -191,7 +196,7 @@ class Ai::LegacyEnvConfig
     # into several calls, so native OpenAI and Anthropic are token-sliced only when one is set.
     def explicit_context_window = positive(env("LLM_CONTEXT_WINDOW"), Setting.llm_context_window)
 
-    def batch_size = positive(env("LLM_MAX_ITEMS_PER_CALL"), Setting.llm_max_items_per_call) || Ai::Config::Model::DEFAULT_BATCH_SIZE
+    def batch_size = self.class.batch_size
 
     def positive(*values) = values.map(&:to_i).find(&:positive?)
 

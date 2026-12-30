@@ -89,6 +89,29 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "unsupported_type", JSON.parse(response.body)["error"]
   end
 
+  test "refuses to create an import of an unknown type" do
+    assert_no_difference -> { @family.imports.count } do
+      post api_v1_imports_url,
+        params: { type: "TradesImport", raw_file_content: "date,amount,name\n2023-01-01,-10.00,Test Transaction" },
+        headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    response_data = JSON.parse(response.body)
+    assert_equal "invalid_import_type", response_data["error"]
+    assert_equal "type must be one of: #{Import.api_creatable_types.join(', ')}", response_data["message"]
+    assert_not_includes response_data["message"], "MonarchImport"
+  end
+
+  test "creates a transaction import when no type is given" do
+    post api_v1_imports_url,
+      params: { raw_file_content: "date,amount,name\n2023-01-01,-10.00,Test Transaction" },
+      headers: api_headers(@api_key)
+
+    assert_response :created
+    assert_equal "TransactionImport", JSON.parse(response.body)["data"]["type"]
+  end
+
   test "should list imports" do
     get api_v1_imports_url, headers: api_headers(@api_key)
     assert_response :success
@@ -363,7 +386,7 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
   test "should hide an unlinked statement import from a guest" do
     guest = @family.users.create!(
       first_name: "Guest", last_name: "Viewer", email: "guest-#{SecureRandom.hex(4)}@example.com",
-      password: "password", role: "guest", onboarded_at: Time.current
+      password: "Password123!", role: "guest", onboarded_at: Time.current
     )
     guest_key = read_only_key_for(guest)
     unlinked_import = pdf_import_with_row(account: nil)
@@ -444,6 +467,134 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, import.rows_count
     assert_equal "Test Transaction", import.rows.first.name
     assert_equal "-10.00", import.rows.first.amount # Normalized
+  end
+
+  test "should create category mappings for configured API import without publishing" do
+    category = categories(:food_and_drink)
+    csv_content = "date,amount,name,category\n2024-01-01,-10.00,API Grocery,#{category.name}"
+
+    assert_difference("Import::CategoryMapping.count", 1) do
+      post api_v1_imports_url,
+           params: {
+             raw_file_content: csv_content,
+             date_col_label: "date",
+             amount_col_label: "amount",
+             name_col_label: "name",
+             category_col_label: "category",
+             account_id: @account.id,
+             date_format: "%Y-%m-%d",
+             publish: "false"
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :created
+
+    import = Import.find(JSON.parse(response.body)["data"]["id"])
+    mapping = import.mappings.categories.find_by!(key: category.name)
+
+    assert_equal "pending", import.status
+    assert_equal category, mapping.mappable
+  end
+
+  test "should apply category mappings when API import is published automatically" do
+    category = categories(:food_and_drink)
+    transaction_name = "API Categorized Grocery #{SecureRandom.hex(4)}"
+    csv_content = "date,amount,name,category\n2024-01-02,-12.34,#{transaction_name},#{category.name}"
+
+    assert_difference("Transaction.count", 1) do
+      perform_enqueued_jobs(only: ImportJob) do
+        post api_v1_imports_url,
+             params: {
+               raw_file_content: csv_content,
+               date_col_label: "date",
+               amount_col_label: "amount",
+               name_col_label: "name",
+               category_col_label: "category",
+               account_id: @account.id,
+               date_format: "%Y-%m-%d",
+               publish: "true"
+             },
+             headers: api_headers(@api_key)
+      end
+    end
+
+    assert_response :created
+
+    import = Import.find(JSON.parse(response.body)["data"]["id"])
+    transaction = import.entries.sole.transaction
+
+    assert_equal "complete", import.status
+    assert_equal category, import.mappings.categories.find_by!(key: category.name).mappable
+    assert_equal category, transaction.category
+  end
+
+  test "should return error response and not auto publish when API import mapping sync fails" do
+    TransactionImport.any_instance.stubs(:sync_mappings).raises(StandardError, "mapping failed")
+    csv_content = "date,amount,name,category\n2024-01-03,-9.99,API Mapping Failure,Food & Drink"
+
+    assert_difference("Import.count", 1) do
+      assert_no_enqueued_jobs only: ImportJob do
+        post api_v1_imports_url,
+             params: {
+               raw_file_content: csv_content,
+               date_col_label: "date",
+               amount_col_label: "amount",
+               name_col_label: "name",
+               category_col_label: "category",
+               account_id: @account.id,
+               date_format: "%Y-%m-%d",
+               publish: "true"
+             },
+             headers: api_headers(@api_key)
+      end
+    end
+
+    assert_response :internal_server_error
+    json_response = JSON.parse(response.body)
+    assert_equal "processing_failed", json_response["error"]
+    assert_equal "Import was uploaded but could not be processed.", json_response["message"]
+
+    import = Import.find(json_response["import_id"])
+
+    assert_equal "failed", import.status
+    assert_equal "Import was uploaded but could not be processed.", import.error
+    # Without rows, the web app's "Try again" can't import it uncategorized.
+    assert_equal 0, import.rows_count
+    assert_empty import.rows
+    assert_not import.publishable?
+  end
+
+  test "should return error response and not auto publish when API import row generation fails" do
+    TransactionImport.any_instance.stubs(:generate_rows_from_csv).raises(StandardError, "row generation failed")
+    csv_content = "date,amount,name\n2024-01-04,-9.99,API Row Failure"
+
+    assert_difference("Import.count", 1) do
+      assert_no_enqueued_jobs only: ImportJob do
+        post api_v1_imports_url,
+             params: {
+               raw_file_content: csv_content,
+               date_col_label: "date",
+               amount_col_label: "amount",
+               name_col_label: "name",
+               account_id: @account.id,
+               date_format: "%Y-%m-%d",
+               publish: "true"
+             },
+             headers: api_headers(@api_key)
+      end
+    end
+
+    assert_response :internal_server_error
+    json_response = JSON.parse(response.body)
+    assert_equal "processing_failed", json_response["error"]
+    assert_equal "Import was uploaded but could not be processed.", json_response["message"]
+
+    import = Import.find(json_response["import_id"])
+
+    assert_equal "failed", import.status
+    assert_equal "Import was uploaded but could not be processed.", import.error
+    assert_equal 0, import.rows_count
   end
 
   test "should instantiate RuleImport before generating rows" do
@@ -1688,7 +1839,160 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
   end
 
+  test "should not publish into a named account the user cannot write" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+
+    # Shared read only: visible, but not writable.
+    assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column(accounts(:credit_card).name, member_key) }
+
+    assert_response :forbidden
+    json_response = JSON.parse(response.body)
+    assert_equal "forbidden", json_response["error"]
+    assert_equal "pending", Import.find(json_response["import_id"]).status
+
+    assert_enqueued_with(job: ImportJob) { create_import_with_account_column(accounts(:depository).name, member_key) }
+    assert_response :created
+  end
+
+  test "rows should not identify a matched account the user cannot see" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+
+    # As the web flow stores it: matched against the whole family.
+    account_mapping = ->(account, key) do
+      create_import_with_account_column(account.name, member_key, publish: "false")
+      assert_response :created
+      import = Import.find(JSON.parse(response.body).dig("data", "id"))
+      import.sync_mappings
+      assert_equal account, import.mappings.accounts.sole.mappable
+
+      get rows_api_v1_import_url(import), headers: api_headers(key)
+      assert_response :success
+      JSON.parse(response.body)["data"].sole.dig("mappings", "account")
+    end
+
+    # Not shared with the member.
+    hidden = account_mapping.call(accounts(:investment), member_key)
+    assert_equal accounts(:investment).name, hidden["key"]
+    assert_nil hidden["mappable"]
+
+    # Shared read only: visible, so it is still named.
+    shared = account_mapping.call(accounts(:credit_card), member_key)
+    assert_equal accounts(:credit_card).id, shared.dig("mappable", "id")
+
+    # The account's owner still sees the match.
+    owned = account_mapping.call(accounts(:investment), @api_key)
+    assert_equal accounts(:investment).id, owned.dig("mappable", "id")
+  end
+
+  test "should answer the same for a hidden account name as for an unknown one" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+
+    answers = [ accounts(:investment).name, "No Such Account" ].map do |account_name|
+      assert_no_difference("Account.count") do
+        assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column(account_name, member_key) }
+      end
+      assert_response :unprocessable_entity
+      publish = JSON.parse(response.body)
+
+      get api_v1_import_url(publish["import_id"]), headers: api_headers(member_key)
+      assert_response :success
+      shown = JSON.parse(response.body)["data"]
+
+      get rows_api_v1_import_url(publish["import_id"]), headers: api_headers(member_key)
+      assert_response :success
+      mapping = JSON.parse(response.body)["data"].sole.dig("mappings", "account")
+
+      [ publish.except("import_id"), shown.slice("status_detail", "stats"), mapping.except("key") ]
+    end
+
+    assert_equal "not_publishable", answers.first.first["error"]
+    assert_equal answers.first, answers.second
+  end
+
+  test "should not publish when an account name matches more than one account" do
+    @account.dup.update!(name: @account.name)
+
+    assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column(@account.name, @api_key) }
+
+    assert_response :unprocessable_entity
+    json_response = JSON.parse(response.body)
+    assert_equal "not_publishable", json_response["error"]
+    import = Import.find(json_response["import_id"])
+    assert_equal "pending", import.status
+    assert_nil import.mappings.accounts.sole.mappable
+  end
+
+  test "should use the visible account when a hidden one has the same name" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+    accounts(:investment).update!(name: accounts(:depository).name)
+
+    assert_enqueued_with(job: ImportJob) { create_import_with_account_column(accounts(:depository).name, member_key) }
+
+    assert_response :created
+    import = Import.find(JSON.parse(response.body).dig("data", "id"))
+    assert_equal accounts(:depository), import.mappings.accounts.sole.mappable
+  end
+
+  test "should keep the import and not publish when rows name no account" do
+    assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column("", @api_key) }
+
+    assert_response :unprocessable_entity
+    json_response = JSON.parse(response.body)
+    assert_equal "not_publishable", json_response["error"]
+    assert_equal "pending", Import.find(json_response["import_id"]).status
+  end
+
   private
+
+    def create_import_with_account_column(account_name, api_key, publish: "true")
+      post api_v1_imports_url,
+           params: {
+             raw_file_content: "date,amount,name,account\n2024-01-01,-10.00,Test Transaction,#{account_name}",
+             date_col_label: "date",
+             amount_col_label: "amount",
+             name_col_label: "name",
+             account_col_label: "account",
+             date_format: "%Y-%m-%d",
+             publish: publish
+           },
+           headers: api_headers(api_key)
+    end
 
     def build_ndjson(records)
       records.map(&:to_json).join("\n")

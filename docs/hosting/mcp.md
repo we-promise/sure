@@ -23,7 +23,7 @@ This is the best option for Claude.ai and other MCP clients that support OAuth. 
 - `/.well-known/oauth-authorization-server`
 - `POST /register` for dynamic client registration
 
-These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the `read_write` scope.
+These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the MCP-only `mcp:read_write` scope.
 
 ### 2. Static bearer token via environment variables
 
@@ -101,9 +101,28 @@ POST /mcp
 
 MCP supports OAuth authorization-code flow for clients such as Claude Code.
 Clients should discover the protected-resource metadata, register dynamically,
-request the advertised `read_write` scope, and send the resulting access token
-as a Bearer token. Dynamically registered clients are assigned this scope so
-their tokens can authenticate to MCP.
+request the advertised MCP scope, and send the resulting access token as a
+Bearer token. Dynamically registered clients are assigned the MCP-only `mcp:read_write`
+scope so their tokens can authenticate to MCP without granting global JSON API
+write access.
+
+**Reconnect within 90 days of upgrading.** The upgrade migration records its
+first run in the installation database. Restarts and migration retries do not
+extend this window. Fresh schema loads without the marker have no legacy window.
+
+Older public OAuth registrations do not identify whether they were created for
+MCP or the JSON API. Sure leaves their scopes, tokens and grants untouched.
+Reauthorize with `mcp:read_write`. If your registration only supports
+`read_write`, remove and re-add the connector to register a new client.
+Clients can omit the scope on the new registration or request `mcp:read_write`
+explicitly. Revoke obsolete authorizations separately to retire broad credentials.
+
+Before the cutoff, valid legacy `read_write` tokens can still access MCP. At
+the cutoff and afterward, `/mcp` returns HTTP 403 `insufficient_scope` for
+tokens without MCP access. Neither OAuth nor API refresh will renew a legacy
+`read_write` token for an MCP-only public application after the window closes.
+The deadline does not extend token lifetimes, revoke JSON API permissions,
+or change refresh behavior for ordinary API applications or Sure Mobile.
 
 For self-hosted deployments or clients without OAuth support, requests may use
 the legacy `MCP_API_TOKEN` as a Bearer token:
@@ -155,7 +174,8 @@ At the time of writing, `tools/list` includes:
 | `update_transfer` | Switch a confirmed transfer into an investment or crypto account between an investment contribution (counted as spending) and a plain transfer, e.g. when a brokerage or crypto account only converts currency. Supports `dry_run` |
 | `create_tag` / `update_tag` | Manage tags |
 | `create_category` / `update_category` / `delete_category` | Manage categories: create, rename, recolor, move between parents, and delete (optionally moving transactions to a replacement) |
-| `update_transaction` | Edit a transaction's metadata (name, notes, category, merchant, tags) |
+| `update_transaction` | Edit a transaction's name, date, amount, notes, category, merchant, tags and investment activity label, or mark it one-time |
+| `split_transaction` / `unsplit_transaction` | Split a transaction into parts with their own amounts, categories and tags (optionally excluding some, e.g. a flatmate's share), re-split it, or undo the split |
 | `get_transfer_match_candidates` | A transaction's current transfer (including a pending auto-match) or the transactions it could be matched with, as in the "Match transfer" dialog |
 | `match_transfer` | Match a transaction as a transfer with an existing counterpart, or create the counterpart in a target account (e.g. a manual loan). Supports `dry_run` |
 | `review_transfer` | Confirm or reject a pending auto-matched transfer |
@@ -186,7 +206,7 @@ permissions enforced in the web UI.
 | `list_account_statements` | List vault documents with their SHA-256, period, linked account and review status |
 | `get_account_statement` | One statement's details and its reconciliation checks against the ledger — present only once someone has entered the statement's opening/closing balances in the web UI, since nothing extracts them from the document. Does not return the file: stored documents are served only to a signed-in browser session |
 | `get_statement_coverage` | Month-by-month statement coverage for an account: `covered`, `missing`, `mismatched`, `ambiguous`, `duplicate`, `not_expected`, each with a reconciliation status |
-| `record_valuation` | Record an account's value on a date, with a required source citation |
+| `record_valuation` | Record an account's value on a date, with a required source citation. `replace_notes` replaces an outdated citation, but only if the notes still match what the caller read |
 | `get_valuations` | List recorded valuations newest first, including the citation stored in each entry's notes; the read pair for `record_valuation` |
 | `get_insights` | Read the proactive insights feed (spending anomalies, cash-flow warnings, subscription audits and more) without marking anything read |
 | `get_bills` | List bills, subscriptions and other recurring obligations with each one's current payment state |
@@ -196,6 +216,8 @@ permissions enforced in the web UI.
 | `create_bill` | Create a bill, subscription, installment plan or income schedule |
 | `update_bill` | Update one bill's configuration; amount changes apply from today forward |
 | `record_bill_payment` | Record a partial payment against a bill's open occurrence, or settle it in full |
+| `prepare_trade_import` | Map a broker's trade CSV to a pending trade import with the manual import's own steps, and report the mapping, detected date format, invalid rows and a sample. Nothing is imported: the import stays pending until it is published from the Imports page |
+| `suggest_security_classification` | Propose an asset class, sub-class, sector and region for held securities. Records a proposal for a person to approve and changes no security; securities classified by hand or locked are skipped. The app cannot list or approve proposals yet |
 
 Because tool calls never pass through the Bills pages' controllers, the bills
 tools re-check the family's recurring-transactions feature gate (Settings →
@@ -275,7 +297,7 @@ The authorization-server metadata includes:
 - `authorization_endpoint`: `https://your-sure-instance/oauth/authorize`
 - `token_endpoint`: `https://your-sure-instance/oauth/token`
 - `registration_endpoint`: `https://your-sure-instance/register`
-- `scopes_supported`: `["read_write"]`
+- `scopes_supported`: `["mcp:read_write"]`
 
 ### Call a Tool
 
@@ -365,8 +387,8 @@ For a production-ready setup with security scanning:
 1. **Download the example configuration:**
 
    ```bash
-   curl -o compose.ai.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.ai.yml
-   curl -o pipelock.example.yaml https://raw.githubusercontent.com/we-promise/sure/main/pipelock.example.yaml
+   curl -fsSL -o compose.ai.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.ai.yml
+   curl -fsSL -o pipelock.example.yaml https://github.com/we-promise/sure/releases/latest/download/pipelock.example.yaml
    ```
 
 2. **Set a secret key and your MCP credentials in `.env`:**
@@ -461,6 +483,17 @@ MCP does not depend on the in-app assistant. To use only your own agent, set the
 - The user exists in the database
 - The user is active (deactivated users are rejected)
 - There are no typos or extra spaces
+
+### "insufficient_scope" error
+
+**Symptom:** Requests return HTTP 403 with `insufficient_scope`.
+
+**Fix:** The bearer token is valid but does not grant MCP access. Reauthorize
+with the `mcp:read_write` scope. If the existing client registration does not allow that
+scope, remove and re-add the connector to register a new MCP-only client.
+The `WWW-Authenticate` header advertises the required scope and the protected
+resource metadata URL. Missing, expired, revoked, or otherwise invalid
+credentials continue to return HTTP 401.
 
 ### Pipelock connection refused
 

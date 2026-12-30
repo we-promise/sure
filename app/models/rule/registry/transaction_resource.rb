@@ -37,6 +37,11 @@ class Rule::Registry::TransactionResource < Rule::Registry
     CONDITION_FILTER_CLASSES.map(&:key)
   end
 
+  # The Ai feature each AI action type needs.
+  def self.ai_features_by_action_type
+    ACTION_EXECUTOR_CLASSES.filter_map { |klass| [ klass.key, klass.ai_feature ] if klass.ai_feature }.to_h
+  end
+
   def self.action_executor_keys
     ACTION_EXECUTOR_CLASSES.map(&:key)
   end

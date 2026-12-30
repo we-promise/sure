@@ -127,6 +127,7 @@ ca:
       syncing: Sincronitzant
       requires_update: Cal un token nou
       error: Error
+      status: Sincronitzat fa %{timestamp}
       status_with_summary: Sincronitzat fa %{timestamp} · %{summary}
       status_never: Mai sincronitzat
       delete: Elimina

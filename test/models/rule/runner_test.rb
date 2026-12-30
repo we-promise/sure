@@ -4,6 +4,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
   include EntriesTestHelper, ActiveJob::TestHelper
 
   setup do
+    use_ai_routes
     @family = families(:empty)
     @account = @family.accounts.create!(name: "Runner test", balance: 1000, currency: "USD", accountable: Depository.new)
     @groceries = @family.categories.create!(name: "Groceries")
@@ -319,6 +320,17 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal %w[scheduled scheduled], runs.map(&:execution_type)
     # The bottom rule no longer sees the transaction the top rule stopped
     assert_equal 1, runs.last.transactions_queued
+  end
+
+  test "a rule with an AI action ends as a success with nothing changed when AI isn't set up" do
+    use_no_ai
+    rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "scheduled").run.first.reload
+
+    assert_equal "success", run.status
+    assert_equal 0, run.transactions_modified
+    assert_equal 0, run.pending_jobs_count
   end
 
   test "a rule with an AI action records its other actions' changes as modified" do

@@ -8,6 +8,18 @@ class FamilyTest < ActiveSupport::TestCase
     @syncable = families(:dylan_family)
   end
 
+  # Unset by default: Sharpe and Sortino stay hidden until a family sets one.
+  # Negative rates are real (several central banks set them), so the floor is
+  # below zero.
+  test "risk_free_rate_percent is unset by default and accepts -10..100" do
+    family = families(:dylan_family)
+
+    assert_nil family.risk_free_rate_percent
+    assert family.valid?, "unset is valid"
+    [ -10, 0, BigDecimal("4.35"), 100 ].each { |rate| assert family.tap { |f| f.risk_free_rate_percent = rate }.valid?, "#{rate} should be valid" }
+    [ BigDecimal("-10.01"), BigDecimal("100.01") ].each { |rate| assert_not family.tap { |f| f.risk_free_rate_percent = rate }.valid?, "#{rate} should be invalid" }
+  end
+
   # The foreign key refuses to delete a statement an import carries, so a
   # family's imports must go before its statements.
   test "destroys a family whose import carries a statement" do
@@ -358,6 +370,19 @@ class FamilyTest < ActiveSupport::TestCase
     key2 = family.reload.build_cache_key("test_key", invalidate_on_data_updates: true)
 
     assert_equal key1, key2
+  end
+
+  test "build_cache_key distinguishes syncs completed within the same second" do
+    family = families(:dylan_family)
+    completed_at = Time.current.change(usec: 100_000)
+
+    family.update!(latest_sync_completed_at: completed_at)
+    before = family.reload.build_cache_key("test_key", invalidate_on_data_updates: true)
+
+    family.update!(latest_sync_completed_at: completed_at + 0.15.seconds)
+    after = family.reload.build_cache_key("test_key", invalidate_on_data_updates: true)
+
+    assert_not_equal before, after
   end
 
   test "accounts_status_version fetches count and max updated_at in a single query" do
@@ -745,14 +770,25 @@ class FamilyTest < ActiveSupport::TestCase
 
   test "requests transaction refreshes for syncable Plaid items" do
     family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
 
     assert_enqueued_with job: PlaidTransactionsRefreshAllJob, args: [ family, { source: "TestSync" } ] do
       family.request_plaid_transactions_refreshes_later(source: "TestSync")
     end
   end
 
+  test "skips Plaid transaction refreshes when refresh mode is never" do
+    family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(false)
+
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
+      assert_nil family.request_plaid_transactions_refreshes_later(source: "TestSync")
+    end
+  end
+
   test "records a sanitized diagnostic and returns when Plaid refresh orchestration cannot be enqueued" do
     family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
 
     PlaidTransactionsRefreshAllJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")
 

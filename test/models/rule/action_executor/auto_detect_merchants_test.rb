@@ -4,6 +4,7 @@ class Rule::ActionExecutor::AutoDetectMerchantsTest < ActiveSupport::TestCase
   include EntriesTestHelper, ActiveJob::TestHelper
 
   setup do
+    use_ai_routes
     @family = families(:empty)
     @account = @family.accounts.create!(name: "Rule test", balance: 100, currency: "USD", accountable: Depository.new)
     @rule = @family.rules.create!(
@@ -13,6 +14,19 @@ class Rule::ActionExecutor::AutoDetectMerchantsTest < ActiveSupport::TestCase
       actions: [ Rule::Action.new(action_type: "auto_detect_merchants") ]
     )
     @executor = Rule::ActionExecutor::AutoDetectMerchants.new(@rule)
+  end
+
+  test "with AI not set up, queues nothing and awaits nothing" do
+    use_no_ai
+    create_transaction(account: @account, name: "Coffee")
+    rule_run = RuleRun.create!(rule: @rule, execution_type: "manual", status: "pending", transactions_queued: 1, executed_at: Time.current)
+
+    assert_no_enqueued_jobs only: Ai::GenerationJob do
+      assert_equal 0, @executor.execute(@account.transactions, rule_run:)
+    end
+
+    assert_equal 0, rule_run.reload.pending_jobs_count
+    assert_equal 0, Ai::GenerationRun.count
   end
 
   test "queues one job with every enrichable transaction; the job batches them" do

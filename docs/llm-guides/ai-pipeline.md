@@ -121,9 +121,9 @@ flowchart LR
 | `extract_pdf` | prompt | generation: structured_output; ocr: ocr | PDF import (user) | The document you upload |
 | `embed` | prompt | embedding | Documents (user) | Your uploaded documents, as whole files to a vector store or as text chunks to an embedding model |
 | `search_documents` | interactive | embedding | Documents (user) | Your search text |
-| `categorize` | background | generation: structured_output; judgement: judge | Categories (family) | Transaction names; Transaction amounts; Categories your bank suggests; Your category names |
-| `shadow_categorize` | background | generation: structured_output; judgement: judge | Categories (shadow runs) (family) | Transaction names; Transaction amounts; Categories your bank suggests; Your category names |
-| `detect_merchants` | background | structured_output | Merchants (family) | Transaction names; Merchant names |
+| `categorize` | background | generation: structured_output; judgement: judge | Categories (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names; Your category names |
+| `shadow_categorize` | background | generation: structured_output; judgement: judge | Categories (shadow runs) (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names; Your category names |
+| `detect_merchants` | background | structured_output | Merchants (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names |
 | `enhance_merchants` | background | structured_output | Merchants (family) | Merchant names |
 <!-- /ai:routes_doc -->
 
@@ -328,6 +328,11 @@ flowchart LR
 - `test/models/ai/live/` replays cassettes with `with_ai_cassette(preset, name)` under
   `test/vcr_cassettes/ai/<preset>/`; record them
   with `RECORD_CASSETTES=1` and the keys in ENV, or run them live with `AI_LIVE=1`.
+- `Eval::AnswerCheck` compares a chat answer with its tool results without calling a model: made-up
+  figures, the wrong currency, period or account, a missing exchange rate not passed on, and actions
+  claimed or taken that shouldn't be. `bin/rails "evals:check_answers[path/to/transcripts.yml]"`
+  checks a file in the format of `test/fixtures/files/eval/assistant_answers.yaml`, which holds the
+  labelled answers that test the check, including those it gets wrong.
 - CI: `ai-evals.yml` runs the eval datasets against recorded answers on any AI change; the
   `ai-live` label runs the live tests and evals with repository secrets.
 - End to end: `test/e2e/ai/` drives categorize (Kilo, Jev and a Jev shadow run), merchant
@@ -384,6 +389,8 @@ route that answered that item on each side. Nothing is applied.
   abstention included); an item only one side answered never agrees.
 - Only `ComparisonSubscriber` writes `Ai::Comparison`, and a shadow answer is never written to
   the item (`test/architecture/ai_shadow_test.rb`).
+- `DataCleanerJob` deletes comparisons after 90 days, so the shadow panel's agreement rate covers
+  recent results only.
 - A shadow job never retries: a failed diagnostic is skipped.
 
 **Tests**

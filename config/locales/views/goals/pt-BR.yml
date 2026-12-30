@@ -214,6 +214,8 @@ pt-BR:
         tooltip_projected: "Projetado: %{amount}"
         tooltip_saved: "Guardado: %{amount}"
         tooltip_target_relation: "%{percent}% do objetivo de %{target}"
+        target_label: "Objetivo · %{amount}"
+        shortfall_label: "Faltam %{amount}"
       catch_up:
         title: Guarde mais %{amount}/mês para recuperar o ritmo
         body: "Ritmo atual: %{avg}/mês · necessário: %{required}/mês para atingir o objetivo."

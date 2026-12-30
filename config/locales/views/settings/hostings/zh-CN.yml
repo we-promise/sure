@@ -158,18 +158,22 @@ zh-CN:
         invalid_page_cache_days: 缓存页面保留天数必须是 %{minimum} 到 %{maximum} 之间的整数。
         invalid_page_cache_max_mb: 最大缓存大小必须是 %{minimum} 到 %{maximum} 之间的整兆字节数。
         invalid_page_cache_cooldown_minutes: 重建间隔分钟数必须是 %{minimum} 到 %{maximum} 之间的整数。
+        invalid_plaid_refresh_mode: Plaid 交易刷新模式无效。
+        web_push_key_mismatch: 浏览器推送密钥不匹配。请粘贴来自同一对密钥的公钥和私钥。
+        web_push_private_key_invalid: 浏览器推送私钥无效。请粘贴 VAPID 密钥对中 URL 安全的 Base64 私钥。
+        web_push_subject_invalid: "浏览器推送联系 URI 必须是 mailto: 邮箱地址或 https:// URL。"
         scheduler_sync_failed: 设置已保存，但同步计划更新失败。请重试或检查服务器日志。
         unsupported_jev_endpoint: Jev 端点必须是 http 或 https URL，且以 /v1/systemone（TypeSafe 或兼容其协议的服务器）或 /alpha/decisions（通过 OpenRouter 使用 Jev）结尾。
       yahoo_finance_settings:
         title: Yahoo Finance 设置
         description: Yahoo Finance 提供免费的股票价格、汇率和金融数据访问，无需 API 密钥。
-        status_healthy: Yahoo Finance 正常运行中。
+        status_healthy: 可访问 AAPL 的公开走势图。请单独检查需要身份验证的行情。
         status_rate_limited: Yahoo Finance 目前正在限制请求频率。
         rate_limited_title: 已达到 Yahoo Finance 速率限制。
         rate_limited_message: 无需任何操作。Sure 将在 30 分钟内避免额外的健康检查。价格和汇率操作将独立继续运行。
-        status_unavailable: Yahoo Finance 当前不可用。
-        unavailable_title: 无法验证 Yahoo Finance。
-        unavailable_message: 无法连接到 Yahoo Finance 或返回了异常响应。请检查您的网络连接并稍后重试。
+        status_unavailable: AAPL 公开走势图检查失败。
+        unavailable_title: 其他请求仍可能成功。
+        unavailable_message: 请单独核实受影响的报价、价格或汇率。
         status_unknown: 正在检查 Yahoo Finance 状态。
       assistant_settings:
         title: AI 助手
@@ -211,6 +215,10 @@ zh-CN:
             - 保存端点和令牌后，Sure 将从 /v1/models 发现可用代理。
             - 外部服务决定每个代理背后的模型；Sure 仅选择代理路由。
             - 认证、端点或代理错误均由外部服务返回。请求失败时请查看其日志。
+      ai_local_chat_first_settings:
+        title: 本地模型，单家庭模式
+        description: 适用于在自有硬件上运行本地模型且仅有一个 Worker 进程的单家庭部署。优先读取已上传的 PDF 并为文档建立索引，再执行交易分类或商户识别，并允许聊天及其他等待中的请求中断本地模型上的这些后台任务；在聊天框输入时也会将这些后台任务暂缓一分钟。当多个家庭或用户共享 AI 时请保持关闭，以免后台任务停滞。
+        env_configured_message: 由 AI_LOCAL_CHAT_FIRST 环境变量设置。
       llm_provider_selector:
         title: AI 提供商
         description: 选择 Sure 调用的 LLM 提供商。
@@ -381,3 +389,33 @@ zh-CN:
         page_cache_cooldown_minutes_description: "当缓存页面背后的数据发生变化时，后台最多每隔此分钟数重建一次新页面，期间仍会显示原有页面。点击页面上的“刷新”可立即重建。设为 0 则每次变化后都立即重建。默认值：%{default_minutes}。PAGE_CACHE_COOLDOWN_MINUTES 会覆盖此字段。"
         page_cache_max_mb_label: 最大缓存大小（MB）
         page_cache_max_mb_description: "缓存页面合计可占用的最大空间。当新页面会超出限制时，将优先移除最久未打开的页面；大于总上限的单个页面仍会显示，但不会保留缓存。已使用 %{used} / %{limit}。默认值：%{default_mb}。PAGE_CACHE_MAX_MB 会覆盖此字段。"
+        plaid_transactions_refresh_mode_label: Plaid 按需交易刷新
+        plaid_transactions_refresh_mode_description: 控制 Sure 何时调用 Plaid 收费的 /transactions/refresh 端点（按次计费）。常规的 /transactions/sync 始终免费运行。
+        plaid_transactions_refresh_modes:
+          never: 从不
+          manual: 仅手动同步时
+          all: 手动和自动同步时
+        plaid_refresh_mode_env_configured_message: 此设置已禁用，因为已设置 PLAID_TRANSACTIONS_REFRESH_MODE 环境变量。移除该环境变量后即可在此管理。
+      web_push_settings:
+        title: 浏览器通知
+        description: 浏览器推送通知需要一对 VAPID 密钥和一个联系 URI。您可以在此处生成，或粘贴您自己的密钥。如果设置了环境变量，则以环境变量为准。
+        env_configured_message: 您已通过 WEB_PUSH_VAPID_PUBLIC_KEY、WEB_PUSH_VAPID_PRIVATE_KEY 和 WEB_PUSH_VAPID_SUBJECT 环境变量成功配置浏览器通知。
+        generate_label: 生成密钥对
+        generate_description: 在此服务器上创建新的密钥对。现有的联系 URI 将被保留；否则将设为您的实例 URL，若此页面通过普通 HTTP 提供服务，则设为您的邮箱地址。无需命令行操作。
+        generate_button: 生成密钥对
+        regenerate_button: 重新生成密钥对
+        replace_button: 替换密钥对
+        rotation_warning: 重新生成将替换当前的密钥对。使用旧密钥对启用通知的设备将停止接收通知，直到在“偏好设置”中重新点击“启用此设备”。
+        confirm_regenerate:
+          title: 替换密钥对？
+          body: 使用当前密钥对启用通知的设备将停止接收通知，直到各设备重新启用通知。
+        public_key_label: 公钥
+        public_key_placeholder: URL 安全的 Base64 公钥
+        private_key_label: 私钥
+        private_key_placeholder: URL 安全的 Base64 私钥
+        save_keys: 保存浏览器通知设置
+        subject_label: 联系 URI
+        subject_placeholder: mailto:you@example.com 或 https://sure.example.com
+      generate_web_push_keys:
+        success: 浏览器通知密钥已生成。打开“偏好设置”，按需开启预览功能，然后选择“启用此设备”以开启通知。
+        env_configured: 浏览器通知密钥已通过环境变量设置。移除这些环境变量后即可在此生成密钥。

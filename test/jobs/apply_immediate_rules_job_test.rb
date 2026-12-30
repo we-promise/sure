@@ -4,6 +4,7 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
   include EntriesTestHelper
 
   setup do
+    use_ai_routes
     @family = families(:empty)
     @account = @family.accounts.create!(name: "Immediate test", balance: 1000, currency: "USD", accountable: Depository.new)
     @groceries = @family.categories.create!(name: "Groceries")

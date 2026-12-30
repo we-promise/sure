@@ -310,11 +310,13 @@ class AiGateTest < ActiveSupport::TestCase
 
   test "an interrupted request's wait and run are each added to the deadline once, and it's sent again" do
     local = ai_endpoint(base_url: "http://gpu.local:8080/v1", location: :local)
-    running = occupy(Ai::Sequencer.gate_for(local), :interactive)
     transport = Ai::Transport::Compatible.new(local)
     instrumenter = Ai::Transport::Instrumenter.new(nil, endpoint: local)
     result = Queue.new
-
+    # A clock that moves only when the test moves it: sleeps overshoot by a third or more in a
+    # process macOS throttles, such as a launchd agent's, and the deadline takes exactly what passed.
+    Ai::CallContext.stubs(:now).returns(100.0)
+    running = occupy(Ai::Sequencer.gate_for(local), :interactive)
     thread = Thread.new do
       with_ai_call_context(model: ai_model(endpoint: local), budget: 30) do
         before = Ai::CallContext.current.deadline
@@ -326,7 +328,7 @@ class AiGateTest < ActiveSupport::TestCase
                 sent += 1
                 next if sent > 1
 
-                sleep 0.2
+                Ai::CallContext.stubs(:now).returns(100.75)
                 raise Ai::Gate::Interrupted, "an interactive request needed the model host"
               end
             end
@@ -338,13 +340,13 @@ class AiGateTest < ActiveSupport::TestCase
       result << error
     end
     wait_until { Ai::Sequencer.gate_for(local).waiters.any? }
-    sleep 0.3
+    Ai::CallContext.stubs(:now).returns(100.5)
     running.release
     thread.join(5)
 
     sent, moved = result.pop(timeout: 1)
     assert_equal 2, sent
-    assert_in_delta 0.5, moved, 0.15, "0.3 s waiting plus 0.2 s running, each once"
+    assert_equal 0.75, moved, "0.5 s waiting plus 0.25 s running, each once"
   end
 
   test "a request interrupted twice is sent once more so that nothing interrupts it, and it ends" do

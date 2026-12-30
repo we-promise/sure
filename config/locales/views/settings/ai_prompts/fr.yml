@@ -11,6 +11,11 @@ fr:
         status_custom: Votre prompt personnalisé est utilisé
         status_default: Le prompt intégré par défaut est utilisé
       show:
+        dropped:
+          title: "Une personnalisation de prompt a été mise de côté"
+          detect_merchants: "Votre autre personnalisation de détection des commerçants"
+          categorize_transactions: "Votre autre personnalisation de catégorisation"
+          body: "La catégorisation et la détection des commerçants conservent désormais une seule personnalisation chacune, quel que soit le fournisseur. Vous en aviez deux différentes : celle du fournisseur utilisé par cette installation a été conservée. L'autre figure ci-dessous jusqu'à ce que vous enregistriez cette page."
         disable_ai: Désactiver l'assistant IA
         insight_dig_in:
           label: Message d'approfondissement
@@ -21,6 +26,7 @@ fr:
           subtitle: Instructions fondamentales qui définissent le comportement de l'assistant AI dans toutes les conversations de chat
           title: Prompt Système Principal
         merchant_detector:
+          label: "Prompt de détection des commerçants"
           subtitle: L'IA identifie et enrichit les données de transaction avec des informations sur le marchand
           title: Détection du marchand
         page_title: Prompts IA
@@ -32,6 +38,7 @@ fr:
           dont_show_again: Ne plus afficher cet avertissement
           title: Enregistrer des prompts IA personnalisés ?
         transaction_categorizer:
+          label: "Prompt de catégorisation"
           subtitle: L'IA catégorise automatiquement vos transactions en fonction de vos catégories définies
           title: Catégorisation des transactions
       update:
