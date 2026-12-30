@@ -85,16 +85,14 @@ class Financekit::Downstream
         .minimum("entries.date")
     end
 
-    # The date limits the sync's transfer matching only: a linked account's
-    # balances are always rebuilt in full, and unlinking it asks for a full sync
-    # (FinancekitItem#revoke!). A running sync whose window covers
-    # the date would take the request without running again, though it may have
-    # read the account before this import, so it is asked for a full resync.
-    # Entry.sync_account_from does the same after the commit, where a failure
-    # would no longer leave the batches for the recovery sweep.
+    # The date limits the sync's transfer matching only. Its balances are rebuilt
+    # in full, as the account may be unlinked before the sync runs, and an
+    # unlinked account's balances would otherwise start from a stored balance
+    # this import may have made stale. A running sync may have read the account
+    # before this import, so it is asked for a full resync instead.
     def schedule_account_sync(account, date)
-      running = account.syncs.visible.where(status: "syncing").first
-      account.sync_later(window_start_date: date) unless running&.request_full_resync_while_running
+      sync = account.sync_later(window_start_date: date)
+      sync.request_full_balances! unless sync.request_full_resync_while_running
     end
 
     # Same metadata keys Financekit::Diagnostics derives from a single batch, so

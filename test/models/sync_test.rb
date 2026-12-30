@@ -883,6 +883,16 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "completed", sync.reload.status
   end
 
+  test "starts with full balances requested since the job read its sync" do
+    sync = Sync.create!(syncable: accounts(:depository), window_start_date: 2.days.ago.to_date)
+    Sync.find(sync.id).request_full_balances!
+
+    sync.send(:start_with_current_window!)
+
+    assert sync.syncing?
+    assert sync.full_balances?
+  end
+
   test "clean ends a hung session still holding the lock of a sync it marks stale" do
     syncable = accounts(:depository)
     hung_sync = Sync.create!(syncable: syncable, status: :syncing, created_at: Sync::STALE_AFTER.ago - 1.hour)

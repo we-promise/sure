@@ -13,7 +13,7 @@ class Account::Syncer
     end
     Rails.logger.info("Processing balances (#{account.linked? ? 'reverse' : 'forward'})")
     import_market_data
-    materialize_balances(window_start_date: sync.window_start_date)
+    materialize_balances(window_start_date: sync.full_balances? ? nil : sync.window_start_date)
     apply_provider_balance_overrides
     report_anchor_dated_away_from_holdings
   end
