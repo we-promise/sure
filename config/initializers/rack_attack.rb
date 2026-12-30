@@ -43,17 +43,9 @@ class Rack::Attack
     request.ip if request.path.start_with?("/admin/")
   end
 
-  # --- Credential-guessing surfaces (security audit #1087, finding H4) ---
-  # Every endpoint in the app that checks a password, TOTP code, or backup
-  # code against a stored value (enumerated by grepping for
-  # User.authenticate_by/#authenticate/#verify_otp? across app/controllers —
-  # #verify_otp? covers both TOTP and backup codes internally, so there's no
-  # separate backup-code endpoint to add). Each is throttled by BOTH ip and
-  # a credential-identifying discriminator (email, or the MFA step-up's
-  # session-bound user id) so an attacker can't bypass by rotating IPs
-  # against one target, nor by spraying many emails from one IP — either
-  # throttle firing blocks the request, since Rack::Attack requires ALL
-  # matching throttles to pass.
+  # Limit credential checks by both IP and the account being checked.
+  # Include signed-in password confirmations (password_challenge and
+  # User#authenticate for MFA changes) as well as sign-in and OTP checks.
   #
   # oidc_account/create_link and api/v1/auth/sso_link are password checks
   # gating account linking, not sign-in — easy to miss by grepping routes.rb
@@ -143,6 +135,65 @@ class Rack::Attack
     credential_guess_email.call(request) if request.post? && credential_guess_path.call(request, "/api/v1/auth/sso_link")
   end
 
+  # Password and MFA changes check the signed-in user's password. Resolve
+  # the same account as Current.user, including during impersonation, once
+  # per matching request so all of that user's sessions share a limit.
+  signed_in_user_id = ->(request) do
+    request.env.fetch("sure.signed_in_user_id") do
+      request.env["sure.signed_in_user_id"] = begin
+        session_id = ActionDispatch::Request.new(request.env).cookie_jar.signed[:session_token]
+        # Ignore expired sessions and inactive owners without refreshing
+        # the session's activity timestamp before authentication.
+        if session_id.present?
+          user_id, impersonation_id = Session.joins(:user).where(id: session_id, users: { active: true })
+            .where(updated_at: Session::INACTIVITY_TIMEOUT.ago..)
+            .pick(:user_id, :active_impersonator_session_id)
+        end
+        if impersonation_id
+          # Authentication ends impersonation when the target is deactivated.
+          user_id = ImpersonationSession.in_progress.joins(:impersonated)
+            .where(id: impersonation_id, users: { active: true })
+            .pick(:impersonated_id) || user_id
+        end
+        user_id
+      end
+    end
+  end
+
+  signed_in_user_key = ->(request) do
+    user_id = signed_in_user_id.call(request)
+    "user:#{user_id}" if user_id
+  end
+
+  # Rack::MethodOverride has already applied the forms' PATCH and DELETE.
+  password_change_request = ->(request) do
+    (request.patch? || request.put?) && credential_guess_path.call(request, "/password")
+  end
+
+  # Both actions confirm the same password, so they share both limits.
+  mfa_management_request = ->(request) do
+    (request.post? && credential_guess_path.call(request, "/mfa")) ||
+      (request.delete? && credential_guess_path.call(request, "/mfa/disable"))
+  end
+
+  # Requests without a valid session never reach the password check (they're
+  # redirected to sign in), so they don't spend the shared per-IP budget.
+  throttle("password_change/ip", limit: 10, period: 1.minute) do |request|
+    request.ip if password_change_request.call(request) && signed_in_user_id.call(request)
+  end
+
+  throttle("password_change/user", limit: 10, period: 1.minute) do |request|
+    signed_in_user_key.call(request) if password_change_request.call(request)
+  end
+
+  throttle("mfa/manage/ip", limit: 10, period: 1.minute) do |request|
+    request.ip if mfa_management_request.call(request) && signed_in_user_id.call(request)
+  end
+
+  throttle("mfa/manage/user", limit: 10, period: 1.minute) do |request|
+    signed_in_user_key.call(request) if mfa_management_request.call(request)
+  end
+
   # FinanceKit publisher endpoints belong to this section: both the upload and
   # the receipt read authenticate a bearer token against a stored SHA-256
   # digest (FinancekitItem#authenticate_credential?), the same
@@ -213,11 +264,27 @@ class Rack::Attack
 
   # Configure response for throttled requests
   self.throttled_responder = lambda do |request|
+    retry_after = 60
+    if mfa_management_request.call(request)
+      # Rack::Attack starts a new counter on each period boundary.
+      match = request.env.fetch("rack.attack.match_data")
+      period = match.fetch(:period)
+      rack_wait = period - (match.fetch(:epoch_time) % period)
+      # The same submissions may also have exhausted the account's rolling limit.
+      account_wait = User.mfa_password_window(signed_in_user_id.call(request)).retry_after
+      retry_after = [ rack_wait, account_wait ].compact.max
+
+      if MfaController.html_submission?(ActionDispatch::Request.new(request.env))
+        request.env["sure.mfa_retry_after"] = retry_after
+        next MfaController.action(:rate_limited).call(request.env)
+      end
+    end
+
     [
       429, # status
       {
         "Content-Type" => "application/json",
-        "Retry-After" => "60"
+        "Retry-After" => retry_after.to_s
       },
       [ { error: "Rate limit exceeded. Try again later." }.to_json ]
     ]

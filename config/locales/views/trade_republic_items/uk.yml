@@ -14,8 +14,10 @@ uk:
     trade_republic_item:
       syncing: "Синхронізація"
       requires_update: "Потрібна повторна автентифікація"
+      session_expires_in: "Вхід завершиться через %{time} (%{at})."
       error: "Помилка"
       synced: "Синхронізовано %{time} тому. %{summary}."
+      synced_without_summary: "Синхронізовано %{time} тому."
       setup_accounts: "Налаштувати рахунки"
       delete: "Видалити"
       accounts_need_setup: "Рахунок потребує налаштування"
@@ -166,6 +168,7 @@ uk:
         card_refund: Повернення на картку
         tax_refund: Повернення податку
         round_up: Round up
+    duplicate_connection: "Цей рахунок Trade Republic уже підключено. Нове підключення видалено."
     defaults:
       name: Trade Republic
     sync_status:

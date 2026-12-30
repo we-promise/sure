@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class CoinspotItemsController < ApplicationController
+  include SafeReturnPath
+
   before_action :set_coinspot_item, only: %i[update destroy sync setup_accounts complete_account_setup]
   before_action :require_admin!, only: %i[
     create select_accounts link_accounts select_existing_account link_existing_account
@@ -16,9 +18,9 @@ class CoinspotItemsController < ApplicationController
     if @coinspot_item.save
       @coinspot_item.set_coinspot_institution_defaults!
       @coinspot_item.sync_later
-      render_panel_success(t(".success"))
+      redirect_to settings_providers_path, notice: t(".success"), status: :see_other
     else
-      render_panel_error(@coinspot_item.errors.full_messages.join(", "))
+      render_provider_panel("coinspot", alert: @coinspot_item.errors.full_messages.join(", "))
     end
   end
 
@@ -26,9 +28,9 @@ class CoinspotItemsController < ApplicationController
   # optionally new credentials).
   def update
     if @coinspot_item.update(coinspot_item_params)
-      render_panel_success(t(".success"))
+      render_provider_panel("coinspot", notice: t(".success"))
     else
-      render_panel_error(@coinspot_item.errors.full_messages.join(", "))
+      render_provider_panel("coinspot", alert: @coinspot_item.errors.full_messages.join(", "))
     end
   end
 
@@ -52,6 +54,7 @@ class CoinspotItemsController < ApplicationController
   # Queues a manual sync, unless one is already running.
   def sync
     @coinspot_item.sync_later unless @coinspot_item.syncing?
+    return render_provider_panel("coinspot", notice: t("settings.providers.sync_provider_in_progress")) if provider_panel_form?
 
     respond_to do |format|
       format.html { redirect_back_or_to settings_providers_path }
@@ -68,7 +71,8 @@ class CoinspotItemsController < ApplicationController
     coinspot_item = account_flow[:coinspot_item]
 
     unless coinspot_item
-      redirect_to settings_providers_path, alert: coinspot_item_selection_message(account_flow[:credentialed_items])
+      message = coinspot_item_selection_message(account_flow[:credentialed_items])
+      frame_redirect_to(settings_providers_path, alert: message)
       return
     end
 
@@ -185,7 +189,7 @@ class CoinspotItemsController < ApplicationController
   # instead of left half-set-up.
   def complete_account_setup
     selected_accounts = Array(params[:selected_accounts]).reject(&:blank?)
-    return_to = safe_return_to_path(params[:return_to])
+    return_to = safe_return_to_path
     created_accounts = []
     failed_accounts = 0
 
@@ -251,38 +255,6 @@ class CoinspotItemsController < ApplicationController
       permitted
     end
 
-    # Reports a settings-panel action's success: a Turbo Stream update for a
-    # frame request, or a full-page redirect otherwise.
-    def render_panel_success(message)
-      if turbo_frame_request?
-        flash.now[:notice] = message
-        @coinspot_items = Current.family.coinspot_items.active.ordered
-        stream = turbo_stream.update(
-          "coinspot-providers-panel",
-          partial: "settings/providers/coinspot_panel",
-          locals: { coinspot_items: @coinspot_items }
-        )
-        render turbo_stream: [ stream, *flash_notification_stream_items ]
-      else
-        redirect_to settings_providers_path, notice: message, status: :see_other
-      end
-    end
-
-    # Reports a settings-panel action's failure: a Turbo Stream replace for a
-    # frame request, or a full-page redirect with an alert otherwise.
-    def render_panel_error(message)
-      if turbo_frame_request?
-        @coinspot_items = Current.family.coinspot_items.active.ordered
-        render turbo_stream: turbo_stream.replace(
-          "coinspot-providers-panel",
-          partial: "settings/providers/coinspot_panel",
-          locals: { error_message: message }
-        ), status: :unprocessable_entity
-      else
-        redirect_to settings_providers_path, alert: message, status: :see_other
-      end
-    end
-
     # Resolves which connection an account-linking flow should act on: the
     # one named by params[:coinspot_item_id], or the family's only
     # credentialed connection when there's exactly one and no id was given.
@@ -331,33 +303,5 @@ class CoinspotItemsController < ApplicationController
       else
         redirect_to fallback_path, alert: message
       end
-    end
-
-    # Validates params[:return_to] is a same-origin relative path before
-    # using it as a redirect target, rejecting anything with a scheme, host,
-    # backslashes, control characters, or encoded separators (open-redirect protection).
-    def safe_return_to_path(value = nil)
-      return_value = value || params[:return_to]
-      return nil if return_value.blank?
-
-      return_to = return_value.to_s.strip
-      return nil unless return_to.start_with?("/")
-      return nil if return_to[1] == "/" || return_to[1] == "\\"
-      return nil if return_to.include?("\\") || return_to.match?(/[[:cntrl:]]/)
-      return nil if encoded_path_separator?(return_to)
-
-      uri = URI.parse(return_to)
-      return nil unless uri.relative?
-
-      Rails.application.routes.recognize_path(uri.path, method: :get)
-
-      return_to
-    rescue URI::InvalidURIError, ActionController::RoutingError
-      nil
-    end
-
-    def encoded_path_separator?(return_to)
-      encoded_second_character = return_to[1, 3]
-      %w[%2F %5C].include?(encoded_second_character)
     end
 end

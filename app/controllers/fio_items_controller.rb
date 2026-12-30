@@ -9,6 +9,8 @@
 # every screen here works on `fio_item.fio_account` — discovered by the first sync — and
 # never offers a picker.
 class FioItemsController < ApplicationController
+  include SafeReturnPath
+
   before_action :set_fio_item, only: [ :update, :destroy, :sync, :setup_accounts, :complete_account_setup ]
   before_action :require_admin!, only: [
     :create, :select_accounts, :link_accounts,
@@ -22,7 +24,7 @@ class FioItemsController < ApplicationController
     token = attributes[:token].to_s.strip
 
     if token.blank?
-      render_provider_panel_error(t(".token_required"))
+      render_provider_panel("fio", alert: t(".token_required"))
       return
     end
 
@@ -32,9 +34,9 @@ class FioItemsController < ApplicationController
       sync_start_date: attributes[:sync_start_date].presence
     )
 
-    render_provider_panel(:notice, t(".success"))
+    redirect_to settings_providers_path, notice: t(".success"), status: :see_other
   rescue ActiveRecord::RecordInvalid => e
-    render_provider_panel_error(e.record.errors.full_messages.join(", "))
+    render_provider_panel("fio", alert: e.record.errors.full_messages.join(", "))
   end
 
   # Rotate the token and/or rename the connection and/or move its sync start date.
@@ -53,9 +55,9 @@ class FioItemsController < ApplicationController
       # sync can find out whether Fio still accepts it. Without this the connection sits
       # marked healthy until the next scheduled run.
       @fio_item.sync_later unless @fio_item.syncing?
-      render_provider_panel(:notice, t(".success"))
+      render_provider_panel("fio", notice: t(".success"))
     else
-      render_provider_panel_error(@fio_item.errors.full_messages.join(", "))
+      render_provider_panel("fio", alert: @fio_item.errors.full_messages.join(", "))
     end
   end
 
@@ -100,6 +102,7 @@ class FioItemsController < ApplicationController
   def sync
     @fio_item.update!(history_unlock_required_at: nil) if @fio_item.history_unlock_required_at.present?
     @fio_item.sync_later unless @fio_item.syncing?
+    return render_provider_panel("fio", notice: t("settings.providers.sync_provider_in_progress")) if provider_panel_form?
 
     respond_to do |format|
       format.html { redirect_back_or_to accounts_path }
@@ -115,7 +118,7 @@ class FioItemsController < ApplicationController
     @fio_item = requested_fio_item
 
     unless @fio_item.credentials_configured?
-      redirect_to settings_providers_path, alert: t(".no_credentials_configured")
+      frame_redirect_to settings_providers_path, alert: t(".no_credentials_configured")
       return
     end
 
@@ -334,9 +337,6 @@ class FioItemsController < ApplicationController
 
     # Create and sync a Sure account from the Fio account's statement header.
     def create_account_from_fio(fio_account, account_type)
-      # Linking clears any prior skip so a future unlink re-prompts for setup.
-      fio_account.update!(ignored: false) if fio_account.ignored?
-
       # Same normalization FioAccount::Processor applies: Fio reports a drawn loan or
       # overdraft negative, Sure holds a liability positive. Without it the new account
       # shows a negative debt until a sync corrects it, and the next sync may well be
@@ -357,69 +357,5 @@ class FioItemsController < ApplicationController
         },
         skip_initial_sync: true
       )
-    end
-
-    # Re-render the providers settings panel (Turbo) or redirect with a flash.
-    def render_provider_panel(flash_type, message)
-      if turbo_frame_request?
-        flash.now[flash_type] = message
-        @fio_items = Current.family.fio_items.active.ordered
-        render turbo_stream: [
-          turbo_stream.replace(
-            "fio-providers-panel",
-            partial: "settings/providers/fio_panel",
-            locals: { fio_items: @fio_items }
-          ),
-          *flash_notification_stream_items
-        ]
-      else
-        redirect_to settings_providers_path, { flash_type => message, status: :see_other }
-      end
-    end
-
-    # Re-render the providers panel with an error (Turbo) or redirect with alert.
-    def render_provider_panel_error(message)
-      @error_message = message
-      if turbo_frame_request?
-        render turbo_stream: turbo_stream.replace(
-          "fio-providers-panel",
-          partial: "settings/providers/fio_panel",
-          locals: { error_message: @error_message }
-        ), status: :unprocessable_entity
-      else
-        redirect_to settings_providers_path, alert: @error_message, status: :see_other
-      end
-    end
-
-    # Validate the return_to param as a safe in-app relative path, or nil.
-    def safe_return_to_path
-      return nil if params[:return_to].blank?
-
-      return_to = params[:return_to].to_s.strip
-      return nil unless return_to.start_with?("/")
-      return nil if return_to[1] == "/" || return_to[1] == "\\"
-      return nil if return_to.include?("\\") || return_to.match?(/[[:cntrl:]]/)
-      return nil if encoded_path_separator?(return_to)
-
-      uri = URI.parse(return_to)
-      return nil unless uri.relative?
-
-      Rails.application.routes.recognize_path(uri.path, method: :get)
-
-      return_to
-    rescue URI::InvalidURIError, ActionController::RoutingError
-      nil
-    end
-
-    # True if the path's second char is a percent-encoded slash/backslash
-    # (used to block protocol-relative redirect bypasses).
-    def encoded_path_separator?(return_to)
-      encoded_second_character = return_to[1, 3]
-      return false unless encoded_second_character&.start_with?("%")
-
-      decoded = URI.decode_www_form_component(encoded_second_character)
-      decoded == "/" || decoded == "\\"
-    rescue ArgumentError
-      true
     end
 end

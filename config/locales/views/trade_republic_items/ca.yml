@@ -6,6 +6,7 @@ ca:
       connection_description: "Connecta un compte d'inversió de Trade Republic mitjançant un inici de sessió web segur"
       institution_name: Trade Republic
   trade_republic_items:
+    duplicate_connection: "Aquest compte de Trade Republic ja està connectat. S'ha eliminat la connexió nova."
     portfolio_categories:
       brokerage: "Compte de corretatge"
       private_markets: "Mercats privats"
@@ -14,8 +15,10 @@ ca:
     trade_republic_item:
       syncing: "S'està sincronitzant"
       requires_update: "Cal tornar a autenticar-se"
+      session_expires_in: "La sessió caduca d'aquí a %{time} (%{at})."
       error: "Error"
       synced: "Sincronitzat fa %{time}. %{summary}."
+      synced_without_summary: "Sincronitzat fa %{time}."
       setup_accounts: "Configura els comptes"
       delete: "Suprimeix"
       accounts_need_setup: "El compte necessita configuració"

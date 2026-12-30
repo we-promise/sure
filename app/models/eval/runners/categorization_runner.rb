@@ -1,22 +1,16 @@
 class Eval::Runners::CategorizationRunner < Eval::Runners::Base
-  DEFAULT_BATCH_SIZE = 25  # Matches Provider::Openai limit
-
   protected
+    def feature = :categorize
 
     def process_samples
       all_samples = samples.to_a
-      batch_size = effective_batch_size
+      batch_size = Eval::GenerationClient.batch_size_for(provider, feature)
       log_progress("Processing #{all_samples.size} samples in batches of #{batch_size}")
 
       all_samples.each_slice(batch_size).with_index do |batch, batch_idx|
         log_progress("Processing batch #{batch_idx + 1}/#{(all_samples.size.to_f / batch_size).ceil}")
         process_batch(batch)
       end
-    end
-
-    # Use smaller batches for custom providers (local LLMs) to reduce context length
-    def effective_batch_size
-      eval_run.provider_config["batch_size"]&.to_i || DEFAULT_BATCH_SIZE
     end
 
     # Get JSON mode from provider config (optional override)
@@ -40,7 +34,7 @@ class Eval::Runners::CategorizationRunner < Eval::Runners::Base
       end
 
       # Get categories from first sample's context (should be shared)
-      # Symbolize keys since Provider::Openai::AutoCategorizer expects symbol keys
+      # The generation builds its prompt and schema from symbol-keyed hashes.
       categories = batch_samples.first.categories_context.map(&:deep_symbolize_keys)
 
       # Determine effective JSON mode for this batch
@@ -75,7 +69,11 @@ class Eval::Runners::CategorizationRunner < Eval::Runners::Base
     end
 
     def record_batch_results(batch_samples, categorizations, per_sample_latency)
-      batch_samples.each do |sample|
+      # A sample the generation skipped has no answer: an error, not a null that could score as right.
+      missing = batch_samples.reject { |sample| categorizations.any? { _1.transaction_id.to_s == sample.id.to_s } }
+      record_batch_errors(missing, "no answer for this sample", per_sample_latency) if missing.any?
+
+      (batch_samples - missing).each do |sample|
         # Find the categorization result for this sample
         categorization = categorizations.find { |c| c.transaction_id.to_s == sample.id.to_s }
         actual_category = categorization&.category_name

@@ -28,8 +28,17 @@
                       min: 0 %>
       <%= property_form.select :area_unit,
                       [[t(".square_feet"), "sqft"], [t(".square_meters"), "sqm"]],
-                      { label: t(".area_unit_label") } %>
+                      { label: t(".area_unit_label"), selected: property_form.object.area_value ? property_form.object.area_unit : Current.family.default_area_unit } %>
     </div>
+
+    <%= property_form.collection_select :cost_tag_id,
+                Current.family.tags.alphabetically, :id, :name,
+                { include_blank: t(".cost_tag_prompt"), label: t(".cost_tag_label") } %>
+    <p class="text-xs text-secondary"><%= t(".cost_tag_hint") %></p>
   <% end %>
 
+  <%= form.text_area :notes,
+                  label: t(".notes_label"),
+                  placeholder: t(".notes_placeholder"),
+                  rows: 4 %>
 </div>

@@ -8,7 +8,13 @@ module TradeRepublicAccount::DataHelpers
   TRANSFER_EVENT_TYPES = %w[
     PAYMENT_INBOUND PAYMENT_OUTBOUND INCOMING_TRANSFER OUTGOING_TRANSFER
     INCOMING_TRANSFER_DELEGATION OUTGOING_TRANSFER_DELEGATION
+    PAYMENT_INBOUND_SEPA_DIRECT_DEBIT PAYMENT_INBOUND_APPLE_PAY PAYMENT_INBOUND_GOOGLE_PAY
+    PAYMENT_INBOUND_CREDIT_CARD
   ].freeze
+
+  # Moves cash from the primary cash account into the PEA. Both accounts
+  # book it: an outflow on the primary side, a contribution on the PEA.
+  PEA_TRANSFER_EVENT_TYPES = %w[PEA_DEPOSIT_DEBIT].freeze
 
   class << self
     # Portfolio is the full timeline; cash is a filtered subset. Prefer portfolio
@@ -94,12 +100,25 @@ module TradeRepublicAccount::DataHelpers
     }.freeze
     OFFLINE_ISIN_REASON = "trade_republic_isin"
 
+    # Trade Republic lists crypto under pseudo-ISINs that embed the coin
+    # symbol: XF000BTC0017 is Bitcoin, XF000ETH0019 Ether. Digits pad the
+    # symbol up to the check digit.
+    CRYPTO_ISIN_PATTERN = /\AXF000(?=[A-Z0-9]{7}\z)([A-Z][A-Z0-9]*[A-Z])\d+\z/
+
     # Resolve (or create) a Security from a Trade Republic position/trade.
-    # Prefer an exact exchange ticker when the client supplied one; otherwise
-    # keep the ISIN as ticker but mark the security offline so market-data
-    # importers skip it while snapshot prices still value the holding.
+    # Crypto maps onto the shared CRYPTO:<SYMBOL> security when a crypto price
+    # provider is enabled. Otherwise prefer an exact exchange ticker when the
+    # client supplied one, else keep the ISIN as ticker but mark the security
+    # offline so market-data importers skip it while snapshot prices still
+    # value the holding.
     def resolve_security(isin, name, symbol: nil, exchange_slug: nil)
       return nil if isin.blank?
+
+      crypto_security = resolve_crypto_security(isin, name)
+      if crypto_security
+        rematch_account_from_isin!(isin, crypto_security)
+        return crypto_security
+      end
 
       usable_symbol, mic = exchange_listing_for(isin, symbol: symbol, exchange_slug: exchange_slug)
       if usable_symbol
@@ -111,11 +130,30 @@ module TradeRepublicAccount::DataHelpers
       resolve_offline_isin_security(isin, name)
     end
 
+    # Holdings and trades share this path, so both land on the same security.
+    # Without the crypto price provider a CRYPTO: security could not be priced
+    # at all; the offline ISIN keeps Trade Republic's own snapshot prices, and
+    # the rematch moves it over once the provider is enabled.
+    def resolve_crypto_security(isin, name)
+      symbol = crypto_symbol_for_isin(isin)
+      return nil if symbol.blank?
+      return nil unless Onchain::SecurityResolver.price_provider_enabled?
+
+      @crypto_securities ||= {}
+      @crypto_securities[symbol] ||= Onchain::SecurityResolver.resolve(symbol: symbol, name: name)
+    end
+
+    def crypto_symbol_for_isin(isin)
+      isin.to_s.strip.upcase[CRYPTO_ISIN_PATTERN, 1]
+    end
+
     # [symbol, mic] when Trade Republic supplied a usable exchange ticker.
     def exchange_listing_for(isin, symbol: nil, exchange_slug: nil)
       position = position_metadata_for(isin)
       symbol = symbol.to_s.presence || position&.dig(:symbol)
       exchange_slug = exchange_slug.to_s.presence || position&.dig(:exchange_slug)
+      return nil if Provider::TradeRepublicClient.bond_placeholder_listing?(symbol, exchange_slug)
+
       mic = mic_for_exchange_slug(exchange_slug)
       usable_symbol = usable_exchange_symbol(symbol, isin)
 
@@ -312,20 +350,41 @@ module TradeRepublicAccount::DataHelpers
       return unless account.holdings.where(security_id: from_security.id).exists? ||
         account.trades.where(security_id: from_security.id).exists?
 
-      rematch_holdings_from_isin!(from_security, to_security)
       account.trades.where(security_id: from_security.id).update_all(
         security_id: to_security.id,
         updated_at: Time.current
       )
+      rematch_holdings_from_isin!(from_security, to_security)
     end
 
     def rematch_holdings_from_isin!(from_security, to_security)
+      mismatched_dates = move_holdings_to_security!(account.holdings.where(security_id: from_security.id), to_security)
+      log_rematch_collisions(
+        "ISIN rematch collision kept exchange holding market values",
+        mismatched_dates,
+        from_security_id: from_security.id,
+        to_security_id: to_security.id
+      )
+    end
+
+    # Holdings are rewritten with update_columns: while trades are split across
+    # the ISIN and exchange securities, calculated history can hold negative
+    # quantities that fail validation, and the next materialization replaces
+    # these rows anyway.
+    #
+    # `provider_security_id` normally keeps the security the provider first
+    # reported, so a user can reset a remapped holding. `adopt_provider_security`
+    # replaces it when that original security was itself wrong.
+    #
+    # Returns the dates where both rows existed with different values.
+    def move_holdings_to_security!(holdings, to_security, adopt_provider_security: false)
       existing_keys = account.holdings
         .where(security_id: to_security.id)
         .pluck(:date, :currency)
         .to_set
+      mismatched_dates = []
 
-      account.holdings.where(security_id: from_security.id).find_each do |holding|
+      holdings.find_each do |holding|
         key = [ holding.date, holding.currency ]
         if existing_keys.include?(key)
           existing = account.holdings.find_by!(
@@ -333,49 +392,61 @@ module TradeRepublicAccount::DataHelpers
             date: holding.date,
             currency: holding.currency
           )
-          # Both rows are the same position after ISIN→ticker rematch (live
-          # exchange holding from HoldingsProcessor vs stale ISIN row). Keep
-          # exchange market qty/amount/price — summing would double-count.
-          # Merge provider tracking and cost basis from the ISIN row when the
-          # exchange row is missing them.
+          # Both rows are the same position after the rematch (live holding
+          # from HoldingsProcessor vs stale row). Keep the live market
+          # qty/amount/price — summing would double-count. Merge provider
+          # tracking and cost basis from the stale row when the live row is
+          # missing them.
           attrs = {}
           attrs[:external_id] = holding.external_id if existing.external_id.blank? && holding.external_id.present?
-          if existing.provider_security_id.blank?
-            attrs[:provider_security_id] = holding.provider_security_id.presence || from_security.id
+          if existing.provider_security_id.blank? && !adopt_provider_security
+            attrs[:provider_security_id] = holding.provider_security_id.presence || holding.security_id
           end
           attrs[:account_provider_id] = holding.account_provider_id if existing.account_provider_id.blank? && holding.account_provider_id.present?
-          attrs[:cost_basis] = holding.cost_basis if existing.cost_basis.blank? && holding.cost_basis.present?
-
-          if existing.qty != holding.qty || existing.amount != holding.amount
-            DebugLogEntry.capture(
-              category: "sync",
-              level: "info",
-              message: "ISIN rematch collision kept exchange holding market values",
-              source: "trade_republic",
-              family: account.family,
-              provider_key: "trade_republic",
-              account: account,
-              metadata: {
-                from_security_id: from_security.id,
-                to_security_id: to_security.id,
-                date: holding.date,
-                isin_qty: holding.qty,
-                isin_amount: holding.amount,
-                exchange_qty: existing.qty,
-                exchange_amount: existing.amount
-              }
-            )
+          if existing.cost_basis.blank? && holding.cost_basis.present?
+            attrs[:cost_basis] = holding.cost_basis
+            attrs[:cost_basis_source] = holding.cost_basis_source
+            attrs[:cost_basis_locked] = holding.cost_basis_locked
+            attrs[:cost_basis_carried] = holding.cost_basis_carried
+            attrs[:cost_basis_locked_qty] = holding.cost_basis_locked_qty
+            attrs[:cost_basis_locked_unit_cost] = holding.cost_basis_locked_unit_cost
+            attrs[:cost_basis_locked_at] = holding.cost_basis_locked_at
           end
 
-          existing.update!(attrs) if attrs.any?
+          mismatched_dates << holding.date if existing.qty != holding.qty || existing.amount != holding.amount
+
           holding.destroy!
+          existing.update_columns(attrs.merge(updated_at: Time.current)) if attrs.any?
         else
-          holding.update!(
+          provider_security_id = adopt_provider_security ? to_security.id : holding.provider_security_id.presence || holding.security_id
+          holding.update_columns(
             security_id: to_security.id,
-            provider_security_id: holding.provider_security_id.presence || from_security.id
+            provider_security_id: provider_security_id,
+            updated_at: Time.current
           )
           existing_keys << key
         end
       end
+
+      mismatched_dates
+    end
+
+    def log_rematch_collisions(message, mismatched_dates, **metadata)
+      return if mismatched_dates.empty?
+
+      DebugLogEntry.capture(
+        category: "sync",
+        level: "info",
+        message: message,
+        source: "trade_republic",
+        family: account.family,
+        provider_key: "trade_republic",
+        account: account,
+        metadata: metadata.merge(
+          collision_count: mismatched_dates.size,
+          first_date: mismatched_dates.min,
+          last_date: mismatched_dates.max
+        )
+      )
     end
 end

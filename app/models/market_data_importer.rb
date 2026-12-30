@@ -22,15 +22,50 @@ class MarketDataImporter
       return
     end
 
-    # Import all securities that aren't marked as "offline" (i.e. they're available from the provider)
-    Security.online.find_each do |security|
-      security.import_provider_prices(
-        start_date: get_first_required_price_date(security),
-        end_date: end_date,
-        clear_cache: clear_cache
-      )
+    # A security may be shared by accounts with different holding periods, or
+    # held by one family and followed by another. Merge their required ranges
+    # before calling the provider once per security.
+    account_windows = account_security_price_windows
+    windows = with_followed_windows(account_windows)
+    # Held now or within the snapshot range: only these are worth a
+    # classification ask below. A security that is only followed is not.
+    current_ids = Set.new
 
-      security.import_provider_details(clear_cache: clear_cache)
+    # When the provider's allowance runs out partway, the ones asked for last go
+    # without. So the accounts' securities come first, except that a sold one
+    # someone follows, whose window following extends to today, waits for the
+    # held ones. Those no account ever held come last.
+    first_ids = account_windows.filter_map { |id, window| id if window.end_date == windows.fetch(id).end_date }
+    [ first_ids, account_windows.keys - first_ids, windows.keys - account_windows.keys ].each do |security_ids|
+      Security.online.where(id: security_ids).find_each do |security|
+        window = windows.fetch(security.id)
+        next if snapshot? && window.end_date < default_start_date
+
+        account_window = account_windows[security.id]
+        current_ids << security.id if account_window && !(snapshot? && account_window.end_date < default_start_date)
+
+        security.import_provider_prices(
+          start_date: snapshot? ? [ window.start_date, default_start_date ].max : window.start_date,
+          end_date: window.end_date,
+          clear_cache: clear_cache
+        )
+      end
+    end
+
+    # Details are metadata rather than prices, and import_provider_details skips
+    # the provider once a security has them, so every online security keeps them.
+    #
+    # Classification and a fund's holdings are asked only for securities an
+    # account needs prices for in the loop above: held now, or traded within the
+    # snapshot range. This loop also reaches rows nobody holds (created by a
+    # search and never traded, only followed, or sold long ago), and each ask
+    # costs a provider request --
+    # one of EODHD's 20 a day. A security that is later bought is asked by the
+    # account importer.
+    Security.online.find_each do |security|
+      # See Account::MarketDataImporter: one request carries both answers.
+      held = current_ids.include?(security.id)
+      security.import_provider_details(clear_cache: clear_cache, include_classification: held, include_constituents: held)
     end
   end
 
@@ -56,6 +91,31 @@ class MarketDataImporter
 
   private
     attr_reader :mode, :clear_cache
+
+    def required_security_price_windows
+      with_followed_windows(account_security_price_windows)
+    end
+
+    def with_followed_windows(account_windows)
+      followed_windows = Security::Price::FollowedWindows.new(today: end_date).to_h
+
+      account_windows.merge(followed_windows) { |_security_id, account_window, followed_window| account_window.merge(followed_window) }
+    end
+
+    def account_security_price_windows
+      windows = {}
+      # Account status does not close a position; retained holdings still count.
+      accounts_with_securities = Account.where(id: Holding.select(:account_id))
+        .or(Account.where(id: Entry.where(entryable_type: "Trade").select(:account_id)))
+
+      accounts_with_securities.find_each do |account|
+        Security::Price::ImportWindows.new(account, today: end_date).to_h.each do |security_id, window|
+          windows[security_id] = window.merge(windows[security_id])
+        end
+      end
+
+      windows
+    end
 
     def snapshot?
       mode.to_sym == :snapshot
@@ -109,16 +169,20 @@ class MarketDataImporter
         pair_dates[key] = [ pair_dates[key], chosen_date ].compact.min
       end
 
+      # 3. LOT COST PAIRS – a cost the user saved for a lot keeps its currency when
+      # the account changes its own, and converts at the day the lot was acquired.
+      HoldingLot.where.not(manual_total_cost: nil).joins(:account, :source_entry)
+                .where("holding_lots.manual_total_cost_currency <> accounts.currency")
+                .group("holding_lots.manual_total_cost_currency", "accounts.currency")
+                .minimum("entries.date")
+                .each do |key, date|
+        pair_dates[key] = [ pair_dates[key], date ].compact.min
+      end
+
       # Convert to array of hashes for ease of use
       pair_dates.map do |(source, target), date|
         { source: source, target: target, start_date: date }
       end
-    end
-
-    def get_first_required_price_date(security)
-      return default_start_date if snapshot?
-
-      Trade.with_entry.where(security: security).minimum(:date) || default_start_date
     end
 
     # An approximation that grabs more than we likely need, but simplifies the logic
@@ -146,4 +210,9 @@ class MarketDataImporter
 
       mode.to_sym
     end
+
+    # The windows and pairs import_security_prices and import_exchange_rates
+    # request, and the last date they request; MarketDataResetJob deletes only
+    # those before re-importing.
+    public :required_security_price_windows, :required_exchange_rate_pairs, :end_date
 end
