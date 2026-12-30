@@ -3,14 +3,16 @@
 <div class="relative" data-controller="select <%= "list-filter" if searchable %> form-dropdown" data-select-menu-placement-value="<%= menu_placement %>" data-action="dropdown:select->form-dropdown#onSelect">
   <div class="form-field <%= options[:container_class] %>">
     <div class="form-field__body">
-        <%= form.label method, options[:label], class: "form-field__label", id: "#{method}_label" if options[:label].present? %>
-        <%= form.hidden_field method,
-            value: @selected_value,
-            data: {
-              "form-dropdown-target": "input",
-              "auto-submit-target": "auto",
-              **(options.dig(:html_options, :data) || {})
-            } %>
+        <%= form.label method, options[:label], class: "form-field__label", id: label_id if options[:label].present? %>
+        <% unless disabled? %>
+          <%= form.hidden_field method,
+              value: @selected_value,
+              data: {
+                "form-dropdown-target": "input",
+                "auto-submit-target": "auto",
+                **(options.dig(:html_options, :data) || {})
+              } %>
+        <% end %>
         <%# `aria-expanded` reflects MENU open/closed state — managed by the
             select controller's openMenu/close. Init as "false"; previously
             this incorrectly mirrored whether a value was selected.
@@ -20,15 +22,23 @@
             value>" — referencing only the label would override the
             button's text node and suppress the current value. %>
         <button type="button"
-                id="<%= method %>_trigger"
+                id="<%= trigger_id %>"
                 class="form-field__input w-full"
+                <%= "disabled" if disabled? %>
                 data-select-target="button"
                 data-action="click->select#toggle focus->select#handleButtonFocus"
                 aria-haspopup="listbox"
                 aria-expanded="false"
                 tabindex="0"
-                <%= "aria-labelledby=\"#{method}_label #{method}_trigger\"".html_safe if options[:label].present? %>>
-          <%= selected_item&.dig(:label) || @placeholder %>
+                <%= tag.attributes(aria: { labelledby: "#{label_id} #{trigger_id}" }) if options[:label].present? %>>
+          <% if trigger_logo? %>
+            <span class="flex items-center gap-2 min-w-0">
+              <%= logo_markup(selected_item) %>
+              <span class="truncate"><%= selected_item[:label] %></span>
+            </span>
+          <% else %>
+            <%= selected_item&.dig(:label) || @placeholder %>
+          <% end %>
         </button>
     </div>
   </div>
@@ -37,60 +47,56 @@
       <div class="flex items-center bg-container rounded-lg mb-1 focus-ring-within transition-shadow">
         <%= render DS::SearchInput.new(
           variant: :embedded,
+          class: "flex-1 min-w-0",
           placeholder: t("helpers.select.search_placeholder"),
+          aria: { controls: listbox_id },
           data: {
             list_filter_target: "input",
-            action: "input->list-filter#filter input->select#syncTabindex"
+            action: "input->list-filter#filter input->select#updateRowNames input->select#syncTabindex input->select#highlightTopMatch focus->select#highlightTopMatch"
           }
         ) %>
       </div>
     <% end %>
     <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto"
+          <%= tag.attributes(id: listbox_id) if searchable %>
           role="listbox" tabindex="-1">
-      <% items.each do |item| %>
+      <% items.each_with_index do |item, index| %>
         <% is_selected = item[:value] == selected_value %>
-        <% obj = item[:object] %>
+        <% is_child = child?(item) %>
 
         <%# Options use tabindex="-1" always — keyboard focus is managed
             programmatically so listbox items never appear in the Tab
             sequence and skip past the trigger to the next form field. %>
         <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover <%= "bg-container-inset" if is_selected %>"
+              <%= tag.attributes(id: "#{listbox_id}_#{index}") if searchable %>
               role="option"
               tabindex="-1"
               aria-selected="<%= is_selected %>"
               data-select-target="option"
               data-action="click->select#select"
               data-value="<%= item[:value] %>"
+              <%= tag.attributes(data: { parent_value: item[:object].parent_id }) if is_child %>
               data-filter-name="<%= item[:label] %>">
 
-          <span class="check-icon <%= "hidden" unless is_selected %>">
+          <span class="check-icon w-5 shrink-0 <%= "invisible" unless is_selected %>">
             <%= helpers.icon("check") %>
           </span>
 
+          <% if is_child %>
+            <%= helpers.icon("corner-down-right", size: "sm") %>
+          <% end %>
+
           <% case variant %>
           <% when :simple %>
-            <%= item[:label] %>
+            <%= row_name(item) %>
 
           <% when :logo %>
-            <% unless item[:value].nil? %>
-              <% if logo_for(item) %>
-                <%= image_tag logo_for(item),
-                      class: "w-6 h-6 rounded-full border border-secondary",
-                      loading: "lazy" %>
-              <% else %>
-                <%= render DS::FilledIcon.new(
-                      variant: :text,
-                      text: item[:label],
-                      size: "sm",
-                      rounded: true
-                    ) %>
-              <% end %>
-            <% end %>
-            <%= item[:label] %>
+            <%= logo_markup(item) unless item[:value].nil? %>
+            <%= row_name(item) %>
 
           <% when :badge %>
             <% hex_color = color_for(item) %>
-            <span class="flex items-center gap-2 text-sm font-medium rounded-full px-3 py-1 border truncate"
+            <span class="flex items-center gap-2 text-sm font-medium rounded-full px-3 py-1 border min-w-0"
                   style="
                     background-color: color-mix(in oklab, <%= hex_color %> 10%, transparent);
                     border-color: color-mix(in oklab, <%= hex_color %> 20%, transparent);
@@ -98,9 +104,9 @@
               <% if icon_for(item) %>
                 <%= helpers.icon icon_for(item), size: "sm", color: "current" %>
               <% else %>
-                <span class="size-1.5 rounded-full" style="background-color: <%= hex_color %>;"></span>
+                <span class="size-1.5 shrink-0 rounded-full" style="background-color: <%= hex_color %>;"></span>
               <% end %>
-              <%= item[:label] %>
+              <span class="min-w-0 wrap-break-word"><%= row_name(item) %></span>
             </span>
           <% end %>
         </div>

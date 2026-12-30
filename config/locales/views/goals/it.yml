@@ -76,7 +76,6 @@ it:
       success: Obiettivo aggiornato.
     destroy:
       success: Obiettivo eliminato.
-      archive_first: Archivia l'obiettivo prima di eliminarlo.
     pause:
       success: Obiettivo messo in pausa.
       invalid_transition: L'obiettivo non può essere messo in pausa dal suo stato attuale.
@@ -103,7 +102,7 @@ it:
       archive: Archivia
       unarchive: Ripristina
       reopen: Riapri obiettivo
-      delete: Elimina definitivamente
+      delete: Elimina
       record_pledge_cta: Registra impegno
       pledge_just_transferred: Registra un trasferimento effettuato
       pledge_just_saved: Registra denaro messo da parte
@@ -145,6 +144,12 @@ it:
         of_target: dell'obiettivo
         market_value: "Valore di mercato %{amount}"
         aria_label: "Obiettivo %{percent}%% completato. %{amount} di %{target} risparmiati."
+        basis:
+          balance: Conta ciò che valgono oggi i conti
+          contributions: Conta solo ciò che hai versato
+        basis_at_completion:
+          balance: Ha contato ciò che valevano i conti al completamento dell'obiettivo
+          contributions: Ha contato solo ciò che avevi versato al completamento dell'obiettivo
       projection:
         heading: Proiezione
         legend_saved: Risparmiato
@@ -160,6 +165,8 @@ it:
         tooltip_projected: "Proiettato: %{amount}"
         tooltip_saved: "Risparmiato: %{amount}"
         tooltip_target_relation: "%{percent}%% di %{target} obiettivo"
+        target_label: "Obiettivo · %{amount}"
+        shortfall_label: "Mancano %{amount}"
       catch_up:
         title: "Risparmia %{amount}/mese in più per recuperare"
         body: "Ritmo attuale %{avg}/mese · necessario %{required}/mese per raggiungere l'obiettivo."
@@ -171,6 +178,9 @@ it:
       confirm_archive_title: Archiviare questo obiettivo?
       confirm_archive_body: Gli obiettivi archiviati scompaiono dalla lista principale. Puoi ripristinarli in seguito.
       confirm_archive_cta: Archivia
+      confirm_delete_title: "Eliminare questo obiettivo?"
+      confirm_delete_body: "%{name} e la sua cronologia dei versamenti vengono eliminati definitivamente. I conti collegati, i saldi e le transazioni non vengono toccati. Per conservarlo come traccia, archivialo invece."
+      confirm_delete_cta: "Elimina obiettivo"
       paused_banner:
         title: Questo obiettivo è in pausa
         body: Riprendi per continuare a monitorare i tuoi progressi.
@@ -265,9 +275,10 @@ it:
         notes_placeholder: Un promemoria per te in futuro…
         funding_accounts: Conti di finanziamento
         funding_accounts_hint: Il saldo di questo obiettivo è il saldo di questi conti.
-        whole_balance: Saldo intero
+        whole_balance: "Vuoto: tutto il saldo"
         earmark_for: Accantona un importo per %{account}
         earmark_hint: Lascia vuoto un importo per dedicare l'intero saldo di quel conto.
+        progress_basis: Cosa conta per questo obiettivo
       subtypes:
         checking: Conto corrente
         savings: Risparmio
@@ -275,3 +286,11 @@ it:
         cd: CD
         money_market: Mercato monetario
         other: Altro
+      progress_basis_locked: I progressi di questo obiettivo sono stati congelati al completamento. Riaprilo o ripristinalo per cambiare cosa conta.
+      progress_bases:
+        balance:
+          label: Ciò che valgono oggi i conti
+          hint: Valore di mercato. Guadagni e perdite degli investimenti contano per l'obiettivo.
+        contributions:
+          label: Solo ciò che ho versato
+          hint: Contributi netti. Guadagni e perdite di mercato restano esclusi.

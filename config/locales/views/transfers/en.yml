@@ -5,6 +5,7 @@ en:
       success: Transfer created
       exchange_rate_unavailable: Exchange rate unavailable for selected currencies and date
       date_invalid: is invalid
+      stale_form: This form was already submitted with different details. Please refresh the page and try again.
     destroy:
       success: Transfer removed
     form:
@@ -32,6 +33,10 @@ en:
         transactions.
       delete_title: Remove transfer?
       details: Details
+      investment_contribution_subtitle: Count this transfer as spending in budgets and
+        reports. Turn it off when the brokerage or crypto account only converts the
+        money into another currency.
+      investment_contribution_title: Investment contribution
       mark_recurring: Mark as recurring
       mark_recurring_subtitle: Track this transfer as a recurring pattern in the upcoming
         feed and recurring page.
@@ -44,6 +49,7 @@ en:
       to: To
       date: Date
       transfer_amount: Transfer amount
+      transaction: Transaction
       total: Total
       bank_charges: Bank Charges
       source_fee: Source fee
@@ -51,4 +57,6 @@ en:
       category: Category
       uncategorized: Uncategorized
     update:
+      busy: This transfer is being updated elsewhere, so nothing was saved. Please try again.
+      removed: This transfer was replaced or removed, so your changes weren't saved.
       success: Transfer updated

@@ -19,25 +19,45 @@
 #   ) %>
 #
 class ProviderSyncSummary < ViewComponent::Base
-  attr_reader :stats, :provider_item, :institutions_count, :activities_pending
+  attr_reader :stats, :provider_item, :institutions_count, :activities_pending, :show_account_details, :show_account_counts, :connection_errors
 
   # @param stats [Hash] The sync statistics hash from sync.sync_stats
   # @param provider_item [Object] The provider item (must respond to last_synced_at)
   # @param institutions_count [Integer, nil] Optional count of connected institutions
   # @param activities_pending [Boolean] Whether activities are still being fetched in background
-  def initialize(stats:, provider_item:, institutions_count: nil, activities_pending: false)
+  # @param show_account_details [Boolean] Whether the viewer may see every account on
+  #   the connection. The detail lists name accounts and transactions from the last
+  #   sync, so a member shared only some of them gets the counts without the names
+  #   (#3630).
+  # @param show_account_counts [Boolean] Whether the viewer may see the connection's
+  #   account counts. False hides the Accounts section and the sync's figures
+  #   (transactions, holdings, trades and health), which are totals over every
+  #   account; a rate limit, the connection's own errors and the
+  #   activities-pending indicator still show.
+  # @param connection_errors [Array<String>] The connection's own sync errors,
+  #   shown in place of the stats' errors. Every viewer learns of them, but
+  #   their messages can name or count accounts, so a viewer without
+  #   show_account_details gets a generic label instead.
+  def initialize(stats:, provider_item:, institutions_count: nil, activities_pending: false, show_account_details: true, show_account_counts: true, connection_errors: [])
     @stats = stats || {}
     @provider_item = provider_item
     @institutions_count = institutions_count
     @activities_pending = activities_pending
+    @show_account_details = show_account_details
+    @show_account_counts = show_account_counts
+    @connection_errors = connection_errors
   end
 
   def activities_pending?
     @activities_pending
   end
 
+  # A viewer who may not see the counts gets the panel only when it has
+  # something else to show them.
   def render?
-    stats.present?
+    return false unless stats.present? || connection_errors.any?
+
+    show_account_counts || rate_limited? || activities_pending? || connection_errors.any?
   end
 
   # Account statistics
@@ -71,12 +91,12 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_transaction_stats?
-    stats.key?("tx_seen") || stats.key?("tx_imported") || stats.key?("tx_updated")
+    show_account_counts && (stats.key?("tx_seen") || stats.key?("tx_imported") || stats.key?("tx_updated"))
   end
 
   # Skip statistics (protected entries not overwritten)
   def has_skipped_entries?
-    tx_skipped > 0
+    show_account_counts && tx_skipped > 0
   end
 
   def skip_summary
@@ -84,6 +104,7 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def skip_details
+    return [] unless show_account_details
     stats["skip_details"] || []
   end
 
@@ -97,7 +118,7 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_holdings_stats?
-    stats.key?("holdings_found") || stats.key?("holdings_processed")
+    show_account_counts && (stats.key?("holdings_found") || stats.key?("holdings_processed"))
   end
 
   def holdings_label_key
@@ -118,7 +139,7 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_trades_stats?
-    stats.key?("trades_imported") || stats.key?("trades_skipped")
+    show_account_counts && (stats.key?("trades_imported") || stats.key?("trades_skipped"))
   end
 
   # Returns the CSS color class for a data quality detail severity
@@ -148,7 +169,7 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def total_errors
-    stats["total_errors"].to_i
+    connection_errors.any? ? connection_errors.size : stats["total_errors"].to_i
   end
 
   def import_started?
@@ -156,10 +177,12 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_errors?
-    total_errors > 0
+    connection_errors.any? || (show_account_counts && total_errors > 0)
   end
 
   def error_details
+    return connection_errors.map { |message| { "message" => show_account_details ? message : t("provider_sync_summary.health.sync_failed") } } if connection_errors.any?
+    return [] unless show_account_details
     stats["errors"] || []
   end
 
@@ -173,10 +196,11 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_stale_pending?
-    stale_pending_excluded > 0
+    show_account_counts && stale_pending_excluded > 0
   end
 
   def stale_pending_details
+    return [] unless show_account_details
     stats["stale_pending_details"] || []
   end
 
@@ -186,10 +210,11 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_stale_unmatched_pending?
-    stale_unmatched_pending > 0
+    show_account_counts && stale_unmatched_pending > 0
   end
 
   def stale_unmatched_details
+    return [] unless show_account_details
     stats["stale_unmatched_details"] || []
   end
 
@@ -199,10 +224,11 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_pending_reconciled?
-    pending_reconciled > 0
+    show_account_counts && pending_reconciled > 0
   end
 
   def pending_reconciled_details
+    return [] unless show_account_details
     stats["pending_reconciled_details"] || []
   end
 
@@ -212,10 +238,11 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_duplicate_suggestions_created?
-    duplicate_suggestions_created > 0
+    show_account_counts && duplicate_suggestions_created > 0
   end
 
   def duplicate_suggestions_details
+    return [] unless show_account_details
     stats["duplicate_suggestions_details"] || []
   end
 
@@ -229,11 +256,12 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def data_quality_details
+    return [] unless show_account_details
     stats["data_quality_details"] || []
   end
 
   def has_data_quality_issues?
-    data_warnings > 0 || notices > 0 || data_quality_details.any?
+    show_account_counts && (data_warnings > 0 || notices > 0 || data_quality_details.any?)
   end
 
   # Last sync time

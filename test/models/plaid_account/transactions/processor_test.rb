@@ -41,13 +41,17 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty family.categories
 
     @plaid_account.update!(raw_transactions_payload: {
-      added: [ { "transaction_id" => "123" } ],
+      added: [ {
+        "transaction_id" => "123",
+        "merchant_name" => "Burger place",
+        "amount" => 12,
+        "date" => Date.current,
+        "iso_currency_code" => "USD",
+        "personal_finance_category" => { "detailed" => "FOOD_AND_DRINK_FAST_FOOD" }
+      } ],
       modified: [],
       removed: []
     })
-
-    # Isolate category behavior from entry processing
-    PlaidEntry::Processor.any_instance.stubs(:process)
 
     processor = PlaidAccount::Transactions::Processor.new(@plaid_account)
 
@@ -56,6 +60,60 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     end
 
     assert_empty family.categories.reload
+    assert_nil @plaid_account.current_account.entries.find_by!(external_id: "123").transaction.category
+  end
+
+  test "removes imported transactions that plaid retracts" do
+    account = @plaid_account.current_account
+    retracted_id = "retracted_by_plaid"
+
+    Account::ProviderImportAdapter.new(account).import_transaction(
+      external_id: retracted_id,
+      amount: 100,
+      currency: "USD",
+      date: Date.current,
+      name: "Retracted",
+      source: PlaidEntry::Processor::SOURCE
+    )
+
+    # The import path does not set plaid_id, so a lookup on it alone finds nothing.
+    assert_nil account.entries.find_by(external_id: retracted_id).plaid_id
+
+    @plaid_account.update!(raw_transactions_payload: {
+      added: [],
+      modified: [],
+      removed: [ { "transaction_id" => retracted_id } ]
+    })
+
+    assert_difference [ "Entry.count", "Transaction.count" ], -1 do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
+    assert_nil account.entries.find_by(external_id: retracted_id)
+  end
+
+  test "leaves another provider's entry with the same external id alone" do
+    account = @plaid_account.current_account
+    shared_id = "shared_external_id"
+
+    Account::ProviderImportAdapter.new(account).import_transaction(
+      external_id: shared_id,
+      amount: 100,
+      currency: "USD",
+      date: Date.current,
+      name: "Not from Plaid",
+      source: "simplefin"
+    )
+
+    @plaid_account.update!(raw_transactions_payload: {
+      added: [],
+      modified: [],
+      removed: [ { "transaction_id" => shared_id } ]
+    })
+
+    assert_no_difference "Entry.count" do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
   end
 
   test "removes transactions no longer in plaid" do

@@ -1,13 +1,28 @@
 class Assistant::Responder
   ToolCallLimitError = Class.new(StandardError)
   EmptyResponseError = Class.new(StandardError)
-  DEFAULT_MAX_TOOL_CALL_ITERATIONS = 5
+  # Rounds, not calls: parallel calls in one round count once. Eight covers a
+  # taxonomy lookup, a target lookup, an action, one hint-corrected retry, a
+  # verification read and a summary, with margin. Override with
+  # ASSISTANT_MAX_TOOL_CALL_ITERATIONS (low-resource hosts may want 2).
+  DEFAULT_MAX_TOOL_CALL_ITERATIONS = 8
 
-  def initialize(message:, instructions:, function_tool_caller:, llm:)
+  # Splits in-flight function results into tool rounds, in order. #respond
+  # tags each result with the :round that produced it; providers that rebuild
+  # the in-flight history replay one tool-call message plus its results per
+  # round, so every follow-up request extends the previous one instead of
+  # rewriting it. Results without a :round tag form a single round.
+  def self.group_by_round(function_results)
+    function_results.chunk_while { |a, b| a[:round] == b[:round] }.to_a
+  end
+
+  # reply: the id the reply has at its model host's gate (AssistantMessage#gate_id).
+  def initialize(message:, instructions:, function_tool_caller:, llm:, reply: nil)
     @message = message
     @instructions = instructions
     @function_tool_caller = function_tool_caller
     @llm = llm
+    @reply = reply
   end
 
   def on(event_name, &block)
@@ -29,16 +44,26 @@ class Assistant::Responder
 
       function_tool_calls = function_tool_caller.fulfill_requests(response.function_requests)
       function_results = function_tool_calls.map(&:to_result)
-      in_flight_function_results.concat(function_results)
+      # Tag each result with its round; see .group_by_round.
+      in_flight_function_results.concat(function_results.map { |result| result.merge(round: iteration) })
 
       emit(:response, {
         id: response.id,
         function_tool_calls: function_tool_calls
       })
 
+      # On the final permitted round the follow-up request forbids further
+      # tool calls via tool_choice, so the model must answer in text with
+      # whatever it has gathered instead of the turn dying in
+      # ToolCallLimitError. The real tool definitions stay in the request —
+      # Anthropic rejects messages containing tool blocks when no tools are
+      # defined, so dropping the tool list is not an option.
+      final_round = iteration == max_tool_call_iterations
+
       response, response_has_text = request_response(
         function_results: provider_preserves_response_context? ? function_results : in_flight_function_results.dup,
-        previous_response_id: response.id
+        previous_response_id: response.id,
+        tool_choice: final_round ? :none : nil
       )
       any_response_has_text ||= response_has_text
     end
@@ -49,22 +74,35 @@ class Assistant::Responder
   end
 
   private
-    attr_reader :message, :instructions, :function_tool_caller, :llm
+    attr_reader :message, :instructions, :function_tool_caller, :llm, :reply
 
-    def request_response(function_results: [], previous_response_id: nil)
+    def request_response(function_results: [], previous_response_id: nil, tool_choice: nil)
       response_has_text = false
 
+      leading_whitespace = +""
+
       streamer = proc do |chunk|
-        if chunk.type == "output_text" && chunk.data.present?
-          response_has_text = true
-          emit(:output_text, chunk.data)
+        # A whitespace-only chunk is real text (OpenAI streams the space before a number as its own chunk),
+        # but a message cannot be saved with whitespace-only content, so hold leading whitespace back
+        # until the first non-blank chunk arrives and emit it together with that chunk.
+        if chunk.type == "output_text" && !chunk.data.to_s.empty?
+          if response_has_text
+            emit(:output_text, chunk.data)
+          elsif chunk.data.blank?
+            leading_whitespace << chunk.data
+          else
+            response_has_text = true
+            emit(:output_text, leading_whitespace + chunk.data)
+            leading_whitespace = +""
+          end
         end
       end
 
       response = get_llm_response(
         streamer: streamer,
         function_results: function_results,
-        previous_response_id: previous_response_id
+        previous_response_id: previous_response_id,
+        tool_choice: tool_choice
       )
 
       response_has_text ||= response.messages.any? { |response_message| response_message.output_text.present? }
@@ -82,21 +120,25 @@ class Assistant::Responder
       DEFAULT_MAX_TOOL_CALL_ITERATIONS
     end
 
-    def get_llm_response(streamer:, function_results: [], previous_response_id: nil)
-      response = llm.chat_response(
-        message.content,
-        model: message.ai_model,
-        instructions: instructions,
-        functions: function_tool_caller.function_definitions,
-        function_results: function_results,
-        messages: openai_messages_payload,
-        conversation_history: chat_message_records,
-        streamer: streamer,
-        previous_response_id: previous_response_id,
-        session_id: chat_session_id,
-        user_identifier: chat_user_identifier,
-        family: message.chat&.user&.family
-      )
+    def get_llm_response(streamer:, function_results: [], previous_response_id: nil, tool_choice: nil)
+      Usage.capture("ai_assistant_served_daily")
+      response = Ai::Sequencer.hold_for_chat(chat_endpoint, user: chat&.user, reply:, on_place: ->(waited) { emit(:request, waited) }) do
+        llm.chat_response(
+          message.content,
+          model: message.ai_model,
+          instructions: instructions,
+          functions: function_tool_caller.function_definitions,
+          function_results: function_results,
+          tool_choice: tool_choice,
+          messages: openai_messages_payload,
+          conversation_history: chat_message_records,
+          streamer: streamer,
+          previous_response_id: previous_response_id,
+          session_id: chat_session_id,
+          user_identifier: chat_user_identifier,
+          family: message.chat&.user&.family
+        )
+      end
 
       unless response.success?
         raise response.error
@@ -125,6 +167,12 @@ class Assistant::Responder
 
     def chat
       @chat ||= message.chat
+    end
+
+    def chat_endpoint
+      return @chat_endpoint if defined?(@chat_endpoint)
+
+      @chat_endpoint = Ai::Sequencer.chat_endpoint(chat&.user)
     end
 
     # Memoized fetch — both `chat_message_records` and `openai_messages_payload`
@@ -179,7 +227,6 @@ class Assistant::Responder
             messages << {
               role: "tool",
               tool_call_id: fn_result[:call_id],
-              name: fn_result[:name],
               content: content
             }
           end
