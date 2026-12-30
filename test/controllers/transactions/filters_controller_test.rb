@@ -24,6 +24,15 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[accounts][]'][value='#{account.name}'][checked]"
   end
 
+  test "preserves a selected buy or sell filter when no cash transaction matches" do
+    get filters_transactions_url(q: { activity_types: [ "Buy" ] }),
+        headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    assert_select "input[name='q[activity_types][]'][value='Buy'][checked]"
+    assert_select "input[name='q[activity_types][]'][value='Sell']", count: 0
+  end
+
   test "groups subcategories immediately after their parent in the category filter" do
     get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
     assert_response :success

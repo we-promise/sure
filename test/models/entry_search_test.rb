@@ -33,6 +33,25 @@ class EntrySearchTest < ActiveSupport::TestCase
     assert_not_includes result_ids, valuation.id
   end
 
+  test "activity types find transactions and trades and combine with category and date" do
+    account = accounts(:investment)
+    date = Date.current
+    category = categories(:income)
+    sale = create_transaction(account: account, category: category, date: date)
+    sale.transaction.update!(investment_activity_label: "Sell")
+    dividend = create_transaction(account: account, category: category, date: date)
+    dividend.transaction.update!(investment_activity_label: "Dividend")
+    trade = create_trade(securities(:aapl), account: account, qty: -1, price: 100, date: date)
+    create_trade(securities(:aapl), account: account, qty: -1, price: 100, date: date.yesterday)
+    create_valuation(account: account, date: date)
+
+    filters = { activity_types: [ "Sell" ], start_date: date.to_s }
+    assert_equal [ sale.id, trade.id ].sort, account.entries.search(filters, @family).pluck(:id).sort
+
+    filters[:categories] = [ category.name ]
+    assert_equal [ sale.id ], account.entries.search(filters, @family).pluck(:id)
+  end
+
   test "type filter excludes non-Transaction entries" do
     expense = create_transaction(account: @account, amount: 100, kind: "standard")
     valuation = create_valuation(account: @account)

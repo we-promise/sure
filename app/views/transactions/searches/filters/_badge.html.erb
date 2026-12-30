@@ -36,6 +36,11 @@
                                           end %>"></div>
       <p><%= t(".#{param_value.downcase}") %></p>
     </div>
+  <% elsif param_key == "activity_types" %>
+    <div class="flex items-center gap-2 px-1">
+      <%= icon TransactionsHelper::ACTIVITY_TYPE_FILTER_ICON, size: "sm" %>
+      <p><%= investment_activity_label_name(param_value) %></p>
+    </div>
   <% elsif param_key == "status" %>
     <div class="flex items-center gap-2 px-1">
       <%= icon(param_value.downcase == "pending" ? "clock" : "check", size: "sm") %>

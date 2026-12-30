@@ -8,7 +8,7 @@
 <%= turbo_frame_tag dom_id(entry) do %>
   <%= turbo_frame_tag dom_id(valuation) do %>
     <div class="p-3 lg:p-4 grid grid-cols-12 items-center text-primary text-sm font-medium [html[data-layout-animating]_&:not(:has([aria-expanded=true])):not(:has([role=tooltip]:not(.hidden)))]:[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(18)]">
-      <div class="col-span-8 flex items-center gap-3 lg:gap-4">
+      <div class="col-span-8 lg:[.investment-activity_&]:col-span-4 flex items-center gap-3 lg:gap-4">
         <%= check_box_tag dom_id(entry, "selection"),
                         class: "checkbox checkbox--light hidden lg:block",
                         data: { id: entry.id, entry_type: entry.entryable_type, "bulk-select-target": "row", action: "bulk-select#toggleRowSelection", checkbox_toggle_target: "selectionEntry" } %>
@@ -27,7 +27,7 @@
         </div>
       </div>
 
-      <div class="col-span-4 justify-self-end">
+      <div class="col-span-4 lg:[.investment-activity_&]:col-start-10 lg:[.investment-activity_&]:col-span-3 justify-self-end">
         <%= tag.p format_money(entry.amount_money), class: "font-bold text-sm text-primary privacy-sensitive" %>
       </div>
     </div>

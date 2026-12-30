@@ -113,6 +113,11 @@ export default class extends Controller {
         // Update local state and badge
         this.currentLabelValue = label
         this.close()
+
+        const activityTypes = new URLSearchParams(window.location.search).getAll("q[activity_types][]")
+        if (activityTypes.length > 0 && !activityTypes.includes(label)) {
+          Turbo.visit(window.location.href, { action: "replace" })
+        }
       } else {
         console.error("Failed to update activity label:", response.status)
       }

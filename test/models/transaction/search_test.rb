@@ -13,6 +13,24 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     @family.accounts.each { |account| account.entries.delete_all }
   end
 
+  test "activity types match any selected label and combine with category" do
+    account = accounts(:investment)
+    category = categories(:income)
+    sale = create_transaction(account: account, category: category)
+    sale.transaction.update!(investment_activity_label: "Sell")
+    dividend = create_transaction(account: account, category: category)
+    dividend.transaction.update!(investment_activity_label: "Dividend")
+    fee = create_transaction(account: account, category: category)
+    fee.transaction.update!(investment_activity_label: "Fee")
+    other_sale = create_transaction(account: account)
+    other_sale.transaction.update!(investment_activity_label: "Sell")
+
+    filters = { activity_types: [ "Sell", "Dividend" ], categories: [ category.name ] }
+    results = Transaction::Search.new(@family, filters: filters).transactions_scope
+
+    assert_equal [ sale.entryable_id, dividend.entryable_id ].sort, results.pluck(:id).sort
+  end
+
   test "search filters by transaction types using kind enum" do
     # Create different types of transactions using the helper method
     standard_entry = create_transaction(

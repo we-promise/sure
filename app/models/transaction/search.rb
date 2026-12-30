@@ -183,6 +183,7 @@ class Transaction::Search
   attribute :amount, :string
   attribute :amount_operator, :string
   attribute :types, array: true
+  attribute :activity_types, array: true
   attribute :status, array: true
   attribute :reconcile_status, array: true
   attribute :accounts, array: true
@@ -247,6 +248,7 @@ class Transaction::Search
       query = apply_active_accounts_filter(query, active_accounts_only)
       query = self.class.apply_category_filter(query, categories, family)
       query = self.class.apply_type_filter(query, types)
+      query = query.where(investment_activity_label: activity_types) if activity_types.present?
       query = apply_status_filter(query, status)
       query = self.class.apply_reconcile_status_filter(query, reconcile_status, family)
       query = self.class.apply_merchant_filter(query, merchants)

@@ -36,6 +36,7 @@ module AccountsHelper
   def account_activity_excluded_filters(account)
     excluded = %w[account_filter attachment_filter]
     excluded << "reconcile_status_filter" unless account.manual?
+    excluded << "activity_type_filter" unless account.supports_trades?
     excluded
   end
 

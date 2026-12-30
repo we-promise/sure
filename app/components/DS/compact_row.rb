@@ -32,15 +32,17 @@ class DS::CompactRow < DesignSystemComponent
   renders_one :date
   renders_one :primary
   renders_one :notes
+  renders_one :activity_type
   renders_one :category
   renders_one :labels
   renders_one :amount
   renders_one :balance
 
-  def initialize(show_date: false, show_balance: false, show_notes: true, muted: false, indent: false, header: false, data: {}, density: :comfortable, class: nil)
+  def initialize(show_date: false, show_balance: false, show_notes: true, show_activity_type: false, muted: false, indent: false, header: false, data: {}, density: :comfortable, class: nil)
     @show_date = show_date
     @show_balance = show_balance
     @show_notes = show_notes
+    @show_activity_type = show_activity_type
     @muted = muted
     @indent = indent
     @header = header
@@ -98,6 +100,12 @@ class DS::CompactRow < DesignSystemComponent
           <% else %>
             <span class="text-secondary opacity-40 text-sm">—</span>
           <% end %>
+        </div>
+      <% end %>
+
+      <% if @show_activity_type %>
+        <div role="<%= cell_role %>" class="hidden @3xl/compact-table:flex w-28 shrink-0 items-center">
+          <%= activity_type %>
         </div>
       <% end %>
 

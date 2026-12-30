@@ -1,4 +1,5 @@
 <%# locals: (transactions:, projected_recurring:, q:, pagy:) %>
+<% show_activity_type = transactions_activity_type_available? %>
 <div id="transactions"
   data-controller="bulk-select checkbox-toggle drag-and-drop-import"
   data-bulk-select-singular-label-value="<%= t("transactions.list.transaction") %>"
@@ -25,7 +26,7 @@
       <% if @transactions.any? %>
         <div class="bg-container-inset rounded-xl px-2 py-2 mb-2">
           <% if @group_by_date == false %>
-            <%= render DS::CompactRow.new(header: true, show_date: true, show_notes: Current.user.transactions_show_notes?) do |row| %>
+            <%= render DS::CompactRow.new(header: true, show_activity_type: show_activity_type, show_date: true, show_notes: Current.user.transactions_show_notes?) do |row| %>
               <% row.with_checkbox do %>
                 <%= check_box_tag "selection_entry",
                     class: "checkbox checkbox--light hidden @3xl/compact-table:block",
@@ -37,12 +38,13 @@
               <% row.with_date { t("transactions.show.date_label") } %>
               <% row.with_primary { t("transactions.list.transaction") } %>
               <% row.with_notes { t("transactions.show.notes") } if Current.user.transactions_show_notes? %>
+              <% row.with_activity_type { t("transactions.show.activity_type") } %>
               <% row.with_category { t("transactions.form.category_label") } %>
               <% row.with_labels { t("transactions.show.labels") } %>
               <% row.with_amount { t("transactions.show.amount") } %>
             <% end %>
           <% else %>
-            <%= render DS::CompactRow.new(header: true, show_notes: Current.user.transactions_show_notes?) do |row| %>
+            <%= render DS::CompactRow.new(header: true, show_activity_type: show_activity_type, show_notes: Current.user.transactions_show_notes?) do |row| %>
               <% row.with_checkbox do %>
                 <%= check_box_tag "selection_entry",
                     class: "checkbox checkbox--light hidden @3xl/compact-table:block",
@@ -53,6 +55,7 @@
               <% end %>
               <% row.with_primary { t("transactions.list.transaction") } %>
               <% row.with_notes { t("transactions.show.notes") } if Current.user.transactions_show_notes? %>
+              <% row.with_activity_type { t("transactions.show.activity_type") } %>
               <% row.with_category { t("transactions.form.category_label") } %>
               <% row.with_labels { t("transactions.show.labels") } %>
               <% row.with_amount { t("transactions.show.amount") } %>
