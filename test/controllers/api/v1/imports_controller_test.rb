@@ -1966,6 +1966,20 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal answers.first, answers.second
   end
 
+  test "should not publish a QIF file naming two writable accounts" do
+    @account.dup.update!(name: @account.name, accountable: @account.accountable_type.constantize.new)
+    qif = "!Account\nN#{@account.name}\nTBank\n^\n!Type:Bank\nD01/02/2024\nT-10.00\nPTest\n^\n"
+
+    assert_no_enqueued_jobs(only: ImportJob) do
+      post api_v1_imports_url, params: { type: "QifImport", raw_file_content: qif, publish: "true" }, headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    data = JSON.parse(response.body)
+    assert_equal "not_publishable", data["error"]
+    assert Import.find(data["import_id"]).pending?
+  end
+
   test "should not publish when an account name matches more than one account" do
     @account.dup.update!(name: @account.name)
 

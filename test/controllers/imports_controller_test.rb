@@ -933,19 +933,59 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert accounts(:depository).entries.exists?(import: import)
   end
 
-  test "a QIF import is not published with matches made for someone else meanwhile" do
-    member = users(:family_member)
-    import = qif_import_with_embedded_account(accounts(:investment).name)
-    import.match_accounts_visible_to(member)
-    QifImport.find(import.id).match_accounts_visible_to(users(:family_admin))
+  test "a stale save while a QIF import is queued can't send it to a hidden account" do
+    sign_in users(:family_member)
+    hidden = accounts(:investment)
+    import = qif_import_with_embedded_account(hidden.name)
+    stale = QifImport.find(import.id)
 
-    assert_no_enqueued_jobs(only: ImportJob) do
-      assert_raises(Import::AlreadyClaimedError) { import.publish_later(user: member) }
+    post publish_import_url(import)
+    stale.column_mappings = stale.column_mappings.merge("qif_selected_categories" => [])
+    stale.save!(validate: false)
+    Current.reset
+
+    assert_no_difference -> { hidden.entries.count } do
+      perform_enqueued_jobs(only: ImportJob)
     end
+    assert_equal "complete", import.reload.status, import.error
+    assert_equal users(:family_member), import.accounts.sole.owner
+  end
+
+  test "two queued QIF imports naming the same new account share it" do
+    sign_in users(:family_member)
+    imports = 2.times.map { qif_import_with_embedded_account("New shared name") }
+    imports.each { |import| post publish_import_url(import) }
+    Current.reset
+    perform_enqueued_jobs(only: ImportJob)
+
+    account = families(:dylan_family).accounts.where(name: "New shared name").sole
+    imports.each do |import|
+      assert_equal "complete", import.reload.status, import.error
+      assert account.entries.exists?(import: import)
+    end
+  end
+
+  test "a QIF account name that two writable accounts have stops the import" do
+    member = users(:family_member)
+    sign_in member
+    first = accounts(:depository)
+    second = first.dup.tap { |copy| copy.update!(accountable: Depository.new, owner: member) }
+    accounts(:investment).update!(name: first.name)
+    import = qif_import_with_embedded_account(first.name)
+
+    assert_no_difference [ "Account.count", "Entry.count" ] do
+      perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+    end
+    assert_match "more than one account named", flash[:alert]
     assert import.reload.pending?
 
-    import.match_accounts_visible_to(member)
-    assert_enqueued_with(job: ImportJob) { import.publish_later(user: member) }
+    second.update!(name: "Other")
+    post publish_import_url(import)
+    second.update!(name: first.name)
+    Current.reset
+    assert_no_difference([ "Account.count", "Entry.count" ]) { perform_enqueued_jobs(only: ImportJob) }
+    assert import.reload.failed?
+    assert_match "more than one account named", import.error
   end
 
   test "a published QIF import can be deleted after one of its accounts is gone" do

@@ -62,6 +62,27 @@ class Import::ConfirmsControllerTest < ActionDispatch::IntegrationTest
     assert_equal accounts(:investment), import.mappings.accounts.sole.reload.mappable
   end
 
+  test "cleaning a row keeps the match when the member has an account with the same name" do
+    import = csv_import_naming(accounts(:investment).name)
+    accounts(:depository).update!(name: accounts(:investment).name)
+    sign_in users(:family_member)
+
+    patch import_row_path(import, import.rows.first), params: { import_row: { name: "Cleaned" } }
+
+    assert_equal accounts(:investment), import.mappings.accounts.sole.reload.mappable
+  end
+
+  test "cleaning a row keeps an account chosen for a different name" do
+    import = csv_import_naming("Name in the file")
+    mapping = import.mappings.accounts.sole
+    patch import_mapping_path(import, mapping), params: { import_mapping: { mappable_id: accounts(:depository).id, key: mapping.key } }
+
+    patch import_row_path(import, import.rows.first), params: { import_row: { name: "Cleaned" } }
+
+    assert_equal accounts(:depository), mapping.reload.mappable
+    assert_not mapping.create_when_empty
+  end
+
   test "an account's owner still gets it matched and listed" do
     import = csv_import_naming(accounts(:investment).name)
 

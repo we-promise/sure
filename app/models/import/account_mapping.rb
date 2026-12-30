@@ -6,11 +6,11 @@ class Import::AccountMapping < Import::Mapping
       unique_values = import.rows.map(&:account).uniq
       accounts = import.matchable_accounts(user).where(name: unique_values).index_by(&:name)
 
-      # Someone else may have matched an account this user can't see. Keep it,
-      # so that cleaning a row doesn't replace it with a new account.
-      matched = import.mappings.accounts.includes(:mappable).filter_map(&:mappable).index_by(&:name)
+      # An account already matched to a name is kept, even one this user can't
+      # see, so that cleaning a row never replaces a choice someone made.
+      matched = import.mappings.accounts.includes(:mappable).to_h { |mapping| [ mapping.key, mapping.mappable ] }
 
-      unique_values.index_with { |value| accounts[value] || matched[value] }
+      unique_values.index_with { |value| matched[value] || accounts[value] }
     end
   end
 

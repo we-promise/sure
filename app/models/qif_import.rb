@@ -124,31 +124,18 @@ class QifImport < Import
     qif_accounts.any?
   end
 
-  # Embedded QIF accounts and per-row account names are matched to existing
-  # accounts by name. The publish job doesn't know who published, so the
-  # matches in that user's view are stored for it before publishing. A name
-  # that only a hidden account has is left out, and is imported into a new
-  # account like any unknown name.
-  def match_accounts_visible_to(user)
-    with_lock do
-      next unless pending? || failed?
-
-      visible = matchable_accounts(user).where(name: qif_account_names)
-      matches = visible.pluck(:name, :id).to_h.merge(visible.where(id: Account.writable_by(user).select(:id)).pluck(:name, :id).to_h)
-      update_column(:column_mappings, (column_mappings || {}).merge("qif_account_ids" => matches, "qif_accounts_matched_for" => user.id))
-    end
+  # Embedded QIF accounts and per-row account names are matched to accounts by
+  # name when the import runs, in the publisher's view (see account_named).
+  # Checked here first, so that a name nobody can resolve is refused right away.
+  def publish_later(user: Current.user)
+    qif_account_names.each { |name| account_named(name, user) } if user
+    super
   end
 
-  # Someone else publishing or deleting this import at the same moment may have
-  # replaced the matches that were checked for this user.
-  def accounts_matched_for?(user)
-    matched_for = column_mappings&.dig("qif_accounts_matched_for")
-    user.nil? || matched_for.nil? || matched_for == user.id
-  end
-
-  def preexisting_target_account_ids
-    matches = matched_account_ids ? { id: matched_account_ids.values } : { name: qif_account_names }
-    family.accounts.where(matches).pluck(:id)
+  # Before publishing, a visible account the user can't write to refuses the
+  # import. Afterwards, its entries tell which accounts it wrote into.
+  def accounts_writable_by?(user)
+    super && (!(pending? || failed? || importing?) || read_only_account_names(user).empty?)
   end
 
   # Unique categories used across all rows (blank entries excluded).
@@ -204,9 +191,28 @@ class QifImport < Import
       (qif_accounts.map(&:name) + rows.where.not(account: [ nil, "" ]).distinct.pluck(:account)).compact_blank.uniq
     end
 
-    # nil for an import published before the matches were stored.
-    def matched_account_ids
-      column_mappings&.dig("qif_account_ids")
+    def accounts_named(names, scope)
+      scope.where(name: names).where.not(status: :pending_deletion)
+    end
+
+    def read_only_account_names(user)
+      names = qif_account_names
+      visible = accounts_named(names, matchable_accounts(user)).pluck(:name)
+      user ? visible - accounts_named(names, family.accounts.writable_by(user)).pluck(:name) : visible
+    end
+
+    # The one account with this name the user can write to, or nil when they
+    # can see none, which imports into a new account. A name that only a hidden
+    # account has is therefore treated like any unknown name.
+    def account_named(name, user)
+      writable = accounts_named(name, family.accounts.writable_by(user)).limit(2).to_a
+      return writable.first if writable.one?
+
+      if writable.many?
+        raise Import::MappingError, "You have more than one account named '#{name}'. Rename one of them so the import knows which to use."
+      elsif accounts_named(name, matchable_accounts(user)).exists?
+        raise Import::MappingError, "You do not have write access to the account '#{name}'."
+      end
     end
 
     def parsed_transactions_with_splits
@@ -588,9 +594,16 @@ class QifImport < Import
     end
 
     def existing_qif_account(name)
-      return family.accounts.find_by(name: name) unless matched_account_ids
+      # Queued before the job was told who published, and checked by name then.
+      return family.accounts.find_by(name: name) unless publisher_id
 
-      family.accounts.find_by(id: matched_account_ids[name])
+      user = publisher || raise(Import::MappingError, "The person who published this import is no longer in the family.")
+      account_named(name, user) || begin
+        # Another import of theirs may be creating this account right now.
+        # Creating one holds this lock until it commits, so look again after it.
+        user.lock!
+        account_named(name, user)
+      end
     end
 
     def find_or_create_qif_account(name, qif_type)
