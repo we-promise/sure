@@ -35,6 +35,34 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     processor.process
   end
 
+  test "does not bootstrap family categories during import" do
+    family = @plaid_account.current_account.family
+    family.categories.destroy_all
+    assert_empty family.categories
+
+    @plaid_account.update!(raw_transactions_payload: {
+      added: [ {
+        "transaction_id" => "123",
+        "merchant_name" => "Burger place",
+        "amount" => 12,
+        "date" => Date.current,
+        "iso_currency_code" => "USD",
+        "personal_finance_category" => { "detailed" => "FOOD_AND_DRINK_FAST_FOOD" }
+      } ],
+      modified: [],
+      removed: []
+    })
+
+    processor = PlaidAccount::Transactions::Processor.new(@plaid_account)
+
+    assert_no_difference "Category.count" do
+      processor.process
+    end
+
+    assert_empty family.categories.reload
+    assert_nil @plaid_account.current_account.entries.find_by!(external_id: "123").transaction.category
+  end
+
   test "removes imported transactions that plaid retracts" do
     account = @plaid_account.current_account
     retracted_id = "retracted_by_plaid"

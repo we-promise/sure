@@ -1306,6 +1306,39 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal target_account.id, entry2.account_id
   end
 
+  test "moving a stale account keeps its stock plan grants, and stops when the target can't hold them" do
+    stale, brokerage, checking = {
+      "Old plan" => Investment.new(subtype: "stock_plan"), "New plan" => Investment.new, "Checking" => Depository.new
+    }.map do |name, accountable|
+      sfa = @simplefin_item.simplefin_accounts.create!(name: name, account_id: name, currency: "USD", current_balance: 0, account_type: "investment")
+      account = Account.create!(family: @family, name: name, balance: 0, currency: "USD", accountable: accountable, simplefin_account_id: sfa.id)
+      sfa.update!(account: account)
+      sfa.ensure_account_provider!
+      account
+    end
+    grant = stale.equity_grants.create!(ticker: "ACME")
+    grant.vests.create!(vest_date: Date.new(2026, 3, 15), units: 60)
+    @simplefin_item.update!(raw_payload: { accounts: [ { id: "New plan" }, { id: "Checking" } ] })
+    move_to = ->(target) do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+        stale_account_actions: { stale.simplefin_account_id => { action: "move", target_account_id: target.id } }
+      }
+    end
+
+    assert_no_difference("Account.count") { move_to.(checking) }
+    assert_equal stale, grant.reload.account
+
+    # Locked before its grants are read, so one can't be added and then deleted with it.
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      assert_difference("Account.count", -1) { move_to.(brokerage) }
+    end
+    locked = queries.index { |sql| sql.match?(/FROM "accounts".*FOR UPDATE/) }
+    assert locked && locked < queries.index { |sql| sql.match?(/SELECT "equity_grants"\.\*/) }
+    assert_equal [ brokerage, 1 ], [ grant.reload.account, grant.vests.count ]
+  end
+
   test "complete_account_setup skips stale account when skip action selected" do
     # Create a linked SimpleFIN account that will be stale
     stale_sfa = @simplefin_item.simplefin_accounts.create!(

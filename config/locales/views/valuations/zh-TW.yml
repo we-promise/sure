@@ -1,6 +1,21 @@
 ---
 zh-TW:
   valuations:
+    names:
+      current_account_value: 目前帳戶價值
+      current_balance: 目前餘額
+      current_loan_balance: 目前貸款餘額
+      current_market_value: 目前市場價值
+      manual_balance_update: 手動更新餘額
+      manual_principal_update: 手動更新本金
+      manual_value_update: 手動更新價值
+      opening_account_value: 期初帳戶價值
+      opening_balance: 期初餘額
+      original_principal: 原始本金
+      original_purchase_price: 原始買入價格
+      synced_balance: 同步的餘額
+      synced_principal: 同步的本金
+      synced_value: 同步的價值
     confirmation_contents:
       this_will: 這會 %{action_verb} 該帳戶在
       to_colon: 的價值為：
@@ -21,6 +36,8 @@ zh-TW:
       recalculate_notice: 所有未來的交易與餘額都會依據這次的%{change_or_update}重新計算。
       change: 變動
       update: 更新
+      action_set: 設定
+      action_update: 更新
     create:
       account_updated: 帳戶已更新
     update:
@@ -42,6 +59,8 @@ zh-TW:
       value: 價值
     new:
       title: 新增餘額
+      amount: 金額
+      submit: 新增餘額更新
     show:
       amount: 金額
       amount_label: 該日期的帳戶價值
@@ -58,3 +77,9 @@ zh-TW:
       settings: 設定
       opening_balance: 期初餘額
       update_value: 更新價值
+    confirm_create:
+      confirm: 確認
+      title: 確認新餘額
+    confirm_update:
+      title: 更新餘額
+      update: 更新

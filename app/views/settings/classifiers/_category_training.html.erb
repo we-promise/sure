@@ -15,7 +15,8 @@
           url: settings_classifier_path,
           method: :patch,
           form_data: {},
-          list_controllers: "list-filter category-filter"
+          list_controllers: "list-filter category-filter",
+          width: "w-80"
         } do %>
       <%# The transactions filter's cascade: picking a parent covers its
           subcategories, and a parent is submitted only while all of them
@@ -25,7 +26,7 @@
               name: "included_category_ids[]",
               value: category.id,
               checked: excluded.exclude?(category.id.to_s),
-              filter_name: category.display_name,
+              filter_name: category.display_name_with_parent,
               checkbox_data: {
                 category_filter_target: "checkbox",
                 action: "change->category-filter#toggle",
@@ -33,10 +34,7 @@
                 parent_id: category.parent_id
               }
             } do %>
-          <% if category.parent_id.present? %>
-            <%= icon("corner-down-right", size: "sm") %>
-          <% end %>
-          <%= render partial: "categories/badge", locals: { category: category } %>
+          <%= render "categories/filter_label", category: category %>
         <% end %>
       <% end %>
     <% end %>
