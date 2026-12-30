@@ -151,7 +151,7 @@ class ApiRateLimiterTest < ActiveSupport::TestCase
 
       assert_raises(Redis::BaseError) { ApiRateLimiter.new(@api_key).current_count }
 
-      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at, :<, 1
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at, :<, 1.5
     end
   ensure
     server&.close

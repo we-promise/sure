@@ -11,7 +11,7 @@ class ApiRateLimiter
   # Every API-key request waits on Redis here, so a Redis that stops answering
   # must fail fast: the client's defaults (1 second and a retry) hold each web
   # thread for about 2 seconds.
-  REDIS_TIMEOUT = 0.25
+  REDIS_TIMEOUT = 0.5
 
   def initialize(api_key)
     @api_key = api_key
