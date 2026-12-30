@@ -42,15 +42,16 @@ class Financekit::Downstream
       # The fan-out itself costs the same whether one capture or fifty just
       # landed, so a drain pays for it once rather than once per capture.
       completed_at = Time.current
+      changed_from = earliest_changed_dates(pending)
       FinancekitBatch.transaction do
         @item.selected_accounts.includes(financekit_account_lineage: [ :account, :account_provider ]).find_each do |mapping|
           account_provider = mapping.financekit_account_lineage.account_provider
-          mapping.account&.sync_later
+          schedule_account_sync(mapping.account, changed_from[mapping.id] || Date.current) if mapping.account
         end
         # Only the per-account fan-out above belongs to one account provider.
         # Anything failing after it is the publisher's, so drop the attribution.
         account_provider = nil
-        @item.family.auto_match_transfers!
+        @item.family.auto_match_transfers!(on_or_after: changed_from.values.min || Date.current)
         ApplyRulesJob.perform_later(@item.family, warm_reports: true)
 
         FinancekitBatch.where(id: pending)
@@ -69,6 +70,30 @@ class Financekit::Downstream
   end
 
   private
+    # The earliest entry date these batches touched, by financekit account.
+    # Matching from there on is enough: earlier entries were matched when they
+    # arrived, and the import never removes or changes a transfer's leg.
+    def earliest_changed_dates(batch_ids)
+      FinancekitTransaction
+        .joins(:entry, financekit_account: { financekit_item: :financekit_batches })
+        .where(financekit_batches: { id: batch_ids })
+        .where("financekit_batches.generation = financekit_transactions.generation")
+        .where("financekit_batches.sequence = financekit_transactions.sequence")
+        .group("financekit_transactions.financekit_account_id")
+        .minimum("entries.date")
+    end
+
+    # The date limits the sync's transfer matching only: a linked account's
+    # balances are always rebuilt in full. A running sync whose window covers
+    # the date would take the request without running again, though it may have
+    # read the account before this import, so it is asked for a full resync.
+    # Entry.sync_account_from does the same after the commit, where a failure
+    # would no longer leave the batches for the recovery sweep.
+    def schedule_account_sync(account, date)
+      running = account.syncs.visible.where(status: "syncing").first
+      account.sync_later(window_start_date: date) unless running&.request_full_resync_while_running
+    end
+
     # Same metadata keys Financekit::Diagnostics derives from a single batch, so
     # downstream events stay searchable alongside the rest of the capture.
     def identity_details(batches)
