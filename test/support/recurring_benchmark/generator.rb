@@ -6,9 +6,12 @@
 class RecurringBenchmark::Generator
   Payment = Data.define(:date, :amount, :name)
 
-  # What detection should find: a frequency at one of the prices that were paid. One amount per
-  # payment.
-  Series = Data.define(:frequency, :amounts)
+  # What detection should find: a frequency and the price. One amount per payment.
+  Series = Data.define(:frequency, :amounts, :varying) do
+    # After a price increase only the new price is right. A bill that always varies has none, so
+    # any amount that was paid will do.
+    def prices = varying ? amounts : [ amounts.last ]
+  end
 
   History = Data.define(:case_name, :number, :provider, :merchant, :income, :payments, :expected)
 
@@ -49,7 +52,7 @@ class RecurringBenchmark::Generator
         income: recipe.fetch("income", false),
         payments: paid.map { |date, amount| Payment.new(date:, amount:, name: entry_name(bank_text, provider, date)) },
         expected: series.reject { |one| one[:cancelled] }
-                        .map { |one| Series.new(frequency: one[:every], amounts: one[:paid].map(&:last)) }
+                        .map { |one| Series.new(frequency: one[:every], amounts: one[:paid].map(&:last), varying: one[:varying]) }
       )
     end
 
@@ -64,7 +67,12 @@ class RecurringBenchmark::Generator
         first_price ||= price
 
         dates = booked_dates(recipe, due)
-        { every: every, paid: dates.zip(prices(recipe, price, dates)), cancelled: recipe.key?("cancelled_days_ago") }
+        {
+          every: every,
+          paid: dates.zip(prices(recipe, price, dates)),
+          varying: recipe.key?("varies_percent") || recipe.key?("winter_percent"),
+          cancelled: recipe.key?("cancelled_days_ago")
+        }
       end
     end
 

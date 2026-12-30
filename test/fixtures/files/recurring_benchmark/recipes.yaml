@@ -223,6 +223,20 @@ cases:
     purchases:
       - { every_days: { from: 5, to: 70 }, for_days: { from: 200, to: 900 }, amount: { from: 8.0, to: 180.0 } }
 
+  # --- Rare purchases that look like a semiannual or annual bill ---
+  yearly_gift_same_price:
+    providers: [ Fleurop, Blumen Risse, Interflora ]
+    purchases:
+      - { every_days: { from: 350, to: 380 }, for_days: { from: 760, to: 1100 }, amount: [ 29.9, 39.9, 50.0 ], same_price: true }
+  hotel_stay_similar_price:
+    providers: [ Motel One, Hotel Seeblick, Premier Inn ]
+    purchases:
+      - { every_days: { from: 90, to: 270 }, for_days: { from: 400, to: 900 }, amount: { from: 79.0, to: 92.0 } }
+  tyre_change_same_price:
+    providers: [ Reifen Müller, ATU, Kwik Fit ]
+    purchases:
+      - { every_days: { from: 155, to: 210 }, for_days: { from: 420, to: 1000 }, amount: [ 25.0, 39.0, 60.0 ], same_price: true }
+
   # --- Over ---
   cancelled_subscription:
     providers: [ Sky, Netflix, Fitnessstudio Aktiv ]

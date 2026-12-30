@@ -65,8 +65,8 @@ class RecurringBenchmark
       histories.select(&:merchant).map(&:provider).uniq.index_with { |name| family.merchants.create!(name: name).id }
     end
 
-    # Pairs each expected bill with one suggestion of the same kind and frequency, at a price that
-    # was paid.
+    # Pairs each expected bill with one suggestion of the same kind and frequency, at the right
+    # price.
     def judge(history, recurring_transactions)
       # The app stores income as negative. A suggestion in the wrong direction stays negative here
       # and matches no price.
@@ -87,7 +87,7 @@ class RecurringBenchmark
 
     def matches?(series, suggestion)
       series.frequency == suggestion.frequency &&
-        series.amounts.any? { |amount| (amount - suggestion.amount).abs <= AMOUNT_ROUNDING }
+        series.prices.any? { |amount| (amount - suggestion.amount).abs <= AMOUNT_ROUNDING }
     end
 
     def frequency_of(recurring)

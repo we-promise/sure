@@ -246,6 +246,24 @@ online_shop:
   found: 0
   missed: 0
   wrong: 0
+yearly_gift_same_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+hotel_stay_similar_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+tyre_change_same_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
 cancelled_subscription:
   histories: 20
   correct: 20

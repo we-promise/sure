@@ -42,6 +42,14 @@ class RecurringTransaction::DetectionBenchmarkTest < ActiveSupport::TestCase
     assert_not_equal rent, histories("practice", only_rent)
   end
 
+  test "after a price increase only the new price is right" do
+    increase = histories("baseline").select { |history| history.case_name == "subscription_price_increase" }
+    varying = histories("baseline").select { |history| history.case_name == "electricity_varying" }
+
+    increase.each { |history| assert_equal [ history.payments.last.amount ], history.expected.first.prices }
+    varying.each { |history| assert_equal history.payments.map(&:amount), history.expected.first.prices }
+  end
+
   test "every expected bill has enough payments, and nothing is paid in the future" do
     histories("baseline").each do |history|
       label = "#{history.case_name} #{history.number}"
