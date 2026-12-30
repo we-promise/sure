@@ -68,6 +68,7 @@ uk:
       success: "Успішно пов'язано з рахунком SnapTrade."
       failed: "Не вдалося пов'язати рахунок: %{message}"
       not_found: "Рахунок не знайдено."
+      provider_account_already_linked: "Цей рахунок SnapTrade вже пов'язано з іншим рахунком"
     connections:
       unknown_brokerage: "Невідомий брокер"
     delete_connection:

@@ -121,6 +121,7 @@ zh-CN:
         leverage_band_high: 高
         leverage_band_moderate: 适中
         leverage_multiple: "%{ratio}x"
+        loan_to_value: "%{percentage} 贷款价值比（按购入价）"
         monthly_payment: 月供
         not_applicable: 不适用
         original_payoff_date: 原始结清日期
