@@ -5,6 +5,7 @@ class ImportsController < ApplicationController
 
   before_action :set_import, only: %i[show update publish destroy revert apply_template cancel summary reread]
   before_action :require_statement_import_permission!, only: %i[update publish destroy revert apply_template cancel reread]
+  before_action :match_qif_accounts, only: %i[publish destroy]
   before_action :require_writable_import_accounts!, only: %i[publish revert destroy reread]
   before_action :reject_guest_family_config_import!, except: %i[index new show summary]
   before_action :require_guest_writable_created_accounts!, only: %i[revert destroy]
@@ -265,6 +266,12 @@ class ImportsController < ApplicationController
 
       redirect_target = @import.account || @import.account_statement
       redirect_back_or_to redirect_target, alert: t("accounts.not_authorized")
+    end
+
+    # A QIF file names its accounts and has no mapping step, so they are
+    # matched for whoever publishes or deletes the import.
+    def match_qif_accounts
+      @import.match_accounts_visible_to(Current.user) if @import.is_a?(QifImport)
     end
 
     # Imports are family-scoped, so a member can reach an import configured by

@@ -125,13 +125,23 @@ class QifImport < Import
   end
 
   # Embedded QIF accounts and per-row account names are matched to existing
-  # family accounts by name when publishing (see find_or_create_qif_account).
-  def preexisting_target_account_ids
-    names = qif_accounts.map(&:name) + rows.where.not(account: [ nil, "" ]).distinct.pluck(:account)
-    names = names.compact_blank.uniq
-    return [] if names.empty?
+  # accounts by name. The publish job doesn't know who published, so the
+  # matches in that user's view are stored for it before publishing. A name
+  # that only a hidden account has is left out, and is imported into a new
+  # account like any unknown name.
+  def match_accounts_visible_to(user)
+    with_lock do
+      next unless pending? || failed?
 
-    family.accounts.where(name: names).pluck(:id)
+      visible = matchable_accounts(user).where(name: qif_account_names)
+      matches = visible.pluck(:name, :id).to_h.merge(visible.where(id: Account.writable_by(user).select(:id)).pluck(:name, :id).to_h)
+      update_column(:column_mappings, (column_mappings || {}).merge("qif_account_ids" => matches))
+    end
+  end
+
+  def preexisting_target_account_ids
+    matches = matched_account_ids ? { id: matched_account_ids.values } : { name: qif_account_names }
+    family.accounts.where(matches).pluck(:id)
   end
 
   # Unique categories used across all rows (blank entries excluded).
@@ -182,6 +192,15 @@ class QifImport < Import
   end
 
   private
+
+    def qif_account_names
+      (qif_accounts.map(&:name) + rows.where.not(account: [ nil, "" ]).distinct.pluck(:account)).compact_blank.uniq
+    end
+
+    # nil for an import published before the matches were stored.
+    def matched_account_ids
+      column_mappings&.dig("qif_account_ids")
+    end
 
     def parsed_transactions_with_splits
       @parsed_transactions_with_splits ||= QifParser.parse(raw_file_str, date_format: qif_date_format)
@@ -554,17 +573,24 @@ class QifImport < Import
     def account_for_row(row)
       return account if row.account.blank?
 
-      qif_account_cache[row.account] ||= find_or_create_qif_account(row.account, row.resource_type)
+      find_or_create_qif_account(row.account, row.resource_type)
     end
 
     def qif_account_cache
       @qif_account_cache ||= {}
     end
 
+    def existing_qif_account(name)
+      return family.accounts.find_by(name: name) unless matched_account_ids
+
+      family.accounts.find_by(id: matched_account_ids[name])
+    end
+
     def find_or_create_qif_account(name, qif_type)
-      family.accounts.find_by(name: name) || Account.create_and_sync(
+      qif_account_cache[name] ||= existing_qif_account(name) || Account.create_and_sync(
         {
           family: family,
+          owner: publisher,
           name: name,
           balance: 0,
           currency: default_currency,

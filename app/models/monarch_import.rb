@@ -222,11 +222,11 @@ class MonarchImport < Import
   end
 
   # What the person should know before publishing, beyond the counts.
-  def review
+  def review(user: Current.user)
     result = conversion
     new_names = account_mappings.reject(&:target).select { |mapping| mapping.to_converter_choice.include }.map(&:account_name)
     {
-      existing_account_names: family.accounts.where(name: new_names).distinct.order(:name).pluck(:name),
+      existing_account_names: matchable_accounts(user).where(name: new_names).distinct.order(:name).pluck(:name),
       conflicting_days: result.conflicts.values.sum(&:size),
       overlapping_transactions: result.overlapping_transactions.values.sum,
       moved_opening_balances: result.opening_balance_moves.size,
@@ -257,7 +257,9 @@ class MonarchImport < Import
       targets = included_target_mappings.to_h { |mapping| [ MonarchImport::Converter.source_id(mapping.key), mapping.target ] }
       imported = Family::DataImporter.new(family, ndjson(result.records), import: self, account_targets: targets).import!
 
-      Account.where(id: imported[:account_ids]).update_all(import_id: id)
+      created = family.accounts.where(id: imported[:account_ids])
+      created.update_all({ import_id: id, owner_id: publisher&.id }.compact)
+      created.each(&:auto_share_with_family!) if family.share_all_by_default?
       Entry.where(id: imported[:entry_ids]).update_all(import_id: id)
       update!(summary: summary.merge("records" => imported[:summary]))
     end

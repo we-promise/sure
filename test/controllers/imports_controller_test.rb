@@ -847,6 +847,95 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
   end
 
+  test "a QIF account name that only a hidden account has is imported like an unknown one" do
+    sign_in users(:family_member)
+    hidden = accounts(:investment)
+
+    outcomes = [ hidden.name, "Brand New QIF Account" ].map do |name|
+      import = qif_import_with_embedded_account(name)
+
+      assert_no_difference -> { hidden.entries.count } do
+        assert_difference("Account.count", 1) do
+          perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+        end
+      end
+
+      assert_redirected_to import_path(import)
+      account = import.reload.accounts.sole
+      assert_equal name, account.name
+      assert_not_equal hidden, account
+      assert_equal 1, account.entries.where(entryable_type: "Transaction").count
+      [ import.status, flash[:notice], flash[:alert] ]
+    end
+
+    assert_equal outcomes.first, outcomes.second
+    assert_equal "complete", outcomes.first.first
+  end
+
+  test "an account a member's import creates is theirs, and their next import uses it" do
+    member = users(:family_member)
+    sign_in member
+
+    %w[private shared].each do |sharing|
+      families(:dylan_family).update!(default_account_sharing: sharing)
+
+      { "QIF" => :qif_import_with_embedded_account, "CSV" => :csv_import_with_account }.each do |kind, build|
+        name = "#{sharing} #{kind} savings"
+        imports = 2.times.map do
+          send(build, name, user: member).tap do |import|
+            post publish_import_url(import)
+            # The job runs outside the request, without a current user.
+            Current.reset
+            perform_enqueued_jobs(only: ImportJob)
+            assert_equal "complete", import.reload.status, import.error
+          end
+        end
+
+        account = families(:dylan_family).accounts.where(name: name).sole
+        assert_equal member, account.owner
+        assert_equal imports.map(&:id).sort, account.entries.where(entryable_type: "Transaction").pluck(:import_id).sort
+        assert_equal sharing == "shared", users(:family_admin).accessible_accounts.exists?(account.id)
+      end
+    end
+  end
+
+  test "a QIF account name is matched to the account the publisher can write to" do
+    accounts(:investment).update!(name: accounts(:depository).name)
+    import = qif_import_with_embedded_account(accounts(:depository).name)
+    sign_in users(:family_member)
+
+    assert_no_difference "Account.count" do
+      assert_no_difference -> { accounts(:investment).entries.count } do
+        perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+      end
+    end
+
+    assert accounts(:depository).entries.exists?(import: import)
+  end
+
+  test "a published QIF import can be deleted after one of its accounts is gone" do
+    account = accounts(:depository).dup.tap { |copy| copy.update!(name: "Closed QIF Account", accountable: Depository.new) }
+    import = qif_import_with_embedded_account(account.name)
+    perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+    assert account.entries.exists?(import: import)
+    account.destroy!
+
+    delete import_url(import)
+
+    assert_redirected_to imports_path
+    assert_not Import.exists?(import.id)
+  end
+
+  test "member can delete a pending QIF import that names a hidden account" do
+    import = qif_import_with_embedded_account(accounts(:investment).name)
+    sign_in users(:family_member)
+
+    delete import_url(import)
+
+    assert_redirected_to imports_path
+    assert_not Import.exists?(import.id)
+  end
+
   test "member can publish QIF import whose embedded account is new" do
     import = qif_import_with_embedded_account("Brand New QIF Account")
     QifImport.any_instance.expects(:publish_later).once
@@ -1060,7 +1149,17 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def qif_import_with_embedded_account(name)
+    def csv_import_with_account(name, user:)
+      import = families(:dylan_family).imports.create!(
+        type: "TransactionImport", raw_file_str: "date,amount,name,account\n2024-01-01,-10.00,Test #{SecureRandom.hex(4)},#{name}",
+        date_col_label: "date", amount_col_label: "amount", name_col_label: "name", account_col_label: "account", date_format: "%Y-%m-%d"
+      )
+      import.generate_rows_from_csv
+      import.reload.sync_mappings(user: user)
+      import
+    end
+
+    def qif_import_with_embedded_account(name, user: nil)
       import = QifImport.create!(family: families(:dylan_family))
       import.update!(raw_file_str: <<~QIF)
         !Account

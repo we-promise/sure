@@ -143,6 +143,9 @@ class Import < ApplicationRecord
   validate :rows_to_skip_within_file_bounds
 
   has_many :rows, dependent: :destroy
+  # Who published the import, for the job that runs it. Not saved.
+  attr_accessor :publisher_id
+
   has_many :mappings, dependent: :destroy
   has_many :accounts, dependent: :destroy
   has_many :entries, dependent: :destroy
@@ -292,7 +295,7 @@ class Import < ApplicationRecord
   # Claimed under the row lock, as a PDF import's reread is, so the two can't both start.
   # The claim token is also stored in reread_token: a delayed reread job must not match it, and a
   # failing enqueue must not release a newer attempt's claim.
-  def publish_later
+  def publish_later(user: Current.user)
     raise MaxRowCountExceededError if row_count_exceeded?
 
     previous_status = nil
@@ -309,7 +312,7 @@ class Import < ApplicationRecord
     end
 
     enqueued = begin
-      ImportJob.perform_later(self, publish_token: token)
+      ImportJob.perform_later(self, publish_token: token, publisher_id: user&.id)
     rescue StandardError => e
       release_publish_claim!(previous_status, token)
       raise EnqueueFailedError, e.message
@@ -521,10 +524,11 @@ class Import < ApplicationRecord
     update_column(:rows_count, rows.count)
   end
 
-  def sync_mappings
+  # user: whose view of the family's accounts the account names are matched in.
+  def sync_mappings(user: Current.user)
     transaction do
       mapping_steps.each do |mapping_class|
-        mappables_by_key = mapping_class.mappables_by_key(self)
+        mappables_by_key = mapping_class.mappables_by_key(self, user: user)
 
         updated_mappings = mappables_by_key.map do |key, mappable|
           mapping = mappings.find_or_initialize_by(key: key, import: self, type: mapping_class.name)
@@ -537,6 +541,19 @@ class Import < ApplicationRecord
         mappings.where(type: mapping_class.name).where.not(id: updated_mappings.map(&:id)).destroy_all
       end
     end
+  end
+
+  # Owns the accounts an import creates from the names in a file, so that the
+  # publisher's next import matches them. nil leaves the default owner.
+  def publisher
+    family.users.find_by(id: publisher_id) if publisher_id
+  end
+
+  # The accounts a name in the file may be matched to: a match, or a refusal
+  # because of one, would tell the user that an account they can't see exists.
+  # All of the family's when no user is given.
+  def matchable_accounts(user)
+    user ? family.accounts.accessible_by(user) : family.accounts
   end
 
   # Narrows sync_mappings' account matches for an import that can publish

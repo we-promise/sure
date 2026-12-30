@@ -1936,6 +1936,36 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal answers.first, answers.second
   end
 
+  test "should answer the same for a hidden QIF account name as for an unknown one" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+    hidden = accounts(:investment)
+
+    answers = [ hidden.name, "No Such Account" ].map do |account_name|
+      qif = "!Account\nN#{account_name}\nTBank\n^\n!Type:Bank\nD01/02/2024\nT-10.00\nPTest\n^\n"
+      assert_no_difference -> { hidden.entries.count } do
+        assert_difference("Account.count", 1) do
+          perform_enqueued_jobs(only: ImportJob) do
+            post api_v1_imports_url, params: { type: "QifImport", raw_file_content: qif, publish: "true" }, headers: api_headers(member_key)
+          end
+        end
+      end
+      data = JSON.parse(response.body)["data"]
+      [ response.status, data.slice("status", "status_detail", "stats", "error"), Import.find(data["id"]).status ]
+    end
+
+    assert_equal [ 201, "complete" ], answers.first.values_at(0, 2)
+    assert_equal answers.first, answers.second
+  end
+
   test "should not publish when an account name matches more than one account" do
     @account.dup.update!(name: @account.name)
 
