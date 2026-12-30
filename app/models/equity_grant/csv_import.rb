@@ -103,6 +103,8 @@ class EquityGrant::CsvImport
 
     # The row's values by our names, dates and numbers read, without the empty ones.
     def read(row)
+      # The database refuses a NUL character, which would stop the whole import.
+      raise Error, t(:invalid_text) if row.fields.any? { |cell| cell.to_s.include?("\0") }
       # An unquoted "1,000" is two cells, and would be read as 1 unit.
       raise Error, t(:too_many_cells) if row.size > @columns
 
@@ -156,7 +158,21 @@ class EquityGrant::CsvImport
 
       grant.ticker ||= ticker_of(values)
       raise Error, t(:ticker_missing) if grant.ticker.blank?
+      check_not_saved_already(grant, values) if grant.new_record?
       grant
+    end
+
+    # One of the two having an ID doesn't make them different grants, and a
+    # second copy would count its units twice. Two that both have one are.
+    def check_not_saved_already(grant, values)
+      return unless values[:grant_date]
+
+      alike = account.equity_grants.where({ ticker: grant.ticker.upcase, grant_date: values[:grant_date], grant_type: type_of(values) }.compact)
+      if grant.grant_identifier
+        raise Error, t(:saved_without_id) if alike.exists?(grant_identifier: nil)
+      elsif (saved_id = alike.where.not(grant_identifier: nil).pick(:grant_identifier))
+        raise Error, t(:saved_with_id, id: saved_id)
+      end
     end
 
     # RSUs and options granted on one day are told apart by type. An empty type

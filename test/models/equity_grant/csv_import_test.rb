@@ -166,6 +166,38 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     end
   end
 
+  test "a grant saved with an ID isn't added again by a row without one, or the other way around" do
+    with_id = "grant_id,ticker,grant_date,vest_date,units\nRS1,acme,2025-03-01,2026-03-15,60\n"
+    without = "ticker,grant_date,vest_date,units\nACME,2025-03-01,2026-03-15,60\n"
+
+    [ [ with_id, without, 'already has a grant with the ID "RS1"' ], [ without, with_id, "already has a grant without an ID" ] ].each do |first, second, message|
+      @account.equity_grants.destroy_all
+      assert_equal 1, import(first).imported
+
+      assert_match message, import(second).errors.sole
+      assert_equal [ 60 ], @account.equity_grants.reload.sole.vests.map(&:units)
+      assert_equal 1, import(first).imported
+    end
+    @account.equity_grants.sole.update!(grant_identifier: "RS1")
+    assert_equal 1, import(with_id).imported
+  end
+
+  test "an ID tells a grant apart from ones of another type, date or ID" do
+    @account.equity_grants.create!(ticker: "ACME", grant_type: "option", grant_date: Date.new(2025, 3, 1))
+
+    result = import("grant_id,ticker,grant_type,grant_date,vest_date,units\nRS1,ACME,rsu,2025-03-01,2026-03-15,60\nRS2,ACME,rsu,2025-03-01,2026-03-15,40\n,ACME,rsu,2025-04-01,2026-03-15,20\n")
+
+    assert_equal [ 3, [] ], [ result.imported, result.errors ]
+    assert_equal 4, @account.equity_grants.count
+  end
+
+  test "a row with a NUL character is reported, and the others import" do
+    result = import("grant_id,ticker,vest_date,units\nRS1,ACME,2026-03-15,60\nRS2,AC\0ME,2026-03-15,40\n")
+
+    assert_equal [ 1, [ "Row 3: This row has a character that can't be saved. Type its cells again." ] ], [ result.imported, result.errors ]
+    assert_equal "RS1", @account.equity_grants.sole.grant_identifier
+  end
+
   test "a row that could be either of two grants is reported, and changes neither" do
     grants = %w[rsu option].map { |type| @account.equity_grants.create!(ticker: "ACME", grant_type: type, grant_date: Date.new(2025, 3, 1)) }
 
