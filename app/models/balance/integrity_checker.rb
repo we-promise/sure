@@ -21,7 +21,12 @@ class Balance::IntegrityChecker
   MIN_DAYS_OPEN = 4
   MAX_SUBSET_FLOWS = 10 # same-day amounts listed as subsets (2^10 sums at most)
 
-  Waypoint = Data.define(:date, :value, :kind)
+  Waypoint = Data.define(:date, :value, :kind, :created_on) do
+    def initialize(date:, value:, kind:, created_on: date)
+      super
+    end
+  end
+
   # anchor_waypoint:     last waypoint where the ledger matched the reported balance
   # first_open_waypoint: the first waypoint AFTER the anchor where it stopped
   #                      matching — the date the discrepancy actually arose
@@ -37,7 +42,10 @@ class Balance::IntegrityChecker
   # be a second source of drift next to the gap itself.
   def self.open_gap_for(account)
     return unless account.linked? && account.accountable_type.in?(ACCOUNT_TYPES)
-    return if account.entries.excluding_pending.where.not(currency: account.currency).exists?
+    # Posted entries still affect the balance when excluded from reports.
+    # Only active holds can contribute to the timing range.
+    entries = account.entries
+    return if entries.excluding_pending.or(entries.where(excluded: false)).where.not(currency: account.currency).exists?
 
     new(account).latest_flagged_gap
   end
@@ -82,7 +90,9 @@ class Balance::IntegrityChecker
       next if settling && !exact_snapshot?(b)
 
       if (settling || residual.abs <= tolerance) && exact_snapshot?(b)
-        settlement_end = nil if settling || (settlement_end && b.date >= settlement_end)
+        # A quiet snapshot settles postings so far, but another purchase
+        # reflected in the first balance may still post before the deadline.
+        settlement_end = nil if settlement_end && b.date >= settlement_end
         anchor = b
         first_open_waypoint = nil
         open_residual = nil
@@ -92,7 +102,6 @@ class Balance::IntegrityChecker
 
       previous = open_residual
       if exact_snapshot?(b)
-        first_open_waypoint ||= b
         open_residual = residual
       elsif first_open_waypoint
         # A busy day can keep, change or close an open gap (see busy_day_gap).
@@ -110,12 +119,13 @@ class Balance::IntegrityChecker
         next
       else
         # Only the part beyond the timing range is certain on a busy day.
-        first_open_waypoint = b
         open_residual = beyond_timing(b, residual)
       end
 
       settlement_end = nil
-      first_open_waypoint = b if previous && previous.positive? != open_residual.positive?
+      if previous.nil? || previous.positive? != open_residual.positive?
+        first_open_waypoint = first_observation(a, b)
+      end
       next unless (b.date - first_open_waypoint.date).to_i > min_days_open
 
       gaps << Gap.new(
@@ -169,7 +179,18 @@ class Balance::IntegrityChecker
         .joins("INNER JOIN valuations ON valuations.id = entries.entryable_id")
         .where(valuations: { kind: waypoint_kinds })
         .order(:date, :created_at, :id)
-        .map { |e| Waypoint.new(date: e.date, value: e.amount, kind: e.entryable.kind) }
+        .map { |e| Waypoint.new(date: e.date, value: e.amount, kind: e.entryable.kind, created_on: e.created_at.to_date) }
+    end
+
+    # An explained sync can move the same anchor forward in place. Its
+    # creation date survives even when it later becomes a reconciliation.
+    # Only use it to age the gap, never to change the ledger interval or
+    # backdate a warning past a more recent reading.
+    def first_observation(previous, current)
+      return current unless linked? && Rails.configuration.x.balance.reuse_explained_anchor
+      return current unless previous.date < current.created_on && current.created_on < current.date
+
+      current.with(date: current.created_on)
     end
 
     # The opening balance may already reflect a subset of the next few
@@ -271,7 +292,10 @@ class Balance::IntegrityChecker
     end
 
     def pending_flows
-      @pending_flows ||= account.entries.pending.pluck(:date, :amount).map { |day, amount| [ day, flow(amount) ] }
+      # Reconciliation can exclude a duplicate without clearing its pending flag.
+      @pending_flows ||= account.entries.pending.where(excluded: false).pluck(:date, :amount).map do |day, amount|
+        [ day, flow(amount) ]
+      end
     end
 
     def flow(amount)

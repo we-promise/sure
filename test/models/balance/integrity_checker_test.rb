@@ -754,6 +754,104 @@ class Balance::IntegrityCheckerTest < ActiveSupport::TestCase
     assert_equal(-100, gap.difference)
   end
 
+  test "a quiet day between staggered postings keeps the original settlement deadline" do
+    account = linked_account_without_entries
+    start = 15.days.ago.to_date
+    add_linked_entry(account, date: start, amount: 950, kind: "reconciliation")
+    add_linked_entry(account, date: start + 1, amount: 20)
+    add_linked_entry(account, date: start + 3, amount: 30)
+    [ 1, 2, 3, 4, 9 ].each do |day|
+      add_linked_entry(account, date: start + day, amount: 950, kind: "reconciliation")
+    end
+
+    assert_empty Balance::IntegrityChecker.new(account).flagged_gaps
+  end
+
+  test "settling an early posting does not extend the opening window" do
+    account = linked_account_without_entries
+    start = 15.days.ago.to_date
+    add_linked_entry(account, date: start, amount: 950, kind: "reconciliation")
+    add_linked_entry(account, date: start + 1, amount: 20)
+    add_linked_entry(account, date: start + 2, amount: 950, kind: "reconciliation")
+    add_linked_entry(account, date: start + 5, amount: 30)
+    [ 6, 11 ].each do |day|
+      add_linked_entry(account, date: start + day, amount: 950, kind: "reconciliation")
+    end
+
+    gap = Balance::IntegrityChecker.open_gap_for(account)
+    assert_equal start + 6, gap.first_open_waypoint.date
+    assert_equal 30, gap.difference
+  end
+
+  test "a reconciled Enable Banking hold no longer hides a missing debit" do
+    account = linked_account_without_entries
+    start = 15.days.ago.to_date
+    add_linked_entry(account, date: start, amount: 1000, kind: "reconciliation")
+    hold = account.entries.create!(
+      name: "Card hold", date: start + 1, amount: 100, currency: account.currency, source: "enable_banking",
+      entryable: Transaction.new(extra: { "enable_banking" => { "pending" => true } })
+    )
+    account.entries.create!(
+      name: "Purchase", date: start + 2, amount: 100, currency: account.currency, source: "enable_banking",
+      entryable: Transaction.new
+    )
+    assert_equal 1, Entry.reconcile_pending_duplicates(account: account)[:reconciled]
+    assert hold.reload.auto_excluded_pending?
+    assert hold.entryable.pending?
+
+    add_linked_entry(account, date: start + 3, amount: 900, kind: "reconciliation")
+    [ 4, 10 ].each do |day|
+      add_linked_entry(account, date: start + day, amount: 850, kind: "reconciliation")
+    end
+
+    gap = Balance::IntegrityChecker.open_gap_for(account)
+    assert gap
+    assert_equal(-50, gap.difference)
+    assert_equal start + 4, gap.first_open_waypoint.date
+  end
+
+  test "a foreign hold prevents a single-currency estimate only while active" do
+    account = linked_account_without_entries
+    add_gap_waypoints(account)
+    hold = account.entries.create!(
+      name: "Foreign hold", date: 8.days.ago.to_date, amount: 100, currency: "EUR",
+      entryable: Transaction.new(extra: { "enable_banking" => { "pending" => true } })
+    )
+
+    assert_nil Balance::IntegrityChecker.open_gap_for(account)
+
+    assert hold.exclude_reconciled_pending!
+    assert_equal 50, Balance::IntegrityChecker.open_gap_for(account).difference
+  end
+
+  test "reusing an explained current anchor preserves the first day of a gap" do
+    Rails.configuration.x.balance.stubs(:reuse_explained_anchor).returns(true)
+    account = linked_account_without_entries
+    start = 10.days.ago.to_date
+
+    (0..6).each do |day|
+      travel_to start + day do
+        assert account.set_current_balance(day.zero? ? 1000 : 1050, schedule_sync: false).success?
+        assert_nil Balance::IntegrityChecker.open_gap_for(account) if day <= 5
+      end
+    end
+
+    assert_equal 2, account.valuations.count
+    gap = Balance::IntegrityChecker.open_gap_for(account)
+    assert gap
+    assert_equal start + 1, gap.first_open_waypoint.date
+    assert_equal start + 6, gap.latest_waypoint.date
+    assert_equal 50, gap.difference
+
+    # Rotation preserves the previous gap's age, but a reversal starts afresh.
+    travel_to start + 7 do
+      assert account.set_current_balance(980, schedule_sync: false).success?
+    end
+    checker = Balance::IntegrityChecker.new(account)
+    assert_nil checker.latest_flagged_gap
+    assert_equal start + 1, checker.flagged_gaps.last.first_open_waypoint.date
+  end
+
   private
     def linked_account_without_entries
       accounts(:connected).tap { |account| account.entries.destroy_all }
