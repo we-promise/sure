@@ -55,7 +55,12 @@ class EquityGrant::CsvImport
     end
     vesting = readings.grep(Hash).select { |values| vests?(values) }
     @types_by_day = vesting.group_by { |values| day_of(values) }.transform_values { |same_day| same_day.map { |values| type_of(values) } }
-    @tickers_by_identifier = vesting.select { |values| values[:ticker] }.reverse.to_h { |values| [ values[:grant_identifier], values[:ticker] ] }
+    @tickers_by_identifier = vesting.select { |values| values[:ticker] }.reverse.to_h { |values| [ values[:grant_identifier], values[:ticker].upcase ] }
+    # Whatever the ID, unlike @types_by_day.
+    @types_on_date = vesting.each_with_object(Hash.new { |types, day| types[day] = Set.new }) do |values, types|
+      ticker = values[:ticker]&.upcase || @tickers_by_identifier[values[:grant_identifier]] || default_ticker
+      types[[ ticker, values[:grant_date] ]] << type_of(values)
+    end
     imported = 0
     errors = []
 
@@ -168,8 +173,9 @@ class EquityGrant::CsvImport
     def check_not_saved_already(grant, values)
       return unless values[:grant_date]
 
-      other_types = @types_by_day[day_of(values)].compact - [ type_of(values) ]
-      alike = account.equity_grants.where(ticker: grant.ticker.upcase, grant_date: values[:grant_date]).where.not(grant_type: other_types)
+      day = [ grant.ticker.upcase, values[:grant_date] ]
+      other_types = @types_on_date[day].to_a.compact - [ type_of(values) ]
+      alike = account.equity_grants.where(ticker: day.first, grant_date: day.last).where.not(grant_type: other_types)
       if grant.grant_identifier
         raise Error, t(:saved_without_id) if alike.exists?(grant_identifier: nil)
       elsif (saved_id = alike.where.not(grant_identifier: nil).pick(:grant_identifier))

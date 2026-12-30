@@ -195,6 +195,18 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     end
   end
 
+  test "RSUs and options of one day in a file that gives both types are two grants when only one has an ID" do
+    rows = [ "OP1,ACME,option,2025-03-01,2026-03-15,25", ",ACME,rsu,2025-03-01,2026-03-15,60" ]
+
+    [ rows, rows.reverse ].each do |ordered|
+      @account.equity_grants.destroy_all
+      csv = "grant_id,ticker,grant_type,grant_date,vest_date,units\n#{ordered.join("\n")}\n"
+
+      2.times { assert_equal [ 2, [] ], import(csv).then { |result| [ result.imported, result.errors ] } }
+      assert_equal({ "option" => [ 25 ], "rsu" => [ 60 ] }, @account.equity_grants.reload.to_h { |grant| [ grant.grant_type, grant.vests.map(&:units) ] })
+    end
+  end
+
   test "RSUs and options of one day that both have an ID are two grants" do
     @account.equity_grants.create!(grant_identifier: "OP1", ticker: "ACME", grant_type: "option", grant_date: Date.new(2025, 3, 1))
 
