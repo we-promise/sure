@@ -2,6 +2,7 @@
 
 class Api::V1::BaseController < ApplicationController
   include Doorkeeper::Rails::Helpers
+  include ApiUsageTracking
 
   InvalidFilterError = Class.new(StandardError)
 
@@ -48,12 +49,11 @@ class Api::V1::BaseController < ApplicationController
   before_action :force_json_format
   # Use our custom authentication that supports both OAuth and API keys
   before_action :authenticate_request!
-  # Localize registers this before API authentication in ApplicationController.
-  # Resolve the family zone only after the API identity has populated Current.
-  skip_around_action :switch_timezone
-  around_action :switch_timezone
+  localize_after_authentication
   before_action :check_api_key_rate_limit
   before_action :log_api_access
+
+  helper_method :api_accessible_account?
 
   # Override Doorkeeper's default behavior to return JSON instead of redirecting
   def doorkeeper_unauthorized_render_options(error: nil)
@@ -204,6 +204,13 @@ class Api::V1::BaseController < ApplicationController
     # Returns the user that owns the access token or API key
     def current_resource_owner
       @current_user
+    end
+
+    # Whether the caller can open an account the response would otherwise name,
+    # such as the one on a transfer's other leg. One query per request.
+    def api_accessible_account?(account)
+      @api_accessible_account_ids ||= Account.accessible_by(current_resource_owner).pluck(:id).to_set
+      @api_accessible_account_ids.include?(account.id)
     end
 
     # Get current scopes from either authentication method

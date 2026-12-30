@@ -40,8 +40,9 @@ class GenerateInsightsJob < ApplicationJob
       # broadcast below too, not just the generation.
       return unless family.preview_features_enabled?
 
+      locale = InterfaceLocales.resolve(family.locale)
       with_advisory_lock(family_id) do
-        I18n.with_locale(family.locale) do
+        I18n.with_locale(locale) do
           result = Insight::GeneratorRegistry.new(family).generate_all
           upsert_insights(family, result.insights)
           expire_stale_insights(family, result)
@@ -51,7 +52,7 @@ class GenerateInsightsJob < ApplicationJob
       # Outside the lock on purpose: even a lock-skipped run re-broadcasts the
       # current state, so a subscribed /insights page (waiting on its manual
       # refresh) always gets its list and button restored.
-      I18n.with_locale(family.locale) { broadcast_feed(family) }
+      I18n.with_locale(locale) { broadcast_feed(family) }
     end
 
     def broadcast_feed(family)

@@ -67,6 +67,7 @@ en:
       success: "Successfully linked to SnapTrade account."
       failed: "Failed to link account: %{message}"
       not_found: "Account not found."
+      provider_account_already_linked: "This SnapTrade account is already linked to another account"
     connections:
       unknown_brokerage: "Unknown Brokerage"
     delete_connection:
@@ -123,6 +124,7 @@ en:
       requires_update: "Connection needs update"
       error: "Sync error"
       status: "Last synced %{timestamp} ago - %{summary}"
+      status_without_summary: "Last synced %{timestamp} ago"
       status_never: "Never synced"
       reconnect: "Reconnect"
       connect_brokerage: "Connect Brokerage"

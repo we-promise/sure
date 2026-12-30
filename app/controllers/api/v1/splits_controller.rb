@@ -13,13 +13,6 @@ class Api::V1::SplitsController < Api::V1::BaseController
   NotSplittable = Class.new(StandardError)
   NotSplit = Class.new(StandardError)
 
-  # entries.amount is decimal(19,4). Children are rounded independently on
-  # assignment, so raw values that sum to the parent can persist as a total
-  # that does not: 33.33335 + 66.66665 becomes 33.3334 + 66.6667 = 100.0001.
-  AMOUNT_SCALE = 4
-  # 15 integer digits. Oversized amounts that cancel out pass split!'s sum
-  # check and then overflow the column, which surfaces as a 500.
-  AMOUNT_LIMIT = BigDecimal(10)**15
   before_action :ensure_read_scope, only: [ :show ]
   before_action :ensure_write_scope, only: [ :create, :update, :destroy ]
   before_action :set_transaction
@@ -36,7 +29,7 @@ class Api::V1::SplitsController < Api::V1::BaseController
   # POST /api/v1/transactions/:transaction_id/split
   def create
     unless @transaction.splittable?
-      return render_unprocessable("Transaction cannot be split", [ not_splittable_reason ])
+      return render_unprocessable("Transaction cannot be split", [ @transaction.not_splittable_reason ])
     end
 
     splits = build_splits
@@ -54,7 +47,7 @@ class Api::V1::SplitsController < Api::V1::BaseController
     # (split, excluded, pending, transfer), not the state checked before the lock.
     @entry.reload
     @transaction.reload
-    render_unprocessable("Transaction cannot be split", [ not_splittable_reason ])
+    render_unprocessable("Transaction cannot be split", [ @transaction.not_splittable_reason ])
   rescue ActiveRecord::RecordInvalid => e
     render_unprocessable(e.message)
   end
@@ -157,64 +150,10 @@ class Api::V1::SplitsController < Api::V1::BaseController
       raw = params.dig(:split, :splits)
       raw = raw.values if raw.respond_to?(:values)
 
-      unless raw.is_a?(Array) && raw.any?
-        render_unprocessable("splits must be a non-empty array")
-        return nil
-      end
-
-      raw.map do |s|
-        unless s.respond_to?(:permit)
-          render_unprocessable("each split must be an object")
-          return nil
-        end
-
-        unless s[:tag_ids].nil? || (s[:tag_ids].is_a?(Array) && s[:tag_ids].all?(String))
-          render_unprocessable("tag_ids must be an array of tag ids")
-          return nil
-        end
-        # permit would silently drop a non-scalar id, storing the child without it.
-        %i[category_id merchant_id].each do |key|
-          next if s[key].nil? || s[key].is_a?(String)
-
-          render_unprocessable("#{key} must be an id")
-          return nil
-        end
-
-        s = s.permit(:name, :amount, :category_id, :merchant_id, :excluded, tag_ids: [])
-        references = { category_id: s[:category_id], merchant_id: s[:merchant_id], tag_ids: s[:tag_ids] }
-
-        unknown = split_references.unknown(**references)
-        if unknown.any?
-          kind, id = unknown.first
-          render_unprocessable("Unknown #{kind}: #{id}")
-          return nil
-        end
-
-        # Round before the range check: 999999999999999.99995 is under the
-        # limit as sent and at it once rounded.
-        amount = parse_decimal(s[:amount])
-        if amount.nil?
-          render_unprocessable("each split requires a numeric amount")
-          return nil
-        end
-
-        amount = amount.round(AMOUNT_SCALE)
-        unless amount.abs < AMOUNT_LIMIT
-          render_unprocessable("split amount is out of range")
-          return nil
-        end
-
-        {
-          # Documented as optional, defaulting to the parent's name; Entry
-          # validates presence, so apply the default rather than 422 on it.
-          name: s[:name].presence || @entry.name,
-          amount: amount,
-          excluded: s[:excluded],
-          # Nothing is dropped here (unknown ids were rejected above); scope only normalizes.
-          # Without a merchant_id the child keeps the parent's merchant (Entry#split!).
-          **split_references.scope(**references)
-        }
-      end
+      Entry::SplitParts.parse(raw, entry: @entry, references: split_references)
+    rescue Entry::SplitParts::Invalid => e
+      render_unprocessable(e.message)
+      nil
     end
 
     # Transaction's belongs_to :category and :merchant are unscoped, so a known UUID from another
@@ -224,14 +163,6 @@ class Api::V1::SplitsController < Api::V1::BaseController
       @split_references ||= Entry::SplitReferences.for_user(current_resource_owner.family, current_resource_owner)
     end
 
-    def not_splittable_reason
-      return "Transaction is part of a transfer" if @transaction.transfer?
-      return "Transaction is already split" if @entry.split_parent?
-      return "Transaction is pending" if @transaction.pending?
-      return "Transaction is excluded" if @entry.excluded?
-
-      "Transaction is not splittable"
-    end
 
     def render_not_split
       render json: {

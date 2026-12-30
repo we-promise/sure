@@ -48,17 +48,20 @@
       <div class="flex items-center bg-container rounded-lg mb-1 focus-ring-within transition-shadow">
         <%= render DS::SearchInput.new(
           variant: :embedded,
+          class: "flex-1 min-w-0",
           placeholder: t("helpers.select.search_placeholder"),
+          aria: { controls: listbox_id },
           data: {
             list_filter_target: "input",
-            action: "input->list-filter#filter input->select#syncTabindex"
+            action: "input->list-filter#filter input->select#updateRowNames input->select#syncTabindex input->select#highlightTopMatch focus->select#highlightTopMatch"
           }
         ) %>
       </div>
     <% end %>
     <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto"
+          <%= tag.attributes(id: listbox_id) if searchable %>
           role="listbox" tabindex="-1">
-      <% items.each do |item| %>
+      <% items.each_with_index do |item, index| %>
         <% is_selected = item[:value] == selected_value %>
         <% is_child = child?(item) %>
 
@@ -66,15 +69,17 @@
             programmatically so listbox items never appear in the Tab
             sequence and skip past the trigger to the next form field. %>
         <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover <%= "bg-container-inset" if is_selected %>"
+              <%= tag.attributes(id: "#{listbox_id}_#{index}") if searchable %>
               role="option"
               tabindex="-1"
               aria-selected="<%= is_selected %>"
               data-select-target="option"
               data-action="click->select#select"
               data-value="<%= item[:value] %>"
+              <%= tag.attributes(data: { parent_value: item[:object].parent_id }) if is_child %>
               data-filter-name="<%= item[:label] %>">
 
-          <span class="check-icon <%= "hidden" unless is_selected %>">
+          <span class="check-icon w-5 shrink-0 <%= "invisible" unless is_selected %>">
             <%= helpers.icon("check") %>
           </span>
 
@@ -84,15 +89,15 @@
 
           <% case variant %>
           <% when :simple %>
-            <%= item[:label] %>
+            <%= row_name(item) %>
 
           <% when :logo %>
             <%= logo_markup(item) unless item[:value].nil? %>
-            <%= item[:label] %>
+            <%= row_name(item) %>
 
           <% when :badge %>
             <% hex_color = color_for(item) %>
-            <span class="flex items-center gap-2 text-sm font-medium rounded-full px-3 py-1 border truncate"
+            <span class="flex items-center gap-2 text-sm font-medium rounded-full px-3 py-1 border min-w-0"
                   style="
                     background-color: color-mix(in oklab, <%= hex_color %> 10%, transparent);
                     border-color: color-mix(in oklab, <%= hex_color %> 20%, transparent);
@@ -100,9 +105,9 @@
               <% if icon_for(item) %>
                 <%= helpers.icon icon_for(item), size: "sm", color: "current" %>
               <% else %>
-                <span class="size-1.5 rounded-full" style="background-color: <%= hex_color %>;"></span>
+                <span class="size-1.5 shrink-0 rounded-full" style="background-color: <%= hex_color %>;"></span>
               <% end %>
-              <%= item[:label] %>
+              <span class="min-w-0 wrap-break-word"><%= row_name(item) %></span>
             </span>
           <% end %>
         </div>

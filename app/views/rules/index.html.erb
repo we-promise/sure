@@ -1,5 +1,13 @@
 <%= content_for :page_title, t(".page_title") %>
 <%= content_for :page_actions do %>
+  <% if @rules.any? %>
+    <%= render DS::Link.new(
+      text: t(".rule_health"),
+      variant: "ghost",
+      href: health_rules_path,
+      icon: "heart-pulse"
+    ) %>
+  <% end %>
   <% unless Current.user&.guest? %>
     <% if @rules.any? %>
       <%= render DS::Menu.new do |menu| %>
@@ -20,7 +28,7 @@
           href: destroy_all_rules_path,
           icon: "trash-2",
           method: :delete,
-          confirm: CustomConfirm.for_resource_deletion("all rules", high_severity: true)) %>
+          confirm: CustomConfirm.for_noun_deletion("all rules", high_severity: true)) %>
       <% end %>
       <%= render DS::Link.new(
         text: t("rules.apply_all.button"),

@@ -17,6 +17,11 @@ class InvestmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "tax_treatment covers Polish IKE and IKZE wrappers" do
+    assert_equal :tax_exempt, Investment.new(subtype: "ike").tax_treatment
+    assert_equal :tax_deferred, Investment.new(subtype: "ikze").tax_treatment
+  end
+
   test "tax_treatment returns tax_advantaged for special accounts" do
     %w[529_plan hsa].each do |subtype|
       investment = Investment.new(subtype: subtype)

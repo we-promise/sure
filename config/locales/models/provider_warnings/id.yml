@@ -5,13 +5,6 @@ id:
     enable_banking_history_truncated:
       one: "Enable Banking: riwayat transaksi lengkap dari %{count} rekening tidak dapat diambil, sehingga transaksi lama mungkin tidak lengkap"
       other: "Enable Banking: riwayat transaksi lengkap dari %{count} rekening tidak dapat diambil, sehingga transaksi lama mungkin tidak lengkap"
-    lunchflow_accounts_failed:
-      one: "Impor Lunchflow: %{count} rekening gagal diperbarui"
-      other: "Impor Lunchflow: %{count} rekening gagal diperbarui"
-    lunchflow_transactions_failed:
-      one: "Impor Lunchflow: pengambilan transaksi gagal untuk %{count} rekening"
-      other: "Impor Lunchflow: pengambilan transaksi gagal untuk %{count} rekening"
-    lunchflow_import_error: "Impor Lunchflow: %{error}"
     truelayer_accounts_failed:
       one: "Impor TrueLayer: %{count} rekening gagal diperbarui"
       other: "Impor TrueLayer: %{count} rekening gagal diperbarui"
@@ -30,3 +23,6 @@ id:
     truelayer_scheduling_failed:
       one: "Impor TrueLayer: pembaruan saldo tidak dapat dijadwalkan untuk %{count} rekening"
       other: "Impor TrueLayer: pembaruan saldo tidak dapat dijadwalkan untuk %{count} rekening"
+    coinstats_defi_refresh_failed: "Posisi DeFi tidak dapat disegarkan sepenuhnya untuk %{wallet}. Sebagian posisi mungkin tidak mutakhir."
+    coinstats_defi_refresh_failed_all: "Posisi DeFi tidak dapat disegarkan sepenuhnya. Sebagian posisi mungkin tidak mutakhir."
+    coinstats_wallet_refresh_failed: "Saldo dompet tidak dapat disegarkan dari CoinStats. Saldo sebelumnya dipertahankan."
