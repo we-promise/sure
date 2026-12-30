@@ -21,6 +21,14 @@ class Security::Resolver
       offline_security(reason: provider_search_technical_failure? ? "resolution_pending" : nil)
   end
 
+  # True when at least one enabled provider's search request errored/timed
+  # out rather than answering with zero results. Only meaningful after
+  # provider_search_result has run (close_match_from_provider always calls
+  # it before resolve reaches the offline_security fallback).
+  def provider_search_technical_failure?
+    provider_search_technical_failure_keys.any?
+  end
+
   private
     attr_reader :symbol, :exchange_operating_mic, :country_code, :price_provider
 
@@ -50,6 +58,10 @@ class Security::Resolver
         ticker: symbol,
         exchange_operating_mic: exchange_operating_mic
       )
+
+      # The same listing, online under another country than the caller's. A
+      # search that missed it is no reason to stop its prices for everyone.
+      return use_db_match(security) if security.persisted? && !security.offline?
 
       security.offline = true # This tells us that we shouldn't try to fetch prices later
       # The caller's country is the family's, a search hint rather than the
@@ -317,14 +329,6 @@ class Security::Resolver
         technical_failure: ->(provider) { (@provider_search_technical_failure_keys ||= []) << provider.class.name.demodulize.underscore },
         **params
       )
-    end
-
-    # True when at least one enabled provider's search request errored/timed
-    # out rather than answering with zero results. Only meaningful after
-    # provider_search_result has run (close_match_from_provider always calls
-    # it before resolve reaches the offline_security fallback).
-    def provider_search_technical_failure?
-      provider_search_technical_failure_keys.any?
     end
 
     def provider_search_technical_failure_keys

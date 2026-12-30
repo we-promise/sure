@@ -83,9 +83,10 @@ class PlaidItem < ApplicationRecord
     PlaidFollowUpSyncJob.set(wait: PlaidFollowUpSyncJob::RETRY_DELAY).perform_later(self, active_sync_id: active_sync.id)
   end
 
-  def request_transactions_refresh_later
+  def request_transactions_refresh_later(automatic: false)
     return unless supports_product?("transactions")
     return unless shared_transactions_refresh_cache?
+    return unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
 
     refresh_requested = Rails.cache.write(
       transactions_refresh_cache_key,
@@ -97,17 +98,25 @@ class PlaidItem < ApplicationRecord
     return unless refresh_requested
 
     enqueued_job = begin
-      PlaidTransactionsRefreshJob.perform_later(self)
+      if automatic
+        PlaidTransactionsRefreshJob.perform_later(self, automatic: true)
+      else
+        PlaidTransactionsRefreshJob.perform_later(self)
+      end
     rescue
-      Rails.cache.delete(transactions_refresh_cache_key)
+      release_transactions_refresh_cooldown
       raise
     end
 
-    Rails.cache.delete(transactions_refresh_cache_key) unless enqueued_job
+    release_transactions_refresh_cooldown unless enqueued_job
   end
 
-  def sync_later_with_provider_refresh
-    request_transactions_refresh_later
+  def release_transactions_refresh_cooldown
+    Rails.cache.delete(transactions_refresh_cache_key)
+  end
+
+  def sync_later_with_provider_refresh(automatic: false)
+    request_transactions_refresh_later(automatic: automatic)
     sync_later_with_follow_up
   end
 

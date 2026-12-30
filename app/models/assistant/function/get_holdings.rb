@@ -107,6 +107,7 @@ class Assistant::Function::GetHoldings < Assistant::Function
     paginated_holdings = ordered_holdings[pagy.offset, pagy.limit] || []
 
     total_value = family_amounts.values.sum
+    unconverted = holdings.reject { |holding| holding.amount.zero? || rates.key?(holding.currency) }
 
     open_lots = Holding.open_lots_for(paginated_holdings)
     Holding.preload_avg_costs(paginated_holdings, open_lots: open_lots)
@@ -136,7 +137,7 @@ class Assistant::Function::GetHoldings < Assistant::Function
       page_size: default_page_size,
       total_pages: pagy.pages,
       total_value: Money.new(total_value, family.currency).format
-    }
+    }.merge(left_out_currencies(unconverted.map(&:currency)))
   end
 
   private

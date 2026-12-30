@@ -32,6 +32,8 @@ class BinanceAccount::Processor
       return
     end
 
+    repair_legacy_securities
+
     begin
       BinanceAccount::HoldingsProcessor.new(binance_account).process
     rescue StandardError => e
@@ -53,6 +55,24 @@ class BinanceAccount::Processor
   end
 
   private
+
+    # New trades and holdings use the asset's own security, so what earlier
+    # syncs stored needs this repair once. It runs before holdings are imported:
+    # the import moves today's row onto the asset by its external id, and the
+    # repair would no longer find the security that row came from. Without the
+    # crypto price provider assets keep resolving by search, and the repair
+    # waits until it is enabled.
+    def repair_legacy_securities
+      payload = binance_account.raw_transactions_payload.to_h
+      return if payload["legacy_securities_repaired"] == true
+      return unless BinanceAccount::SecurityResolver.canonical?
+
+      BinanceAccount::SecurityRepair.new(
+        binance_account,
+        spot: payload["spot"] || {}, futures: payload["futures"] || {}, p2p: payload["p2p"] || []
+      ).run
+      binance_account.update!(raw_transactions_payload: payload.merge("legacy_securities_repaired" => true))
+    end
 
     def target_currency
       binance_account.binance_item.family.currency
@@ -98,6 +118,8 @@ class BinanceAccount::Processor
       cursors = transactions_payload.fetch("spot_cursors", {}).dup
       scanned_from = transactions_payload.fetch("spot_scanned_from", {}).dup
       rescanned_pairs = []
+
+      securities_repaired = transactions_payload["legacy_securities_repaired"] == true
 
       # 2. Fetch P2P Trades (This now runs even if you have no spot assets)
       new_p2p = fetch_new_p2p_trades(provider, existing_p2p)
@@ -175,13 +197,14 @@ class BinanceAccount::Processor
 
       # 6. Update the Account Payload LAST (Safe Caching Boundary)
       binance_account.update!(raw_transactions_payload: {
-        "spot"                   => merged_spot,
-        "futures"                => merged_futures,
-        "p2p"                    => merged_p2p,
-        "retry_from_ids"         => { "spot" => retry_spot, "futures" => retry_futures },
-        "spot_cursors"           => cursors,
-        "spot_scanned_from"      => scanned_from,
-        "fetched_at"             => Time.current.iso8601
+        "spot"                       => merged_spot,
+        "futures"                    => merged_futures,
+        "p2p"                        => merged_p2p,
+        "retry_from_ids"             => { "spot" => retry_spot, "futures" => retry_futures },
+        "spot_cursors"               => cursors,
+        "spot_scanned_from"          => scanned_from,
+        "legacy_securities_repaired" => securities_repaired,
+        "fetched_at"                 => Time.current.iso8601
       })
     end
 
@@ -396,7 +419,7 @@ class BinanceAccount::Processor
       return if base_symbol.blank?
 
       ticker   = "CRYPTO:#{base_symbol}"
-      security = BinanceAccount::SecurityResolver.resolve(ticker, base_symbol)
+      security = BinanceAccount::SecurityResolver.resolve(ticker, base_symbol, binance_account: binance_account)
 
       return unless security
 
@@ -542,7 +565,7 @@ class BinanceAccount::Processor
           crypto_fee    = (trade["takerCommission"] || 0).to_d
 
           ticker   = "CRYPTO:#{crypto_asset}"
-          security = BinanceAccount::SecurityResolver.resolve(ticker, crypto_asset)
+          security = BinanceAccount::SecurityResolver.resolve(ticker, crypto_asset, binance_account: binance_account)
 
           unless security
             Rails.logger.warn "BinanceAccount::Processor - skipping P2P trade #{trade["orderNumber"]}: could not resolve security for #{crypto_asset}"

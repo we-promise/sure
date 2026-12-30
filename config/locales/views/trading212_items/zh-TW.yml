@@ -16,6 +16,7 @@ zh-TW:
       requires_update: API 金鑰需要處理
       error: 錯誤
       synced: '%{time}前已同步。%{summary}。'
+      synced_without_summary: '%{time}前已同步。'
       never_synced: 從未同步。
       setup_accounts: 設定帳戶
       delete: 刪除

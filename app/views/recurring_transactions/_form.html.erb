@@ -63,7 +63,7 @@
     <% end %>
 
     <%= f.collection_select :account_id,
-          Current.user.accessible_accounts.visible.alphabetically,
+          Current.user.accessible_accounts.visible.alphabetically.with_logo_data,
           :id, :name,
           { label: income ? t(".income_account_label") : t(".account_label"), include_blank: t(".account_blank"),
             variant: :logo, searchable: true } %>
@@ -116,7 +116,8 @@
 
       <% if recurring_transaction.persisted? %>
         <%# data-units shows a group for the custom interval in that unit, so
-            "every 3 weeks" asks for a weekday and "every 2 months" a day. %>
+            "every 3 weeks" asks for a weekday and "every 2 months" a day.
+            Hidden groups do not submit, so keep each field in a group shown for the presets that read it. %>
         <div class="grid grid-cols-2 gap-3">
           <div data-frequency-fields-target="group" data-presets="monthly,semimonthly,quarterly,semiannual,annual" data-units="monthly,yearly" class="hidden">
             <%= f.select :frequency_day_of_month, frequency_day_options, { label: t(".frequency_day_label") } %>
@@ -171,6 +172,7 @@
               locked: Current.family.categories_locked?
             ) %>
 
+        <%# Disabled, and so not submitted, unless the type is installment. %>
         <div data-frequency-fields-target="group" data-presets="installment" class="hidden">
           <%= f.number_field :end_after_count,
                 label: t(".installment_count_label"),
