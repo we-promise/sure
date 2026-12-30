@@ -147,6 +147,10 @@ class TransactionsProvider with ChangeNotifier {
     notifyListeners();
 
     try {
+      if (_destroyedSplitChildIds.isNotEmpty) {
+        await _dropDestroyedSplitChildren(session);
+        if (!isCurrent()) return;
+      }
       // Always load from local storage first
       final localTransactions = await _offlineStorage.getTransactions(
         accountId: accountId,
@@ -469,13 +473,12 @@ class TransactionsProvider with ChangeNotifier {
   Future<void> refreshAfterSplitChange({
     required String accessToken,
     required String accountId,
+    required int session,
     List<String> removedChildIds = const [],
   }) {
-    // Capture the session at enqueue time so a refresh that waits its turn in
-    // the chain is rejected if the session changed before it runs, rather than
-    // binding to whatever session happens to be current when it reaches the
-    // front of the queue.
-    final session = _sessionGuard.current;
+    if (_isDisposed || !_sessionGuard.isCurrent(session)) {
+      return Future<void>.value();
+    }
     _destroyedSplitChildIds.addAll(removedChildIds);
     _accountsNeedingResync.add(accountId);
     final run = _splitRefreshTail.catchError((Object _) {}).then(
@@ -761,21 +764,24 @@ class TransactionsProvider with ChangeNotifier {
     }
   }
 
-  void clearSessionData() {
+  int get sessionGeneration => _sessionGuard.current;
+
+  void clearSessionMemory() {
     _syncService.clearSessionData();
     _transactions = [];
     _isLoading = false;
     _lastAccessToken = null;
     _currentAccountId = null;
-    _destroyedSplitChildIds.clear();
-    _accountsNeedingResync.clear();
     _splitRefreshTail = Future<void>.value();
     _isAutoSyncing = false;
     _error = null;
     notifyListeners();
   }
 
-  void clearTransactions() => clearSessionData();
+  void clearOfflineSessionState() {
+    _destroyedSplitChildIds.clear();
+    _accountsNeedingResync.clear();
+  }
 
   void clearError() {
     _error = null;

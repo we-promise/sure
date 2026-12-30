@@ -17,6 +17,7 @@ class _FakeStorage implements OfflineStorageService {
   };
 
   bool failReads = false;
+  bool failDeletes = false;
   int reads = 0;
   final readGates = <int, Completer<void>>{};
   final readStarted = <int, Completer<void>>{};
@@ -49,6 +50,7 @@ class _FakeStorage implements OfflineStorageService {
 
   @override
   Future<void> deleteTransactionByServerId(String serverId) async {
+    if (failDeletes) throw StateError('write failed');
     for (final ids in idsByAccount.values) {
       ids.remove(serverId);
     }
@@ -67,12 +69,17 @@ class _FakeSync implements SyncService {
   final List<Completer<void>> gates = [];
   Map<String, Set<String>> serverIds = {};
   bool succeed = true;
+  int syncCalls = 0;
+
+  @override
+  void clearSessionData() {}
 
   @override
   Future<SyncResult> syncFromServer({
     required String accessToken,
     String? accountId,
   }) async {
+    syncCalls++;
     if (gates.isNotEmpty) await gates.removeAt(0).future;
     if (!succeed) return SyncResult(success: false, error: 'offline');
     serverIds.forEach((account, ids) {
@@ -126,6 +133,7 @@ void main() {
     expect(shownIds(), {'rent', 'coffee'});
 
     await provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
       accessToken: 't',
       accountId: 'card',
     );
@@ -206,11 +214,19 @@ void main() {
   test('a successful split refresh clears an earlier error', () async {
     await provider.fetchTransactions(accessToken: 't');
     sync.succeed = false;
-    await provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    await provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
+      accessToken: 't',
+      accountId: 'card',
+    );
     expect(provider.error, isNotNull);
 
     sync.succeed = true;
-    await provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    await provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
+      accessToken: 't',
+      accountId: 'card',
+    );
 
     expect(provider.error, isNull);
     expect(shownIds(), {'rent', 'coffee'});
@@ -219,8 +235,11 @@ void main() {
   test('a split refresh does not clear the error of a newer fetch', () async {
     final gate = Completer<void>();
     sync.gates.add(gate);
-    final refresh =
-        provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    final refresh = provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
+      accessToken: 't',
+      accountId: 'card',
+    );
     await Future<void>.delayed(Duration.zero);
 
     // Meanwhile another account's fetch fails.
@@ -241,16 +260,20 @@ void main() {
     expect(shownIds(), {'rent'});
   });
 
-  test('a split refresh that lands after a newer fetch still shows its rows',
-      () async {
-    sync.serverIds = {
-      'card': {'split_child'},
-    };
-    final gate = Completer<void>();
-    sync.gates.add(gate);
-    final refresh =
-        provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
-    await Future<void>.delayed(Duration.zero);
+  test(
+    'a split refresh that lands after a newer fetch still shows its rows',
+    () async {
+      sync.serverIds = {
+        'card': {'split_child'},
+      };
+      final gate = Completer<void>();
+      sync.gates.add(gate);
+      final refresh = provider.refreshAfterSplitChange(
+        session: provider.sessionGeneration,
+        accessToken: 't',
+        accountId: 'card',
+      );
+      await Future<void>.delayed(Duration.zero);
 
     // The screen is reopened offline and shows the cache.
     connectivity.online = false;
@@ -266,13 +289,56 @@ void main() {
   test('a split refresh keeps an earlier error if its reload fails', () async {
     await provider.fetchTransactions(accessToken: 't');
     sync.succeed = false;
-    await provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    await provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
+      accessToken: 't',
+      accountId: 'card',
+    );
     expect(provider.error, isNotNull);
 
     sync.succeed = true;
     storage.failReads = true;
-    await provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    await provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
+      accessToken: 't',
+      accountId: 'card',
+    );
 
     expect(provider.error, isNotNull);
+  });
+
+  test(
+    'a split completed under an old session does not trigger a refresh',
+    () async {
+      final session = provider.sessionGeneration;
+      guard.invalidate();
+      await provider.refreshAfterSplitChange(
+        accessToken: 'old',
+        accountId: 'card',
+        session: session,
+        removedChildIds: ['coffee'],
+      );
+
+      expect(sync.syncCalls, 0);
+      await provider.fetchTransactions(accessToken: 'new');
+      expect(shownIds(), contains('coffee'));
+    },
+  );
+
+  test('memory-only invalidation retains split deletions for retry', () async {
+    storage.failDeletes = true;
+    await provider.refreshAfterSplitChange(
+      accessToken: 't',
+      accountId: 'card',
+      session: provider.sessionGeneration,
+      removedChildIds: ['coffee'],
+    );
+    expect(storage.idsByAccount['card'], contains('coffee'));
+
+    guard.invalidate();
+    provider.clearSessionMemory();
+    storage.failDeletes = false;
+    await provider.fetchTransactions(accessToken: 't');
+    expect(shownIds(), isNot(contains('coffee')));
   });
 }

@@ -60,6 +60,26 @@ void main() {
     expect(await authService.getStoredUser(), isNull);
   });
 
+  test('a successful login returns credentials for reconciliation', () async {
+    final service = AuthService();
+    final result = await _loginWithResponse(
+      {
+        'access_token': 'access-token',
+        'refresh_token': 'refresh-token',
+        'token_type': 'Bearer',
+        'expires_in': 3600,
+        'created_at': 0,
+        'user': {'id': 'user_1', 'email': 'user@example.test'},
+      },
+      statusCode: 200,
+      authService: service,
+    );
+
+    expect(result['success'], isTrue);
+    expect(await service.getStoredTokens(), isNull);
+    expect(await service.getStoredUser(), isNull);
+  });
+
   test('fetchSsoProviders parses configured providers', () async {
     final providers = await _withServer(
       '/api/v1/auth/sso_providers',

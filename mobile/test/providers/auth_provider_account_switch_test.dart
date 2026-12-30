@@ -11,6 +11,10 @@ import 'package:sure_mobile/services/auth_service.dart';
 /// exercised directly.
 class _FakeAuthService implements AuthService {
   String? storedOwner;
+  String? storedApiKey;
+  bool localCleanupPending = false;
+  bool credentialWritePending = false;
+  final ssoResponses = <Uri, Completer<Map<String, dynamic>>>{};
   final List<String> savedOwners = [];
   int logoutCalls = 0;
   Completer<void>? ownerReadGate;
@@ -24,7 +28,40 @@ class _FakeAuthService implements AuthService {
   }
 
   @override
-  Future<String?> getStoredAuthMode() async => null;
+  Future<String?> getStoredAuthMode() async =>
+      storedApiKey == null ? null : 'api_key';
+
+  @override
+  Future<String?> getStoredApiKey() async => storedApiKey;
+
+  @override
+  Future<bool> hasPendingLocalCleanup() async => localCleanupPending;
+
+  @override
+  Future<void> markLocalCleanupPending() async => localCleanupPending = true;
+
+  @override
+  Future<void> clearLocalCleanupPending() async => localCleanupPending = false;
+
+  @override
+  Future<bool> hasPendingCredentialWrite() async => credentialWritePending;
+
+  @override
+  Future<void> clearPendingCredentialWrite() async =>
+      credentialWritePending = false;
+
+  @override
+  Future<void> saveAuthenticatedSession({
+    AuthTokens? tokens,
+    User? user,
+    String? apiKey,
+  }) async {
+    storedApiKey = apiKey;
+  }
+
+  @override
+  Future<Map<String, dynamic>> handleSsoCallback(Uri uri) =>
+      ssoResponses[uri]!.future;
 
   @override
   Future<AuthTokens?> getStoredTokens() async => null;
@@ -40,10 +77,11 @@ class _FakeAuthService implements AuthService {
   Future<void> saveSessionOwner(String owner) async {
     savedOwners.add(owner);
     await ownerSaveGate?.future;
+    storedOwner = owner;
   }
 
   @override
-  Future<void> clearSessionOwner() async {}
+  Future<void> clearSessionOwner() async => storedOwner = null;
 
   @override
   Future<void> logout() async {
@@ -51,6 +89,7 @@ class _FakeAuthService implements AuthService {
     final error = logoutError;
     logoutError = null;
     if (error != null) throw error;
+    storedApiKey = null;
   }
 
   @override
@@ -62,6 +101,23 @@ Future<void> _settle(AuthProvider provider) async {
     await Future<void>.delayed(Duration.zero);
   }
 }
+
+Map<String, dynamic> _ssoSuccess(String userId) => {
+      'success': true,
+      'tokens': AuthTokens(
+        accessToken: 'token-$userId',
+        refreshToken: 'refresh-$userId',
+        tokenType: 'Bearer',
+        expiresIn: 3600,
+        createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      ),
+      'user': User(
+        id: userId,
+        email: '$userId@example.test',
+        uiLayout: 'dashboard',
+        aiEnabled: false,
+      ),
+    };
 
 void main() {
   test(
@@ -206,76 +262,189 @@ void main() {
     expect(clearCalls, 0);
   });
 
-  test('a failed logout still erases local data before the next sign-in',
-      () async {
-    var clearCalls = 0;
-    var failClear = false;
+  test(
+    'a failed logout still erases local data before the next sign-in',
+    () async {
+      var clearCalls = 0;
+      var failClear = false;
+      final provider = AuthProvider(
+        authService: _FakeAuthService(),
+        clearSessionData: () async {
+          clearCalls++;
+          if (failClear) throw StateError('database locked');
+        },
+      );
+      await _settle(provider);
+      await provider.loginWithApiKey(apiKey: 'key-A');
+
+      failClear = true;
+      await expectLater(provider.logout(), throwsStateError);
+      clearCalls = 0;
+      expect(await provider.loginWithApiKey(apiKey: 'key-A'), isFalse);
+      expect(clearCalls, 1);
+
+      failClear = false;
+      expect(await provider.loginWithApiKey(apiKey: 'key-A'), isTrue);
+    },
+  );
+
+  test(
+    'failed explicit logout cleanup resumes before restoring after restart',
+    () async {
+      final service = _FakeAuthService();
+      final provider = AuthProvider(
+        authService: service,
+        clearSessionData: () async {
+          if (service.storedOwner != null) throw StateError('disk busy');
+        },
+      );
+      expect(await provider.loginWithApiKey(apiKey: 'key-A'), isTrue);
+      await expectLater(provider.logout(), throwsStateError);
+      expect(service.localCleanupPending, isTrue);
+      expect(service.storedApiKey, isNull);
+
+      var cleared = false;
+      final restarted = AuthProvider(
+        authService: service,
+        clearSessionData: () async => cleared = true,
+      );
+      await _settle(restarted);
+      expect(cleared, isTrue);
+      expect(service.localCleanupPending, isFalse);
+      expect(restarted.isAuthenticated, isFalse);
+      expect(await restarted.loginWithApiKey(apiKey: 'key-A'), isTrue);
+    },
+  );
+
+  test('interrupted credential writes are discarded on startup', () async {
+    final service = _FakeAuthService()
+      ..credentialWritePending = true
+      ..storedApiKey = 'partial-key';
+    var cleared = false;
     final provider = AuthProvider(
-      authService: _FakeAuthService(),
-      clearSessionData: () async {
-        clearCalls++;
-        if (failClear) throw StateError('database locked');
-      },
+      authService: service,
+      clearSessionData: () async => cleared = true,
     );
     await _settle(provider);
-    await provider.loginWithApiKey(apiKey: 'key-A');
+    expect(await provider.getValidAccessToken(), isNull);
+    expect(service.storedApiKey, isNull);
+    expect(await provider.loginWithApiKey(apiKey: 'key-B'), isTrue);
+    expect(cleared, isTrue);
+  });
 
-    failClear = true;
-    await expectLater(provider.logout(), throwsStateError);
-    clearCalls = 0;
-    expect(await provider.loginWithApiKey(apiKey: 'key-A'), isFalse);
-    expect(clearCalls, 1);
+  test(
+    'a sign-in superseded while saving its owner keeps the newer session',
+    () async {
+      final gate = Completer<void>();
+      final authService = _FakeAuthService()..ownerSaveGate = gate;
+      final provider = AuthProvider(authService: authService);
 
-    failClear = false;
+      final superseded = provider.loginWithApiKey(apiKey: 'key-A');
+      while (authService.savedOwners.isEmpty) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      authService.ownerSaveGate = null;
+      final newer = provider.loginWithApiKey(apiKey: 'key-B');
+      expect(await provider.getValidAccessToken(), isNull);
+
+      gate.complete();
+      expect(await superseded, isFalse);
+      expect(await newer, isTrue);
+      expect(await provider.getValidAccessToken(), 'key-B');
+      expect(authService.storedOwner, provider.sessionOwnerId);
+      expect(provider.errorMessage, isNull);
+    },
+  );
+
+  test('replacement sign-in waits for suspended owner cleanup', () async {
+    final gate = Completer<void>();
+    final cleanupStarted = Completer<void>();
+    var blockCleanup = false;
+    final authService = _FakeAuthService();
+    final provider = AuthProvider(
+      authService: authService,
+      clearSessionData: () async {
+        if (!blockCleanup) return;
+        blockCleanup = false;
+        cleanupStarted.complete();
+        await gate.future;
+      },
+    );
     expect(await provider.loginWithApiKey(apiKey: 'key-A'), isTrue);
-  });
 
-  test('a sign-in superseded while saving its owner keeps the newer session',
-      () async {
-    final gate = Completer<void>();
-    final authService = _FakeAuthService()..ownerSaveGate = gate;
-    final provider = AuthProvider(authService: authService);
-    await _settle(provider);
-
-    final superseded = provider.loginWithApiKey(apiKey: 'key-A');
-    while (authService.savedOwners.isEmpty) {
-      await Future<void>.delayed(Duration.zero);
-    }
-    authService.ownerSaveGate = null;
-    await provider.invalidateAuthentication();
-    expect(await provider.loginWithApiKey(apiKey: 'key-B'), isTrue);
-    final marker = provider.sessionMarker;
+    blockCleanup = true;
+    final superseded = provider.loginWithApiKey(apiKey: 'key-B');
+    await cleanupStarted.future;
+    expect(await provider.getValidAccessToken(), isNull);
+    expect(authService.storedApiKey, isNull);
+    final invalidate = provider.invalidateAuthentication();
+    final newer = provider.loginWithApiKey(apiKey: 'key-C');
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.isAuthenticated, isFalse);
 
     gate.complete();
     expect(await superseded, isFalse);
-    expect(provider.isAuthenticated, isTrue);
-    expect(provider.sessionMarker, marker);
-    expect(provider.errorMessage, isNull);
+    await invalidate;
+    expect(await newer, isTrue);
+    expect(await provider.getValidAccessToken(), 'key-C');
+    expect(authService.storedOwner, provider.sessionOwnerId);
   });
 
-  test('a sign-in superseded during cleanup keeps the newer session', () async {
-    final gate = Completer<void>();
-    var clearCalls = 0;
+  test(
+    'a late SSO response cannot replace a newer authenticated user',
+    () async {
+      final service = _FakeAuthService();
+      final provider = AuthProvider(authService: service);
+      await _settle(provider);
+      final a = Uri.parse('sureapp://oauth?code=a');
+      final b = Uri.parse('sureapp://oauth?code=b');
+      service.ssoResponses[a] = Completer<Map<String, dynamic>>();
+      service.ssoResponses[b] = Completer<Map<String, dynamic>>();
+
+      final first = provider.handleSsoCallback(a);
+      await Future<void>.delayed(Duration.zero);
+      final second = provider.handleSsoCallback(b);
+      service.ssoResponses[b]!.complete(_ssoSuccess('b'));
+      expect(await second, isTrue);
+      final marker = provider.sessionMarker;
+      service.ssoResponses[a]!.complete(_ssoSuccess('a'));
+      expect(await first, isFalse);
+      expect(await provider.getValidAccessToken(), 'token-b');
+      expect(service.storedOwner, 'user:b');
+      expect(provider.sessionMarker, marker);
+    },
+  );
+
+  test('overlapping sign-ins share the retry of a failed logout', () async {
+    final service = _FakeAuthService();
+    final retryStarted = Completer<void>();
+    final releaseRetry = Completer<void>();
+    var eraseCount = 0;
     final provider = AuthProvider(
-      authService: _FakeAuthService(),
+      authService: service,
       clearSessionData: () async {
-        if (++clearCalls == 1) await gate.future;
+        final attempt = ++eraseCount;
+        if (attempt == 2) throw StateError('disk busy');
+        if (attempt == 3) {
+          retryStarted.complete();
+          await releaseRetry.future;
+        }
       },
     );
-    await _settle(provider);
+    expect(await provider.loginWithApiKey(apiKey: 'key-A'), isTrue);
+    await expectLater(provider.logout(), throwsStateError);
+    final first = provider.loginWithApiKey(apiKey: 'key-B');
+    await retryStarted.future;
+    final second = provider.loginWithApiKey(apiKey: 'key-C');
+    await Future<void>.delayed(Duration.zero);
+    expect(eraseCount, 3);
+    expect(provider.isAuthenticated, isFalse);
 
-    final superseded = provider.loginWithApiKey(apiKey: 'key-A');
-    while (clearCalls == 0) {
-      await Future<void>.delayed(Duration.zero);
-    }
-    await provider.invalidateAuthentication();
-    expect(await provider.loginWithApiKey(apiKey: 'key-B'), isTrue);
-    final marker = provider.sessionMarker;
-
-    gate.complete();
-    expect(await superseded, isFalse);
-    expect(provider.isAuthenticated, isTrue);
-    expect(provider.sessionMarker, marker);
-    expect(provider.errorMessage, isNull);
+    releaseRetry.complete();
+    expect(await first, isFalse);
+    expect(await second, isTrue);
+    expect(eraseCount, 3);
+    expect(await provider.getValidAccessToken(), 'key-C');
   });
+
 }

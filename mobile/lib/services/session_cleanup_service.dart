@@ -23,10 +23,13 @@ class SessionCleanupService {
     required MerchantsProvider merchantsProvider,
     required TagsProvider tagsProvider,
     required TransactionSplitsProvider transactionSplitsProvider,
-  })  : _clearOfflineData = offlineStorage.clearAllData,
+  })  : _clearOfflineData = (() async {
+          await offlineStorage.clearAllData();
+          transactionsProvider.clearOfflineSessionState();
+        }),
         _clearMemory = [
           accountsProvider.clearAccounts,
-          transactionsProvider.clearSessionData,
+          transactionsProvider.clearSessionMemory,
           chatProvider.clearSessionData,
           categoriesProvider.clear,
           merchantsProvider.clear,
