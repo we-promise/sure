@@ -223,6 +223,40 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_equal 4, @account.equity_grants.count
   end
 
+  test "a grant given its date later is reported when one without an ID has that date" do
+    import("grant_id,ticker,grant_date,vest_date,units\n,ACME,2025-03-01,2026-03-15,60\nRS1,ACME,,2026-06-15,55\n")
+
+    2.times do
+      result = import("grant_id,ticker,grant_date,vest_date,units\nRS1,ACME,2025-03-01,2026-03-15,60\n")
+      assert_equal 0, result.imported
+      assert_match "without an ID", result.errors.sole
+    end
+    assert_nil grant("RS1").grant_date
+    assert_equal [ 55 ], grant("RS1").vests.map(&:units)
+  end
+
+  test "a type only on a row that isn't imported doesn't choose between two grants" do
+    grants = %w[rsu option].map { |type| @account.equity_grants.create!(ticker: "ACME", grant_type: type, grant_date: Date.new(2025, 3, 1)) }
+    grants.each { |grant| grant.vests.create!(vest_date: Date.new(2026, 3, 15), units: 10) }
+
+    [ "2027-03-15,abc", "2027-03-15,-5", "," ].each do |vest|
+      result = import("ticker,grant_type,grant_date,vest_date,units\nACME,,2025-03-01,2026-03-15,70\nACME,option,2025-03-01,#{vest}\n")
+      assert_equal 0, result.imported, vest
+      assert_match "Row 2", result.errors.first
+    end
+    assert_equal [ [ 10 ], [ 10 ] ], grants.map { |grant| grant.vests.reload.map(&:units) }
+  end
+
+  test "a row that can't be saved doesn't count as a second grant of the day" do
+    import("ticker,grant_date,vest_date,units,units_withheld\nACME,2025-03-01,2026-03-15,60,\n")
+
+    [ "-5,", "5,6", "abc," ].each do |numbers|
+      result = import("ticker,grant_type,grant_date,vest_date,units,units_withheld\nACME,option,2025-03-01,2026-03-15,60,\nACME,rsu,2025-03-01,2027-03-15,#{numbers}\n")
+      assert_equal [ 0, 2 ], [ result.imported, result.errors.size ], numbers
+    end
+    assert_equal 60, @account.equity_grants.sole.vests.sole.units
+  end
+
   test "a row with a NUL character is reported, and the others import" do
     result = import("grant_id,ticker,vest_date,units\nRS1,ACME,2026-03-15,60\nRS2,AC\0ME,2026-03-15,40\n")
 

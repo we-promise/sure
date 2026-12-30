@@ -54,6 +54,7 @@ class EquityGrant::CsvImport
       e
     end
     vesting = readings.grep(Hash).select { |values| vests?(values) }
+    @types_imported = vesting.any? { |values| values[:grant_type] }
     @types_by_day = vesting.group_by { |values| day_of(values) }.transform_values { |same_day| same_day.map { |values| type_of(values) } }
     @tickers_by_identifier = vesting.select { |values| values[:ticker] && values[:grant_identifier] }.reverse.to_h { |values| [ values[:grant_identifier], values[:ticker].upcase ] }
     # Whatever the ID, unlike @types_by_day.
@@ -121,7 +122,20 @@ class EquityGrant::CsvImport
         [ name, DATES.include?(name) ? read_date(text) : NUMBERS.include?(name) ? read_number(text) : text ]
       end.to_h
       values[:grant_type] = read_grant_type(values[:grant_type]) if values[:grant_type] && vests?(values)
+      check_usable(values) if vests?(values)
       values
+    end
+
+    # Reported before any row is saved, so a row that can't be saved doesn't
+    # count when the others are matched to their grants.
+    def check_usable(values)
+      grant = EquityGrant.new(account: account, **values.slice(:ticker, :total_units, :strike_price))
+      vest = EquityVest.new(values.slice(:vest_date, :units, :units_withheld, :net_proceeds))
+      messages = [ grant, vest ].flat_map do |record|
+        record.validate
+        record.errors.select { |error| values.key?(error.attribute) }.map(&:full_message)
+      end
+      raise Error, messages.to_sentence if messages.any?
     end
 
     # False for a row with nothing vesting, such as a total at the end.
@@ -163,7 +177,8 @@ class EquityGrant::CsvImport
 
       grant.ticker ||= ticker_of(values)
       raise Error, t(:ticker_missing) if grant.ticker.blank?
-      check_not_saved_already(grant, values) if grant.new_record?
+      # A grant given its date later can turn out to be one saved by date.
+      check_not_saved_already(grant, values) if grant.new_record? || grant.grant_date != values[:grant_date]
       grant
     end
 
@@ -189,7 +204,9 @@ class EquityGrant::CsvImport
       new_grant = { ticker: ticker_of(values), grant_date: values[:grant_date], grant_type: type_of(values) }.compact
       same_day = account.equity_grants.where(grant_identifier: nil, ticker: ticker_of(values), grant_date: values[:grant_date])
       matches = same_day.where(new_grant.slice(:grant_type)).to_a
-      raise Error, t(:several_grants_match) if matches.many?
+      # When only rows that aren't imported give types, "RSUs" is a guess.
+      alike = values[:grant_type] || @types_imported ? matches : same_day
+      raise Error, t(:several_grants_match) if alike.many?
 
       # One saved as a type the file doesn't give that day could be this grant
       # or a second one.
