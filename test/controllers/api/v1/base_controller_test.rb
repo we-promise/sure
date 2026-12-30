@@ -500,6 +500,57 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an API key request succeeds without rate limit headers when Redis refuses the write" do
+    ApiRateLimiter.any_instance.stubs(:increment_request_count!)
+      .raises(Redis::CommandError.new("OOM command not allowed when used memory > 'maxmemory'."))
+    Rails.error.expects(:report).with(instance_of(Redis::CommandError), has_entries(handled: true, severity: :warning))
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :success
+    assert_nil response.headers["X-RateLimit-Limit"]
+    assert_nil response.headers["X-RateLimit-Remaining"]
+    assert_nil response.headers["X-RateLimit-Reset"]
+  end
+
+  test "an API key request succeeds when Redis is unreachable" do
+    ApiRateLimiter.any_instance.stubs(:current_count).raises(Redis::CannotConnectError)
+    Rails.error.expects(:report).with(instance_of(Redis::CannotConnectError), has_entries(handled: true, severity: :warning))
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :success
+    assert_nil response.headers["X-RateLimit-Limit"]
+  end
+
+  test "an exhausted key is still refused when Redis answers reads but not writes" do
+    ApiRateLimiter.any_instance.stubs(:current_count).returns(100)
+    ApiRateLimiter.any_instance.stubs(:increment_request_count!).raises(Redis::CommandError)
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :too_many_requests
+  end
+
+  test "an exhausted key is still refused when Redis fails right after the limit check" do
+    ApiRateLimiter.any_instance.stubs(:current_count).returns(100).then.raises(Redis::CannotConnectError)
+    Rails.error.expects(:report).never
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :too_many_requests
+    assert_equal "0", response.headers["X-RateLimit-Remaining"]
+    assert_equal 100, JSON.parse(response.body).dig("details", "current")
+  end
+
+  test "an invalid API key is still refused when Redis is unreachable" do
+    ApiRateLimiter.any_instance.stubs(:current_count).raises(Redis::CannotConnectError)
+
+    get "/api/v1/test", headers: { "X-Api-Key" => "invalid" }
+
+    assert_response :unauthorized
+  end
+
   test "an invalid filter renders a 422 validation error" do
     get "/api/v1/test_filters", params: { flag: "maybe" }, headers: { "X-Api-Key" => @plain_api_key }
 
