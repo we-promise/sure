@@ -144,6 +144,63 @@ class EnableBankingItem::ImporterPurchaseDatesTest < ActiveSupport::TestCase
     end
   end
 
+  test "moves two entries that take each other's id" do
+    rows = [ purchase("9.0", "2026-10-06", value_date: "2026-10-01"), purchase("9.0", "2026-10-01", value_date: "2026-10-06") ]
+    store_as_before(rows)
+    first = entries.find_by!(date: "2026-10-01")
+    second = entries.find_by!(date: "2026-10-06")
+
+    sync(rows)
+
+    assert_equal 2, entries.count
+    assert_equal Date.new(2026, 10, 6), first.reload.date
+    assert_equal Date.new(2026, 10, 1), second.reload.date
+  end
+
+  test "keeps recognising the card when the bank stops sending a status" do
+    sync(@purchases)
+    ids = entries.pluck(:id, :external_id).sort
+
+    2.times { sync(@purchases.map { |row| row.except(:status) }) }
+
+    assert_equal ids, entries.pluck(:id, :external_id).sort
+  end
+
+  test "recognises a card whose booked rows have no status" do
+    sync(@purchases.map { |row| row.except(:status) })
+
+    assert_equal [ [ "2026-10-06", 12.5 ], [ "2026-10-09", 48.07 ], [ "2026-10-14", 12.5 ] ], imported
+  end
+
+  test "corrects the date of an entry that had claimed a pending one" do
+    store_as_before([ @purchases.first ])
+    claim_pending(entries.sole)
+
+    sync([ @purchases.first ])
+
+    assert_equal [ [ "2026-10-06", 12.5 ] ], imported
+  end
+
+  test "keeps the date an entry took from the pending one it claimed" do
+    store_as_before([ @purchases.first ])
+    entries.sole.update!(date: "2026-10-05")
+    claim_pending(entries.sole)
+
+    sync([ @purchases.first ])
+
+    assert_equal [ [ "2026-10-05", 12.5 ] ], imported
+  end
+
+  test "corrects the date of an imported purchase made before the start date" do
+    @item.update!(sync_start_date: Date.new(2026, 10, 1))
+    store_as_before([ purchase("9.0", "2026-09-28") ])
+    assert_equal [ [ "2026-10-01", 9.0 ] ], imported
+
+    sync([])
+
+    assert_equal [ [ "2026-09-28", 9.0 ] ], imported
+  end
+
   test "does not import again a stored row already merged into another entry" do
     pending = purchase("30.0", "2026-10-12", status: "PDNG", remittance: "HOLD").merge(_pending: true)
     pending_id = EnableBankingEntry::Processor.compute_external_id(pending)
@@ -220,6 +277,11 @@ class EnableBankingItem::ImporterPurchaseDatesTest < ActiveSupport::TestCase
     def store_as_before(rows)
       @card.update!(raw_transactions_payload: rows)
       process
+    end
+
+    def claim_pending(entry)
+      extra = entry.transaction.extra.merge("auto_claimed_pending_ids" => [ "enable_banking_hold" ])
+      entry.transaction.update!(extra: extra)
     end
 
     def process

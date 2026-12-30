@@ -1547,36 +1547,34 @@ class EnableBankingItem::Importer
       rename_entries!(account, renames)
     end
 
-    # An entry can move to an id that another one is leaving, so a rename blocked
-    # by a taken id is tried again once others have gone through.
+    # An entry can move to an id that another one is leaving, so the entries that
+    # move all give up their id before taking the new one. An entry whose new id
+    # belongs to one that stays, stays too. Call it inside a transaction.
     #
     # @param renames [Array<Array(String, String, Hash)>] old id, new id and the row now carrying it
     def rename_entries!(account, renames)
+      renames = renames.uniq(&:first).uniq(&:second)
       return if renames.empty?
 
-      entries = account.entries.where(source: "enable_banking")
-      taken_ids = entries.where(external_id: renames.map(&:second)).pluck(:external_id).to_set
-      entries_by_old_id = entries.where(external_id: renames.map(&:first)).includes(:entryable).lock.index_by(&:external_id)
-
+      entries = account.entries.where(source: "enable_banking", external_id: renames.flat_map { |old_id, new_id, _row| [ old_id, new_id ] })
+        .includes(:entryable).lock.index_by(&:external_id)
+      moves = renames.select { |old_id, _new_id, _row| entries.key?(old_id) }
       loop do
-        blocked = renames.select do |old_id, new_id, new_row|
-          next true if taken_ids.include?(new_id)
+        moving_ids = moves.map(&:first).to_set
+        free = moves.select { |_old_id, new_id, _row| !entries.key?(new_id) || moving_ids.include?(new_id) }
+        break if free.size == moves.size
 
-          entry = entries_by_old_id[old_id]
-          next false unless entry && entry.external_id == old_id
+        moves = free
+      end
 
-          entry.update_column(:external_id, new_id)
-          taken_ids.delete(old_id)
-          taken_ids << new_id
-          if !pending_row?(new_row) && entry.entryable.is_a?(Transaction)
-            new_reference = new_row.with_indifferent_access[:entry_reference].to_s.presence
-            entry.entryable.update_column(:provider_entry_reference, new_reference)
-          end
-          false
+      moves.each { |old_id, _new_id, _row| entries[old_id].update_column(:external_id, nil) }
+      moves.each do |old_id, new_id, new_row|
+        entry = entries[old_id]
+        entry.update_column(:external_id, new_id)
+        if !pending_row?(new_row) && entry.entryable.is_a?(Transaction)
+          new_reference = new_row.with_indifferent_access[:entry_reference].to_s.presence
+          entry.entryable.update_column(:provider_entry_reference, new_reference)
         end
-        break if blocked.empty? || blocked.size == renames.size
-
-        renames = blocked
       end
     end
 
@@ -1644,7 +1642,11 @@ class EnableBankingItem::Importer
       return false unless enable_banking_account.suggested_account_type == "CreditCard"
 
       (fetched_transactions + enable_banking_account.raw_transactions_payload.to_a).any? do |tx|
-        tx.with_indifferent_access[:status] == "BOOK" && !pending_row?(tx) && purchase_date_only?(tx)
+        data = tx.with_indifferent_access
+        # The tag keeps a card recognised, so its ids don't go back to value_date.
+        # Some ASPSPs send booked rows without a status.
+        data[:_purchase_dated] ||
+          ([ "BOOK", nil ].include?(data[:status].presence) && !pending_row?(data) && purchase_date_only?(data))
       end
     end
 
@@ -1677,9 +1679,28 @@ class EnableBankingItem::Importer
           end
           rename_entries!(account, renames)
           rename_excluded_ids!(account, renames)
+          move_entries_to_purchase_date!(account, stored_rows, tagged_rows)
         end
 
         enable_banking_account.upsert_enable_banking_transactions_snapshot!(tagged_rows)
+      end
+    end
+
+    # The processor never updates the date of an entry that claimed a pending one,
+    # nor any row dated before sync_start_date, so entries still on the date they
+    # got from value_date are corrected here. Any other date is kept: the user's,
+    # or the one of the pending entry that was claimed.
+    def move_entries_to_purchase_date!(account, stored_rows, tagged_rows)
+      ids = EnableBankingEntry::Processor.external_ids_for(tagged_rows, account: account)
+      entries = account.entries.where(source: "enable_banking", external_id: ids.compact).index_by(&:external_id)
+
+      stored_rows.zip(tagged_rows, ids).each do |stored_row, tagged_row, id|
+        entry = entries[id]
+        purchase_date = row_date(tagged_row)
+        next if entry.nil? || purchase_date.nil? || entry.protected_from_sync? || entry.locked?(:date)
+        next unless entry.date == row_date(stored_row)
+
+        entry.update_columns(date: purchase_date, updated_at: Time.current) if entry.date != purchase_date
       end
     end
 
