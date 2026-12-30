@@ -24,11 +24,13 @@ class RecurringTransactionsController < ApplicationController
   def index
     scope = Current.family.recurring_transactions
                   .accessible_by(Current.user)
-                  .includes(:merchant)
+                  .includes(:merchant, :recurrence_rules)
 
     # Fresh detections wait in their own review strip until confirmed; they
     # are not real bills yet and would only be noise inside the main table.
     @suggested_income, @suggested_bills = scope.suggested.order(next_expected_date: :asc).partition(&:typed_income?)
+    # Ended rows (removed or dismissed series) stay listed so they can be
+    # resumed: their identity still blocks marking the transaction again.
     @recurring_transactions = scope.where.not(status: :suggested)
                                    .order(status: :asc, next_expected_date: :asc)
     @family = Current.family
@@ -193,6 +195,8 @@ class RecurringTransactionsController < ApplicationController
     apply_editable_identity
     apply_frequency_preset
 
+    # end_after_count submits only while the type reads installment (the form
+    # disables it otherwise), so any other type leaves the stored count alone.
     if @recurring_transaction.typed_installment? && @recurring_transaction.end_after_count.present?
       @recurring_transaction.end_mode = "after_count"
       @recurring_transaction.anchor_date ||= @recurring_transaction.last_occurrence_date
@@ -393,7 +397,7 @@ class RecurringTransactionsController < ApplicationController
     # raw permit.
     def recurring_transaction_params
       params.require(:recurring_transaction).permit(
-        :payment_url, :autopay, :notes, :bill_type, :category_id,
+        :payment_url, :autopay, :notes, :bank_reference, :reference_only, :bill_type, :category_id,
         :renews_on, :trial_ends_on, :cancelled_on, :end_after_count,
         :frequency_preset, :frequency_day_of_month, :frequency_second_day_of_month,
         :frequency_weekday, :frequency_month_of_year, :frequency_interval, :frequency_interval_unit,
@@ -405,7 +409,7 @@ class RecurringTransactionsController < ApplicationController
       params.require(:recurring_transaction).permit(
         :name, :amount, :currency, :account_id, :first_due_on, :frequency_preset,
         :frequency_interval, :frequency_interval_unit,
-        :payment_url, :autopay, :notes, :is_income, :category_id
+        :payment_url, :autopay, :notes, :bank_reference, :reference_only, :is_income, :category_id
       )
     end
 

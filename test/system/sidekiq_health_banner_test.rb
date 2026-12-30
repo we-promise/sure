@@ -49,6 +49,7 @@ class SidekiqHealthBannerTest < ApplicationSystemTestCase
     sign_in users(:family_admin)
     visit root_path
 
+    assert_selector "h1", text: users(:family_admin).first_name
     assert_no_selector "[data-testid='sidekiq-health-banner']"
   end
 end

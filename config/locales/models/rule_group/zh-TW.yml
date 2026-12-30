@@ -1,0 +1,9 @@
+zh-TW:
+  activerecord:
+    models:
+      rule_group:
+        one: "群組"
+        other: "群組"
+    attributes:
+      rule_group:
+        name: "名稱"

@@ -1,0 +1,34 @@
+<%# locals: (statement:, period:, as_of:, realized:, bars:) %>
+
+<%# What the sales in the period banked, by the month of the sale. `realized` is
+    a Portfolio::RealizedGains and `bars` its months as the chart reads them. %>
+<% currency = statement.family.currency %>
+<div id="portfolio-realized-gains" class="space-y-4">
+  <% if realized.trade_count.positive? %>
+    <div class="px-4 space-y-1">
+      <p class="text-3xl font-medium tabular-nums privacy-sensitive <%= realized.net.negative? ? "text-destructive" : "text-primary" %>">
+        <%= format_money(Money.new(realized.net, currency)) %>
+      </p>
+      <p class="text-xs text-secondary"><%= t("portfolios.realized_gains.summary", count: realized.trade_count) %></p>
+    </div>
+
+    <%= render "portfolios/month_bars", bars: bars, currency: currency,
+          above_label: t("portfolios.realized_gains.gains"), below_label: t("portfolios.realized_gains.losses") %>
+  <% elsif realized.excluded_trades.none? %>
+    <p class="px-4 text-sm text-secondary"><%= t("portfolios.realized_gains.no_sales") %></p>
+  <% end %>
+
+  <%# A sale that could not be measured is named here, so a total that leaves it
+      out is not read as complete. With nothing measured there is no total. %>
+  <% if realized.excluded_trades.any? %>
+    <div class="px-4">
+      <%= render DS::Alert.new(title: t("portfolios.realized_gains.excluded_title"), variant: :warning) do %>
+        <ul class="text-xs text-secondary space-y-1">
+          <% realized.excluded_trades.each do |reason, count| %>
+            <li><%= t("portfolios.realized_gains.excluded.#{reason}", count: count) %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+  <% end %>
+</div>

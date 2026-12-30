@@ -1,0 +1,46 @@
+---
+nb:
+  settings:
+    background_jobs:
+      show:
+        page_title: "Bakgrunnsjobber"
+        title: "Workerstatus"
+        subtitle: "Sanntidsstatus for Sidekiq: workerprosesser, kødybder og retry/dead-sett."
+        redis_unreachable: "Sidekiq-status er utilgjengelig (Redis kan ikke nås). Det er ukjent om jobbene lever, så handlingene er deaktivert."
+        operations_title: "Pågående operasjoner"
+        operations_subtitle: "Synkroniseringer, importer og eksporter på tvers av alle husholdninger som ikke har nådd en endelig status. Operasjoner som har vært inaktive i over 30 minutter uten en synlig jobb, antas å være tapt og kan markeres som det."
+        empty: "Ingen pågående operasjoner."
+        missing_value: "-"
+        stats:
+          workers: "Workere"
+          busy: "Opptatt"
+          enqueued: "I kø"
+          retries: "Nye forsøk"
+          scheduled: "Planlagt"
+          dead: "Endelig mislyktes"
+          queue_label: "%{name}: %{size} · %{latency}s forsinkelse"
+        table:
+          type: "Operasjon"
+          family: "Husholdning"
+          status: "Status"
+          last_activity: "Siste aktivitet"
+          liveness: "Livstegn"
+          action: "Handling"
+      operation:
+        ago: "for %{time} siden"
+        sync_label: "Synkronisering · %{type}"
+        running: "Kjører"
+        queued: "I kø"
+        recent: "Nylig aktiv"
+        unknown: "Ukjent"
+        stuck: "Står fast – antatt tapt"
+        confirm: "Markere denne operasjonen som tapt? Posten flyttes til en endelig status slik at den kan prøves på nytt. De underliggende dataene berøres ikke."
+        missing_value: "-"
+        actions:
+          mark_stale: "Merk som utdatert"
+          mark_failed: "Merk som mislykket"
+          release_claim: "Frigi reservasjon"
+      cancel:
+        cancelled: "%{type} er markert som tapt."
+        not_cancellable: "Denne operasjonen kan ikke endres akkurat nå – jobben kan fortsatt stå i kø eller kjøre. Prøv igjen når den har vært inaktiv i 30 minutter."
+        cancelled_error: "Markert som mislykket av en administrator – bakgrunnsjobben ble antatt tapt."
