@@ -195,6 +195,15 @@ id:
       other:
         short: Lainnya
         long: Investasi Lainnya
+      ike:
+        long: "Rekening Pensiun Individu (IKE)"
+        short: "IKE"
+      ikze:
+        long: "Rekening Jaminan Pensiun Individu (IKZE)"
+        short: "IKZE"
+      stock_plan:
+        long: "Program saham karyawan (RSU, opsi)"
+        short: "Program saham"
     value_tooltip:
       cash: Kas
       holdings: Kepemilikan
