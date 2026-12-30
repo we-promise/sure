@@ -5,12 +5,10 @@ class GoalPledgesController < ApplicationController
   rescue_from ActiveRecord::RecordNotFound, with: :record_not_found
 
   def new
-    # The form is dialog-only. A direct GET (F5, bookmark, deep-link
-    # gone stale) lands the user back on the goal show page with the
-    # modal auto-opened via the catch-up CTA params, rather than
-    # rendering a freestanding DS::Dialog over an empty page.
+    # A stale modal link can outlive access to the last funding account.
     if !turbo_frame_request? || @pledge_accounts.empty?
-      redirect_to goal_path(@goal) and return
+      frame_redirect_to goal_path(@goal)
+      return
     end
 
     account = lookup_account(params[:account_id]) || @pledge_accounts.first

@@ -69,6 +69,22 @@ class GoalPledgesControllerTest < ActionDispatch::IntegrationTest
     assert pledge.reload.status_open?
   end
 
+  test "a stale modal link navigates to the goal after its last account is unshared" do
+    home = accounts(:property)
+    home.update!(owner: users(:family_member))
+    home.share_with!(@user)
+    goal = @user.family.goals.create!(name: "Future", target_amount: 20_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: home, allocated_amount: 10_000)
+    end
+    home.unshare_with!(@user)
+
+    get new_goal_pledge_url(goal), headers: { "Turbo-Frame" => "modal" }
+
+    assert_response :success
+    assert_select "turbo-frame#modal turbo-stream[action=redirect][target=?]", goal_path(goal)
+    assert_not_includes response.body, home.name
+  end
+
   test "new redirects to the goal show page on a non-frame GET" do
     get new_goal_pledge_url(@goal)
     assert_redirected_to goal_path(@goal)
