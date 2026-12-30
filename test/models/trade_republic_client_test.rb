@@ -771,23 +771,48 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
     end
   end
 
-  test "sync with a subject retries when the account pairs time out" do
+  test "sync with a subject retries when the account pairs fail transiently" do
     session = stub_subject_session
     session.stubs(:post).returns(Net::HTTPOK.new("1.1", "200", "OK"))
     stub_subject_subscriptions(auth_account_id: "CUSTOMER-JOINT")
     answer = @client.method(:subscribe)
-    attempts = 0
-    @client.define_singleton_method(:subscribe) do |websocket, payload|
-      raise Provider::TradeRepublicClient::Timeout, "timed out" if payload[:type] == "accountPairs" && (attempts += 1) == 1
-
-      answer.call(websocket, payload)
-    end
     @client.stubs(:sleep_for)
 
-    result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+    [ Provider::TradeRepublicClient::Timeout, Provider::TradeRepublicClient::TransientProviderError ].each do |error|
+      attempts = 0
+      @client.define_singleton_method(:subscribe) do |websocket, payload|
+        raise error, "failed once" if payload[:type] == "accountPairs" && (attempts += 1) == 1
 
-    assert_equal "SEC-JOINT", result["account"]["brokerage_account_id"]
-    assert_equal 2, attempts
+        answer.call(websocket, payload)
+      end
+
+      result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+
+      assert_equal "SEC-JOINT", result["account"]["brokerage_account_id"]
+      assert_equal 2, attempts
+    end
+  end
+
+  test "a WAF rejection of the subject switch does not count as an ended login" do
+    session = stub_subject_session
+    session.stubs(:post).returns(rejection("401", { "errorCode" => "WAF_TOKEN_REQUIRED" }.to_json))
+
+    assert_raises(Provider::TradeRepublicClient::WafRequired) do
+      @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+    end
+  end
+
+  test "a joint account lookup rejects unexpected response shapes without quoting them" do
+    [ "null", "[]", '{"relationships":{}}', "not-json secret" ].each do |body|
+      response = Net::HTTPOK.new("1.1", "200", "OK")
+      response.stubs(:body).returns(body)
+      session = mock
+      session.expects(:get).returns(response)
+      @client.define_singleton_method(:new_session) { |**| session }
+
+      error = assert_raises(Provider::TradeRepublicClient::MalformedResponse, body) { @client.joint_subject_ids(session_txt: "session") }
+      assert_not_includes error.message, "secret"
+    end
   end
 
   test "sync with a subject raises when the account request fails" do

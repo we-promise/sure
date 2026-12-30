@@ -311,38 +311,21 @@ class TradeRepublicItemsController < ApplicationController
   end
 
   def destroy
-    # Joint accounts depend on this connection's session and go with it.
-    joint_items = @trade_republic_item.subject_items.active.to_a
-    # All or nothing: a failure must not leave some connections unlinked.
-    unlink_errors = []
-    ActiveRecord::Base.transaction do
-      results = [ @trade_republic_item, *joint_items ].flat_map { |item| item.unlink_all!(dry_run: false) }
-      unlink_errors = results.filter_map { |result| result[:error].presence }
-      raise ActiveRecord::Rollback if unlink_errors.any?
-    end
-    if unlink_errors.any?
-      # Logged here, as the rollback takes the per-account entries with it.
-      DebugLogEntry.capture(
-        category: "sync",
-        level: "error",
-        message: "Trade Republic disconnect rolled back: #{unlink_errors.join('; ')}",
-        source: "trade_republic",
-        family: Current.family,
-        provider_key: "trade_republic",
-        metadata: { trade_republic_item_id: @trade_republic_item.id }
-      )
+    # Queue the deletion before touching anything: if that fails, every link
+    # survives. The deletion takes the joint connections along.
+    if @trade_republic_item.destroy_later == false
       redirect_to settings_providers_path, alert: t(".unlink_failed"), status: :see_other
       return
     end
 
-    # The main connection first: if it cannot be queued, no joint connection
-    # may be deleted without it.
-    if @trade_republic_item.destroy_later
-      joint_items.each do |item|
-        item.destroy_later
-      rescue ActiveRecord::RecordNotFound
-        # Already deleted along with the main connection.
-      end
+    # Read after the flag is set, so no further joint connection can appear.
+    joint_items = @trade_republic_item.subject_items.active.to_a
+    # Detach right away. A link left over goes with the queued deletion.
+    [ @trade_republic_item, *joint_items ].each { |item| item.unlink_all!(dry_run: false) }
+    joint_items.each do |item|
+      item.destroy_later
+    rescue ActiveRecord::RecordNotFound
+      # Already deleted along with the main connection.
     end
     redirect_to settings_providers_path, notice: t(".success"), status: :see_other
   end

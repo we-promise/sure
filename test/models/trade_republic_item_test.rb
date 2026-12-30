@@ -416,6 +416,19 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     assert_empty parent.subject_items.reload
   end
 
+  test "a subject listed twice gets one joint account" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    provider = mock
+    provider.expects(:joint_subject_ids).returns([ "CUSTOMER-JOINT", "CUSTOMER-JOINT" ])
+    parent.stubs(:trade_republic_provider).returns(provider)
+    TradeRepublicItem.any_instance.stubs(:sync_later)
+
+    parent.connect_joint_accounts!
+
+    assert_equal 1, parent.subject_items.count
+  end
+
   test "a session rejected during the joint account lookup asks for a new login" do
     parent = trade_republic_items(:configured_item)
     provider = mock

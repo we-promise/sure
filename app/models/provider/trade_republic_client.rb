@@ -407,8 +407,12 @@ class Provider::TradeRepublicClient
         raise ProviderUnavailable, e.message
       end
 
-      relationships = parse_json(response)["relationships"]
-      Array(relationships).filter_map do |relationship|
+      body = parse_json(response)
+      unless body.is_a?(Hash) && (body["relationships"].nil? || body["relationships"].is_a?(Array))
+        raise MalformedResponse, "Trade Republic relationships response has an unexpected shape"
+      end
+
+      Array(body["relationships"]).filter_map do |relationship|
         next unless relationship.is_a?(Hash) && relationship["relationshipType"].to_s == JOINT_RELATIONSHIP_TYPE
 
         relationship["customerId"].to_s.presence
@@ -448,7 +452,7 @@ class Provider::TradeRepublicClient
     if subject_id.present?
       raise_http_error(account_response)
       switch_response = session.post("/api/v2/auth/web/session", body: { subjectId: subject_id.to_s })
-      return Result.new(data: { "status" => "session_expired" }) if switch_response.code.to_i == 401
+      return Result.new(data: { "status" => "session_expired" }) if switch_response.code.to_i == 401 && !waf_error?(switch_response)
 
       raise_http_error(switch_response)
     else
@@ -875,8 +879,9 @@ class Provider::TradeRepublicClient
 
     def parse_json(response)
       JSON.parse(response.body.to_s)
-    rescue JSON::ParserError => e
-      raise MalformedResponse, "Trade Republic returned invalid JSON: #{e.message}"
+    rescue JSON::ParserError
+      # The parser message quotes the response, which ends up in logs.
+      raise MalformedResponse, "Trade Republic returned invalid JSON"
     end
 
     def raise_http_error(response, login: false)
@@ -952,6 +957,8 @@ class Provider::TradeRepublicClient
       # Required here, so unlike optional_subscribe a timeout reaches with_retry.
       payload = begin
         subscribe(websocket, type: ACCOUNT_PAIRS_TOPIC)
+      rescue TransientProviderError
+        raise
       rescue ProviderUnavailable
         nil
       end

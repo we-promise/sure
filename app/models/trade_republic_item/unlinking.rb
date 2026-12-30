@@ -17,8 +17,7 @@ module TradeRepublicItem::Unlinking
       next if dry_run
 
       begin
-        # A savepoint, so one failed account leaves an outer transaction usable.
-        ActiveRecord::Base.transaction(requires_new: true) do
+        ActiveRecord::Base.transaction do
           Holding.where(account_provider_id: link_ids).update_all(account_provider_id: nil) if link_ids.any?
           links.each(&:destroy!)
         end

@@ -116,7 +116,7 @@ class TradeRepublicItem < ApplicationRecord
 
       connected = family.trade_republic_items.active.where.not(subject_id: nil).pluck(:subject_id)
 
-      (subject_ids - connected).map do |subject_id|
+      (subject_ids.uniq - connected).map do |subject_id|
         subject_items.create!(
           family: family,
           name: I18n.t("trade_republic_items.connect_joint_account.item_name", locale: family.locale),
