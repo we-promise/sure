@@ -122,8 +122,10 @@ class Budget::RolloverCalculator
       updates.any?
     end
 
+    # Bump the version when the same inputs should give different amounts, so chains
+    # already marked as up to date are recomputed.
     def inputs_cache_key
-      "#{chain_key}:inputs"
+      "#{chain_key}:inputs:v2"
     end
 
     # Only what the chain reads. Rows are digested, not versioned by max(updated_at), so a

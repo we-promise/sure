@@ -59,6 +59,19 @@ class Budget::RolloverCalculatorTest < ActiveSupport::TestCase
     assert_not fund.inherits_parent_budget?
   end
 
+  test "a chain marked up to date before zero contribution funds kept their carry is recomputed" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    funded_month(2, contribution: 1_200)
+    second = funded_month(1, contribution: 0)
+    fund_for(second).update!(rolled_over_amount: 0)
+    fingerprint = Budget::RolloverCalculator.new(family: @family, user: nil).send(:inputs_fingerprint)
+    Rails.cache.write("budget_rollover:#{@family.id}::inputs", fingerprint)
+
+    recompute!
+
+    assert_equal 1_200, fund_for(second).rolled_over_amount
+  end
+
   test "disabling a zero contribution fund clears stale carry and stops the chain" do
     funded_month(3, contribution: 1_200)
     second = funded_month(2, contribution: 0)
