@@ -453,6 +453,85 @@ class EnableBankingItem::ImporterIdentifierlessDuplicatesTest < ActiveSupport::T
     assert_equal 2, imported_entries.count
   end
 
+  test "a settled pending row does not keep a re-issued booking from its entry" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, _late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"))
+    import_and_process
+    stub_booked(early.merge(transaction_id: "first-id", note: "Settled"))
+    stub_pending
+    import_and_process
+    entry = imported_entries.sole
+
+    stub_booked(early.merge(transaction_id: "second-id"))
+    import_and_process
+
+    assert_equal entry.id, imported_entries.sole.id
+    assert_equal "enable_banking_second-id", entry.reload.external_id
+  end
+
+  test "a booked row without an identifier leaves its pending twin's entry alone" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked
+    stub_pending(late.merge(status: "PDNG"))
+    import_and_process
+    late_entry = imported_entries.sole
+
+    stub_booked(early, late.merge(status: "PDNG"))
+    stub_pending
+    import_and_process
+    assert_equal 2, imported_entries.count
+    assert late_entry.reload.transaction.pending?
+
+    stub_booked(early, late)
+    import_and_process
+    assert_equal 2, imported_entries.count
+    assert_equal late_entry.id, entry_at(late).id
+    assert imported_entries.none? { |entry| entry.transaction.pending? }
+  end
+
+  test "a new pending payment does not take over an excluded one that settles with it" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"))
+    import_and_process
+    imported_entries.sole.update!(excluded: true)
+
+    settled = early.merge(transaction_id: "early-transaction")
+    stub_booked(settled)
+    stub_pending(late.merge(status: "PDNG"))
+    import_and_process
+    stub_booked(settled, late.merge(transaction_id: "late-transaction"))
+    stub_pending
+    import_and_process
+
+    assert imported_entries.find_by!(external_id: "enable_banking_early-transaction").excluded?
+    assert_not imported_entries.find_by!(external_id: "enable_banking_late-transaction").excluded?
+    assert_equal 2, imported_entries.count
+  end
+
+  test "a new booking is not taken for a pending one that settled earlier" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"))
+    import_and_process
+    settled = early.merge(transaction_id: "early-transaction", note: "Settled")
+    stub_booked(settled)
+    stub_pending
+    import_and_process
+    assert_equal 1, imported_entries.count
+
+    stub_booked(settled, late)
+    import_and_process
+
+    assert_equal 2, imported_entries.count
+    assert imported_entries.none? { |entry| entry.transaction.pending? }
+  end
+
   test "keeps identical pending payments apart when both endpoints return them" do
     @importer.stubs(:include_pending?).returns(true)
     pending = identifierless_top_up.merge(status: "PDNG")

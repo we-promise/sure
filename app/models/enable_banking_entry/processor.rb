@@ -342,10 +342,14 @@ class EnableBankingEntry::Processor
   #
   # content_settled_pending_id: external id of the identifierless pending entry the
   # batch processor paired this row with by content.
+  #
+  # pending_twin_ids: external ids of pending rows with the same content that are
+  # different movements, so this row must not claim their entries by amount.
   def initialize(enable_banking_transaction, enable_banking_account:, import_adapter: nil, known_merchant_names: nil,
                  identifierless_external_ids: nil, excluded_external_ids: nil, external_id: nil, pending_external_ids: nil,
-                 content_settled_pending_id: nil)
+                 content_settled_pending_id: nil, pending_twin_ids: [])
     @enable_banking_transaction = enable_banking_transaction
+    @pending_twin_ids = pending_twin_ids
     @external_id = external_id
     @content_settled_pending_id = content_settled_pending_id
     @enable_banking_account = enable_banking_account
@@ -389,7 +393,7 @@ class EnableBankingEntry::Processor
         name: name,
         source: "enable_banking",
         merchant: merchant,
-        allow_heuristic_matching: !plain_sibling_pending_match?,
+        allow_heuristic_matching: !plain_sibling_pending_match? && !twin_pending_match?,
         notes: notes,
         extra: extra,
         investment_activity_label: investment_activity_label,
@@ -451,6 +455,16 @@ class EnableBankingEntry::Processor
         !import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency) &&
         !import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency) &&
         import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking") == plain
+    end
+
+    # The same for a row without an identifier whose pending twin is still open.
+    def twin_pending_match?
+      return false if @pending_twin_ids.empty?
+
+      match = import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking")
+      match.present? && @pending_twin_ids.include?(match.external_id) &&
+        !import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency) &&
+        !import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency)
     end
 
     # external_ids_for reads the stored entry_reference to tell rows sharing a transaction_id

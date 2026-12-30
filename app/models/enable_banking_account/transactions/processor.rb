@@ -143,7 +143,8 @@ class EnableBankingAccount::Transactions::Processor
           excluded_external_ids: excluded_ids,
           external_id: ext_id,
           pending_external_ids: pending_external_ids,
-          content_settled_pending_id: content_settlements[index]
+          content_settled_pending_id: content_settlements[index],
+          pending_twin_ids: pending_twin_ids_for(transaction_data)
         ).process
 
         if result.nil?
@@ -225,6 +226,21 @@ class EnableBankingAccount::Transactions::Processor
                  .pluck("entries.external_id")
                  .compact
                  .to_set
+    end
+
+    # External ids of the pending rows that share a booked row's content when none of
+    # them has an identifier. The importer numbered them as different movements.
+    #
+    # @return [Array<String>]
+    def pending_twin_ids_for(transaction_data)
+      processor = EnableBankingEntry::Processor
+      @pending_twin_ids ||= enable_banking_account.raw_transactions_payload.each_with_index
+        .select { |row, _index| processor.identifierless?(row) && processor.pending_payload?(row) }
+        .group_by { |row, _index| processor.content_external_id(row) }
+        .transform_values { |twins| twins.map { |_row, index| external_ids[index] } }
+      return [] if @pending_twin_ids.empty? || !processor.identifierless?(transaction_data) || processor.pending_payload?(transaction_data)
+
+      @pending_twin_ids.fetch(processor.content_external_id(transaction_data), [])
     end
 
     # Pairs the stored pending entries that had no identifier with the booked rows
