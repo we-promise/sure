@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -774,6 +774,36 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.check_constraint "reconciled_status::text = ANY (ARRAY['unreconciled'::character varying::text, 'cleared'::character varying::text, 'reconciled'::character varying::text])", name: "chk_entries_reconciled_status"
   end
 
+  create_table "equity_grants", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.uuid "security_id"
+    t.string "grant_identifier", limit: 100
+    t.string "ticker", limit: 20, null: false
+    t.string "grant_type", default: "rsu", null: false
+    t.date "grant_date"
+    t.decimal "total_units", precision: 24, scale: 6
+    t.decimal "strike_price", precision: 19, scale: 4
+    t.date "forfeited_on"
+    t.string "notes", limit: 500
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "grant_identifier"], name: "index_equity_grants_on_account_id_and_grant_identifier", unique: true, where: "(grant_identifier IS NOT NULL)"
+    t.index ["account_id"], name: "index_equity_grants_on_account_id"
+    t.index ["security_id"], name: "index_equity_grants_on_security_id"
+  end
+
+  create_table "equity_vests", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "equity_grant_id", null: false
+    t.date "vest_date", null: false
+    t.decimal "units", precision: 24, scale: 6, null: false
+    t.decimal "units_withheld", precision: 24, scale: 6
+    t.decimal "net_proceeds", precision: 19, scale: 4
+    t.string "currency", limit: 3
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["equity_grant_id", "vest_date"], name: "index_equity_vests_on_equity_grant_id_and_vest_date", unique: true
+  end
+
   create_table "eval_datasets", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.boolean "active", default: true
     t.datetime "created_at", null: false
@@ -900,6 +930,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.string "name"
     t.boolean "personal_budgets", default: false, null: false
     t.boolean "recurring_transactions_disabled", default: false, null: false
+    t.decimal "risk_free_rate_percent", precision: 5, scale: 2
     t.string "stripe_customer_id"
     t.string "timezone"
     t.datetime "updated_at", null: false
@@ -910,6 +941,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.check_constraint "categorization_shadow_rate >= 0::numeric AND categorization_shadow_rate <= 1::numeric", name: "chk_families_categorization_shadow_rate"
     t.check_constraint "default_account_sharing::text = ANY (ARRAY['shared'::character varying::text, 'private'::character varying::text])", name: "chk_families_default_account_sharing"
     t.check_constraint "month_start_day >= 1 AND month_start_day <= 28", name: "month_start_day_range"
+  end
+
+  create_table "family_benchmarks", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "security_id", null: false
+    t.boolean "primary", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "security_id"], name: "index_family_benchmarks_on_family_id_and_security_id", unique: true
+    t.index ["family_id"], name: "index_family_benchmarks_on_family_id_where_primary", unique: true, where: "\"primary\""
+    t.index ["security_id"], name: "index_family_benchmarks_on_security_id"
   end
 
   create_table "family_documents", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -1228,6 +1270,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.datetime "created_at", null: false
     t.string "currency", null: false
     t.decimal "manual_total_cost", precision: 19, scale: 4
+    t.string "manual_total_cost_currency"
     t.uuid "origin_security_id"
     t.decimal "qty", precision: 34, scale: 18, null: false
     t.uuid "security_id", null: false
@@ -2403,6 +2446,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
 
   create_table "retirement_plan_streams", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "account_id"
+    t.boolean "amount_set_by_user", default: false, null: false
     t.decimal "annual_amount", precision: 19, scale: 4, null: false
     t.datetime "created_at", null: false
     t.string "currency", null: false
@@ -3290,6 +3334,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.integer "year"
   end
 
+  create_table "watchlist_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "security_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "security_id"], name: "index_watchlist_items_on_family_id_and_security_id", unique: true
+    t.index ["security_id"], name: "index_watchlist_items_on_security_id"
+  end
+
   create_table "web_push_subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.text "auth", null: false
     t.datetime "created_at", null: false
@@ -3413,10 +3466,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   add_foreign_key "entries", "accounts", on_delete: :cascade
   add_foreign_key "entries", "entries", column: "parent_entry_id", on_delete: :cascade
   add_foreign_key "entries", "imports"
+  add_foreign_key "equity_grants", "accounts", on_delete: :cascade
+  add_foreign_key "equity_grants", "securities", on_delete: :nullify
+  add_foreign_key "equity_vests", "equity_grants", on_delete: :cascade
   add_foreign_key "eval_results", "eval_runs"
   add_foreign_key "eval_results", "eval_samples"
   add_foreign_key "eval_runs", "eval_datasets"
   add_foreign_key "eval_samples", "eval_datasets"
+  add_foreign_key "family_benchmarks", "families"
+  add_foreign_key "family_benchmarks", "securities"
   add_foreign_key "family_documents", "accounts", on_delete: :nullify
   add_foreign_key "family_documents", "families"
   add_foreign_key "family_documents", "users", column: "uploader_id", on_delete: :nullify
@@ -3587,6 +3645,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   add_foreign_key "users", "accounts", column: "default_account_id", on_delete: :nullify
   add_foreign_key "users", "chats", column: "last_viewed_chat_id"
   add_foreign_key "users", "families"
+  add_foreign_key "watchlist_items", "families"
+  add_foreign_key "watchlist_items", "securities"
   add_foreign_key "web_push_subscriptions", "sessions", on_delete: :cascade
   add_foreign_key "web_push_subscriptions", "users"
   add_foreign_key "webauthn_credentials", "users"

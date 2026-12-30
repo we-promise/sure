@@ -8,6 +8,24 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:property)
   end
 
+  test "a new property starts on the family's area unit" do
+    assert_area_unit_selected "sqft", new_property_path
+
+    @user.family.update!(country: "FR")
+
+    assert_area_unit_selected "sqm", new_property_path
+  end
+
+  test "editing a property keeps its recorded area unit" do
+    @account.property.update!(area_value: 80, area_unit: "sqm")
+    assert_area_unit_selected "sqm", edit_property_path(@account)
+
+    @user.family.update!(country: "FR")
+    @account.property.update!(area_value: 1200, area_unit: "sqft")
+
+    assert_area_unit_selected "sqft", edit_property_path(@account)
+  end
+
   test "creates property in draft status and redirects to balances step" do
     assert_difference -> { Account.count } => 1 do
       post properties_path, params: {
@@ -1320,6 +1338,12 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
       provider.stubs(:valuation_currency).returns("USD")
       provider.stubs(:fetch_property_valuation).returns(response)
       provider
+    end
+
+    def assert_area_unit_selected(unit, path)
+      get path
+
+      assert_select "select[name=?] option[selected][value=?]", "account[accountable_attributes][area_unit]", unit
     end
 
     def create_draft_property

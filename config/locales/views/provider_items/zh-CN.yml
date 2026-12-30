@@ -5,3 +5,8 @@ zh-CN:
       unlink_failed:
         one: 无法取消关联 %{count} 个账户。请重试。
         other: 无法取消关联 %{count} 个账户。请重试。
+    provider_errors:
+      access_forbidden: 已保存的凭据无权读取这些账户。请检查其权限及您的提供商套餐。
+      rate_limited: 提供商正在限制请求频率。请等待几分钟后重试。
+      unauthorized: 提供商拒绝了已保存的凭据。请在“提供商设置”中更新。
+      unavailable: 无法从提供商加载账户，请稍后重试。

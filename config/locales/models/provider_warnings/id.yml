@@ -23,3 +23,6 @@ id:
     truelayer_scheduling_failed:
       one: "Impor TrueLayer: pembaruan saldo tidak dapat dijadwalkan untuk %{count} rekening"
       other: "Impor TrueLayer: pembaruan saldo tidak dapat dijadwalkan untuk %{count} rekening"
+    coinstats_defi_refresh_failed: "Posisi DeFi tidak dapat disegarkan sepenuhnya untuk %{wallet}. Sebagian posisi mungkin tidak mutakhir."
+    coinstats_defi_refresh_failed_all: "Posisi DeFi tidak dapat disegarkan sepenuhnya. Sebagian posisi mungkin tidak mutakhir."
+    coinstats_wallet_refresh_failed: "Saldo dompet tidak dapat disegarkan dari CoinStats. Saldo sebelumnya dipertahankan."
