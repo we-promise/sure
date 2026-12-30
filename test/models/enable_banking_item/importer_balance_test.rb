@@ -349,14 +349,14 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_nil account.reload.accountable.credit_limit
   end
 
-  test "zero remaining credit can recover a maxed-out credit-card total when observations match" do
-    account = link_account(CreditCard.create!)
+  test "zero remaining credit does not infer a limit because banks can floor over-limit availability at zero" do
+    account = link_account(CreditCard.create!(credit_limit: 10000))
     reference_date = Date.current.to_s
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
         {
           balance_type: "CLBD",
-          balance_amount: { amount: "10000.00", currency: "EUR" },
+          balance_amount: { amount: "10500.00", currency: "EUR" },
           credit_debit_indicator: "DBIT",
           reference_date: reference_date
         },
@@ -471,7 +471,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -508,7 +509,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -539,7 +541,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -569,7 +572,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -592,7 +596,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -622,7 +627,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -651,7 +657,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -682,7 +689,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -711,7 +719,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -740,7 +749,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -760,7 +770,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -814,7 +825,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -844,7 +856,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "6500.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 

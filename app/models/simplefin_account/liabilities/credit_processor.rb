@@ -24,18 +24,17 @@ class SimplefinAccount::Liabilities::CreditProcessor
 
     def update_credit_attributes
       # SimpleFIN reports remaining credit in available-balance for credit cards.
-      available_balance = simplefin_account.available_balance
+      raw_available_balance = simplefin_account.read_attribute_before_type_cast(:available_balance)
+      return unless raw_available_balance.present?
 
-      if available_balance.present?
-        remaining_credit = parse_decimal(available_balance)
-        if remaining_credit && remaining_credit >= 0
-          attributes = { available_credit: remaining_credit }
+      remaining_credit = parse_decimal(raw_available_balance)
+      if remaining_credit && remaining_credit >= 0
+        attributes = { available_credit: remaining_credit }
 
-          import_adapter.update_accountable_attributes(
-            attributes: attributes,
-            source: "simplefin"
-          )
-        end
+        import_adapter.update_accountable_attributes(
+          attributes: attributes,
+          source: "simplefin"
+        )
       end
     end
 

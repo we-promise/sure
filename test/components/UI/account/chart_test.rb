@@ -909,7 +909,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_selector "[role='meter']"
   end
 
-  test "credit card change line keeps the shared trend rendering" do
+  test "credit card change line omits percentage" do
     trend = Trend.new(
       current: Money.new(6_100, "INR"),
       previous: Money.new(6_000, "INR"),
@@ -918,7 +918,8 @@ class UI::Account::ChartTest < ViewComponent::TestCase
 
     render_credit_limit(limit: 100_000, used: 6_000, trend: trend)
 
-    assert_includes page.text.squish, "₹100.00 (1.7%) vs. start of year"
+    assert_includes page.text.squish, "₹100.00 vs. start of year"
+    assert_no_text "(1.7%)"
     assert_no_text "+₹100.00"
   end
 
