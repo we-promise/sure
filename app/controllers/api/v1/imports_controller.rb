@@ -134,6 +134,7 @@ class Api::V1::ImportsController < Api::V1::BaseController
             @import.generate_rows_from_csv
             @import.reload
             @import.sync_mappings
+            @import.match_accounts_visible_to(current_resource_owner)
           end
         rescue StandardError => e
           Rails.logger.error "Row generation or mapping sync failed for import #{@import.id}: #{e.message}"
@@ -158,13 +159,13 @@ class Api::V1::ImportsController < Api::V1::BaseController
           return render_json({ error: "forbidden", message: "Guests cannot create categories or tags", import_id: @import.id }, status: :forbidden)
         end
 
-        # An account column can name any account in the family, so publishing
+        # An account column can name an account shared read only, so publishing
         # needs the same check the web flow makes.
         unless @import.accounts_writable_by?(current_resource_owner)
           return render_json({ error: "forbidden", message: "You do not have write access to every account in this import", import_id: @import.id }, status: :forbidden)
         end
 
-        unless @import.mappings.reload.all?(&:valid?)
+        if @import.mappings.accounts.exists?(mappable_id: nil) || !@import.mappings.all?(&:valid?)
           return render_json({
             error: "not_publishable",
             message: "Import was created but not published, because some of its values still need mapping. Finish it from the imports page in the web app.",

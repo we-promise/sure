@@ -1851,15 +1851,13 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     )
     Redis.new.del("api_rate_limit:#{member_key.id}")
 
-    # Not shared with the member, then shared read only.
-    [ accounts(:investment), accounts(:credit_card) ].each do |account|
-      assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column(account.name, member_key) }
+    # Shared read only: visible, but not writable.
+    assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column(accounts(:credit_card).name, member_key) }
 
-      assert_response :forbidden
-      json_response = JSON.parse(response.body)
-      assert_equal "forbidden", json_response["error"]
-      assert_equal "pending", Import.find(json_response["import_id"]).status
-    end
+    assert_response :forbidden
+    json_response = JSON.parse(response.body)
+    assert_equal "forbidden", json_response["error"]
+    assert_equal "pending", Import.find(json_response["import_id"]).status
 
     assert_enqueued_with(job: ImportJob) { create_import_with_account_column(accounts(:depository).name, member_key) }
     assert_response :created
@@ -1877,10 +1875,12 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     )
     Redis.new.del("api_rate_limit:#{member_key.id}")
 
+    # As the web flow stores it: matched against the whole family.
     account_mapping = ->(account, key) do
       create_import_with_account_column(account.name, member_key, publish: "false")
       assert_response :created
       import = Import.find(JSON.parse(response.body).dig("data", "id"))
+      import.sync_mappings
       assert_equal account, import.mappings.accounts.sole.mappable
 
       get rows_api_v1_import_url(import), headers: api_headers(key)
@@ -1900,6 +1900,73 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     # The account's owner still sees the match.
     owned = account_mapping.call(accounts(:investment), @api_key)
     assert_equal accounts(:investment).id, owned.dig("mappable", "id")
+  end
+
+  test "should answer the same for a hidden account name as for an unknown one" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+
+    answers = [ accounts(:investment).name, "No Such Account" ].map do |account_name|
+      assert_no_difference("Account.count") do
+        assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column(account_name, member_key) }
+      end
+      assert_response :unprocessable_entity
+      publish = JSON.parse(response.body)
+
+      get api_v1_import_url(publish["import_id"]), headers: api_headers(member_key)
+      assert_response :success
+      shown = JSON.parse(response.body)["data"]
+
+      get rows_api_v1_import_url(publish["import_id"]), headers: api_headers(member_key)
+      assert_response :success
+      mapping = JSON.parse(response.body)["data"].sole.dig("mappings", "account")
+
+      [ publish.except("import_id"), shown.slice("status_detail", "stats"), mapping.except("key") ]
+    end
+
+    assert_equal "not_publishable", answers.first.first["error"]
+    assert_equal answers.first, answers.second
+  end
+
+  test "should not publish when an account name matches more than one account" do
+    @account.dup.update!(name: @account.name)
+
+    assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column(@account.name, @api_key) }
+
+    assert_response :unprocessable_entity
+    json_response = JSON.parse(response.body)
+    assert_equal "not_publishable", json_response["error"]
+    import = Import.find(json_response["import_id"])
+    assert_equal "pending", import.status
+    assert_nil import.mappings.accounts.sole.mappable
+  end
+
+  test "should use the visible account when a hidden one has the same name" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+    accounts(:investment).update!(name: accounts(:depository).name)
+
+    assert_enqueued_with(job: ImportJob) { create_import_with_account_column(accounts(:depository).name, member_key) }
+
+    assert_response :created
+    import = Import.find(JSON.parse(response.body).dig("data", "id"))
+    assert_equal accounts(:depository), import.mappings.accounts.sole.mappable
   end
 
   test "should keep the import and not publish when rows name no account" do

@@ -539,6 +539,23 @@ class Import < ApplicationRecord
     end
   end
 
+  # Narrows sync_mappings' account matches for an import that can publish
+  # without a review step. A name is kept only when it matches exactly one
+  # account the user can see. A duplicate, hidden, or unknown name is left
+  # unassigned, so all three look the same and none creates an account.
+  def match_accounts_visible_to(user)
+    account_mappings = mappings.accounts.to_a
+    visible = family.accounts.accessible_by(user).where(name: account_mappings.map(&:key)).group_by(&:name)
+
+    account_mappings.each do |mapping|
+      matches = visible.fetch(mapping.key, [])
+      mapping.mappable = matches.one? ? matches.first : nil
+      mapping.create_when_empty = false
+      mapping.save(validate: false)
+    end
+    mappings.reset
+  end
+
   def mapping_steps
     []
   end
