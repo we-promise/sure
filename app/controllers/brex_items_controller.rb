@@ -11,4 +11,8 @@ class BrexItemsController < ProviderItemsController
       end
       permitted
     end
+
+    def setup_requires_successful_fetch?
+      true
+    end
 end

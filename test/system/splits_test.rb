@@ -22,6 +22,23 @@ class SplitsTest < ApplicationSystemTestCase
     end
   end
 
+  test "a category too long for one line of the picker shows its full name" do
+    long = @user.family.categories.create!(name: "Restaurants, takeaway, and delivery on weekdays", parent: categories(:food_and_drink))
+
+    visit edit_transaction_split_path(@entry)
+
+    within all(".category-select-container", minimum: 2).first do
+      find("button[aria-haspopup='listbox']").click
+      find("[data-select-target='menu'].opacity-100 input[type='search']").set("takeaway")
+      option = find("[role='option'][data-value='#{long.id}']", text: long.display_name_with_parent)
+      clipped = page.evaluate_script("[...arguments[0].querySelectorAll('span')].some((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX !== 'visible')", option)
+      overflow = page.evaluate_script("arguments[0].scrollWidth - arguments[0].clientWidth", option)
+
+      assert_not clipped, "the name is cut short"
+      assert_operator overflow, :<=, 0, "the name runs past its row"
+    end
+  end
+
   test "edit dialog saves the merchant and tags picked with the DS pickers" do
     merchant = @user.family.merchants.create!(name: "Split Grocer")
 
@@ -45,9 +62,12 @@ class SplitsTest < ApplicationSystemTestCase
       click_button I18n.t("splits.edit.submit")
     end
 
-    assert_text I18n.t("splits.update.success")
+    # The success notice dismisses itself. Check the saved row after Turbo redirects.
+    assert_current_path transactions_path, wait: 20
 
     child = @entry.reload.child_entries.find_by!(name: "Groceries")
+    assert_selector "##{dom_id(child)}", text: merchant.name
+    assert_selector "##{dom_id(child)}", text: tags(:one).name
     assert_equal merchant.id, child.entryable.merchant_id
     assert_equal [ tags(:one).id ], child.entryable.tag_ids
   end
@@ -65,6 +85,17 @@ class SplitsTest < ApplicationSystemTestCase
 
         assert_equal 1, picker_heights.uniq.size, "tag picker with a tag differs: #{picker_heights}"
       end
+    end
+  end
+
+  test "adding a split with the keyboard moves to its name" do
+    visit edit_transaction_split_path(@entry)
+
+    within "dialog" do
+      find_button(I18n.t("splits.new.add_row")).send_keys(:enter)
+
+      assert_selector "[data-split-transaction-target='row']", count: 3
+      assert_selector "[data-split-transaction-target='row']:last-child [data-split-transaction-target='nameInput']:focus"
     end
   end
 

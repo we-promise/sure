@@ -400,7 +400,7 @@ module Api
         new_token = begin
           user&.with_active_lock! do
             access_token.with_lock do
-              next false if access_token.revoked?
+              next false if access_token.revoked? || Oauth::LegacyMcpScope.expired_refresh?(access_token)
 
               token = Doorkeeper::AccessToken.create!( # pipelock:ignore Credential in URL
                 application: access_token.application,
