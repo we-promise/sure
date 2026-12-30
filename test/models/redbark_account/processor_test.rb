@@ -711,6 +711,33 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal day_one, preserved.entry.date
   end
 
+
+  test "an opening balance the user entered stays where it is" do
+    anchor_date = 2.years.ago.to_date
+    account, ra = link(Depository, provider: "fiskil", balance: "100")
+    assert Account::OpeningBalanceManager.new(account).set_opening_balance(balance: 40, date: anchor_date).success?
+    ra.update!(raw_transactions_payload: [ { id: "deposit_1", date: 3.years.ago.to_date.iso8601, amount: "100.00", description: "Deposit", status: "posted" } ])
+
+    RedbarkAccount::Processor.new(ra.reload).process
+
+    account.reload
+    assert_equal anchor_date, account.opening_anchor_date
+    assert_equal 40, account.opening_anchor_balance
+  end
+
+  test "a zero opening balance the user entered stays where it is" do
+    anchor_date = 2.years.ago.to_date
+    account, ra = link(Depository, provider: "fiskil", balance: "100")
+    assert Account::OpeningBalanceManager.new(account).set_opening_balance(balance: 0, date: anchor_date).success?
+    ra.update!(raw_transactions_payload: [ { id: "deposit_1", date: 3.years.ago.to_date.iso8601, amount: "100.00", description: "Deposit", status: "posted" } ])
+
+    RedbarkAccount::Processor.new(ra.reload).process
+
+    account.reload
+    assert_equal anchor_date, account.opening_anchor_date
+    assert_equal 0, account.opening_anchor_balance
+  end
+
   private
 
     def link(accountable_class, provider:, balance:, available: nil, card_attributes: {})

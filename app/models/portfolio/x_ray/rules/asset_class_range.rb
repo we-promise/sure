@@ -16,7 +16,8 @@ class Portfolio::XRay::Rules::AssetClassRange < Portfolio::XRay::AllocationRule
       end
       outside = ranges.find { |_, amount, min, max| below?(amount, total, min) || above?(amount, total, max) }
       asset_class, amount, min, max = outside || ranges.first
+      breached = below?(amount, total, min) ? :min : :max if outside
 
-      result(outside ? :fail : :pass, figure: share(amount, total), threshold: [ min, max ], detail: asset_class)
+      result(outside ? :fail : :pass, figure: share(amount, total), threshold: [ min, max ], breached: breached, detail: asset_class)
     end
 end

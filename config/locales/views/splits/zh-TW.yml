@@ -15,6 +15,9 @@ zh-TW:
       amount_label: 金額
       category_label: 分類
       uncategorized: （未分類）
+      merchant_label: 商家
+      no_merchant: （沿用交易的商家）
+      tags_label: 標籤
       original_name: 名稱：
       original_date: 日期：
       original_amount: 金額
@@ -38,6 +41,7 @@ zh-TW:
       description: 修改這筆交易的拆分項目。
       submit: 更新拆分
       not_split: 這筆交易沒有被拆分。
+      part_transferred: 這筆拆分中有一部分已連結為轉帳。請先移除該轉帳，才能編輯拆分或取消拆分。
     update:
       success: 拆分更新成功
     child:

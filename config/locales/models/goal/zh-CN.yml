@@ -11,10 +11,16 @@ zh-CN:
         notes: 备注
         state: 状态
         linked_accounts: 关联账户
+        expected_annual_return: 预期年化回报率
     errors:
       models:
         goal:
           attributes:
+            expected_annual_return:
+              greater_than_or_equal_to: 不能低于 -50%
+              less_than_or_equal_to: 不能高于 50%
+              growth_in_balance_trend: 此处无法设置：按余额变动衡量的账户已包含其增长。请留空。
+              horizon_too_long: 最多只能假设未来 100 年。请选择更早的目标日期或留空。
             base:
               at_least_one_linked_account_required: 请至少选择一个账户为此目标提供资金。
               missing_exchange_rate: 此目标关联的其中一个账户目前没有可用汇率，因此无法完成。
