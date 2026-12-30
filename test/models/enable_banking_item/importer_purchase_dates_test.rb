@@ -234,6 +234,20 @@ class EnableBankingItem::ImporterPurchaseDatesTest < ActiveSupport::TestCase
     end
   end
 
+  test "does not complete a stored purchase that has an identifier from another purchase" do
+    [ :entry_reference, :transaction_id ].each do |identifier|
+      entries.destroy_all
+      @card.update!(raw_transactions_payload: nil)
+      sync([ @purchases.first.merge(identifier => "first", transaction_date: nil) ])
+      entry = entries.sole
+
+      2.times { sync([ @purchases.last.merge(identifier => "last"), @purchases.first.merge(identifier => "first") ]) }
+
+      assert_equal 2, entries.count
+      assert_equal "enable_banking_first", entry.reload.external_id
+    end
+  end
+
   test "does not complete a stored purchase from one that is already stored" do
     sync([ @purchases.last ])
     sync([ @purchases.first.except(:transaction_date), @purchases.last ])

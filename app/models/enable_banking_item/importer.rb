@@ -1668,7 +1668,8 @@ class EnableBankingItem::Importer
     # The bank can first send a purchase with only one of its two dates. The
     # stored row takes the missing one from the fetched row that has the same
     # content and the same known date, so that both share an id. Fetched rows
-    # already stored with both dates are other purchases.
+    # already stored with both dates are other purchases. A stored row with an
+    # identifier is left out: its content could match another purchase.
     def complete_purchase_dates(stored_rows, fetched_rows)
       content_id = ->(row) { EnableBankingEntry::Processor.content_external_id(row) }
       complete_ids = tag_as_purchase_dated(stored_rows).select { |row| row[:_purchase_dated] }.map(&content_id).to_set
@@ -1684,6 +1685,7 @@ class EnableBankingItem::Importer
         row = stored_row.with_indifferent_access
         known_dates = [ :value_date, :transaction_date ].select { |key| row[key].present? }
         next stored_row if row[:booking_date].present? || known_dates.size != 1
+        next stored_row unless EnableBankingEntry::Processor.identifierless?(row)
 
         match = by_known_date[known_dates.first][content_id.call(row)].to_a
           .find { |candidate| !used.include?(candidate) && (pending_row?(row) || !pending_row?(candidate)) }
