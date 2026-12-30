@@ -40,6 +40,7 @@ class Provider::Openfeed::ConnectionTest < ActiveSupport::TestCase
     assert_not first.key?("nonce")
     assert_equal "n1", second["nonce"]
     assert_not_equal first["jti"], second["jti"]
+    assert_equal %w[POST POST], [ first, second ].pluck("htm")
     assert_not_equal(*requests.map { |request| assertion_claims(request)["jti"] })
 
     header_challenge = {
