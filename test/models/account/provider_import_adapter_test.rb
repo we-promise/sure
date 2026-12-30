@@ -1322,6 +1322,30 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal [ 150, "manual", true, true ], [ row.cost_basis, row.cost_basis_source, row.cost_basis_locked?, row.cost_basis_carried? ]
   end
 
+  # The provider reports both the remapped position and one in the chosen
+  # security. Only one row can hold that security on a day, so the second import
+  # fails rather than take the first one's row, whichever comes first.
+  [ [ "with ids", true ], [ "without ids", false ] ].each do |label, ids|
+    test "the provider's own position in the chosen security does not overwrite the remapped one imported before it (#{label})" do
+      account, adapter, account_provider = provider_holding_setup
+      reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 42)
+      calculated_holding(account, chosen, first_day + 1, qty: 10, basis: nil)
+      import = ->(security, quantity) do
+        adapter.import_holding(security: security, quantity: quantity, amount: quantity * 100, currency: "USD", date: first_day + 1, price: 100,
+          external_id: (ids ? "lot_#{security.ticker}" : nil), source: "plaid", account_provider_id: account_provider.id)
+      end
+
+      2.times do
+        row = import.call(reported, 10)
+        assert_raises(ActiveRecord::RecordNotUnique) { import.call(chosen, 3) }
+
+        row.reload
+        assert_equal [ 10, 1000, (ids ? "lot_RPTD" : nil), reported.id, chosen.id, 42 ],
+          [ row.qty, row.amount, row.external_id, row.provider_security_id, row.security_id, row.cost_basis ]
+      end
+    end
+  end
+
   # The provider can report the chosen security as a position of its own.
   test "a remapped position does not overwrite the provider's own position in the chosen security" do
     account, adapter, account_provider = provider_holding_setup
@@ -3191,7 +3215,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
     def calculated_holding(account, security, date, qty:, basis:)
       account.holdings.create!(security: security, date: date, qty: qty, price: 100, amount: qty * 100, currency: "USD",
-        cost_basis: basis, cost_basis_source: "calculated")
+        cost_basis: basis, cost_basis_source: basis && "calculated")
     end
 
     def import_holding_with_stable_id(adapter, account_provider, security, date, quantity:)

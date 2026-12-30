@@ -520,6 +520,7 @@ class Account::ProviderImportAdapter
             end
 
             holding = account.holdings.find_by(find_by_attrs)
+            holding = nil if holding && remapped_position?(holding, security, account_provider_id)
           end
         end
 
@@ -542,8 +543,9 @@ class Account::ProviderImportAdapter
         remapped_attrs[:account_provider_id] = account_provider_id if account_provider_id.present?
         holding = account.holdings.find_by(remapped_attrs)
 
-        holding ||= account.holdings.find_by(security: security, date: date, currency: currency) ||
-          Holding.new(account: account, security: security, date: date, currency: currency)
+        holding ||= account.holdings.find_by(security: security, date: date, currency: currency)
+        holding = nil if holding && remapped_position?(holding, security, account_provider_id)
+        holding ||= Holding.new(account: account, security: security, date: date, currency: currency)
       end
 
       # Early cross-provider composite-key conflict guard: avoid attempting a write
@@ -630,8 +632,10 @@ class Account::ProviderImportAdapter
           date: date,
           currency: currency
         )
-        # The provider can also report the chosen security as a position of its own.
-        raise e if existing && holding.security_id != security.id && other_position?(existing, security, account_provider_id)
+        # The provider can also report the chosen security as a position of its
+        # own. Whichever of the two was imported first keeps the row.
+        raise e if existing && (remapped_position?(existing, security, account_provider_id) ||
+          (holding.security_id != security.id && other_position?(existing, security, account_provider_id)))
 
         if existing
           # If an existing row belongs to a different provider, do NOT claim it.
@@ -1263,6 +1267,12 @@ class Account::ProviderImportAdapter
     def other_position?(row, security, account_provider_id)
       row.account_provider_id.present? && row.account_provider_id == account_provider_id &&
         (row.provider_security_id || row.security_id) != security.id
+    end
+
+    # Whether a row holds another position of this provider that the user
+    # remapped onto `security`
+    def remapped_position?(row, security, account_provider_id)
+      row.security_locked? && row.security_id == security.id && other_position?(row, security, account_provider_id)
     end
 
     # Whether `row` has a calculated basis that accounts for a trade or a split
