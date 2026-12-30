@@ -1,0 +1,93 @@
+---
+fr:
+  portfolios:
+    value_chart:
+      no_data: "Données insuffisantes pour tracer cette période."
+      as_of: "Au %{date}"
+    performance:
+      volatility_hint: "Écart type annualisé des rendements quotidiens, en jours calendaires et non en jours de bourse."
+      volatility: "Volatilité"
+      value_return_hint: "La variation de valeur, nette de frais. Certains comptes n'ont aucune trace de l'argent versé ou retiré : cet argent n'est donc pas neutralisé et compte comme du rendement."
+      value_return: "Rendement en valeur"
+      twr_hint: "La performance des placements, hors effet de vos versements. Calcul quotidien, net de frais, chaque versement étant compté dès le début de sa journée."
+      twr: "Rendement pondéré par le temps"
+      suppressed_days:
+        other: "%{count} journées ont été comptées comme un rendement nul faute de pouvoir être mesurées."
+        one: "%{count} journée a été comptée comme un rendement nul faute de pouvoir être mesurée."
+      rate_missing: "Un taux de change manquait sur une partie de la période : les chiffres concernés sont masqués plutôt que convertis à parité."
+      mwr_hint: "Pondéré par les capitaux, sur la période. Il reflète le moment où l'argent a été investi : de l'argent arrivé en cours de route est exprimé sur toute la période, d'où un écart possible avec le chiffre d'un courtier sur la durée de détention."
+      mwr_ambiguous_hint: "Les versements et retraits changent de sens plusieurs fois, plusieurs taux peuvent donc correspondre à ces flux. Celui-ci en est un."
+      mwr: "Rendement pondéré par les capitaux (période)"
+      max_drawdown_hint: "Plus forte baisse entre un sommet et un creux sur la période."
+      max_drawdown: "Perte maximale"
+      incomplete_title: "Certains chiffres n'ont pas pu être calculés"
+      annualized_value_return: "Rendement en valeur annualisé"
+      annualized_twr: "Rendement pondéré par le temps annualisé"
+      annualized_mwr: "Rendement pondéré par les capitaux annualisé"
+      annualized_hint: "Extrapolé sur une année complète, en jours calendaires ; non affiché pour les périodes de moins d'un an."
+    kpi_row:
+      value: "Valeur"
+      unrealized_unconvertible:
+        other: "hors %{count} positions sans taux de change"
+        one: "hors %{count} position sans taux de change"
+      unrealized_pnl: "Plus ou moins-value latente"
+      unrealized_missing_cost_basis:
+        other: "hors %{count} positions sans prix de revient"
+        one: "hors %{count} position sans prix de revient"
+      unpriced_journal_accounts:
+        other: "hors %{count} comptes avec un transfert sortant non valorisé"
+        one: "hors %{count} compte avec un transfert sortant non valorisé"
+      unconvertible_accounts:
+        other: "hors %{count} comptes sans taux de change"
+        one: "hors %{count} compte sans taux de change"
+      period_return: "Rendement de la période"
+      no_data: "Données insuffisantes"
+      net_contributions: "Versements nets"
+      income_hint: "Dividendes et intérêts"
+      income: "Revenus"
+      day_change_partial: "%{covered} positions sur %{total}"
+      day_change: "Variation du jour"
+      as_of: "Au %{date}"
+    index_chart:
+      explainer_value_return: "Ramené à 100 au début de la période. Certains comptes n'ont aucune trace de l'argent versé ou retiré : cet argent n'est donc pas neutralisé et fait bouger la courbe. Un niveau de 121 signifie que la valeur a augmenté de 21 %."
+      explainer: "Ramené à 100 au début de la période, hors effet de l'argent versé ou retiré. Un niveau de 121 correspond à un rendement de 21 %."
+    account_filter:
+      aria_label: "Comptes affichés : %{account}"
+      all: "Tous les comptes"
+    empty_state:
+      add_account: Ajouter un compte d'investissement
+      description: Les comptes de courtage, de retraite et de cryptomonnaies que vous incluez dans vos finances et vos rapports sont listés ici avec leur solde.
+      title: Aucun compte d'investissement à afficher
+    holdings:
+      columns:
+        account: Compte
+        accounts: Comptes
+        avg_cost: Coût moyen
+        cost_basis_per_share: Coût de revient par titre
+        day_change: Jour
+        qty: Qté
+        security: Titre
+        unrealized: "+/- value latente"
+        value: Valeur
+        weight: Poids
+      day_change_partial: "%{covered} positions sur %{total}"
+      label: Titres
+      missing_cost_basis: Aucun coût de revient
+      missing_cost_basis_hint: Au moins une position n'a pas de coût de revient connu. Le coût moyen et le rendement ne couvrent que les positions qui en ont un.
+      no_cost_basis: aucun coût de revient
+      open_position: Ouvrir
+      position_missing_cost_basis_hint: 'Cette position n''a pas de coût de revient connu : elle n''a donc pas de coût moyen et est exclue du rendement de la ligne.'
+      positions_caption: Positions sur %{ticker} par compte
+      toggle_positions: Afficher les positions sur %{ticker}
+    sections:
+      value_chart: "Valeur du portefeuille"
+      performance: "Performance"
+      kpis: "Vue d'ensemble"
+      index_chart: "Indice de rendement"
+      accounts: Comptes
+      holdings: Titres
+    show:
+      section_aria: Section %{title}. Appuyez sur Entrée ou Espace pour la saisir et la réordonner, puis utilisez les flèches pour la déplacer.
+      sections_aria: Sections du portefeuille
+      subtitle: Ce que vous détenez sur l'ensemble de vos comptes d'investissement, et ce que vaut chaque compte.
+      title: Portefeuille

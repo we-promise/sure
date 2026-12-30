@@ -70,7 +70,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
 
   test "bills page shell is localized in German" do
     @user.update!(locale: "de")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(Object.new)
+    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
 
     get bills_url
@@ -331,6 +331,29 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     # The payment drawer's ring takes the same tone.
     get recurring_occurrence_url(occurrence)
     assert_no_match "var(--color-destructive)", response.body
+  end
+
+  test "the drawer says which payment note identifies the bill, only when one is set" do
+    bill = create_bill(name: "Strom", amount: 80)
+    get_bill_history(bill)
+    assert_select "p.text-xs.text-secondary", text: /#{Regexp.escape(I18n.t("bills.detail.rule_reference", reference: "VN 4711"))}/, count: 0
+
+    bill.update!(bank_reference: "VN 4711")
+    get_bill_history(bill)
+
+    assert_select "p.text-xs.text-secondary", text: I18n.t("bills.detail.rule_reference", reference: "VN 4711"), count: 1
+  end
+
+  test "a reference-only bill's drawer shows the reference line and no name pill or name rules" do
+    bill = create_bill(name: "Strom", amount: 80)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE" ] })
+    bill.update!(bank_reference: "VN 4711", reference_only: true)
+
+    get_bill_history(bill)
+
+    assert_select "p.text-xs.text-secondary", text: I18n.t("bills.detail.rule_reference_only", reference: "VN 4711"), count: 1
+    assert_select "p.text-xs.text-secondary", text: I18n.t("bills.detail.rule_aliases", names: "EXAMPLE"), count: 0
+    assert_select "span", text: "Strom", count: 0
   end
 
   test "the drawer names the detected bill only when it differs from the bill's name" do
@@ -1010,6 +1033,39 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Beta paused", response.body
   end
 
+  # Every row reads its schedule (monthly_equivalent_amount -> Schedule.for),
+  # so the rules have to be preloaded rather than fetched once per bill.
+  test "the all view loads recurrence rules in one query regardless of bill count" do
+    3.times { |i| create_bill(name: "Rules bill #{i}", amount: 10 + i) }
+
+    rule_queries = []
+    callback = ->(*, payload) { rule_queries << payload[:sql] if payload[:sql].include?('FROM "recurrence_rules"') }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      get bills_url(view: "all")
+    end
+
+    assert_response :success
+    assert_operator rule_queries.size, :<=, 1
+  end
+
+  # The suggested strip labels each row's frequency from its recurrence rules.
+  test "the overview loads suggested series rules without a query per suggestion" do
+    count_rule_queries = lambda do
+      queries = 0
+      callback = ->(*, payload) { queries += 1 if payload[:sql].include?('FROM "recurrence_rules"') }
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { get bills_url }
+      assert_response :success
+      queries
+    end
+
+    create_suggested(name: "Suggested sub 0", account: accounts(:depository))
+    baseline = count_rule_queries.call
+
+    3.times { |i| create_suggested(name: "Suggested sub #{i + 1}", account: accounts(:depository)) }
+
+    assert_equal baseline, count_rule_queries.call
+  end
+
   # A removed detected bill stays as an ended tombstone so detection does not
   # recreate it. It is not a current bill, so the default list hides it and the
   # Dismissed filter is the way to find it.
@@ -1219,7 +1275,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   # chat that can only say so. The review button proves AI is available, so
   # the missing chips can't pass for want of AI.
   test "the paycheck view offers its AI chips only with a plan" do
-    Provider::Registry.stubs(:preferred_llm_provider).returns(Object.new)
+    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
     chips = %w[due_before_paycheck safe_to_spend].map { |key| ERB::Util.html_escape(I18n.t("bills.ai_prompts.#{key}")) }
 
@@ -1831,27 +1887,66 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "trial, renewal and price history follow the bill into its detail" do
-    sub = create_bill(name: "STREAMFLIX", amount: 24.99)
-    sub.update!(bill_type: "subscription", trial_ends_on: Date.current + 5,
-                renews_on: Date.current + 30)
-    sub.recurring_price_changes.create!(
-      effective_on: 2.months.ago.to_date, previous_amount: 19.99, new_amount: 24.99,
-      currency: "USD", source: "detected"
-    )
+    # Mid-year, so both dates stay in this year and read without one.
+    travel_to Date.new(2026, 6, 10) do
+      sub = create_bill(name: "STREAMFLIX", amount: 24.99)
+      sub.update!(bill_type: "subscription", trial_ends_on: Date.current + 5,
+                  renews_on: Date.current + 30)
+      sub.recurring_price_changes.create!(
+        effective_on: 2.months.ago.to_date, previous_amount: 19.99, new_amount: 24.99,
+        currency: "USD", source: "detected"
+      )
 
-    # Trial and renewal are STATE: they change what you might do about the bill
-    # today, so the drawer's summary says so. Price history is the record of
-    # how it got here, which is the lazy history's job.
-    get_bill_drawer(sub)
-    assert_response :success
-    assert_match I18n.t("bills.detail.trial_chip", date: I18n.l(Date.current + 5, format: :short)),
-      response.body, "the drawer lost the trial chip"
-    assert_match I18n.t("bills.detail.renews_chip", date: I18n.l(Date.current + 30, format: :short)),
-      response.body, "the drawer lost the renewal date"
+      # Trial and renewal are STATE: they change what you might do about the bill
+      # today, so the drawer's summary says so. Price history is the record of
+      # how it got here, which is the lazy history's job.
+      get_bill_drawer(sub)
+      assert_response :success
+      assert_match I18n.t("bills.detail.trial_chip", date: I18n.l(Date.current + 5, format: :short)),
+        response.body, "the drawer lost the trial chip"
+      assert_match I18n.t("bills.detail.renews_chip", date: I18n.l(Date.current + 30, format: :short)),
+        response.body, "the drawer lost the renewal date"
+      # The short date is a prefix of the dated one, so the match above holds
+      # either way; only its absence shows no year was added.
+      assert_not_includes response.body,
+        I18n.t("bills.detail.trial_chip", date: I18n.l(Date.current + 5, format: :short_with_year)),
+        "the trial chip named a year it does not need"
+      assert_not_includes response.body,
+        I18n.t("bills.detail.renews_chip", date: I18n.l(Date.current + 30, format: :short_with_year)),
+        "the renewal chip named a year it does not need"
 
-    get_bill_history(sub)
-    assert_match I18n.t("bills.detail.price_changes"), response.body,
-      "the history keeps the price history"
+      get_bill_history(sub)
+      assert_match I18n.t("bills.detail.price_changes"), response.body,
+        "the history keeps the price history"
+    end
+  end
+
+  # A yearly subscription routinely renews next year, and "Renews Sep 1" did not
+  # say which September. A cancellation is a recorded event rather than a date
+  # ahead, so it always names its year, in the chip and in the notice beside it.
+  test "subscription dates in another year name it, and a cancellation always does" do
+    travel_to Date.new(2026, 12, 20) do
+      trial_ends_on = Date.new(2027, 1, 5)
+      renews_on = Date.new(2027, 12, 1)
+      cancelled_on = Date.new(2026, 12, 1)
+      sub = create_bill(name: "STREAMFLIX", amount: 24.99, bill_type: "subscription",
+                        trial_ends_on: trial_ends_on, renews_on: renews_on, cancelled_on: cancelled_on)
+
+      get_bill_drawer(sub)
+      assert_response :success
+      assert_includes response.body,
+        I18n.t("bills.detail.trial_chip", date: I18n.l(trial_ends_on, format: :short_with_year)),
+        "the trial ends next year and has to say so"
+      assert_includes response.body,
+        I18n.t("bills.detail.renews_chip", date: I18n.l(renews_on, format: :short_with_year)),
+        "the renewal is next year and has to say so"
+      assert_includes response.body,
+        I18n.t("bills.detail.cancelled_chip", date: I18n.l(cancelled_on, format: :short_with_year)),
+        "the cancellation chip names its year even in this one"
+      assert_includes response.body,
+        I18n.t("bills.cancelled_still_scheduled", date: I18n.l(cancelled_on, format: :short_with_year)),
+        "the cancelled notice agrees with the chip beside it"
+    end
   end
 
   test "notices surface trials, renewals and price changes" do
@@ -1930,7 +2025,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a page without bill rows shows the empty state, not the month pulse or the AI prompts" do
-    Provider::Registry.stubs(:preferred_llm_provider).returns(Object.new)
+    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
 
     get bills_url
@@ -1965,7 +2060,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     get_bill_drawer(bill)
     assert_response :success
     assert_includes response.body,
-      I18n.t("bills.cancelled_still_scheduled", date: I18n.l(bill.cancelled_on, format: :short))
+      I18n.t("bills.cancelled_still_scheduled", date: I18n.l(bill.cancelled_on, format: :short_with_year))
     assert_includes response.body, toggle_status_recurring_transaction_path(bill)
   end
 
@@ -1975,7 +2070,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     get_bill_drawer(bill)
     assert_response :success
     refute_includes response.body,
-      I18n.t("bills.cancelled_still_scheduled", date: I18n.l(bill.cancelled_on, format: :short))
+      I18n.t("bills.cancelled_still_scheduled", date: I18n.l(bill.cancelled_on, format: :short_with_year))
   end
 
   # The row carries one line of context, so anything on it has to earn the
@@ -2591,7 +2686,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   # Dormant rows don't feed the pulse, so a page of paused bills would show
   # a card of zeros and chips asking about bills nobody is paying.
   test "a page of only paused bills shows the dormant section without the month pulse or the AI prompts" do
-    Provider::Registry.stubs(:preferred_llm_provider).returns(Object.new)
+    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
     overdue_day = 5.days.ago.to_date
     bill = create_bill(name: "Paused gym", amount: 40,
@@ -2649,7 +2744,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   test "AI chips and the review button need both consent and a provider" do
     # The chips only render over bill rows.
     create_bill(name: "Power Co", amount: 80)
-    Provider::Registry.stubs(:preferred_llm_provider).returns(Object.new)
+    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
     get bills_url
     assert_response :success
@@ -2670,7 +2765,7 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
 
     # Consent without a configured provider is a button to a dead chat.
     @user.update!(ai_enabled: true)
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
+    Assistant.stubs(:builtin_provider).returns(nil)
     use_no_ai
     get bills_url
     assert_response :success
@@ -2681,19 +2776,18 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   test "the bill drawer offers smart configure only when AI is available" do
     bill = create_bill(name: "Power Co", amount: 80)
 
-    Provider::Registry.stubs(:preferred_llm_provider).returns(Object.new)
-
+    # The router decides, never the chat provider: each request has the opposite of the other.
+    Assistant.stubs(:builtin_provider).returns(nil)
     use_ai_routes
     get_bill_drawer(bill)
     assert_response :success
-    assert_match smart_configuration_bill_path(bill), response.body
+    assert_match bill_smart_configurations_path(bill), response.body
 
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
-
+    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_no_ai
     get_bill_drawer(bill)
     assert_response :success
-    assert_no_match smart_configuration_bill_path(bill), response.body
+    assert_no_match bill_smart_configurations_path(bill), response.body
   end
 
   test "price changes on accounts the member cannot reach stay out of notices and the rollup" do
@@ -2787,9 +2881,8 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
       response.body
   end
 
-  # Ending a bill leaves its scheduled occurrences behind, and the matcher
-  # scores every scheduled occurrence, so it can still suggest a payment for a
-  # bill the user deleted. The queue asks only about bills the page lists.
+  # Ending a bill leaves its scheduled occurrences behind with any suggestion
+  # made before, so it can still suggest a payment for a bill the user deleted. The queue asks only about bills the page lists.
   test "a suggestion against an ended bill stays out of the payment review queue" do
     due = Date.current - 3
     bill = declare_bill(name: "OLD GYM", amount: 40, due: due)
