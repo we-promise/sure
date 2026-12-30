@@ -1,5 +1,5 @@
 # Finds the bills in one payee's payments. The payments have to share account, currency and
-# direction, and none may be zero. Income is negative, as in Entry.
+# direction. Income is negative, as in Entry.
 #
 # It looks for the simplest explanation first: all payments are one bill, whatever it costs. If
 # they aren't, payments of the same price are looked at on their own, then those of a similar
@@ -25,8 +25,9 @@ class RecurringTransaction::PatternFinder
   # Two contracts at the same price happen. More patterns than that would fit any frequent purchase.
   MAX_PATTERNS_PER_PRICE = 2
 
+  # Payments of zero, like a free trial month, say nothing about the price and are left out.
   def initialize(payments, as_of: Date.current)
-    @payments = payments.sort_by(&:date)
+    @payments = payments.reject { |payment| payment.amount.zero? }.sort_by(&:date)
     @as_of = as_of
   end
 

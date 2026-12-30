@@ -179,6 +179,42 @@ class RecurringTransaction::PatternFinderTest < ActiveSupport::TestCase
     assert_empty find(every_months(12, 2, [ 100, 130 ]))
   end
 
+  test "doubts two payments that are not on the exact day" do
+    tyre_changes = on([ "2025-12-10", "2026-06-12" ])
+
+    assert_equal [ :inexact_dates ], only_pattern(tyre_changes).doubts
+    assert only_pattern(on([ "2025-06-12", "2025-12-10", "2026-06-10" ])).clear?, "a third payment settles it"
+  end
+
+  test "finds the due day of two payments that moved off weekends" do
+    # Due on the 1st, which was a Sunday in 2025.
+    pattern = only_pattern(on([ "2025-06-02", "2026-06-01" ]))
+
+    assert pattern.clear?
+    assert_equal 1, pattern.schedule.expected_day_of_month
+  end
+
+  test "doubts a price far from the ones before until it was paid three times" do
+    assert_equal [ :new_price ], only_pattern(monthly(3, [ 30, 90, 90 ])).doubts
+    assert_equal [ :new_price ], only_pattern(monthly(3, [ 90, 30, 30 ])).doubts
+    assert only_pattern(monthly(4, [ 30, 90, 90, 90 ])).clear?
+    assert only_pattern(monthly(3, [ 30, 40, 40 ])).clear?, "a normal increase is fine"
+  end
+
+  test "does not doubt the usual price after a one-off" do
+    salary = Array.new(14, -2400).tap { |amounts| amounts[-2] = -4800 }
+
+    assert only_pattern(monthly(14, salary)).clear?
+  end
+
+  test "ignores payments of zero" do
+    assert_empty find(monthly(6, [ 0 ]))
+
+    free_trial = only_pattern(monthly(5, [ 0, 0, 9.99, 9.99, 9.99 ]))
+    assert_equal 3, free_trial.payments.size
+    assert free_trial.clear?
+  end
+
   # --- Several bills at one payee ---
 
   test "tells two contracts at the same price apart" do

@@ -36,6 +36,11 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
   # When the price varies, this share of the payments has to be on the very day.
   VARYING_ON_THE_DAY = 0.75
 
+  # A price this many times higher or lower than the ones before could be something else. It has to
+  # be paid a few times before it counts as the new price.
+  PRICE_JUMP = 1.5
+  MIN_PAYMENTS_AFTER_JUMP = 3
+
   def initialize(frequency:, schedule:, slots:, strays: 0)
     super
   end
@@ -62,10 +67,11 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
   #
   # Heating varies more than a monthly bulk shop, so the price can't tell a bill from a habit. The
   # dates can: a bill is charged on its day, people go shopping around it. Without a stable price,
-  # the dates have to be exact.
+  # the dates have to be exact. So do two payments, which are often half a year apart by chance.
   def doubts
     found = LIMITS.filter_map { |name, (fine, _)| name if share(name) > fine }
-    found << :inexact_dates if varying_price? && on_the_day_share < VARYING_ON_THE_DAY
+    found << :inexact_dates if on_the_day_share < min_on_the_day_share
+    found << :new_price if price_jumped?
     found << :few_payments if strays.positive? && payments.size < RELIABLE_PAYMENTS
     found
   end
@@ -88,10 +94,11 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
     late_count.zero?
   end
 
-  # The higher, the better: more payments explained first, then closer to the expected dates.
+  # The higher, the better: more payments explained first, then closer to the expected dates. A due
+  # day that explains the payments moved off weekends beats one that doesn't.
   def rank
-    days_off = slots.select(&:paid?).map { |slot| slot.days_off.abs }
-    [ days_off.size, -late_count, days_off.count(0), -days_off.sum ]
+    days_off = paid_slots.map { |slot| slot.days_off.abs }
+    [ days_off.size, -late_count, paid_slots.count(&:on_the_day?), days_off.count(0), -days_off.sum ]
   end
 
   private
@@ -107,13 +114,29 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
       end
     end
 
+    def paid_slots
+      slots.select(&:paid?)
+    end
+
     def late_count
-      slots.count { |slot| slot.paid? && !ON_TIME.cover?(slot.days_off) }
+      paid_slots.count { |slot| !ON_TIME.cover?(slot.days_off) }
     end
 
     def on_the_day_share
-      paid = slots.select(&:paid?)
-      paid.count(&:on_the_day?).fdiv(paid.size)
+      paid_slots.count(&:on_the_day?).fdiv(payments.size)
+    end
+
+    def min_on_the_day_share
+      return 1 if payments.size == 2
+
+      varying_price? ? VARYING_ON_THE_DAY : 0
+    end
+
+    def price_jumped?
+      return false unless amount_type == :stepped
+
+      near = payments.count { |payment| payment.amount.abs.between?(amount.abs / PRICE_JUMP, amount.abs * PRICE_JUMP) }
+      near < payments.size && near < MIN_PAYMENTS_AFTER_JUMP
     end
 
     def varying_price?
