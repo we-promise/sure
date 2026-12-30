@@ -19,9 +19,13 @@ class ApiRateLimiter
     @redis = Redis.new(url: self.class.redis_url)
   end
 
-  # Check if the API key has exceeded its rate limit
+  # Check if the API key has exceeded its rate limit. A refusal keeps the count
+  # it was based on, so usage_info can describe it without reading Redis again.
   def rate_limit_exceeded?
-    current_count >= rate_limit
+    count = current_count
+    exceeded = count >= rate_limit
+    @refused_count = exceeded ? count : nil
+    exceeded
   end
 
   # Increment the request count for this API key
@@ -62,10 +66,12 @@ class ApiRateLimiter
 
   # Get detailed usage information
   def usage_info
+    count = @refused_count || current_count
+
     {
-      current_count: current_count,
+      current_count: count,
       rate_limit: rate_limit,
-      remaining: [ rate_limit - current_count, 0 ].max,
+      remaining: [ rate_limit - count, 0 ].max,
       reset_time: reset_time,
       tier: determine_tier
     }

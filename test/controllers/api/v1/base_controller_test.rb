@@ -527,6 +527,17 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
     assert_response :too_many_requests
   end
 
+  test "an exhausted key is still refused when Redis fails right after the limit check" do
+    ApiRateLimiter.any_instance.stubs(:current_count).returns(100).then.raises(Redis::CannotConnectError)
+    ApiRateLimiter.expects(:report_unavailable).never
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :too_many_requests
+    assert_equal "0", response.headers["X-RateLimit-Remaining"]
+    assert_equal 100, JSON.parse(response.body).dig("details", "current")
+  end
+
   test "an invalid API key is still refused when Redis is unreachable" do
     ApiRateLimiter.any_instance.stubs(:current_count).raises(Redis::CannotConnectError)
 
