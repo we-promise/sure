@@ -81,15 +81,20 @@ class CronScheduler
       # but before it writes the schedule, which would bring the old ones back. So
       # read them again after writing, and start over if they changed.
       def sync_until_settled!
-        loop do
-          applied = readable_settings
-          sync!
-          break if readable_settings == applied
+        Setting.uncached do
+          loop do
+            applied = saved_settings
+            sync!
+            break if saved_settings == applied
+          end
         end
       end
 
-      def readable_settings
+      # From the database: a read that overlaps a save can put the old settings
+      # back in the cache.
+      def saved_settings
         ensure_settings_readable!
+        Setting.clear_cache
         [ enabled?, time_setting, timezone_setting ]
       end
 
