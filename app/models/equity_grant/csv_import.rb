@@ -113,10 +113,11 @@ class EquityGrant::CsvImport
       result = Row.new({})
       given = HEADERS.transform_values { |headers| row.filter_map { |header, cell| cell.to_s.strip.presence if headers.include?(header) }.uniq }
       given.each do |name, texts|
-        read = texts.map { |text| read_cell(name, text) }.uniq
-        raise Error, t(:columns_differ, values: texts.map { |text| "\"#{text.truncate(40)}\"" }.to_sentence) if read.many?
+        read = texts.index_by { |text| read_cell(name, text) }
+        # Two are enough to find the row's mistake, and the message has to stay short.
+        raise Error, t(:columns_differ, values: read.values.first(2).map { |text| "\"#{text.truncate(40)}\"" }.to_sentence) if read.many?
 
-        result.values[name] = read.first if read.any?
+        result.values[name] = read.keys.first if read.any?
       rescue Error => e
         result.error ||= e
         result.unclear ||= TERMS.include?(name)
@@ -235,7 +236,10 @@ class EquityGrant::CsvImport
       digits = text.gsub(/\p{Space}/, "").sub(/(?<![\d.,])\p{Sc}|\p{Sc}(?![\d.,])/, "")
       negative = digits.match(/\A(?:-(.+)|\((.+)\))\z/)
       digits = negative.captures.compact.first if negative
-      raise Error, t(:number_reads_two_ways, value: text.truncate(40), whole: digits.delete(",."), decimal: "#{digits.tr(",", ".")}0") if digits.match?(READS_TWO_WAYS)
+      if digits.match?(READS_TWO_WAYS)
+        ways = { whole: digits.delete(",."), decimal: "#{digits.tr(",", ".")}0" }
+        raise Error, t(:number_reads_two_ways, value: text.truncate(40), **ways.transform_values { |way| "#{"-" if negative}#{way}" })
+      end
 
       digits = digits.delete(digits[/[.,]/]) if digits.match?(GROUPED_BY_THOUSANDS)
       raise Error, t(:number_unreadable, value: text.truncate(40)) unless digits.match?(PLAIN)

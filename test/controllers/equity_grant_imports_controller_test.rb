@@ -27,6 +27,17 @@ class EquityGrantImportsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/\A1 vest imported\. Row 3: .* Row 5: .* 2 more rows had problems\.\z/, flash[:alert])
   end
 
+  test "rows with very many values for one thing don't make the notice too long to send" do
+    header = "grant_id,vest_date#{",units" * 1000}\n"
+    conflicting = Array.new(3) { |index| "RS1,2026-0#{index + 4}-15,#{(1..1000).to_a.join(",")}\n" }
+
+    upload header + "RS1,2026-03-15,60\n" + conflicting.join, ticker: "ACME"
+
+    assert_redirected_to account_url(@account, tab: "grants")
+    assert_match(/\A1 vest imported\. Row 3: .*"1" and "2"/, flash[:alert])
+    assert_equal 1, EquityVest.count
+  end
+
   test "a file that can't be read keeps the form open and says why" do
     upload "a;b\n1;2\n", ticker: "ACME"
     assert_response :unprocessable_entity

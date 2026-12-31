@@ -163,6 +163,16 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_empty @account.equity_grants.reload
   end
 
+  test "both ways to write a negative number that is reported keep its minus" do
+    [ "-1,234", "(1.234)", "-$1,234" ].each do |number|
+      row = ->(proceeds) { "grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,\"#{proceeds}\"\n" }
+      suggested = import(row.(number)).errors.sole.match(/Write it as (\S+) or (\S+)\.\z/).captures
+
+      saved = suggested.map { |text| import(row.(text)) && grant("RS1").vests.sole.net_proceeds }
+      assert_equal [ -1234, BigDecimal("-1.234") ], saved, number
+    end
+  end
+
   test "a row whose columns give two values for one thing is reported" do
     [ "grant_id,ticker,vest_date,units,shares\nRS1,ACME,2026-03-15,60,35\n", "grant_id,ticker,vest_date,units,units\nRS1,ACME,2026-03-15,60,35\n",
       "grant_id,ticker,symbol,vest_date,units\nRS1,ACME,WXYZ,2026-03-15,60\n" ].each do |csv|
