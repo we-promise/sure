@@ -18,6 +18,10 @@ class Assistant::Function::GetValuations < Assistant::Function
         `replace_notes`.
       INSTRUCTIONS
     end
+
+    def read_only?
+      true
+    end
   end
 
   def strict_mode?

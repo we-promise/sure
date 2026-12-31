@@ -5,7 +5,7 @@
 ### MCP OAuth scope migration
 
 - **Reconnect existing MCP clients within 90 days of the upgrade migration.**
-  New dynamic registrations receive only `mcp:read_write`. If an old registration
+  New dynamic registrations default to `mcp:read`. If an old registration
   cannot request this scope, remove and re-add the connector. Revoke obsolete
   grants separately to retire broad API credentials.
 - Existing public OAuth registrations are not rewritten: older MCP and JSON API
@@ -14,5 +14,8 @@
   for MCP-only applications. Sure Mobile, ordinary API clients and static
   `MCP_API_TOKEN` authentication are unaffected.
 - The upgrade marker is irreversible so retries cannot restart the grace period.
-- Read-only MCP authorization and legacy credential retirement are tracked in
+- Explicitly request `mcp:read_write` for write access. An existing MCP writer
+  can reauthorize with `mcp:read` without replacing its registration. REST
+  `read` tokens do not grant MCP access.
+- Legacy credential retirement is tracked in
   [#4628](https://github.com/we-promise/sure/issues/4628).

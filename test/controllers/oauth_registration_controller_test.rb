@@ -6,7 +6,7 @@ class OauthRegistrationControllerTest < ActionDispatch::IntegrationTest
     "http://localhost:8787/callback",
     "https://www.cursor.com/agents/mcp/oauth/callback"
   ].freeze
-  test "registers a public client and returns client_id" do
+  test "registers a public client with the least-privilege mcp:read scope by default" do
     post "/register",
       params: {
         client_name: "Claude",
@@ -29,7 +29,89 @@ class OauthRegistrationControllerTest < ActionDispatch::IntegrationTest
     app = Doorkeeper::Application.find_by(uid: json["client_id"])
     assert app.present?, "Application should be persisted"
     assert_not app.confidential?, "Application must be non-confidential (public client)"
+    # Least privilege by default: a client that never asked for mcp:read_write
+    # does not silently get it.
+    assert_equal "mcp:read", app.scopes.to_s
+    # RFC 7591 §3.2.1: the server substituted a value (no scope requested ->
+    # "mcp:read"), so it must say so in the response rather than leave the
+    # client to infer it later from missing tools.
+    assert_equal "mcp:read", json["scope"]
+  end
+
+  test "registers a client with the explicitly requested mcp:read scope" do
+    post "/register",
+      params: {
+        client_name: "Claude",
+        redirect_uris: [ "https://claude.ai/callback" ],
+        scope: "mcp:read"
+      }.to_json,
+      headers: { "Content-Type" => "application/json" }
+
+    assert_response :created
+    json = JSON.parse(response.body)
+    app = Doorkeeper::Application.find_by(uid: json["client_id"])
+    assert_equal "mcp:read", app.scopes.to_s
+    assert_equal "mcp:read", json["scope"]
+  end
+
+  test "registers a client with the explicitly requested mcp:read_write scope" do
+    post "/register",
+      params: {
+        client_name: "Claude",
+        redirect_uris: [ "https://claude.ai/callback" ],
+        scope: "mcp:read_write"
+      }.to_json,
+      headers: { "Content-Type" => "application/json" }
+
+    assert_response :created
+    json = JSON.parse(response.body)
+    app = Doorkeeper::Application.find_by(uid: json["client_id"])
     assert_equal "mcp:read_write", app.scopes.to_s
+    assert_equal "mcp:read_write", json["scope"]
+  end
+
+  test "registers a client requesting both scopes preserves both, not just mcp:read_write" do
+    post "/register",
+      params: {
+        client_name: "Claude",
+        redirect_uris: [ "https://claude.ai/callback" ],
+        scope: "mcp:read mcp:read_write"
+      }.to_json,
+      headers: { "Content-Type" => "application/json" }
+
+    assert_response :created
+    app = Doorkeeper::Application.find_by(uid: JSON.parse(response.body)["client_id"])
+    assert_equal %w[mcp:read mcp:read_write], app.scopes.to_a.sort
+  end
+
+  test "ignores unsupported scopes and registers the supported remainder" do
+    post "/register",
+      params: {
+        client_name: "Claude",
+        redirect_uris: [ "https://claude.ai/callback" ],
+        scope: [ "openid", "profile", "mcp:read_write" ]
+      }.to_json,
+      headers: { "Content-Type" => "application/json" }
+
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_equal "mcp:read_write", json["scope"]
+    assert_equal "mcp:read_write", Doorkeeper::Application.find_by!(uid: json["client_id"]).scopes.to_s
+  end
+
+  test "a request with only unsupported scopes falls back to the mcp:read default" do
+    post "/register",
+      params: {
+        client_name: "Claude",
+        redirect_uris: [ "https://claude.ai/callback" ],
+        scope: "admin read read_write"
+      }.to_json,
+      headers: { "Content-Type" => "application/json" }
+
+    assert_response :created
+    json = JSON.parse(response.body)
+    assert_equal "mcp:read", json["scope"], "an unknown scope must never widen what is granted"
+    assert_equal "mcp:read", Doorkeeper::Application.find_by!(uid: json["client_id"]).scopes.to_s
   end
 
   test "returns error for invalid JSON body" do

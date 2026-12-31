@@ -20,6 +20,7 @@ fr:
               not_match_configured: ne correspond pas à ceux configurés sur le serveur.
   doorkeeper:
     scopes:
+      "mcp:read": "Lire vos données financières via MCP"
       "mcp:read_write": "Lire et modifier vos données financières via MCP"
 
     applications:

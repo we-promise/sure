@@ -10,7 +10,9 @@ en:
   mcp:
     errors:
       insufficient_scope: "Remove and re-add this connector to restore MCP access. If it already supports mcp:read_write, you can reauthorize it with that scope instead."
+      mcp_access_required: "This token lacks MCP access. Reauthorize with an MCP scope or re-add this connector."
       invalid_session_id: "Invalid MCP session id"
+      missing_exchange_rate: "No stored exchange rate is available from %{from_currency} to %{to_currency} for %{date}."
       unsupported_protocol_version: "Unsupported MCP protocol version: %{version}"
   oauth:
     registration:

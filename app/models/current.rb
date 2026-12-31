@@ -6,6 +6,7 @@ class Current < ActiveSupport::CurrentAttributes
   # (DefersExchangeRates, ExchangeRate::Provided#find_or_fetch_rate).
   attribute :defer_exchange_rates
   attribute :latest_sync_by_syncable, :latest_completed_sync_by_syncable, :syncing_by_syncable
+  attribute :stored_exchange_rates_only
 
   delegate :family, to: :user, allow_nil: true
 

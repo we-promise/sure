@@ -1,5 +1,5 @@
 class Oauth::TokensController < Doorkeeper::TokensController
-  before_action :preserve_legacy_mcp_refresh_scope, only: :create
+  before_action :preserve_mcp_refresh_scope, only: :create
 
   private
 
@@ -51,24 +51,27 @@ class Oauth::TokensController < Doorkeeper::TokensController
       raise Doorkeeper::Errors::InvalidGrantReuse
     end
 
-    def preserve_legacy_mcp_refresh_scope
+    def preserve_mcp_refresh_scope
       return unless params[:grant_type] == "refresh_token" && params[:refresh_token].present?
 
       token = Doorkeeper::AccessToken.by_refresh_token(params[:refresh_token])
       return if token.nil? || token.revoked?
 
-      return unless Oauth::LegacyMcpScope.restricted_refresh?(token)
-
-      # Never issue a broad or unusable empty token after the cutoff.
-      unless Oauth::LegacyMcpScope.active?
-        render json: { error: "invalid_scope" }, status: :bad_request
+      if Oauth::LegacyMcpScope.restricted_refresh?(token)
+        unless Oauth::LegacyMcpScope.active?
+          render json: { error: "invalid_scope" }, status: :bad_request
+          return
+        end
+        scope = "read_write"
+      elsif token.scopes.to_s == OauthBase::MCP_READ_SCOPE && token.application&.scopes&.include?(OauthBase::MCP_WRITE_SCOPE)
+        scope = OauthBase::MCP_READ_SCOPE
+      else
         return
       end
       return if params[:scope].present? || params[:scopes].present?
 
-      # Doorkeeper otherwise intersects the old token scope with the migrated
-      # application's mcp:read_write scope and issues an empty scope. Its normal
-      # client, token ownership and scope validation still apply to this request.
-      request.parameters["scope"] = "read_write"
+      # Doorkeeper intersects the client's scopes with the old token's scopes
+      # by default. Preserve the old token's scope when they don't match.
+      request.parameters["scope"] = scope
     end
 end

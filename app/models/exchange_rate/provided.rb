@@ -53,6 +53,11 @@ module ExchangeRate::Provided
     # #usable_rates), so the provider is still asked; its answer replaces the
     # unusable row rather than leaving it to be skipped on every request.
     def find_or_fetch_rate(from:, to:, date: Date.current, cache: true)
+      if Current.stored_exchange_rates_only
+        return find_stored_rate(from: from, to: to, date: date) ||
+          raise(ExchangeRate::MissingStoredRate.new(from_currency: from, to_currency: to, date: date))
+      end
+
       rate = usable_rates.find_by(from_currency: from, to_currency: to, date: date)
       return rate if rate.present?
 
@@ -159,6 +164,10 @@ module ExchangeRate::Provided
       unique_currencies = currencies.uniq - [ to ]
       same = currencies.include?(to) ? { to => 1 } : {}
       return same if unique_currencies.empty?
+
+      if Current.stored_exchange_rates_only
+        return same.merge(stored_rates_for!(unique_currencies, to: to, date: date))
+      end
 
       # Batch-load exact-date matches in a single query
       exact_rates = usable_rates.where(from_currency: unique_currencies, to_currency: to, date: date)
@@ -306,6 +315,18 @@ module ExchangeRate::Provided
       # provider or an import can leave a 0 behind.
       def usable_rates
         where("exchange_rates.rate > 0")
+      end
+
+      # A missing conversion must not silently become zero or parity in a
+      # read-only tool's financial totals.
+      def stored_rates_for!(currencies, to:, date:)
+        rates = any_stored_rates(currencies, to: to, date: date)
+        missing = (currencies - rates.keys).first
+        if missing
+          raise ExchangeRate::MissingStoredRate.new(from_currency: missing, to_currency: to, date: date)
+        end
+
+        rates.transform_values(&:rate)
       end
 
       # The latest stored rate on or before `date` for each currency, else the
