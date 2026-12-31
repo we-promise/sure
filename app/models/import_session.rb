@@ -273,8 +273,12 @@ class ImportSession < ApplicationRecord
       process_chunk!(import)
     end
     # A property and its cost tag can arrive in different chunks, so the links
-    # are restored again once every tag is in.
-    chunks.each { |import| import.link_property_cost_tags!(import_session: self) }
+    # are restored again once every tag is in. A retry skips finished chunks, and
+    # their access check with them.
+    chunks.each do |import|
+      import.require_publisher_access!
+      import.link_property_cost_tags!(import_session: self)
+    end
 
     update!(status: :complete, summary: aggregate_chunk_summaries, error_details: {})
     enqueue_family_sync

@@ -209,24 +209,45 @@ class ImportSessionTest < ActiveSupport::TestCase
 
   test "a queued session changes nothing once its publisher can't change the family's settings" do
     family = families(:dylan_family)
-    changes = {
-      left: ->(user) { user.update_columns(family_id: families(:empty).id) },
-      deactivated: ->(user) { user.update_columns(active: false) },
-      guest: ->(user) { user.update_columns(role: "guest") }
-    }
 
-    changes.each do |name, change|
-      publisher = users(:family_member)
+    each_loss_of_settings_access(users(:family_member)) do |name, change|
       session = family.import_sessions.create!
       attach_chunk(session, 1, [ { type: "Tag", data: { id: "tag-#{name}", name: "Tag #{name}", color: "#222222" } } ])
-      session.publish_later(user: publisher)
-      original = publisher.attributes.slice("family_id", "active", "role")
-      change.call(publisher)
+      session.publish_later(user: users(:family_member))
+      change.call
 
       assert_no_difference("Tag.count", name) { perform_enqueued_jobs(only: ImportSessionJob) }
       assert session.reload.failed?, name
-      publisher.update_columns(original)
     end
+  end
+
+  test "a retry with only the cost tag links left checks its publisher too" do
+    publisher = users(:family_member)
+    session = families(:dylan_family).import_sessions.create!
+    attach_chunk(session, 1, [ { type: "Account", data: { id: "home-1", name: "Retry Home", balance: "300000", currency: "USD",
+                                                          accountable_type: "Property", accountable: { cost_tag_id: "tag-costs" } } } ])
+    attach_chunk(session, 2, [ { type: "Tag", data: { id: "tag-costs", name: "Retry costs", color: "#407706" } } ])
+    session.publish(publisher_id: publisher.id)
+    property = publisher.owned_accounts.find_by!(name: "Retry Home").property
+    assert property.cost_tag_id
+
+    # The state a lost worker leaves: every chunk is in, but nothing is linked.
+    property.update_columns(cost_tag_id: nil)
+    session.update!(status: :failed)
+
+    each_loss_of_settings_access(publisher) do |name, change|
+      session.publish_later(user: publisher)
+      change.call
+      perform_enqueued_jobs(only: ImportSessionJob)
+
+      assert session.reload.failed?, name
+      assert_nil property.reload.cost_tag_id, name
+    end
+
+    session.publish_later(user: publisher)
+    perform_enqueued_jobs(only: ImportSessionJob)
+    assert session.reload.complete?, session.error_details.to_s
+    assert property.reload.cost_tag_id
   end
 
   test "a session that failed before creating accounts can be published by someone else" do
@@ -903,6 +924,16 @@ class ImportSessionTest < ActiveSupport::TestCase
   end
 
   private
+    # Yields each way a member stops being able to change the family's settings,
+    # and undoes it afterwards.
+    def each_loss_of_settings_access(user)
+      original = user.attributes.slice("family_id", "active", "role")
+      { left: { family_id: families(:empty).id }, deactivated: { active: false }, guest: { role: "guest" } }.each do |name, change|
+        yield name, -> { user.update_columns(change) }
+        user.update_columns(original)
+      end
+    end
+
     def attach_chunk(session, sequence, records, user: nil)
       session.attach_chunk!(sequence: sequence, content: build_ndjson(records),
         filename: "chunk-#{sequence}.ndjson", content_type: "application/x-ndjson", user: user)

@@ -199,8 +199,9 @@ class QifImport < Import
       scope.where(name: names).where.not(status: :pending_deletion)
     end
 
+    # Names already matched to an account are checked by its ID instead.
     def read_only_account_names(user)
-      names = qif_account_names
+      names = qif_account_names - matched_account_ids.to_h.keys
       visible = accounts_named(names, matchable_accounts(user)).pluck(:name)
       user ? visible - accounts_named(names, family.accounts.writable_by(user)).pluck(:name) : visible
     end

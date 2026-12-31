@@ -1190,16 +1190,23 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     account = accounts(:depository)
     name = account.name
     sign_in member
-    import = qif_import_with_embedded_account(name)
-    post publish_import_url(import)
-    account.update!(name: "Renamed")
-    namesake = account.dup.tap { |copy| copy.update!(name: name, accountable: Depository.new, owner: member) }
-    Current.reset
 
-    assert_no_difference("Account.count") { perform_enqueued_jobs(only: ImportJob) }
-    assert_equal "complete", import.reload.status, import.error
-    assert account.entries.exists?(import: import)
-    assert_empty namesake.entries.where(import: import)
+    # The new account with the old name is theirs, or one they can only read.
+    [ member, users(:family_admin) ].each do |namesake_owner|
+      account.update!(name: name)
+      import = qif_import_with_embedded_account(name)
+      post publish_import_url(import)
+      account.update!(name: "Renamed")
+      namesake = account.dup.tap { |copy| copy.update!(name: name, accountable: Depository.new, owner: namesake_owner) }
+      namesake.share_with!(member, permission: "read_only") unless namesake_owner == member
+      Current.reset
+
+      assert_no_difference("Account.count") { perform_enqueued_jobs(only: ImportJob) }
+      assert_equal "complete", import.reload.status, import.error
+      assert account.entries.exists?(import: import)
+      assert_empty namesake.entries.where(import: import)
+      namesake.destroy!
+    end
   end
 
   test "a published QIF import can be deleted after one of its accounts is gone" do
