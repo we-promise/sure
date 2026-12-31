@@ -1,8 +1,10 @@
 ---
 nb:
   chats:
-    demo_banner_title: Demomodus er aktiv
-    demo_banner_message: "Gratis LLM-tokens fra Vercel AI Gateway. Resultatene kan variere siden vi ofte bytter modellvekter i testøyemed. Se dokumentasjonen til Vercel for å finne ut hvor samtalene dine sendes! 🤖"
+    demo_banner_title: Demomodus aktiv
+    demo_banner_message: "Gratis LLM-tokener levert av Vercel AI Gateway. Resultatene kan variere fordi vi ofte endrer modellvektene for testing. Se Vercels dokumentasjon for å finne ut hvor samtalene dine sendes! 🤖"
+    demo_banner_message_addendum_html: "(se %{link})"
+    demo_banner_link: her
     thinking: Tenker ...
     worker_unhealthy_warning: AI-svar blir kanskje ikke levert akkurat nå – bakgrunnsprosessen (worker) ser ut til å være nede eller overbelastet. Sjekk at Sidekiq-workeren kjører.
     ai_greeting:

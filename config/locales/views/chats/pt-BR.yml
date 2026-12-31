@@ -3,6 +3,8 @@ pt-BR:
   chats:
     demo_banner_title: "Modo de Demonstração Ativo"
     demo_banner_message: "Tokens de LLM gratuitos por cortesia do Vercel AI Gateway. Os resultados podem variar, pois alteramos frequentemente os pesos dos modelos para fins de teste. Consulte a documentação da Vercel para saber para onde vão suas conversas! 🤖"
+    demo_banner_message_addendum_html: "(veja %{link})"
+    demo_banner_link: "aqui"
     thinking: "Pensando..."
     ai_busy: Só estou terminando uma tarefa em segundo plano e já vou direto para a sua mensagem.
     reservation:
