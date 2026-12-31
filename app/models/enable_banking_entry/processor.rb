@@ -208,8 +208,9 @@ class EnableBankingEntry::Processor
   end
 
   # A saved timezone can be one Rails doesn't know (see Family#resolved_time_zone).
+  # nil when none is saved: a timestamp then keeps the day of its own offset.
   def self.time_zone(timezone)
-    Time.find_zone(timezone) || Time.zone
+    Time.find_zone(timezone) || Time.zone if timezone.present?
   end
   private_class_method :time_zone
 
