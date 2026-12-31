@@ -422,7 +422,7 @@ component from `app/components/provider_item/`.
 |------|---------|
 | `settings/providers/_my_bank_panel.html.erb` | `ProviderItem::PanelComponent` in its list shape: each connection with sync, disconnect and edit, then an add form. The setup steps fill its `setup_steps` slot from the locale |
 | `my_bank_items/_credential_fields.html.erb` | the declared fields, rendered by the panel inside each form (locals `form:`, `item:`, `editing:`) |
-| `my_bank_items/_my_bank_item.html.erb` | `ProviderItem::CardComponent`, the `/accounts` card |
+| `my_bank_items/_my_bank_item.html.erb` | `ProviderItem::CardComponent`, the `/accounts` card. Its optional `status_note` slot adds a line under the status line after a completed sync, shown only to a viewer who sees every account |
 | `my_bank_items/select_accounts.html.erb`, `select_existing_account.html.erb` | `ProviderItem::AccountSelectionComponent` |
 | `my_bank_items/setup_accounts.html.erb` | `ProviderItem::AccountSetupComponent` |
 | `my_bank_items/_api_error.html.erb`, `_setup_required.html.erb` | `ProviderItem::ApiErrorComponent`, `ProviderItem::SetupRequiredComponent` |
@@ -508,7 +508,9 @@ the old output, a generated provider:
   translated `credentials_invalid` message instead, as Brex and Mercury do;
 - keeps the importer's counters (`api_requests`, `holdings_found`, `accounts_skipped`) on the
   item's raw payload only, not on the sync. `Importer#import` returns
-  `{ success:, accounts_failed:, transactions_failed: }`, which the syncer turns into errors;
+  `{ success:, accounts_failed:, transactions_failed: }`, which the syncer turns into errors.
+  A syncer subclass can override `collect_import_stats(sync, import_result)` to record more of
+  the result on the sync, as Monobank does; it runs before a failed import stops the sync;
 - has `unlink_all!(dry_run:)` with no `disposition:` argument; unlinking always retains.
 
 ---

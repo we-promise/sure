@@ -776,6 +776,55 @@ class SnaptradeItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal account, snaptrade_account.current_account
   end
 
+  test "select_existing_account form links the account when submitted" do
+    account = accounts(:investment)
+    snaptrade_account = snaptrade_accounts(:fidelity_401k)
+
+    get select_existing_account_snaptrade_items_url, params: { account_id: account.id }
+
+    form = css_select("form[action='#{link_existing_account_snaptrade_items_path}']").find do |candidate|
+      candidate.at_css("input[name='snaptrade_account_id'][value='#{snaptrade_account.id}']")
+    end
+    fields = form.css("input[name]").to_h { |input| [ input["name"], input["value"] ] }
+
+    assert_difference "AccountProvider.count", 1 do
+      post form["action"], params: fields
+    end
+
+    assert_redirected_to account_path(account)
+    assert_equal account, snaptrade_account.reload.current_account
+  end
+
+  test "link_existing_account leaves a SnapTrade account linked elsewhere where it is" do
+    snaptrade_account = snaptrade_accounts(:fidelity_401k)
+    snaptrade_account.ensure_account_provider!(accounts(:investment))
+
+    assert_no_enqueued_jobs only: SyncJob do
+      post link_existing_account_snaptrade_items_url, params: {
+        account_id: accounts(:crypto).id,
+        snaptrade_account_id: snaptrade_account.id,
+        snaptrade_item_id: @snaptrade_item.id
+      }
+    end
+
+    assert_redirected_to account_path(accounts(:crypto))
+    assert_equal I18n.t("snaptrade_items.link_existing_account.provider_account_already_linked"), flash[:alert]
+    assert_equal accounts(:investment), snaptrade_account.reload.current_account
+  end
+
+  test "link_existing_account succeeds when the same link is submitted twice" do
+    account = accounts(:investment)
+    snaptrade_account = snaptrade_accounts(:fidelity_401k)
+    params = { account_id: account.id, snaptrade_account_id: snaptrade_account.id, snaptrade_item_id: @snaptrade_item.id }
+
+    assert_difference "AccountProvider.count", 1 do
+      2.times { post link_existing_account_snaptrade_items_url, params: params }
+    end
+
+    assert_redirected_to account_path(account)
+    assert_match(/Successfully linked/, flash[:notice])
+  end
+
   test "link_existing_account handles missing account gracefully" do
     snaptrade_account = snaptrade_accounts(:fidelity_401k)
 

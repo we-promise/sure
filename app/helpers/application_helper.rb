@@ -7,6 +7,20 @@ module ApplicationHelper
     Ai.available?(feature, family: Current.family, user: Current.user)
   end
 
+  # Whether the member's own AI switch is all that stands between them and the feature.
+  def ai_feature_needs_user_switch?(feature)
+    Ai.availability(feature, family: Current.family, user: Current.user).reason == :user_disabled
+  end
+
+  # A stored failure is a router reason or a fixed code, never provider text.
+  # The reason gets the same sentence the guard would have shown.
+  def ai_failure_message(suggestion)
+    reason = suggestion.error.to_s
+    return Ai::Availability.unavailable(:bill_setup, reason).message_for(Current.user) if I18n.exists?("ai.availability.#{reason}.member", :en)
+
+    t("shared.ai_suggestion_failure.generation_failed")
+  end
+
   def product_name
     Rails.configuration.x.product_name
   end
@@ -52,15 +66,27 @@ module ApplicationHelper
     end
   end
 
+  # Icon colours resolve to functional design tokens so they invert in dark
+  # mode. An unsupported key yields no colour class at all, so keep this list
+  # and the call sites in step; test/architecture/icon_colors_test.rb enforces it.
+  ICON_COLORS = {
+    default: "text-secondary",
+    white: "text-inverse",
+    success: "text-success",
+    warning: "text-warning",
+    destructive: "text-destructive",
+    info: "text-info",
+    current: "text-current"
+  }.freeze
+
   def icon(key, size: "md", color: "default", custom: false, as_button: false, **opts)
     extra_classes = opts.delete(:class)
     sizes = { xs: "w-3 h-3", sm: "w-4 h-4", md: "w-5 h-5", lg: "w-6 h-6", xl: "w-7 h-7", "2xl": "w-8 h-8" }
-    colors = { default: "text-secondary", white: "text-inverse", success: "text-success", warning: "text-warning", destructive: "text-destructive", info: "text-info", current: "text-current" }
 
     icon_classes = class_names(
       "shrink-0",
       sizes[size.to_sym],
-      colors[color.to_sym],
+      ICON_COLORS[color.to_sym],
       extra_classes
     )
 

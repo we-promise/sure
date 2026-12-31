@@ -108,6 +108,7 @@ de:
       per_unit: "%{amount} pro Anteil"
       total_cost_label: "Gesamtkosten dieser Tranche"
       total_cost_hint: "Was die gesamte Tranche beim Erwerb gekostet hat. Wenn du ihren Trade löschst, werden die Tranche und die von dir gesetzten Kosten entfernt."
+      saved_currency_hint: "Diese Kosten sind in %{currency} angegeben, der Kontowährung beim Speichern. Um sie in einer anderen Währung einzugeben, entferne sie zuerst."
       save: "Speichern"
       unlock: "Manuelle Kosten entfernen"
       provider_cost_hint: "Dein Anbieter liefert den Einstandspreis dieser Position, deshalb lassen sich die Kosten ihrer Tranchen nicht festlegen."

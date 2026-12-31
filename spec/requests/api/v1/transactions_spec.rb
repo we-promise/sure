@@ -17,8 +17,8 @@ RSpec.describe 'API V1 Transactions', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -38,8 +38,8 @@ RSpec.describe 'API V1 Transactions', type: :request do
   let(:read_only_transaction) do
     owner = family.users.create!(
       email: 'api-owner@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
     shared_account = Account.create!(
       family: family,
@@ -323,6 +323,40 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
+      response '403', 'account is shared with you without full control' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) do
+          {
+            transaction: {
+              account_id: read_only_transaction.entry.account_id,
+              date: Date.current.to_s,
+              amount: 50.00,
+              name: 'Test purchase'
+            }
+          }
+        end
+
+        run_test!
+      end
+
+      response '404', 'account not found' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) do
+          {
+            transaction: {
+              account_id: SecureRandom.uuid,
+              date: Date.current.to_s,
+              amount: 50.00,
+              name: 'Test purchase'
+            }
+          }
+        end
+
+        run_test!
+      end
+
       response '422', 'validation error - missing account_id' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
@@ -364,6 +398,39 @@ RSpec.describe 'API V1 Transactions', type: :request do
       produces 'application/json'
 
       let(:id) { transaction.id }
+
+      response '200', 'transfer whose other account the caller cannot open' do
+        schema '$ref' => '#/components/schemas/Transaction'
+
+        # A transfer from an account shared with the caller to one they cannot
+        # open, so the null other_account is checked against the schema.
+        let(:id) do
+          owner = family.users.create!(
+            email: 'api-transfer-owner@example.com',
+            password: 'Password123!',
+            password_confirmation: 'Password123!'
+          )
+          shared_account = Account.create!(
+            family: family, owner: owner, name: 'Shared Checking', balance: 1000,
+            currency: 'USD', accountable: Depository.new
+          )
+          shared_account.account_shares.create!(user: user, permission: 'read_only', include_in_finances: true)
+          hidden_account = Account.create!(
+            family: family, owner: owner, name: 'Hidden Savings', balance: 0,
+            currency: 'USD', accountable: Depository.new
+          )
+          Transfer::Creator.new(
+            family: family, source_account_id: shared_account.id, destination_account_id: hidden_account.id,
+            date: Date.current, amount: 100
+          ).create.outflow_transaction_id
+        end
+
+        run_test! do |response|
+          transfer = JSON.parse(response.body)['transfer']
+          expect(transfer).to have_key('other_account')
+          expect(transfer['other_account']).to be_nil
+        end
+      end
 
       response '200', 'transaction retrieved' do
         schema '$ref' => '#/components/schemas/Transaction'
@@ -414,7 +481,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
               tag_ids: {
                 type: :array,
                 items: { type: :string, format: :uuid },
-                description: 'Array of tag IDs to assign. Omit to preserve existing tags; use [] to clear all tags.'
+                description: 'Array of tag IDs to assign. Omit to preserve existing tags; use [] to clear all tags. Setting tags, or clearing existing ones, locks them so rules leave them alone; [] on a transaction without tags does not.'
               },
               user_modified: user_modified_schema
             }

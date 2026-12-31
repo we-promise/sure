@@ -5,10 +5,10 @@ zh-TW:
       success: 您的帳號已刪除。
     update:
       email_change_failed: 變更電子郵件地址失敗。
-      email_change_initiated: 請檢查您的新電子郵件信箱以取得驗證說明。
+      email_change_initiated: 請到您的新電子郵件信箱查看確認信。
       success: 您的個人資料已更新。
     resend_confirmation_email:
-      success: 新的驗證郵件已排入傳送佇列。
+      success: 新的確認信即將寄出。
       no_pending_change: 目前沒有待處理的電子郵件變更請求！
     reset:
       success: 您的帳號已重設。資料會在背景陸續刪除。

@@ -150,7 +150,7 @@ class ImportSession < ApplicationRecord
   end
   private_class_method :normalize_positive_integer
 
-  def attach_chunk!(sequence:, content:, filename:, content_type:, client_chunk_id: nil)
+  def attach_chunk!(sequence:, content:, filename:, content_type:, client_chunk_id: nil, user: Current.user)
     sequence = self.class.send(:normalize_positive_integer, sequence)
     raise ConflictError, "sequence must be a positive integer" unless sequence.positive?
     raise ConflictError, "sequence exceeds expected_chunks" if expected_chunks.present? && sequence > expected_chunks
@@ -161,6 +161,7 @@ class ImportSession < ApplicationRecord
 
     chunk = with_lock do
       raise ConflictError, "cannot add chunks after publishing starts" unless pending? || failed?
+      validate_publisher!(user&.id)
 
       existing = existing_chunk_for!(
         sequence: sequence,
@@ -227,7 +228,7 @@ class ImportSession < ApplicationRecord
   end
   private :create_chunk!
 
-  def publish_later
+  def publish_later(user: Current.user)
     previous_status = nil
     should_enqueue = false
 
@@ -237,6 +238,7 @@ class ImportSession < ApplicationRecord
       return if complete? || importing?
 
       validate_publishable_chunks!
+      validate_publisher!(user&.id)
 
       previous_status = status
       update!(status: :importing, error_details: {})
@@ -246,7 +248,7 @@ class ImportSession < ApplicationRecord
     return unless should_enqueue
 
     begin
-      ImportSessionJob.perform_later(self)
+      ImportSessionJob.perform_later(self, publisher_id: user&.id)
     rescue => error
       with_lock do
         reload
@@ -259,19 +261,24 @@ class ImportSession < ApplicationRecord
     end
   end
 
-  def publish
-    return unless prepare_for_publish!
+  def publish(publisher_id: nil)
+    return unless prepare_for_publish!(publisher_id)
 
     Rails.logger.info("ImportSession publish started import_session_id=#{id}")
 
     # Loaded once, so the link pass below reuses each chunk's downloaded file.
     chunks = imports.ordered_by_sequence.to_a
     chunks.each do |import|
+      import.publisher_id = publisher_id
       process_chunk!(import)
     end
     # A property and its cost tag can arrive in different chunks, so the links
-    # are restored again once every tag is in.
-    chunks.each { |import| import.link_property_cost_tags!(import_session: self) }
+    # are restored again once every tag is in. A retry skips finished chunks, and
+    # their access check with them.
+    chunks.each do |import|
+      import.require_publisher_access!
+      import.link_property_cost_tags!(import_session: self)
+    end
 
     update!(status: :complete, summary: aggregate_chunk_summaries, error_details: {})
     enqueue_family_sync
@@ -293,13 +300,14 @@ class ImportSession < ApplicationRecord
   end
 
   private
-    def prepare_for_publish!
+    def prepare_for_publish!(publisher_id)
       sync_chunk_row_counts!
 
       with_lock do
         return false if complete?
 
         validate_publishable_chunks!
+        validate_publisher!(publisher_id)
 
         update!(status: :importing, error_details: {}) unless importing?
         true
@@ -392,6 +400,7 @@ class ImportSession < ApplicationRecord
       return if import.complete?
 
       import.update!(status: :importing, error: nil, error_details: {})
+      import.require_publisher_access!
       result = import.import!(import_session: self)
       import.update!(status: :complete, summary: result.fetch(:summary, {}), error_details: {})
     rescue => error
@@ -412,6 +421,18 @@ class ImportSession < ApplicationRecord
       raise ConflictError, "import session has no chunks" unless imports.exists?
       raise Import::MaxRowCountExceededError if row_count_exceeded?
       validate_expected_chunk_sequences!
+    end
+
+    # Later chunks write into the accounts that earlier ones created, and add
+    # accounts next to them, so only the owner of those may add to or resume a
+    # session.
+    def validate_publisher!(publisher_id)
+      return unless publisher_id
+
+      created = family.accounts.where(id: source_mappings.where(source_type: "Account").select(:target_id))
+      return unless created.where.not(owner_id: publisher_id).exists?
+
+      raise ConflictError, "Only the person who started this import session can continue it."
     end
 
     def sync_chunk_row_counts!

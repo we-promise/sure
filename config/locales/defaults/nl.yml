@@ -9,6 +9,7 @@ nl:
     expand: "Uitvouwen"
   mcp:
     errors:
+      insufficient_scope: "Verwijder deze connector en voeg hem opnieuw toe om de toegang tot MCP te herstellen. Als de connector mcp:read_write al ondersteunt, kun je hem ook opnieuw autoriseren met die scope."
       invalid_session_id: "Ongeldige MCP-sessie-ID"
       unsupported_protocol_version: "Niet-ondersteunde MCP-protocolversie: %{version}"
   oauth:

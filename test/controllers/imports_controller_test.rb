@@ -8,6 +8,22 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     ensure_tailwind_build
   end
 
+  test "the new import page lists your own recent uploads whose indexing failed" do
+    documents = @user.family.family_documents
+    documents.create!(filename: "failed-notes.txt", status: "error", uploader: @user, metadata: { "error" => "refused" })
+    documents.create!(filename: "old-failure.txt", status: "error", uploader: @user, updated_at: 8.days.ago)
+    documents.create!(filename: "ready-notes.txt", status: "ready", uploader: @user)
+    documents.create!(filename: "someone-elses.txt", status: "error", uploader: users(:family_member))
+
+    get new_import_url
+
+    assert_response :success
+    assert_select "li", text: "failed-notes.txt"
+    assert_select "li", text: "old-failure.txt", count: 0
+    assert_select "li", text: "ready-notes.txt", count: 0
+    assert_select "li", text: "someone-elses.txt", count: 0
+  end
+
   test "gets index" do
     get imports_url
 
@@ -188,9 +204,9 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     use_ai_routes
 
     family_document = family_documents(:tax_return)
-    Family.any_instance.expects(:upload_document).with do |file_content:, filename:, **|
-      assert_not_empty file_content
-      assert_equal "valid.csv", filename
+    Family.any_instance.expects(:upload_document_later).with do |file, uploader:|
+      assert_equal "valid.csv", file.original_filename
+      assert_equal @user, uploader
       true
     end.returns(family_document)
 
@@ -205,6 +221,25 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to new_import_url
     assert_equal I18n.t("imports.create.document_uploaded"), flash[:notice]
+  end
+
+  test "does not report success when the document indexing job is rejected" do
+    adapter = mock("vector_store_adapter")
+    adapter.stubs(:supported_extensions).returns(%w[.csv .pdf])
+    VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes
+    Family.any_instance.expects(:upload_document_later).returns(false)
+
+    post imports_url, params: {
+      import: {
+        type: "DocumentImport",
+        import_file: file_fixture_upload("imports/valid.csv", "text/csv")
+      }
+    }
+
+    assert_redirected_to new_import_url
+    assert_nil flash[:notice]
+    assert_equal I18n.t("imports.create.document_upload_failed"), flash[:alert]
   end
 
   test "summary renders the import outcome for a pdf import" do
@@ -226,7 +261,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     VectorStore::Registry.stubs(:adapter).returns(adapter)
     use_ai_routes
 
-    @user.family.expects(:upload_document).never
+    @user.family.expects(:upload_document_later).never
 
     assert_difference "Import.count", 1 do
       assert_difference "AccountStatement.count", 1 do
@@ -264,6 +299,111 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_not created_import.pdf_file.attached?
     assert_redirected_to import_url(created_import)
     assert_equal I18n.t("imports.create.pdf_processing"), flash[:notice]
+  end
+
+  test "the upload offers Read as, greying out what the route can't do" do
+    adapter = mock("vector_store_adapter")
+    adapter.stubs(:supported_extensions).returns(%w[.pdf .txt])
+    VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])
+
+    get new_import_url
+
+    assert_select "select[name='import[read_as]'] option[value=auto]:not([disabled])"
+    assert_select "select[name='import[read_as]'] option[value=text]:not([disabled])"
+    assert_select "select[name='import[read_as]'] option[value=images][disabled]", text: /needs a vision model/
+    assert_select "select[name='import[read_as]'] option[value=ocr][disabled]"
+  end
+
+  test "a PDF upload keeps its Read as" do
+    use_ai_routes
+
+    post imports_url, params: { import: { import_file: file_fixture_upload("imports/sample_bank_statement.pdf", "application/pdf"),
+                                          read_as: "images" } }
+
+    assert_equal "images", PdfImport.order(:created_at).last.read_as
+  end
+
+  test "reads a PDF import again another way" do
+    use_ai_routes
+    import = imports(:pdf_with_rows)
+    PdfImport.any_instance.stubs(:pdf_uploaded?).returns(true)
+    PdfImport.any_instance.stubs(:pdf_reading).returns(stub(usable?: true))
+
+    assert_enqueued_with(job: ProcessPdfJob) do
+      post reread_import_url(import), params: { import: { read_as: "text" } }
+    end
+
+    assert_redirected_to import_url(import)
+    assert_equal "text", import.reload.read_as
+    assert import.importing?, "claimed until the job reads it again"
+  end
+
+  test "reading again needs extract_pdf" do
+    use_no_ai
+    import = imports(:pdf_with_rows)
+
+    post reread_import_url(import), params: { import: { read_as: "text" } }
+
+    assert_no_enqueued_jobs only: ProcessPdfJob
+    assert_nil import.reload.read_as
+  end
+
+  test "a reread that could not be queued says the reading was kept, not that it was published" do
+    use_ai_routes
+    import = imports(:pdf_with_rows)
+    PdfImport.any_instance.stubs(:reread!).returns(:enqueue_failed)
+
+    post reread_import_url(import), params: { import: { read_as: "text" } }
+
+    assert_redirected_to import_url(import)
+    assert_equal I18n.t("imports.pdf_import.reread.enqueue_failed"), flash[:alert]
+  end
+
+  test "a flagged extraction shows its failed checks and asks before publishing" do
+    use_ai_routes
+    import = imports(:pdf_with_rows)
+    import.update!(read_with: "text", extraction_checks: { "passed" => false, "reconciles" => false })
+    PdfImport.any_instance.stubs(uploaded?: true, publishable?: true)
+
+    get import_url(import)
+
+    assert_includes response.body, I18n.t("imports.pdf_import.review_flag.title")
+    assert_includes response.body, CGI.escapeHTML(I18n.t("imports.pdf_import.review_flag.checks.reconciles"))
+    assert_select "[data-turbo-confirm]"
+  end
+
+  test "a pdf import offers Stop only while processing, then shows the stopped copy" do
+    import = imports(:pdf)
+    import.pdf_file.attach(
+      io: StringIO.new(file_fixture("imports/sample_bank_statement.pdf").binread),
+      filename: "sample_bank_statement.pdf",
+      content_type: "application/pdf"
+    )
+    import.update!(status: :pending)
+
+    get import_url(import)
+    assert_select "form[action=?]", pdf_import_ai_processing_path(import), count: 0
+
+    import.update!(status: :importing, claim: "read")
+    get import_url(import)
+    assert_select "button", text: I18n.t("imports.pdf_import.stop")
+
+    delete pdf_import_ai_processing_path(import)
+    follow_redirect!
+
+    assert_response :success
+    assert_includes response.body, I18n.t("pdf_imports.ai_processings.destroy.stopped")
+  end
+
+  test "a stopped import has a stopped badge on the imports index" do
+    import = imports(:pdf)
+    import.update!(status: :cancelled)
+
+    get imports_url
+
+    assert_response :success
+    assert_includes response.body, I18n.t("imports.table.row.status.cancelled")
   end
 
   test "guest cannot create statement backed pdf import" do
@@ -526,7 +666,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
   test "a document upload by a user with AI off sends nothing to the vector store" do
     use_ai_routes
     @user.update!(ai_enabled: false)
-    Family.any_instance.expects(:upload_document).never
+    Family.any_instance.expects(:upload_document_later).never
 
     post imports_url, params: { import: { type: "DocumentImport", import_file: file_fixture_upload("imports/valid.csv", "text/csv") } }
 
@@ -565,6 +705,21 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("imports.create.invalid_document_file_type"), flash[:alert]
   end
 
+  test "rejects an oversized document before queueing its indexing job" do
+    adapter = mock("vector_store_adapter")
+    adapter.stubs(:supported_extensions).returns(%w[.pdf .txt])
+    VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes
+    file = uploaded_file(filename: "notes.txt", content_type: "text/plain", content: "x")
+    File.truncate(file.tempfile.path, Import::MAX_PDF_SIZE + 1)
+    Family.any_instance.expects(:upload_document_later).never
+
+    post imports_url, params: { import: { type: "DocumentImport", import_file: file } }
+
+    assert_redirected_to new_import_url
+    assert_equal I18n.t("imports.create.document_too_large", max_size: Import::MAX_PDF_SIZE / 1.megabyte), flash[:alert]
+  end
+
   test "publishes import" do
     import = imports(:transaction)
 
@@ -574,6 +729,47 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal "Your import has started in the background.", flash[:notice]
     assert_redirected_to import_path(import)
+  end
+
+  test "a lost publish race is reported without starting a second publish" do
+    import = imports(:transaction)
+    TransactionImport.any_instance.expects(:publish_later).raises(Import::AlreadyClaimedError)
+
+    post publish_import_url(import)
+
+    assert_redirected_to import_path(import)
+    assert_equal I18n.t("imports.publish.already_claimed"), flash[:alert]
+  end
+
+  test "publishing an import another request already completed is refused" do
+    import = imports(:transaction)
+    import.update_columns(status: "complete")
+
+    post publish_import_url(import)
+
+    assert_redirected_to import_path(import)
+    assert_equal I18n.t("imports.publish.already_claimed"), flash[:alert]
+  end
+
+  test "a publish that could not be queued is reported as not published" do
+    import = imports(:transaction)
+    TransactionImport.any_instance.stubs(:publish_later).raises(Import::EnqueueFailedError)
+
+    post publish_import_url(import)
+
+    assert_redirected_to import_path(import)
+    assert_equal I18n.t("imports.publish.enqueue_failed"), flash[:alert]
+  end
+
+  test "a blank row date sends the user back to the clean step with a correction" do
+    import = imports(:transaction)
+    message = I18n.t("imports.errors.blank_dates")
+    TransactionImport.any_instance.stubs(:publish_later).raises(Import::InvalidRowDataError, message)
+
+    post publish_import_url(import)
+
+    assert_redirected_to import_clean_path(import, view: "errors")
+    assert_equal message, flash[:alert]
   end
 
   test "member cannot publish import targeting a read only shared account" do
@@ -640,6 +836,96 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
   end
 
+  test "only someone who can write to the accounts an import created can revert or delete it" do
+    creator = users(:family_member)
+    other = users(:family_admin)
+    families(:dylan_family).update!(default_account_sharing: "private")
+    sign_in creator
+    import = qif_import_with_embedded_account("Creator's private savings")
+    publish_as_job(import)
+    account = import.reload.accounts.sole
+    assert_equal creator, account.owner
+    assert_not account.shared_with?(other)
+
+    sign_in other
+    assert_no_difference([ "Import.count", "Account.count", "Entry.count" ]) do
+      perform_enqueued_jobs(only: RevertImportJob) { put revert_import_url(import) }
+      assert_redirected_to import_path(import)
+      assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+
+      delete import_url(import)
+      assert_redirected_to import_path(import)
+      assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    end
+    assert import.reload.complete?
+
+    sign_in creator
+    assert_difference("Account.count", -1) do
+      perform_enqueued_jobs(only: RevertImportJob) { put revert_import_url(import) }
+    end
+    assert import.reload.pending?
+  end
+
+  test "only someone who can write to the accounts a failed import created can publish it again" do
+    creator = users(:family_member)
+    families(:dylan_family).update!(default_account_sharing: "private")
+    Security::Resolver.any_instance.stubs(:resolve).returns(securities(:aapl))
+    import = trade_import_with_account("Creator's private brokerage", user: creator)
+
+    # The trades commit, then queueing the sync fails, which fails the import.
+    Family.any_instance.stubs(:sync_later).raises(StandardError, "queue down")
+    ImportJob.perform_now(import, publisher_id: creator.id)
+    assert import.reload.failed?
+    assert_equal 1, import.accounts.sole.trades.count
+    Family.any_instance.unstub(:sync_later)
+
+    sign_in users(:family_admin)
+    assert_no_difference([ "Account.count", "Entry.count", "Trade.count" ]) do
+      perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+    end
+
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert import.reload.failed?
+  end
+
+  test "an import writes nothing when its publisher loses write access before it runs" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    sign_in member
+
+    [ nil, "read_only" ].each do |permission|
+      account.unshare_with!(member)
+      account.share_with!(member, permission: "full_control")
+      import = csv_import_with_account(account.name, user: member)
+      assert_equal account, import.mappings.accounts.sole.mappable
+      post publish_import_url(import)
+      assert_equal I18n.t("imports.publish.started"), flash[:notice]
+      account.unshare_with!(member)
+      account.share_with!(member, permission: permission) if permission
+      Current.reset
+
+      assert_no_difference([ "Account.count", "Entry.count" ]) { perform_enqueued_jobs(only: ImportJob) }
+      assert import.reload.failed?
+      assert_match "no longer have write access", import.error
+    end
+  end
+
+  test "undoing an import removes nothing when the person who asked loses write access before it runs" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    sign_in member
+    import = csv_import_with_account(account.name, user: member)
+    publish_as_job(import)
+    put revert_import_url(import)
+    assert import.reload.reverting?
+    account.unshare_with!(member)
+    Current.reset
+
+    assert_no_difference("Entry.count") { perform_enqueued_jobs(only: RevertImportJob) }
+    assert import.reload.revert_failed?
+    assert_match "no longer have write access", import.error
+  end
+
   test "member cannot publish QIF import whose embedded account matches a read only shared account" do
     import = qif_import_with_embedded_account(accounts(:credit_card).name)
     QifImport.any_instance.expects(:publish_later).never
@@ -649,6 +935,346 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to import_path(import)
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+  end
+
+  test "refusing an import action from a page's button shows why" do
+    import = qif_import_with_embedded_account(accounts(:credit_card).name)
+    sign_in users(:family_member)
+
+    # The Accept header Turbo sends with a form, which lists its own format first.
+    post publish_import_url(import), headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml" }
+
+    assert_redirected_to import_path(import)
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+  end
+
+  test "a QIF account name that only a hidden account has is imported like an unknown one" do
+    sign_in users(:family_member)
+    hidden = accounts(:investment)
+
+    outcomes = [ hidden.name, "Brand New QIF Account" ].map do |name|
+      import = qif_import_with_embedded_account(name)
+
+      assert_no_difference -> { hidden.entries.count } do
+        assert_difference("Account.count", 1) do
+          perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+        end
+      end
+
+      assert_redirected_to import_path(import)
+      account = import.reload.accounts.sole
+      assert_equal name, account.name
+      assert_not_equal hidden, account
+      assert_equal 1, account.entries.where(entryable_type: "Transaction").count
+      [ import.status, flash[:notice], flash[:alert] ]
+    end
+
+    assert_equal outcomes.first, outcomes.second
+    assert_equal "complete", outcomes.first.first
+  end
+
+  test "an account a member's import creates is theirs, and their next import uses it" do
+    member = users(:family_member)
+    sign_in member
+
+    %w[private shared].each do |sharing|
+      families(:dylan_family).update!(default_account_sharing: sharing)
+
+      { "QIF" => :qif_import_with_embedded_account, "CSV" => :csv_import_with_account }.each do |kind, build|
+        name = "#{sharing} #{kind} savings"
+        imports = 2.times.map do
+          send(build, name, user: member).tap { |import| publish_as_job(import) }
+        end
+
+        account = families(:dylan_family).accounts.where(name: name).sole
+        assert_equal member, account.owner
+        assert_equal imports.map(&:id).sort, account.entries.where(entryable_type: "Transaction").pluck(:import_id).sort
+        assert_equal sharing == "shared", users(:family_admin).accessible_accounts.exists?(account.id)
+      end
+    end
+  end
+
+  test "a member's transactions import uses the accounts their accounts import created" do
+    member = users(:family_member)
+    sign_in member
+
+    %w[private shared].each do |sharing|
+      families(:dylan_family).update!(default_account_sharing: sharing)
+      name = "#{sharing} imported checking"
+      accounts_import = families(:dylan_family).imports.create!(
+        type: "AccountImport", raw_file_str: "type,name,balance,currency\ndepository,#{name},100.00,USD",
+        entity_type_col_label: "type", name_col_label: "name", amount_col_label: "balance", currency_col_label: "currency", date_format: "%Y-%m-%d"
+      )
+      accounts_import.generate_rows_from_csv
+      accounts_import.reload.sync_mappings
+      accounts_import.mappings.account_types.sole.update!(value: "Depository")
+
+      publish_as_job(accounts_import)
+      transactions_import = csv_import_with_account(name, user: member)
+      publish_as_job(transactions_import)
+
+      account = families(:dylan_family).accounts.where(name: name).sole
+      assert_equal member, account.owner
+      assert account.entries.exists?(import: transactions_import)
+      assert_equal sharing == "shared", users(:family_admin).accessible_accounts.exists?(account.id)
+    end
+  end
+
+  test "an import stops when its publisher leaves the family before it creates accounts" do
+    member = users(:family_member)
+    sign_in member
+
+    [ :qif_import_with_embedded_account, :csv_import_with_account ].each do |build|
+      import = send(build, "Left behind #{build}", user: member)
+      post publish_import_url(import)
+      job = enqueued_jobs.reverse.find { |enqueued| enqueued["job_class"] == "ImportJob" }
+
+      assert_no_difference([ "Account.count", "Entry.count" ]) do
+        ImportJob.perform_now(import.reload, publish_token: job["arguments"].last["publish_token"], publisher_id: SecureRandom.uuid)
+      end
+      assert import.reload.failed?
+      assert_match "no longer in the family", import.error
+    end
+  end
+
+  test "a QIF account name is matched to the account the publisher can write to" do
+    accounts(:investment).update!(name: accounts(:depository).name)
+    import = qif_import_with_embedded_account(accounts(:depository).name)
+    sign_in users(:family_member)
+
+    assert_no_difference "Account.count" do
+      assert_no_difference -> { accounts(:investment).entries.count } do
+        perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+      end
+    end
+
+    assert accounts(:depository).entries.exists?(import: import)
+  end
+
+  test "a stale save while a QIF import is queued can't send it to a hidden account" do
+    sign_in users(:family_member)
+    hidden = accounts(:investment)
+    import = qif_import_with_embedded_account(hidden.name)
+    stale = QifImport.find(import.id)
+
+    post publish_import_url(import)
+    stale.column_mappings = stale.column_mappings.merge("qif_selected_categories" => [])
+    stale.save!(validate: false)
+    Current.reset
+
+    assert_no_difference -> { hidden.entries.count } do
+      perform_enqueued_jobs(only: ImportJob)
+    end
+    assert_equal "complete", import.reload.status, import.error
+    assert_equal users(:family_member), import.accounts.sole.owner
+  end
+
+  test "two queued QIF imports naming the same new account share it" do
+    sign_in users(:family_member)
+    imports = 2.times.map { qif_import_with_embedded_account("New shared name") }
+    imports.each { |import| post publish_import_url(import) }
+    Current.reset
+    perform_enqueued_jobs(only: ImportJob)
+
+    account = families(:dylan_family).accounts.where(name: "New shared name").sole
+    imports.each do |import|
+      assert_equal "complete", import.reload.status, import.error
+      assert account.entries.exists?(import: import)
+    end
+  end
+
+  test "publishing a QIF file takes the same account queries however many accounts it names" do
+    counts = [ 1, 6 ].map do |size|
+      import = qif_import_with_embedded_account("New QIF account")
+      extra = Array.new(size - 1) { |index| "!Account\nNExtra account #{index}\nTBank\n^\n" }.join
+      import.update_columns(raw_file_str: extra + import.raw_file_str)
+      import = QifImport.find(import.id)
+      assert_equal size, import.qif_accounts.size
+
+      queries = 0
+      counter = ->(*, payload) { queries += 1 if payload[:sql].include?('FROM "accounts"') }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        import.publish_later(user: users(:family_member))
+      end
+      queries
+    end
+
+    assert_equal counts.first, counts.second
+  end
+
+  test "a QIF account name that two writable accounts have stops the import" do
+    member = users(:family_member)
+    sign_in member
+    first = accounts(:depository)
+    second = first.dup.tap { |copy| copy.update!(accountable: Depository.new, owner: member) }
+    accounts(:investment).update!(name: first.name)
+    import = qif_import_with_embedded_account(first.name)
+
+    assert_no_difference [ "Account.count", "Entry.count" ] do
+      perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+    end
+    assert_match "more than one account named", flash[:alert]
+    assert import.reload.pending?
+
+    # Accounts their other imports create while this one waits count too.
+    name = first.name
+    [ first, second ].each { |account| account.update!(name: "Other") }
+    post publish_import_url(import)
+    [ first, second ].each { |account| account.update!(name: name, owner: member, import: imports(:account)) }
+    Current.reset
+    assert_no_difference([ "Account.count", "Entry.count" ]) { perform_enqueued_jobs(only: ImportJob) }
+    assert import.reload.failed?
+    assert_match "more than one account named", import.error
+  end
+
+  test "a queued QIF import doesn't write into an account that gets shared after it was published" do
+    member = users(:family_member)
+    hidden = accounts(:investment)
+    sign_in member
+    import = qif_import_with_embedded_account(hidden.name)
+    post publish_import_url(import)
+    hidden.share_with!(member, permission: "full_control")
+    Current.reset
+
+    assert_no_difference(-> { hidden.entries.count }) { perform_enqueued_jobs(only: ImportJob) }
+    assert_equal "complete", import.reload.status, import.error
+    assert_equal member, import.accounts.sole.owner
+  end
+
+  test "a queued import can't add categories or tags once its publisher is a guest" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    sign_in member
+
+    [ "New tag", "" ].each do |tag|
+      import = families(:dylan_family).imports.create!(
+        type: "TransactionImport", account: account, raw_file_str: "date,amount,name,tags\n2024-01-01,-10.00,Guest #{tag},#{tag}",
+        date_col_label: "date", amount_col_label: "amount", name_col_label: "name", tags_col_label: "tags", date_format: "%Y-%m-%d"
+      )
+      import.generate_rows_from_csv
+      import.reload.sync_mappings(user: member)
+      post publish_import_url(import)
+      member.update_columns(role: "guest")
+      Current.reset
+
+      assert_no_difference("Tag.count") { perform_enqueued_jobs(only: ImportJob) }
+      assert_equal (tag.present? ? "failed" : "complete"), import.reload.status, import.error
+      member.update_columns(role: "member")
+    end
+  end
+
+  test "a queued QIF import stops when its publisher loses write access to an account it matched" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    sign_in member
+
+    [ nil, "read_only" ].product([ false, true ]).each do |permission, replacement|
+      account.unshare_with!(member)
+      account.share_with!(member, permission: "full_control")
+      import = qif_import_with_embedded_account(account.name)
+      post publish_import_url(import)
+      account.unshare_with!(member)
+      account.share_with!(member, permission: permission) if permission
+      namesake = account.dup.tap { |copy| copy.update!(accountable: Depository.new, owner: member) } if replacement
+      Current.reset
+
+      assert_no_difference([ "Account.count", "Entry.count" ]) { perform_enqueued_jobs(only: ImportJob) }
+      assert import.reload.failed?
+      assert_match "no longer have write access", import.error
+      namesake&.destroy!
+    end
+  end
+
+  test "a queued QIF import keeps the account it matched when names change" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    name = account.name
+    sign_in member
+
+    # The new account with the old name is theirs, or one they can only read.
+    [ member, users(:family_admin) ].each do |namesake_owner|
+      account.update!(name: name)
+      import = qif_import_with_embedded_account(name)
+      post publish_import_url(import)
+      account.update!(name: "Renamed")
+      namesake = account.dup.tap { |copy| copy.update!(name: name, accountable: Depository.new, owner: namesake_owner) }
+      namesake.share_with!(member, permission: "read_only") unless namesake_owner == member
+      Current.reset
+
+      assert_no_difference("Account.count") { perform_enqueued_jobs(only: ImportJob) }
+      assert_equal "complete", import.reload.status, import.error
+      assert account.entries.exists?(import: import)
+      assert_empty namesake.entries.where(import: import)
+      namesake.destroy!
+    end
+  end
+
+  test "a queued QIF import keeps two accounts apart when one takes the other's name" do
+    member = users(:family_member)
+    sign_in member
+
+    # Whichever the file lists first, or with the old one chosen for the rows
+    # that name no account.
+    [ [ "Old Ledger", "New Ledger" ], [ "New Ledger", "Old Ledger" ], [ nil, "New Ledger" ] ].each do |names|
+      old = accounts(:depository).dup.tap { |copy| copy.update!(name: "Old Ledger", accountable: Depository.new, owner: member, import: imports(:account)) }
+      import = qif_import_with_embedded_account("New Ledger")
+      file = names.map { |name| "#{"!Account\nN#{name}\nTBank\n^\n" if name}!Type:Bank\nD1/ 1'24\nT-25.00\nPFrom #{name || "Old Ledger"}\n^\n" }.join
+      import.update!(raw_file_str: file, account: (old unless names.first))
+      import.generate_rows_from_csv
+      post publish_import_url(import)
+      old.update!(name: "New Ledger")
+      Current.reset
+
+      assert_difference("Account.count", 1) { perform_enqueued_jobs(only: ImportJob) }
+      assert_equal "complete", import.reload.status, import.error
+      assert_equal [ "From Old Ledger" ], old.entries.where(import: import).pluck(:name)
+      created = import.accounts.sole
+      assert_equal [ "From New Ledger" ], created.entries.where(import: import).pluck(:name)
+      [ old, created ].each(&:destroy!)
+    end
+  end
+
+  test "a failed job's log doesn't name the accounts a QIF import matched" do
+    log = StringIO.new
+    logger = ActiveJob::Base.logger
+    ActiveJob::Base.logger = ActiveSupport::Logger.new(log)
+    name = accounts(:depository).name
+    post publish_import_url(qif_import_with_embedded_account(name))
+
+    # What Sidekiq logs when a job raises: all of its arguments.
+    config = Sidekiq::Config.new
+    config.logger = Sidekiq::Logger.new(log, level: :info, formatter: Sidekiq::Logger::Formatters::Pretty.new)
+    job = enqueued_jobs.find { |enqueued| enqueued["job_class"] == "ImportJob" }.slice("job_class", "arguments")
+    Sidekiq::Config::ERROR_HANDLER.call(RuntimeError.new("Connection lost"), { context: "Job raised exception", job: job }, config)
+
+    assert_match "Enqueued ImportJob", log.string
+    assert_match(/Job raised exception.*publisher_id/, log.string)
+    assert_no_match name, log.string
+  ensure
+    ActiveJob::Base.logger = logger
+  end
+
+  test "a published QIF import can be deleted after one of its accounts is gone" do
+    account = accounts(:depository).dup.tap { |copy| copy.update!(name: "Closed QIF Account", accountable: Depository.new) }
+    import = qif_import_with_embedded_account(account.name)
+    perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+    assert account.entries.exists?(import: import)
+    account.destroy!
+
+    delete import_url(import)
+
+    assert_redirected_to imports_path
+    assert_not Import.exists?(import.id)
+  end
+
+  test "member can delete a pending QIF import that names a hidden account" do
+    import = qif_import_with_embedded_account(accounts(:investment).name)
+    sign_in users(:family_member)
+
+    delete import_url(import)
+
+    assert_redirected_to imports_path
+    assert_not Import.exists?(import.id)
   end
 
   test "member can publish QIF import whose embedded account is new" do
@@ -853,8 +1479,47 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_select 'select[name="import[account_id]"] option', text: "Plaid Depository Account", count: 0
   end
 
+  test "a reread whose import param isn't a form is refused, not an error" do
+    use_ai_routes
+    import = imports(:pdf_with_rows)
+
+    post reread_import_url(import), params: { import: "text" }
+
+    assert_redirected_to import_url(import)
+    assert_equal I18n.t("imports.pdf_import.reread.not_allowed"), flash[:alert]
+  end
+
   private
-    def qif_import_with_embedded_account(name)
+    # The job runs outside the request, without a current user.
+    def publish_as_job(import)
+      post publish_import_url(import)
+      Current.reset
+      perform_enqueued_jobs(only: ImportJob)
+      assert_equal "complete", import.reload.status, import.error
+    end
+
+    def csv_import_with_account(name, user:)
+      import = families(:dylan_family).imports.create!(
+        type: "TransactionImport", raw_file_str: "date,amount,name,account\n2024-01-01,-10.00,Test #{SecureRandom.hex(4)},#{name}",
+        date_col_label: "date", amount_col_label: "amount", name_col_label: "name", account_col_label: "account", date_format: "%Y-%m-%d"
+      )
+      import.generate_rows_from_csv
+      import.reload.sync_mappings(user: user)
+      import
+    end
+
+    def trade_import_with_account(name, user:)
+      import = families(:dylan_family).imports.create!(
+        type: "TradeImport", raw_file_str: "date,ticker,qty,price,account\n2024-01-01,AAPL,10,150.00,#{name}",
+        date_col_label: "date", ticker_col_label: "ticker", qty_col_label: "qty", price_col_label: "price",
+        account_col_label: "account", date_format: "%Y-%m-%d"
+      )
+      import.generate_rows_from_csv
+      import.reload.sync_mappings(user: user)
+      import
+    end
+
+    def qif_import_with_embedded_account(name, user: nil)
       import = QifImport.create!(family: families(:dylan_family))
       import.update!(raw_file_str: <<~QIF)
         !Account

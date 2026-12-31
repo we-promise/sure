@@ -15,6 +15,7 @@ class EntrySearch
   attribute :categories, array: true
   attribute :tags, array: true
   attribute :merchants, array: true
+  attribute :ai_status, array: true
 
   SEARCH_COLUMNS = %w[entries.name entries.notes].freeze
 
@@ -107,15 +108,28 @@ class EntrySearch
         scope
       end
     end
+
+    def trades_of_security_named(scope, search)
+      securities = Security.where("name ILIKE ?", "%#{ActiveRecord::Base.sanitize_sql_like(search)}%")
+      scope.where(entryable_type: "Trade", entryable_id: Trade.where(security_id: securities).select(:id))
+    end
   end
 
   def build_query(scope)
     query = scope.joins(:account)
-    query = self.class.apply_search_filter(query, search)
+    if search.present?
+      query = self.class.apply_search_filter(query, search)
+        .or(self.class.trades_of_security_named(query, search))
+    end
     query = self.class.apply_date_filters(query, start_date, end_date)
     query = self.class.apply_amount_filter(query, amount, amount_operator)
     query = self.class.apply_accounts_filter(query, accounts, account_ids)
     query = self.class.apply_status_filter(query, status)
+
+    if (Array(ai_status) & Transaction::Search::AI_STATUSES).present?
+      matches = Transaction::Search.new(family, filters: { ai_status: ai_status, active_accounts_only: false })
+      query = query.where(id: matches.transactions_scope.select("entries.id"))
+    end
 
     if transaction_specific_filters?
       # Only Transaction entries have a category/merchant/type/tags, so this

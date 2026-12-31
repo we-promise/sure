@@ -25,6 +25,7 @@ id:
       moniker_group: Sekelompok orang (perusahaan, klub, organisasi, jenis lainnya)
       country: Negara
       submit: Lanjutkan
+      skip: "Lewati, gunakan default"
     preferences:
       title: Atur preferensi Anda
       subtitle: Mari konfigurasikan preferensi Anda.
@@ -51,6 +52,20 @@ id:
         tools:
           nothing_yet: Belum pernah
           other: Lainnya
+          actual_budget: "Actual Budget"
+          banktivity: "Banktivity"
+          copilot_money: "Copilot Money"
+          firefly_iii: "Firefly III"
+          gnucash: "GnuCash"
+          lunch_money: "Lunch Money"
+          maybe: "Maybe"
+          monarch_money: "Monarch Money"
+          money_manager_ex: "Money Manager Ex"
+          moneywiz: "MoneyWiz"
+          pocketsmith: "PocketSmith"
+          quicken_classic: "Quicken Classic"
+          quicken_simplifi: "Quicken Simplifi"
+          ynab: "YNAB"
       ai:
         eyebrow: Preferensi AI Anda
         title: Bagaimana Anda ingin menggunakan %{product_name}?
@@ -95,3 +110,5 @@ id:
       in_40_days_description: Kami akan memberi tahu Anda agar tidak lupa mengekspor data Anda.
       in_45_days: Dalam 45 hari (%{date})
       in_45_days_description: Kami akan menghapus data Anda — berkontribusilah untuk terus menggunakan Sure di sini!
+    skip:
+      success: "Pengaturan dilewati. Mata uang utama Anda adalah %{currency}."

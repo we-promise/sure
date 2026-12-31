@@ -22,7 +22,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   def index
     transactions_query = @search.transactions_scope.includes(
       { entry: :account },
-      :category, :merchant, :tags,
+      :category, :tags,
+      merchant: { logo_attachment: :blob },
       transfer_as_outflow: { inflow_transaction: { entry: :account } },
       transfer_as_inflow: { outflow_transaction: { entry: :account } }
     ).reverse_chronological
@@ -88,7 +89,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       return
     end
 
-    account = family.accounts.writable_by(current_resource_owner).find(account_id_param)
+    account = family.accounts.accessible_by(current_resource_owner).find(account_id_param)
+    return unless require_api_account_permission!(account, :write)
 
     if idempotency_key_requested? && (existing_entry = existing_idempotent_entry(account))
       return render_existing_idempotent_entry(existing_entry)
@@ -125,6 +127,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     else
       raise
     end
+  rescue ActiveRecord::RecordNotFound => e
+    handle_not_found(e)
   rescue => e
     Rails.logger.error "TransactionsController#create error: #{e.message}"
     Rails.logger.error e.backtrace.join("\n")
@@ -161,15 +165,22 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     updated = false
 
     Entry.transaction do
+      # The tag picker and bulk edit lock the transaction before writing tags or
+      # the entry. Take the same lock first, so they cannot deadlock with this.
+      @entry.transaction.lock! if tags_provided?
+
       if @entry.update(entry_params_for_update)
         sync_needed = @entry.saved_changes_affect_balances?
 
         # Handle tags separately - only when explicitly provided in the request
         # This allows clearing tags with tag_ids: [] while preserving tags when not specified
         if tags_provided?
+          had_tags = @entry.transaction.tags.any?
           @entry.transaction.tag_ids = requested_tag_ids
           @entry.transaction.save!
-          @entry.transaction.lock_attr!(:tag_ids) if @entry.transaction.tags.any?
+          # The mobile app sends tag_ids on every edit, so an empty list only
+          # counts as a tag edit when it removed something.
+          @entry.transaction.lock_attr!(:tag_ids) if had_tags || @entry.transaction.tags.any?
         end
 
         @entry.sync_account_later if sync_needed
