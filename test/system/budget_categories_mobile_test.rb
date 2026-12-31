@@ -1,6 +1,8 @@
 require "application_system_test_case"
 
 class BudgetCategoriesMobileTest < ApplicationSystemTestCase
+  include ActionView::RecordIdentifier
+
   setup do
     sign_in @user = users(:family_admin)
     @budget = Budget.find_or_bootstrap(@user.family, start_date: Date.current, user: @user)
@@ -44,6 +46,27 @@ class BudgetCategoriesMobileTest < ApplicationSystemTestCase
       assert field["besideName"], field["name"]
       assert_operator field["textRight"], :<=, field["controlsLeft"], "#{field["name"]}: the name runs into the controls"
       assert_in_delta field["controlsLeft"], field["controlsBoxLeft"], 1, "#{field["name"]}: the controls take more room than they need"
+    end
+  end
+
+  test "a subcategory's sharing hint shows only while rollover is off" do
+    line = @budget.budget_categories.joins(:category).find_by!(categories: { name: "Movies and Streaming" })
+    line.update!(rollover_enabled: true)
+    visit budget_budget_categories_path(@budget)
+
+    within "##{dom_id(line, :form)}" do
+      amount = "input[name='budget_category[budgeted_spending]']"
+      sharing = "#{amount}[placeholder='Shared'][title=\"Leave empty to share parent's budget\"]"
+      assert_selector "#{amount}[placeholder='0']"
+      assert_no_selector sharing
+
+      toggle = "label.relative[for='#{dom_id(line, :rollover_enabled)}']"
+      find(toggle).click
+      assert_selector sharing
+
+      find(toggle).click
+      assert_selector "#{amount}[placeholder='0']"
+      assert_no_selector sharing
     end
   end
 
