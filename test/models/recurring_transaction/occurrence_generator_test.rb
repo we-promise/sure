@@ -56,6 +56,43 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  # A detected series has no anchor floor of its own: without the restart
+  # date, the cycle lookback would put a Nov 20 row, already late, on a bill
+  # the user just said is next due Dec 20.
+  test "a re-anchored schedule generates and backfills nothing before its start" do
+    travel_to Date.new(2026, 11, 23) do
+      Generator.new(@series).generate!
+      start = Date.new(2026, 12, 20)
+
+      @series.restart_schedule_on(start)
+      RecurringTransaction::FrequencyPreset.apply(@series, preset: "monthly", day_of_month: 20)
+      @series.save!
+      Generator.new(@series).generate!
+      Generator.new(@series).backfill!(from: Date.new(2026, 5, 1))
+
+      on_new_day = @series.recurring_occurrences.reload.select { |occurrence| occurrence.due_on.day == 20 }
+      assert_equal start, on_new_day.map(&:due_on).min
+      assert_equal Date.new(2026, 11, 5), @series.recurring_occurrences.minimum(:due_on),
+        "the old schedule's open row is left to the user"
+    end
+  end
+
+  test "rows before a re-anchored start do not stand in for its first occurrence" do
+    travel_to Date.new(2026, 11, 23) do
+      RecurringTransaction::FrequencyPreset.apply(@series, preset: "interval", interval: 3, interval_unit: "weekly",
+                                                           weekday: 2)
+      @series.anchor_date = Date.new(2026, 10, 27)
+      @series.save!
+      assert @series.recurring_occurrences.exists?(due_on: Date.new(2026, 11, 17))
+
+      @series.restart_schedule_on(Date.new(2026, 11, 24))
+      @series.save!
+
+      assert @series.recurring_occurrences.exists?(due_on: Date.new(2026, 11, 24)),
+        "the Nov 17 leftover is a week away but belongs to the replaced schedule"
+    end
+  end
+
   test "converting a repeating bill to once keeps unpaid past occurrences and adds the one date" do
     travel_to Date.new(2026, 11, 13) do
       Generator.new(@series).generate!
@@ -128,6 +165,22 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
       Generator.new(RecurringTransaction.find(installment.id)).generate!
       open_dues = installment.recurring_occurrences.reload.open_status.pluck(:due_on)
       assert_empty open_dues, "the paid payment stands in for the moved one; no second obligation appears"
+    end
+  end
+
+  test "a re-anchored one-payment installment moved later keeps its paid row standing in too" do
+    travel_to Date.new(2026, 8, 13) do
+      @series.bill_type = "installment"
+      @series.restart_schedule_on(Date.new(2026, 8, 20))
+      RecurringTransaction::FrequencyPreset.apply(@series, preset: "once", once_on: Date.new(2026, 8, 20))
+      @series.save!
+      paid = @series.recurring_occurrences.reload.find_by!(due_on: Date.new(2026, 8, 20))
+      RecurringTransaction::Allocator.new(paid).mark_paid!
+
+      RecurringTransaction::FrequencyPreset.apply(@series, preset: "once", once_on: Date.new(2026, 9, 5))
+      @series.save!
+
+      assert_empty @series.recurring_occurrences.reload.open_status.pluck(:due_on)
     end
   end
 
@@ -323,5 +376,19 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
       assert_includes dues, Date.new(2026, 11, 22)
       assert_not_includes dues, Date.new(2026, 11, 24)
     end
+  end
+
+  test "generate! returns 0 when the series is destroyed after being loaded" do
+    loaded = RecurringTransaction.find(@series.id)
+    @series.destroy!
+
+    assert_equal 0, Generator.new(loaded).generate!
+    assert_equal 0, RecurringOccurrence.where(recurring_transaction_id: loaded.id).count
+  end
+
+  test "generate! still raises a foreign key error while the series exists" do
+    RecurringOccurrence.stubs(:insert_all).raises(ActiveRecord::InvalidForeignKey, "fk violation")
+
+    assert_raises(ActiveRecord::InvalidForeignKey) { Generator.new(@series).generate! }
   end
 end

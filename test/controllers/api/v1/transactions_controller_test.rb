@@ -35,6 +35,68 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     Redis.new.del("api_rate_limit:#{@read_only_api_key.id}")
   end
 
+  test "index and show expose transformed merchant logos and explicit nulls" do
+    merchant = @family.merchants.create!(name: "Logo merchant")
+    @transaction.update!(merchant: merchant)
+    Setting.stubs(:brand_fetch_client_id).returns("current-client")
+    Setting.stubs(:brand_fetch_high_res_logos).returns(false)
+
+    [ nil, "https://images.example.com/logo.png", "https://cdn.brandfetch.io/example.com/icon/fallback/lettermark/w/400/h/400?c=old-client" ].each do |logo|
+      merchant.update_column(:logo_url, logo)
+      expected = logo&.sub("w/400/h/400?c=old-client", "w/40/h/40?c=current-client")
+      get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+      assert_response :success
+      expected.nil? ? assert_nil(response.parsed_body.fetch("merchant").fetch("logo_url")) : assert_equal(expected, response.parsed_body.fetch("merchant").fetch("logo_url"))
+
+      get api_v1_transactions_url, headers: api_headers(@api_key)
+      assert_response :success
+      row = response.parsed_body.fetch("transactions").find { |item| item["id"] == @transaction.id }
+      expected.nil? ? assert_nil(row.fetch("merchant").fetch("logo_url")) : assert_equal(expected, row.fetch("merchant").fetch("logo_url"))
+    end
+  end
+
+  test "transaction logo uses an absolute uploaded small variant URL" do
+    merchant = @family.merchants.create!(name: "Uploaded logo")
+    merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    @transaction.update!(merchant: merchant)
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+    assert_response :success
+    logo_url = response.parsed_body.fetch("merchant").fetch("logo_url")
+    assert_equal logo_api_v1_merchant_url(merchant, v: merchant.logo.blob.checksum), logo_url
+    anonymous = open_session
+    anonymous.get logo_url
+    assert_equal 401, anonymous.response.status
+    anonymous.get logo_url, headers: api_headers(@api_key)
+    assert_equal 200, anonymous.response.status
+    assert_equal "image/webp", anonymous.response.media_type
+    assert_equal "WEBP", anonymous.response.body.byteslice(8, 4)
+  end
+
+  test "transferred transactions omit logos belonging to the former family" do
+    merchant = @family.merchants.create!(name: "Former family logo")
+    merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    @transaction.update!(merchant: merchant)
+    @transaction.entry.account.update!(owner: @user)
+    new_family = Family.create!(name: "Transferred family")
+
+    @user.transfer_to_family!(new_family, role: "admin")
+    assert_equal @family.id, merchant.reload.family_id
+    assert_equal new_family.id, @transaction.entry.account.reload.family_id
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+    assert_response :success
+    assert_nil response.parsed_body.fetch("merchant").fetch("logo_url")
+
+    get api_v1_transactions_url, headers: api_headers(@api_key)
+    assert_response :success
+    row = response.parsed_body.fetch("transactions").find { |item| item["id"] == @transaction.id }
+    assert_nil row.fetch("merchant").fetch("logo_url")
+
+    get logo_api_v1_merchant_url(merchant), headers: api_headers(@api_key)
+    assert_response :not_found
+  end
+
   # INDEX action tests
   test "should get index with valid API key" do
     get api_v1_transactions_url, headers: api_headers(@api_key)
@@ -1116,6 +1178,64 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "create on a shared account the member cannot write is forbidden" do
+    %w[read_only read_write].each do |permission|
+      key, entry = shared_member_key_and_entry(permission)
+
+      assert_no_difference "Entry.count" do
+        post api_v1_transactions_url,
+             params: { transaction: { account_id: entry.account_id, name: "Member purchase", amount: 5,
+                                      date: Date.current, currency: "USD", nature: "expense" } },
+             headers: api_headers(key)
+      end
+
+      assert_response :forbidden, "expected a #{permission} share to be refused"
+      response_data = JSON.parse(response.body)
+      assert_equal "forbidden", response_data["error"]
+      assert_equal "You do not have write access to this account", response_data["message"]
+    end
+  end
+
+  test "create on a full_control shared account succeeds" do
+    key, entry = shared_member_key_and_entry("full_control")
+
+    assert_difference "entry.account.entries.count", 1 do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: entry.account_id, name: "Member purchase", amount: 5,
+                                    date: Date.current, currency: "USD", nature: "expense" } },
+           headers: api_headers(key)
+    end
+
+    assert_response :created
+  end
+
+  test "create on an account the caller cannot see is not found" do
+    [ SecureRandom.uuid, families(:empty).accounts.create!(name: "Other family", balance: 0, currency: "USD",
+                                                           accountable: Depository.new).id ].each do |account_id|
+      assert_no_difference "Entry.count" do
+        post api_v1_transactions_url,
+             params: { transaction: reference_create_params({}).merge(account_id: account_id) },
+             headers: api_headers(@api_key)
+      end
+
+      assert_response :not_found
+      assert_equal "record_not_found", JSON.parse(response.body)["error"]
+    end
+  end
+
+  test "an unexpected error during create is still a 500" do
+    Entry.any_instance.stubs(:save).raises(StandardError, "boom")
+
+    assert_no_difference "Entry.count" do
+      post api_v1_transactions_url,
+           params: { transaction: reference_create_params({}) },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :internal_server_error
+    assert_equal "internal_server_error", JSON.parse(response.body)["error"]
+  end
+
   test "should reject create with invalid parameters" do
     transaction_params = {
       transaction: {
@@ -1185,7 +1305,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
       put api_v1_transaction_url(entry.transaction), params: { transaction: { nature: nature } }, headers: api_headers(@api_key)
 
       assert_response :success, nature
-      assert_equal expected, entry.reload.amount, nature
+      expected.nil? ? assert_nil(entry.reload.amount, nature) : assert_equal(expected, entry.reload.amount, nature)
     end
   end
 
@@ -1368,6 +1488,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Updated Name Only", @transaction.entry.name
     # Tags should be preserved since tag_ids was not in the request
     assert_equal original_tags.map(&:id).sort, @transaction.tag_ids.sort
+    assert_not @transaction.locked?(:tag_ids)
   end
 
   # Tags belong to a family: another family's tag id is never linked.
@@ -1890,6 +2011,62 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_empty @transaction.tags
   end
 
+  test "clearing every tag in update keeps a rule from adding them back" do
+    tag = @family.tags.first
+    @transaction.update!(tag_ids: [ tag.id ], locked_attributes: {})
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [] } },
+        headers: api_headers(@api_key),
+        as: :json
+
+    assert_response :success
+    assert @transaction.reload.locked?(:tag_ids)
+
+    Rule::Action.new(rule: rules(:one), action_type: "set_transaction_tags", value: tag.id)
+      .apply(Transaction.where(id: @transaction.id))
+
+    assert_empty @transaction.reload.tag_ids
+  end
+
+  test "an empty tag list in update leaves an untagged transaction open to rules" do
+    @transaction.update!(tag_ids: [], locked_attributes: {})
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Updated Name", tag_ids: [] } },
+        headers: api_headers(@api_key),
+        as: :json
+
+    assert_response :success
+    assert_not @transaction.reload.locked?(:tag_ids)
+  end
+
+  test "update locks the transaction before it changes the entry or its tags" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+
+    statements = []
+    callback = ->(_name, _started, _finished, _unique_id, payload) { statements << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { name: "Updated Name", tag_ids: [] } },
+          headers: api_headers(@api_key),
+          as: :json
+    end
+
+    assert_response :success
+
+    lock_index = statements.index { |sql| sql.include?('FROM "transactions"') && sql.end_with?("FOR UPDATE") }
+    entry_index = statements.index { |sql| sql.start_with?('UPDATE "entries"') }
+    tagging_index = statements.index { |sql| sql.start_with?('DELETE FROM "taggings"') }
+
+    assert lock_index, "expected a lock on the transaction"
+    assert entry_index, "expected an entry update"
+    assert tagging_index, "expected the tagging to be deleted"
+    assert_operator lock_index, :<, entry_index
+    assert_operator lock_index, :<, tagging_index
+  end
+
   test "should update tags when tag_ids explicitly provided in update" do
     # Set up transaction with one tag
     @transaction.tags = [ Tag.first ]
@@ -2097,6 +2274,54 @@ end
     assert transaction_data["transfer"].key?("amount")
     assert transaction_data["transfer"].key?("currency")
     assert transaction_data["transfer"].key?("other_account")
+  end
+
+  test "a transfer names the account on the other leg" do
+    transfer = create_transfer_between_accounts
+
+    get api_v1_transaction_url(transfer.inflow_transaction), headers: api_headers(@api_key)
+    assert_response :success
+
+    other_account = JSON.parse(response.body).dig("transfer", "other_account")
+    assert_equal transfer.from_account.id, other_account["id"]
+    assert_equal "Transfer From Account", other_account["name"]
+  end
+
+  test "a transfer leaves out the other leg's account when the caller cannot open it" do
+    key, transfer = member_transfer_to_hidden_account
+
+    get api_v1_transaction_url(transfer.outflow_transaction), headers: api_headers(key)
+    assert_response :success
+
+    data = JSON.parse(response.body)["transfer"]
+    assert_equal transfer.id, data["id"]
+    assert data.key?("other_account")
+    assert_nil data["other_account"]
+    assert_not_includes data.to_json, hidden_account_id(transfer)
+  end
+
+  test "a transfer takes its amount from the visible leg when the other one is hidden" do
+    key, transfer = member_transfer_to_hidden_account
+    transfer.inflow_transaction.entry.update_columns(amount: -92, currency: "EUR")
+
+    get api_v1_transaction_url(transfer.outflow_transaction), headers: api_headers(key)
+    assert_response :success
+
+    data = JSON.parse(response.body)["transfer"]
+    assert_equal "USD", data["currency"]
+    assert_equal Money.new(100, "USD").format, data["amount"]
+  end
+
+  test "index leaves out the other leg's account when the caller cannot open it" do
+    key, transfer = member_transfer_to_hidden_account
+
+    get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(key)
+    assert_response :success
+
+    row = JSON.parse(response.body)["transactions"].find { |t| t["id"] == transfer.outflow_transaction_id }
+    assert_not_nil row
+    assert_nil row.dig("transfer", "other_account")
+    assert_not_includes response.body, hidden_account_id(transfer)
   end
 
   test "index renders transfer rows without per-transfer transaction lookups" do
@@ -2395,6 +2620,35 @@ end
       account.account_shares.create!(user: member, permission: permission, include_in_finances: true)
       entry = account.entries.create!(name: "Shared txn", amount: 42, currency: "USD", date: Date.current, entryable: Transaction.new)
       [ key, entry ]
+    end
+
+    # A transfer from an account shared read-only with the member to one the
+    # member cannot open, plus a read-only key for the member.
+    def member_transfer_to_hidden_account
+      member = users(:family_member)
+      member.api_keys.active.destroy_all
+      key = ApiKey.create!(user: member, name: "Member RO", key: ApiKey.generate_secure_key, scopes: %w[read], source: "web")
+      Redis.new.del("api_rate_limit:#{key.id}")
+
+      shared = @family.accounts.create!(name: "Shared Checking", owner: @user, balance: 1_000,
+                                        currency: "USD", accountable: Depository.new)
+      shared.account_shares.create!(user: member, permission: "read_only", include_in_finances: true)
+      hidden = @family.accounts.create!(name: "Hidden Savings", owner: @user, balance: 0,
+                                        currency: "USD", accountable: Depository.new)
+
+      transfer = Transfer::Creator.new(
+        family: @family,
+        source_account_id: shared.id,
+        destination_account_id: hidden.id,
+        date: Date.current,
+        amount: 100
+      ).create
+
+      [ key, transfer ]
+    end
+
+    def hidden_account_id(transfer)
+      transfer.inflow_transaction.entry.account_id
     end
 
     def api_headers(api_key)

@@ -35,6 +35,34 @@ class InvitationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("invitations.create.success"), flash[:notice]
   end
 
+  test "self-hosted with SMTP configured emails the invitation" do
+    ConfigurationHealth.any_instance.stubs(:smtp).returns(stub(status: :configured))
+
+    with_self_hosting do
+      assert_difference("Invitation.count") do
+        assert_enqueued_with(job: ActionMailer::MailDeliveryJob) do
+          post invitations_url, params: { invitation: { email: "new@example.com", role: "member" } }
+        end
+      end
+    end
+
+    assert_redirected_to settings_profile_path
+  end
+
+  test "self-hosted without SMTP configured creates the invitation but emails nothing" do
+    ConfigurationHealth.any_instance.stubs(:smtp).returns(stub(status: :not_configured))
+
+    with_self_hosting do
+      assert_difference("Invitation.count") do
+        assert_no_enqueued_jobs only: ActionMailer::MailDeliveryJob do
+          post invitations_url, params: { invitation: { email: "new@example.com", role: "member" } }
+        end
+      end
+    end
+
+    assert_redirected_to settings_profile_path
+  end
+
   test "inviting an email that already belongs to an account answers like any invitation and moves no one" do
     existing_user = users(:empty)
     original_family_id = existing_user.family_id
@@ -334,6 +362,53 @@ class InvitationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_registration_path(invitation: @invitation.token), text: /Create new account/i
     assert_select "a[href=?]", new_session_path(invitation: @invitation.token), count: 0
     assert_select "p", text: I18n.t("invitations.accept_choice.existing_account_hint")
+  end
+
+  test "accepting an invitation offers SSO when local signup is disabled" do
+    AuthConfig.stubs(:local_signup_enabled?).returns(false)
+    AuthConfig.stubs(:sso_providers).returns([
+      {
+        id: "openid_connect",
+        name: "openid_connect",
+        label: "Sign in with OpenID Connect",
+        strategy: "openid_connect"
+      }
+    ])
+
+    get accept_invitation_url(@invitation.token)
+
+    assert_response :success
+    assert_select "form[action='/auth/openid_connect'] button", text: /Sign in with OpenID Connect/i
+    assert_select "a[href=?]", new_registration_path(invitation: @invitation.token), count: 0
+  end
+
+  test "accepting an invitation clears stale mobile and desktop SSO handoff state" do
+    AuthConfig.stubs(:local_signup_enabled?).returns(false)
+    AuthConfig.stubs(:sso_providers).returns([
+      { name: "openid_connect", strategy: "openid_connect", label: "Sign in with OpenID Connect" }
+    ])
+
+    get "/auth/mobile/openid_connect", params: { device_id: "d1", device_name: "Phone", device_type: "ios" }
+    get "/auth/desktop/openid_connect", params: { code_challenge: "a" * 43 }
+    assert session[:mobile_sso].present?
+    assert session[:desktop_sso].present?
+
+    get accept_invitation_url(@invitation.token)
+
+    assert_response :success
+    assert_nil session[:mobile_sso]
+    assert_nil session[:desktop_sso]
+  end
+
+  test "accepting an invitation warns when local signup is disabled and no SSO provider is configured" do
+    AuthConfig.stubs(:local_signup_enabled?).returns(false)
+    AuthConfig.stubs(:sso_providers).returns([])
+
+    get accept_invitation_url(@invitation.token)
+
+    assert_response :success
+    assert_select "p", text: /#{Regexp.escape(I18n.t("sessions.new.no_auth_methods_enabled"))}/
+    assert_select "a[href=?]", new_registration_path(invitation: @invitation.token), count: 0
   end
 
   test "accept page looks the same when the invited email already has an account" do
