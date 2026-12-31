@@ -18,6 +18,34 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_select "label[for=account_subtype]", text: "Account type"
   end
 
+  test "a new bank account starts on checking, and none can still be chosen" do
+    get new_depository_url
+    assert_select "select[name='account[subtype]'] option[selected]", count: 1, text: "Checking"
+    assert_select "select[name='account[subtype]'] option[value='']", text: I18n.t("depositories.form.none")
+
+    assert_difference "Depository.where(subtype: nil).or(Depository.where(subtype: '')).count", 1 do
+      post depositories_url, params: { account: { name: "Wallet", balance: 10, currency: "USD", subtype: "", accountable_type: "Depository" } }
+    end
+  end
+
+  test "a refused bank account keeps the type that was chosen" do
+    [ "", "savings" ].each do |subtype|
+      post depositories_url, params: { account: { name: "", balance: 10, currency: "USD", subtype: subtype, accountable_type: "Depository" } }
+
+      assert_response :unprocessable_entity
+      assert_equal [ subtype ].compact_blank, css_select("select[name='account[subtype]'] option[selected]").map { |option| option["value"] }
+    end
+  end
+
+  test "editing shows the type the account has, or none" do
+    [ nil, "savings" ].each do |subtype|
+      @account.accountable.update!(subtype: subtype)
+      get edit_depository_url(@account)
+
+      assert_equal [ subtype ].compact, css_select("select[name='account[subtype]'] option[selected]").map { |option| option["value"] }
+    end
+  end
+
   # The provider link's visibility and the controller's gate are two
   # expressions of one rule, and they disagreed. ConnectorAuthorizable requires
   # `member_connectable? && Current.user&.member?`; the selector asked only

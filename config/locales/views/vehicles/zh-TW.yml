@@ -11,8 +11,12 @@ zh-TW:
       mileage_unit: 單位
       model: 車型
       model_placeholder: 例如：Camry
+      purchase_date: 買入日期
+      purchase_price: 買入價格
       year: 年份
       year_placeholder: '2023'
+      mileage_unit_kilometers: 公里
+      mileage_unit_miles: 英里
     new:
       title: 輸入車輛詳情
     overview:

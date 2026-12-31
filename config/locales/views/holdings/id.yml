@@ -114,3 +114,4 @@ id:
       unlock: "Hapus biaya manual"
       provider_cost_hint: "Penyedia Anda menyediakan biaya posisi ini, sehingga biaya lot-nya tidak dapat ditetapkan."
       provider_cost_clear_hint: "Biaya yang Anda tetapkan sebelumnya masih dapat dihapus."
+      saved_currency_hint: "Biaya ini dalam %{currency}, mata uang rekening saat disimpan. Untuk memasukkannya dalam mata uang lain, hapus terlebih dahulu."

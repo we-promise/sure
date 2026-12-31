@@ -15,7 +15,7 @@ class Rule::ActionExecutor::SetAsTransferOrPayment < Rule::ActionExecutor
     family.accounts.exists?(id: value)
   end
 
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, &on_modified)
     target_account = family.accounts.find_by_id(value)
     return 0 unless target_account
     # A vest's income and taxes can't be transfer legs (Transfer validates it).
@@ -23,7 +23,7 @@ class Rule::ActionExecutor::SetAsTransferOrPayment < Rule::ActionExecutor
     # Checked once per run, not per transaction.
     reconcile_pledges = target_account.linked_to_goal?
 
-    count_modified_resources(scope) do |txn|
+    count_modified_resources(scope, on_modified:) do |txn|
       entry = txn.entry
       unless txn.transfer?
         transfer = build_transfer(target_account, entry)
