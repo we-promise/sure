@@ -111,6 +111,33 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     assert_nil cc_account.accountable.reload.credit_limit
   end
 
+  test "available credit mode keeps using a confirmed credit limit after a later sync advances updated_at" do
+    cc_account = accounts(:credit_card)
+    cc_account.accountable.update!(
+      available_credit: 10_000.00,
+      credit_limit: 12_000.00,
+      locked_attributes: { "credit_limit" => Time.current.iso8601 }
+    )
+    relink_provider_to(cc_account)
+    @enable_banking_account.update!(
+      current_balance: 7_000.00,
+      credit_limit: nil,
+      treat_balance_as_available_credit: true
+    )
+
+    travel 2.seconds do
+      EnableBankingAccount::Processor.new(@enable_banking_account).process
+    end
+    assert_equal 5_000.0, cc_account.reload.cash_balance
+
+    travel 4.seconds do
+      @enable_banking_account.update!(current_balance: 6_000.00)
+      EnableBankingAccount::Processor.new(@enable_banking_account).process
+    end
+
+    assert_equal 6_000.0, cc_account.reload.cash_balance
+  end
+
   test "available credit mode retains the last bank limit when the bank omits it" do
     cc_account = accounts(:credit_card)
     cc_account.accountable.update!(
