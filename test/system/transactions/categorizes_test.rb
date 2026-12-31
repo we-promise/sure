@@ -114,6 +114,23 @@ class Transactions::CategorizesTest < ApplicationSystemTestCase
     end
   end
 
+  test "persists clicked category on native form submission without Turbo" do
+    visit transactions_categorize_path
+
+    assert_selector "#categorize-form select[name='entry_category_id']", count: @entries.size
+    assert_no_selector "#categorize-form select[name='category_id']"
+
+    # Bypass Turbo so the browser performs native form serialization in DOM order
+    page.execute_script("document.getElementById('categorize-form').dataset.turbo = 'false'")
+
+    find("button[name='category_id'][value='#{categories(:food_and_drink).id}']").click
+
+    assert_current_path transactions_path
+    assert_text I18n.t("transactions.categorizes.show.all_done")
+    assert_equal [ categories(:food_and_drink).id ],
+      @entries.map { |entry| entry.transaction.reload.category_id }.uniq
+  end
+
   private
 
     def with_viewport(width, height, mobile: false)

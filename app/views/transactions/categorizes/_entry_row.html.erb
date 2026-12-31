@@ -10,8 +10,9 @@
     <span class="col-start-3 row-start-1 @md/tx-list:col-start-4 @md/tx-list:row-start-1 privacy-sensitive font-medium text-right whitespace-nowrap <%= entry.amount.negative? ? "text-green-600" : "text-primary" %>">
       <%= format_money(entry.amount_money.abs) %>
     </span>
-    <%= select_tag "category_id",
+    <%= select_tag "entry_category_id",
           options_for_select(Category::Group.select_options(categories)),
+          id: "categorize_entry_#{entry.id}_category_id",
           prompt: t("transactions.categorizes.show.assign_category_prompt"),
           aria: { label: t("transactions.categorizes.entry_row.assign_category_select", name: entry.name) },
           class: "col-start-3 row-start-2 @md/tx-list:col-start-5 @md/tx-list:row-start-1 w-26 @md/tx-list:w-full justify-self-end text-xs border border-primary rounded-lg px-1.5 py-1 @md/tx-list:py-0.5 bg-container text-secondary",
