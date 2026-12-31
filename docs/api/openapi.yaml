@@ -70,8 +70,9 @@ components:
                     type: string
                     nullable: true
                     description: 'When replacing a split: transaction ID of the child
-                      this one continues, which keeps its attachment links. Refused
-                      when it is not a current child or is sent twice'
+                      this one continues, which keeps its attachment links. Omitted,
+                      null or empty for a new child. Any other id that is not a current
+                      child, or is sent twice, is refused'
                   name:
                     type: string
                     nullable: true
