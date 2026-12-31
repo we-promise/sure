@@ -863,6 +863,63 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ due ], bill.recurring_occurrences.reload.pluck(:due_on)
   end
 
+  # Re-anchoring floors the schedule at its new start. A one-off has only its
+  # anchor, so a start left on a later date would hide the bill entirely.
+  test "a one-off re-anchored by the assistant can move to an earlier date" do
+    travel_to Date.new(2026, 12, 30) do
+      post recurring_transactions_url, params: {
+        recurring_transaction: {
+          name: "Deposit", amount: "80", first_due_on: "2027-01-15", frequency_preset: "once"
+        }
+      }
+      bill = @family.recurring_transactions.find_by!(name: "Deposit")
+      reanchor_with_assistant(bill, "2027-01-20")
+      assert_equal [ Date.new(2027, 1, 20) ], bill.recurring_occurrences.reload.pluck(:due_on)
+
+      patch recurring_transaction_url(bill), params: {
+        recurring_transaction: { frequency_preset: "once", frequency_once_on: "2027-01-10" }
+      }
+
+      assert_equal [ Date.new(2027, 1, 10) ], bill.recurring_occurrences.reload.pluck(:due_on)
+      assert_equal Date.new(2027, 1, 10), bill.reload.next_due_date
+    end
+  end
+
+  test "a repeating bill re-anchored by the assistant can become a one-off on an earlier date" do
+    travel_to Date.new(2026, 12, 30) do
+      post recurring_transactions_url, params: {
+        recurring_transaction: {
+          name: "Storage", amount: "80", first_due_on: "2027-01-15", frequency_preset: "monthly"
+        }
+      }
+      bill = @family.recurring_transactions.find_by!(name: "Storage")
+      reanchor_with_assistant(bill, "2027-01-20")
+
+      patch recurring_transaction_url(bill), params: {
+        recurring_transaction: { frequency_preset: "once", frequency_once_on: "2027-01-10" }
+      }
+
+      assert_equal [ Date.new(2027, 1, 10) ], bill.recurring_occurrences.reload.pluck(:due_on)
+    end
+  end
+
+  # Kept rows can stand in for an installment's date, so a one-off that lost
+  # its start altogether would be swallowed by the payment made in December.
+  test "a paid installment re-anchored by the assistant can become a one-off on an earlier date" do
+    travel_to Date.new(2026, 12, 30) do
+      bill = create_series(name: "Klarna", bill_type: "installment")
+      december = bill.recurring_occurrences.find_by!(due_on: Date.new(2026, 12, 5))
+      RecurringTransaction::Allocator.new(december).mark_paid!
+      reanchor_with_assistant(bill, "2027-01-20")
+
+      patch recurring_transaction_url(bill), params: {
+        recurring_transaction: { frequency_preset: "once", frequency_once_on: "2027-01-10" }
+      }
+
+      assert_equal [ Date.new(2027, 1, 10) ], bill.recurring_occurrences.open_status.pluck(:due_on)
+    end
+  end
+
   test "marking a bill as an installment plan caps its occurrences and tracks progress" do
     due = Date.current + 5
     post recurring_transactions_url, params: {
@@ -2113,6 +2170,11 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
         status: status,
         payment_url: payment_url
       )
+    end
+
+    def reanchor_with_assistant(bill, date)
+      result = Assistant::Function::UpdateBill.new(@user).call("bill_id" => bill.id.to_s, "anchor_date" => date)
+      assert result[:updated], result[:error]
     end
 
     def picker_entry(name:, amount:, account: accounts(:depository), merchant: nil, notes: nil, kind: nil, excluded: false)

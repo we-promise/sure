@@ -13,26 +13,26 @@ zh-TW:
       category_training:
         apply: 套用
         categories: 分類
-        categories_all: 全部分類
+        categories_all: 所有分類
         categories_hint: 未勾選的分類及其子分類會被排除在訓練之外，因此貝氏絕不會選中它們。
         categories_some: '%{total} 個分類中的 %{count} 個'
         exclude_transfers: 排除轉帳
         exclude_transfers_hint: 您帳戶之間的轉帳與付款。
         search_categories: 搜尋分類
-        skip_self_labels: 在確認或達到指定天數之前，不從貝氏自己的猜測中學習
-        skip_self_labels_hint: 「確認」是指您更改或鎖定了它。錯誤的猜測不會被餵回去而被強化；放置達到該天數仍未更動的猜測，視為已被接受。
+        skip_self_labels: 暫不學習貝氏自己猜的分類，直到您確認過，或過了這裡設定的天數
+        skip_self_labels_hint: 「確認」是指您變更或鎖定了分類。這樣猜錯的分類就不會讓它越學越錯；過了設定的天數都沒有更動的，視為正確。
       add_rule:
         success: 已將 %{name} 規則加入您規則清單的最上方。
       classifier:
         apply: 套用
         lock_results: 鎖定分類器所設定的分類
-        lock_results_hint: 防止規則更改貝氏的選擇，除非您在某條規則上點選「套用」。無論是否鎖定，AI 絕不會更改貝氏的選擇。
+        lock_results_hint: 防止規則變更貝氏的選擇，除非您在某條規則上點選「套用」。無論是否鎖定，AI 絕不會變更貝氏的選擇。
         rule: 使用分類器進行分類
-        rule_hint: 「分類分類器」規則，會在「規則」中與它同步開啟或關閉。每次同步後，它會依照您的規則順序，將尚未分類的交易分類；沒有把握的會留給「自動分類」規則處理。
+        rule_hint: 「交易分類器」規則，會在「規則」中與它同步開啟或關閉。每次同步後，它會依照您的規則順序，將尚未分類的交易分類；沒有把握的會留給「自動分類」規則處理。
         threshold: 門檻
         threshold_hint: 貝氏會採取行動的最低分數（0.05–0.99）。門檻越低，分類的交易越多，但錯誤也越多。
         min_category_examples: 每個分類的最少範例數
-        min_category_examples_hint: 只有當您的交易中至少有這麼多筆屬於某個分類（1–100）時，才會選中該分類。否則，範例極少的分類可能會以高分贏下不熟悉的交易。
+        min_category_examples_hint: 某個分類至少要有這麼多筆交易（1–100），才會被選中。如果範例太少，不熟悉的交易反而可能以高分被歸到這個分類。
       clear_locks:
         success: 正在清除貝氏的鎖定，可能需要一點時間。
       evaluation:
@@ -40,14 +40,14 @@ zh-TW:
         best: 找到的最佳設定
         best_changes: 找到的最佳設定，與您的設定不同之處：
         best_no_changes: 沒有任何設定的分數高於您的設定。
-        buttons_hint: 「測試我的設定」會為您的設定評分。「尋找最佳設定」會在所顯示月份之前的 %{tuning} 個月中搜尋，因此找到的設定會在它未見過的月份上評分。它以 ROC-AUC 判斷：在任何門檻下，分數能多好地將每個分類的交易排在其他交易之上；只有當整體分數較高、且在那 %{tuning} 個月中除一個月外單獨看也較高時，才保留某項更改。它會先挑選輸入（商家詞元、金額與帳戶的每一種組合；接著將商家與帳戶分開評分；再接著把商家名稱與備註當作詞彙），然後逐一嘗試更改其他設定，最後才嘗試「評分」。「預設值」是原始分類器的設定，搭配您所選的分類；「重設為預設值」會切換到預設值並加以測試。
-        categories_heading: 分類分類器
+        buttons_hint: 「測試我的設定」會為您的設定評分。「尋找最佳設定」會在所顯示月份之前的 %{tuning} 個月中搜尋，因此找到的設定會在它未見過的月份上評分。它以 ROC-AUC 判斷：在任何門檻下，分數能多好地將每個分類的交易排在其他交易之上；只有當整體分數較高、而且逐月來看，那 %{tuning} 個月中最多只有一個月沒有比較高時，才保留某項變更。它會先挑選輸入（商家詞元、金額與帳戶的每一種組合；接著將商家與帳戶分開評分；再接著把商家名稱與備註當作詞彙），然後逐一嘗試變更其他設定，最後才嘗試「評分」。「預設值」是原始分類器的設定，搭配您所選的分類；「重設為預設值」會切換到預設值並加以測試。
+        categories_heading: 交易分類器
         change: '%{setting}：%{value}'
         confusion: '%{actual} → %{predicted}'
         confusions: 最常見的錯誤：%{column}（門檻 %{threshold}）
         current: 我的設定
         defaults: 預設值
-        description: 每一欄都以最近 %{months} 個月的交易作為新交易來評分，每個月都以該月之前的歷史訓練，再與您的分類比較。測試不會更改任何交易的分類，分類器設定也只會在您套用或重設時才更改。
+        description: 每一欄都以最近 %{months} 個月的交易作為新交易來評分，每個月都以該月之前的歷史訓練，再與您的分類比較。測試不會變更任何交易的分類，分類器設定也只會在您套用或重設時才變更。
         find_best: 尋找最佳設定
         matcher_confusions: 最常見的商家錯誤：%{column}（相似度 %{similarity}）
         matcher_description: 比對器在相同的 %{months} 個月中填入的商家：%{count} 筆有商家的交易，每筆都隱藏其商家、與該月之前的歷史比對；正確是指與它原本的商家相符。每個截斷值與商家數量都會評分；「找到的最佳設定」是在考慮錯誤代價下表現最佳的那一組，「套用」會設定它。測試不會實際填入任何商家。
@@ -59,17 +59,17 @@ zh-TW:
         none: 尚未測試。
         'off': 關
         'on': 開
-        ran_at: 於 %{time}前，以 %{count} 筆交易（%{months}）評分。
+        ran_at: '%{time}前以 %{count} 筆交易（%{months}）評分。'
         reset: 重設為預設值
-        reset_confirm: 將所有分類器設定重設為預設值，並加以測試？
+        reset_confirm: 要將所有分類器設定重設為預設值，並加以測試嗎？
         right_wrong: 每個儲存格為正確／錯誤。
         run: 測試我的設定
-        running: 測試中…完成後此區段會更新。
-        short_history: 歷史資料還不足以調校分類分類器。這需要約 %{months} 個月的已分類交易，因此「套用」暫時不會更動它的設定。
+        running: 測試中...完成後此區段會更新。
+        short_history: 歷史資料還不足以調校交易分類器。這需要約 %{months} 個月的已分類交易，因此「套用」暫時不會更動它的設定。
         similarity: 相似度
-        stale: 自上次測試以來，設定已更改。
+        stale: 自上次測試以來，設定已變更。
         threshold: 門檻
-        trying: 正在嘗試 %{changes}…
+        trying: 正在嘗試 %{changes}...
         uncategorized: 最常見的未分類：%{column}（門檻 %{threshold}）
         unfilled: 最常見的未填入：%{column}（相似度 %{similarity}）
         weight: 一次錯誤的代價
@@ -79,21 +79,21 @@ zh-TW:
           other: '%{count} 個正確答案'
       matcher:
         lock_similar_merchants: 鎖定比對器所設定的商家
-        lock_similar_merchants_hint: 防止規則、AI 與同步更改它們，除非您在某條規則上點選「套用」。它自己的鎖定不算確認（商家比對器調校）。
-        rule: 從近似重複的交易填入缺少的商家
-        rule_hint: 「商家比對器」規則，會在「規則」中與它同步開啟或關閉。依照您的規則順序，沒有商家的交易會取得其近似重複交易（例如「NETFLIX.COM 8812」與「Netflix com」）共同擁有的商家。轉帳會被排除。
+        lock_similar_merchants_hint: 防止規則、AI 與同步變更它們，除非您在某條規則上點選「套用」。它自己的鎖定不算確認（商家比對器調校）。
+        rule: 參考幾乎相同的交易，填入缺少的商家
+        rule_hint: 「商家比對器」規則，會在「規則」中與它同步開啟或關閉。沒有商家的交易，會依您的規則順序，參考描述幾乎相同的交易（例如「NETFLIX.COM 8812」與「Netflix com」）；如果它們都是同一個商家，就填入那個商家。轉帳不會處理。
         similar_threshold: 相似度
         similar_threshold_hint: 忽略數字與參考代碼後，描述之間的最低相似度（0.5–0.99）。數值越低，填入的商家越多，但錯誤也越多。自動調校的「套用」也會設定它。
       matcher_tuning:
         similar_common_share: 截斷值
         similar_common_share_hint: 某個詞彙或 3 個字母的片段，若出現在它所複製的交易中超過這個比例（0.01–1），且至少出現在其中 50 筆，就太過常見而無法區分（例如「card」或「payment」），因此會被忽略。數值越高，納入的越多。自動調校的「套用」也會設定它。
         similar_min_neighbours: 商家一致的數量
-        similar_min_neighbours_hint: 需要有多少筆近似重複交易擁有該商家，且沒有任何一筆擁有其他商家。設為 1 會複製單筆交易，連錯誤也一併複製。
+        similar_min_neighbours_hint: 至少要有幾筆幾乎相同的交易都是同一個商家，且沒有任何一筆是其他商家，才會填入。設為 1 時，只要有一筆相符就會照著填入，那筆有錯也一樣。
         similar_min_neighbours_option:
-          one: 1 家商家
-          other: '%{count} 家商家'
-        similar_skip_self: 在確認或達到指定天數之前，不從比對器自己的商家複製
-        similar_skip_self_hint: 「確認」是指您更改或鎖定了它。錯誤的複製不會擴散；放置達到該天數仍未更動的，視為已被接受。
+          one: 1 個商家
+          other: '%{count} 個商家'
+        similar_skip_self: 暫不複製比對器自己填入的商家，直到您確認過，或過了這裡設定的天數
+        similar_skip_self_hint: 「確認」是指您變更或鎖定了商家。這樣填錯的商家就不會越傳越多；過了設定的天數都沒有更動的，視為正確。
       merchant:
         merchant_field: 已設定商家時，將商家納入為一個詞元
         merchant_field_hint: 以身分識別計算，因此商家更名後仍保留其歷史。
@@ -103,11 +103,11 @@ zh-TW:
         success: 貝氏正在將未分類的交易分類，可能需要一點時間。
       scoring:
         complement: 使用補集單純貝氏（Complement Naive Bayes）
-        complement_hint: 依交易與其他分類的不契合程度為每個分類評分，更能應付規模差異極大的分類。關閉時為原始的多項式做法。
+        complement_hint: 依交易與其他分類的不相符程度為每個分類評分，更能應付規模差異極大的分類。關閉時為原始的多項式做法。
         prior: 納入每個分類的使用頻率
         prior_hint: 偏向您最常使用的分類。關閉時所有分類一視同仁，與原始做法相同。
         separate_fields: 將商家與帳戶和詞彙分開評分
-        separate_fields_hint: 各自使用獨立的分布，讓冗長的描述不會壓過它們。需要納入商家或帳戶；金額一律單獨評分。
+        separate_fields_hint: 分開計算，避免很長的描述蓋過它們的影響。需要先納入商家或帳戶；金額一律單獨評分。
         smoothing: 平滑值
         smoothing_hint: 加到每個計數上，讓未見過的詞彙不會直接排除某個分類（0.001–10）。1 是原始值；數值越低，越信任已見過的資料。
       show:
@@ -118,14 +118,14 @@ zh-TW:
         account: 帳戶調校
         amount: 金額調校
         auto_tune: 自動調校
-        category_training: 分類分類器調校
+        category_training: 交易分類器調校
         clear_locks: 清除貝氏鎖定
-        clear_locks_confirm_body: 解除貝氏鎖定的分類、以及比對器鎖定的商家（若仍維持它們所設定的內容），讓規則與 AI 能再次更改它們。分類與商家本身會保留。
+        clear_locks_confirm_body: 解除貝氏鎖定的分類，以及比對器鎖定的商家，讓規則與 AI 能再次變更它們。只會解除還維持自動設定內容的項目，分類與商家本身不會改變。
         clear_locks_confirm_button: 清除鎖定
         clear_locks_confirm_title: 清除貝氏鎖定？
-        description: 貝氏分類分類器會從您已分類的交易中學習，並在任何 AI 供應商之前將新交易分類。這些設定的更改會從下一次分類執行開始生效；已分類的交易會保留其分類。
+        description: 貝氏交易分類器會從您已分類的交易中學習，並在交給 AI 供應商之前先為新交易分類。這些設定的變更會從下一次分類執行開始生效；已分類的交易會保留其分類。
         matcher: 比對器
-        matcher_description: 從近似重複的交易填入缺少的商家，作為「商家比對器」規則（每次同步後）以及在點選「執行」時運作。它會更改所儲存的商家。
+        matcher_description: 參考幾乎相同的交易，填入缺少的商家。會以「商家比對器」規則的方式在每次同步後執行，您也可以點選「執行」。這會變更交易上儲存的商家。
         matcher_tuning: 商家比對器調校
         merchant: 商家調校
         run: 執行
@@ -150,7 +150,7 @@ zh-TW:
         keep_single_chars: 納入單一字元的詞彙
         keep_single_chars_hint: 拆分後留下的單一字母與數字，例如 mcdonald's 中的「s」。
         spread_filter: 排除每個分類都同樣使用的詞彙
-        spread_filter_hint: 它們對分類毫無幫助。這個數字是某個分類的使用量必須高出平均份額多少。
+        spread_filter_hint: 這些詞彙無法幫助判斷分類。這個數字代表：某個分類使用這個詞的比例，要比平均高出多少才會保留。
         word_split: 詞彙的組成
         word_split_ascii: a–z 與 0–9
         word_split_hint: 其他每個字元都會拆分詞彙。任何文字系統的字母都能讓 Geschäft 或 Кофейня 這類詞彙保持完整；使用內部符號時，由一個符號連接的字母也會保持為一個詞彙，例如 mcdonald's、s/o 與 m&s（任一端的符號，如 *netflix，仍會被移除）。
