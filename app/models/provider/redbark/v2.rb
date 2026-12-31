@@ -13,6 +13,9 @@ class Provider::Redbark::V2 < Provider::Redbark
   # Above the 5,000-row transaction ceiling at 100 rows a page, so a full window ends
   # in X-Redbark-Truncated, not here.
   MAX_PAGES = 60
+  # Redbark's rate limits are counted by the minute. Only transactions and details wait
+  # that long: they are read in a job, while setup lists accounts during a request.
+  MAX_JOB_WAIT = 60
 
   Normalizer = Provider::Redbark::V2Normalizer
 
@@ -41,8 +44,21 @@ class Provider::Redbark::V2 < Provider::Redbark
 
   def get_balances(account_ids:)
     Array(account_ids).compact.uniq.each_slice(BALANCES_BATCH_SIZE).flat_map do |batch|
-      results, _truncated = paginate("get_balances", "/balances", account: batch.map { |id| encode_account_id(id) })
+      results, _truncated = paginate("get_balances", "/balances", { account: batch.map { |id| encode_account_id(id) } })
       results.map { |data| Normalizer.balance(data) }
+    end
+  end
+
+  # v2 has no batch form. An account whose provider reports no details is left out,
+  # as v1 did.
+  def get_account_details(account_ids:)
+    Array(account_ids).compact.uniq.filter_map do |id|
+      data = with_retries("get_account_details", max_wait: MAX_JOB_WAIT) do
+        handle_response(self.class.get("#{BASE_URL}/accounts/#{encode_account_id(id)}/details", headers: auth_headers))
+      end
+      Normalizer.account_details(data)
+    rescue Error => e
+      raise unless e.error_type == :not_supported
     end
   end
 
@@ -61,7 +77,8 @@ class Provider::Redbark::V2 < Provider::Redbark
     key = me[:key] || {}
     return if key[:legacy]
 
-    missing = REQUIRED_SCOPES - Array(key[:scopes])
+    # A write scope includes the read one.
+    missing = REQUIRED_SCOPES - Array(key[:scopes]).flat_map { |scope| [ scope, scope.sub(/:write\z/, ":read") ] }
     return if missing.empty?
 
     raise AuthenticationError.new("Redbark API key is missing the #{missing.join(", ")} scope", :insufficient_scope)
@@ -77,7 +94,12 @@ class Provider::Redbark::V2 < Provider::Redbark
       query[:to] = end_date.to_s if end_date
       query[:include_pending] = "true" if include_pending
 
-      results, truncated = paginate("get_transactions", "/transactions", query)
+      results, truncated = begin
+        paginate("get_transactions", "/transactions", query, max_wait: MAX_JOB_WAIT)
+      rescue Error => e
+        raise unless e.error_type == :search_incomplete
+        [ [], true ]
+      end
       return results unless truncated
 
       if start_date.nil? || end_date.nil? || splits_left <= 0 || start_date >= end_date
@@ -102,13 +124,13 @@ class Provider::Redbark::V2 < Provider::Redbark
 
     # Follows next_page_url's opaque page token, which carries the first call's filters,
     # so later calls send the token alone. Returns [results, truncated].
-    def paginate(operation_name, path, query = {})
+    def paginate(operation_name, path, query = {}, max_wait: nil)
       results = []
       params = query.merge(limit: PAGE_SIZE)
       seen_tokens = Set.new
 
       MAX_PAGES.times do
-        page, headers = with_retries(operation_name) do
+        page, headers = with_retries(operation_name, max_wait: max_wait) do
           response = self.class.get("#{BASE_URL}#{path}?#{URI.encode_www_form(params)}", headers: auth_headers)
           [ handle_response(response), response.headers ]
         end
@@ -154,15 +176,21 @@ class Provider::Redbark::V2 < Provider::Redbark
       case response.code
       when 400
         raise ConfigurationError.new(message, error[:code].to_sym) if error[:code].to_s.start_with?("version_")
+        raise Error.new(message, :not_supported) if error[:code] == "not_supported"
+        raise Error.new(message, :search_incomplete) if error[:code] == "transaction_search_incomplete"
         raise Error.new(message, :bad_request)
       when 401 then raise AuthenticationError.new(message, :unauthorized)
       when 403 then raise AuthenticationError.new(message, :access_forbidden)
       when 404 then raise Error.new(message, :not_found)
       when 424 then raise Error.new(message, :upstream_error)
-      when 429 then raise RateLimitError.new(message, :rate_limited)
-      when 500..599 then raise ServerError.new(message, :server_error)
+      when 429 then raise RateLimitError.new(message, :rate_limited, retry_after: retry_after(response))
+      when 500..599 then raise ServerError.new(message, :server_error, retry_after: retry_after(response))
       else raise Error.new(message, :unknown)
       end
+    end
+
+    def retry_after(response)
+      response.headers["retry-after"].to_i.nonzero?
     end
 
     def parsed_error(response)

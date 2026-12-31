@@ -41,6 +41,86 @@ class Provider::Redbark::V2Test < ActiveSupport::TestCase
     assert_requested :get, /api\.redbark\.com\/v2/, times: 5
   end
 
+  test "account details come back as v1 returned them, one request an account" do
+    stub_request(:get, "#{BASE}/accounts/#{ACCT_A}/details").with(headers: { "Redbark-Version" => "2026-10-01.wattle" }).to_return(json({
+      object: "account_details", account: ACCT_A, product_name: "Home Loan", deposit_rate: nil, deposit_rates: [], lending_rate: nil,
+      lending_rates: [ { rate_type: "VARIABLE", rate: "0.0675", tiers: [ { unit_of_measure: "DOLLAR", minimum_value: 0, maximum_value: 500_000.5 } ] } ],
+      fees: [], features: [], loan_details: { original_start_date: "2020-01-31", loan_end_date: "2050-01-31", original_loan_amount: "400000.00" }, livemode: true
+    }))
+    stub_request(:get, "#{BASE}/accounts/#{ACCT_B}/details").to_return(json({ object: "account_details", account: ACCT_B, product_name: "Card" }))
+
+    loan, card = @provider.get_account_details(account_ids: [ UUID_A, UUID_B, UUID_A, nil ])
+
+    assert_equal UUID_A, loan[:accountId]
+    assert_equal [ { rateType: "VARIABLE", rate: "0.0675", tiers: [ { unitOfMeasure: "DOLLAR", minimumValue: 0, maximumValue: 500_000.5 } ] } ], loan[:lendingRates]
+    assert_equal({ originalStartDate: "2020-01-31", loanEndDate: "2050-01-31", originalLoanAmount: "400000.00" }, loan[:loanDetails])
+    assert_equal({ accountId: UUID_B, productName: "Card" }, card)
+    assert_requested :get, "#{BASE}/accounts/#{ACCT_A}/details", times: 1
+  end
+
+  # The limit on transaction requests is a minute long, more than the retries wait.
+  test "a transaction page waits as long as Redbark asks" do
+    [ [ 429, "rate_limit_exceeded", 42 ], [ 503, "provider_wait", 60 ] ].each do |status, code, wait|
+      WebMock.reset!
+      stub_request(:get, %r{#{BASE}/transactions}).to_return(json(error_body(code), status: status, headers: { "Retry-After" => wait.to_s }), json(list([])))
+      @provider.expects(:sleep).with(wait)
+
+      assert_empty @provider.get_transactions(connection_id: UUID_B, account_id: UUID_A)
+    end
+  end
+
+  test "account details wait as long as Redbark asks" do
+    stub_request(:get, %r{#{BASE}/accounts/.+/details}).to_return(
+      json(error_body("rate_limit_exceeded"), status: 429, headers: { "Retry-After" => "42" }), json(error_body("not_supported"), status: 400))
+    @provider.expects(:sleep).with(42)
+
+    assert_empty @provider.get_account_details(account_ids: [ UUID_A ])
+  end
+
+  test "a wait of more than a minute is left to the next sync" do
+    stub_request(:get, %r{#{BASE}/transactions}).to_return(json(error_body("upstream_rate_limited"), status: 429, headers: { "Retry-After" => "61" }))
+    @provider.expects(:sleep).never
+
+    assert_raises(Provider::Redbark::RateLimitError) { @provider.get_transactions(connection_id: UUID_B, account_id: UUID_A) }
+    assert_requested :get, %r{#{BASE}/transactions}, times: 1
+  end
+
+  # Setup lists accounts while someone waits for the page.
+  test "listing accounts keeps its short retries whatever Redbark asks" do
+    stub_request(:get, %r{#{BASE}/accounts}).to_return(json(error_body("rate_limit_exceeded"), status: 429, headers: { "Retry-After" => "42" }), json(list([])))
+    @provider.expects(:sleep).with { |delay| delay < 3 }
+
+    assert_empty @provider.list_accounts
+  end
+
+  test "a window Redbark can't finish searching is split like a truncated one" do
+    stub_request(:get, %r{#{BASE}/transactions}).with(query: hash_including("from" => "2026-01-01", "to" => "2026-01-04")).to_return(json(error_body("transaction_search_incomplete"), status: 400))
+    first = stub_request(:get, %r{#{BASE}/transactions}).with(query: hash_including("from" => "2026-01-01", "to" => "2026-01-02")).to_return(json(list([])))
+    second = stub_request(:get, %r{#{BASE}/transactions}).with(query: hash_including("from" => "2026-01-03", "to" => "2026-01-04")).to_return(json(list([])))
+
+    @provider.get_transactions(connection_id: UUID_B, account_id: UUID_A, start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 1, 4), include_pending: true)
+
+    assert_requested first
+    assert_requested second
+  end
+
+  test "a write scope counts as the read scope it includes" do
+    stub_request(:get, "#{BASE}/me").to_return(json(me_body(%w[data:read connections:write])))
+
+    assert_nothing_raised { @provider.verify_scopes! }
+  end
+
+  # v1 left an account the bank reports no details for out of its answer.
+  test "an account whose provider has no details is left out, another refusal is raised" do
+    stub_request(:get, "#{BASE}/accounts/#{ACCT_A}/details").to_return(json(error_body("not_supported"), status: 400))
+    stub_request(:get, "#{BASE}/accounts/#{ACCT_B}/details").to_return(json({ object: "account_details", account: ACCT_B }))
+    assert_equal [ UUID_B ], @provider.get_account_details(account_ids: [ UUID_A, UUID_B ]).pluck(:accountId)
+
+    stub_request(:get, "#{BASE}/accounts/#{ACCT_B}/details").to_return(json(error_body("wrong_endpoint_for_category"), status: 400))
+    refused = assert_raises(Provider::Redbark::Error) { @provider.get_account_details(account_ids: [ UUID_A, UUID_B ]) }
+    assert_equal :bad_request, refused.error_type
+  end
+
   test "lists follow next_page_url, sending only the page token after the first call" do
     stub_request(:get, "#{BASE}/accounts?limit=100")
       .to_return(json(list([ account(ACCT_A, CONN_B) ], next_page: "tok2")))

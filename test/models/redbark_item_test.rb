@@ -22,6 +22,13 @@ class RedbarkItemTest < ActiveSupport::TestCase
     assert_not @redbark_item.credentials_configured?
   end
 
+  test "redbark_provider follows the configured API version" do
+    { "v1" => Provider::Redbark, "v2" => Provider::Redbark::V2 }.each do |version, client|
+      Rails.configuration.x.redbark.stubs(:api_version).returns(version)
+      assert_instance_of client, @redbark_item.redbark_provider
+    end
+  end
+
   test "redbark_provider returns Provider::Redbark instance" do
     provider = @redbark_item.redbark_provider
     assert_instance_of Provider::Redbark, provider

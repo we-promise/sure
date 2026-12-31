@@ -28,7 +28,7 @@ class RedbarkItem::Importer
     # `account_provider: :account` is preloaded because the account-type filter
     # in import_account_details reads `current_account` for every linked
     # account, which is a query each without it.
-    linked_accounts = redbark_item.linked_redbark_accounts.includes(account_provider: :account).to_a
+    linked_accounts = redbark_item.linked_redbark_accounts.includes(account_provider: :account).reject(&:unavailable_upstream?)
 
     Rails.logger.info "RedbarkItem::Importer - Found #{linked_accounts.count} linked accounts to process"
 
@@ -75,8 +75,12 @@ class RedbarkItem::Importer
     def import_accounts
       Rails.logger.info "RedbarkItem::Importer - Fetching accounts"
 
+      redbark_provider.verify_scopes!
       accounts_data = redbark_provider.list_accounts
+      redbark_item.verify_redbark_accounts_recognised!(accounts_data)
 
+      # An empty list checks nothing, so the next read has to.
+      stats["api_version"] = accounts_data.any? ? redbark_item.redbark_api_version : redbark_item.last_import_api_version
       stats["api_requests"] = stats.fetch("api_requests", 0) + 1
       stats["total_accounts"] = accounts_data.size
 
@@ -98,6 +102,8 @@ class RedbarkItem::Importer
           connection = connections_by_id[account_data[:connectionId].to_s]
           next unless transactable_connection?(connection)
 
+          next if closed_and_unused?(account_data)
+
           upstream_account_ids << account_id
 
           redbark_account = redbark_item.redbark_accounts.find_or_initialize_by(
@@ -118,6 +124,15 @@ class RedbarkItem::Importer
       @upstream_account_ids = upstream_account_ids
 
       prune_removed_accounts(upstream_account_ids)
+    end
+
+    # A closed account is only worth keeping when it is linked, or skipped: a
+    # skipped one that comes back would be offered again.
+    def closed_and_unused?(account_data)
+      return false unless account_data[:accountStatus] == "unavailable"
+
+      stored = redbark_item.redbark_accounts.find_by(redbark_account_id: account_data[:id].to_s)
+      stored.nil? || (stored.account_provider.nil? && !stored.ignored?)
     end
 
     def import_transactions(redbark_account)
@@ -192,7 +207,10 @@ class RedbarkItem::Importer
           next unless balance_data
 
           amount = parse_decimal(balance_data[:currentBalance])
-          next if amount.nil?
+          if amount.nil?
+            capture_failure("Redbark gave no balance for account; keeping previous balance", nil, account_id: redbark_account.redbark_account_id)
+            next
+          end
 
           redbark_account.update!(
             current_balance: amount,
@@ -304,13 +322,15 @@ class RedbarkItem::Importer
     # The batch is rejected whole when one id is stale or of the wrong
     # category, exactly as the balances batch is, so one bad account must not
     # cost every other loan its rate. Mirrors fetch_balances_with_fallback.
+    #
+    # API v2 has no batch, so there any failure for one account, its bank being
+    # down included, stops the whole list too.
     def fetch_account_details_with_fallback(account_ids, log: method(:capture_failure))
       stats["api_requests"] = stats.fetch("api_requests", 0) + 1
       redbark_provider.get_account_details(account_ids: account_ids)
     rescue Provider::Redbark::AuthenticationError
       raise
     rescue Provider::Redbark::Error => e
-      raise unless %i[not_found bad_request].include?(e.error_type)
       raise if account_ids.size <= 1
 
       log.call("Batched account details call rejected; retrying per account", e)
@@ -579,8 +599,8 @@ class RedbarkItem::Importer
         source: self.class.name,
         provider_key: "redbark",
         family: redbark_item.family,
-        metadata: { error_class: error.class.name, error: error.message }.merge(metadata)
+        metadata: { error_class: error&.class&.name, error: error&.message }.compact.merge(metadata)
       )
-      Rails.logger.warn "RedbarkItem::Importer - #{message}: #{error.class}: #{error.message}"
+      Rails.logger.warn "RedbarkItem::Importer - #{[ message, error&.class, error&.message ].compact.join(": ")}"
     end
 end

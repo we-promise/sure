@@ -24,6 +24,10 @@ class RedbarkItem::AccountFlow < ProviderItem::AccountFlow
       Provider::Redbark::Error
     end
 
+    def provider_error_message(error)
+      error.try(:error_type) == :accounts_changed ? error.message : super
+    end
+
     def resolve_item(id)
       return credentialed_items.find_by(id: id) if id.present?
 
@@ -37,7 +41,9 @@ class RedbarkItem::AccountFlow < ProviderItem::AccountFlow
       # Without connections the brokerage filter cannot apply, so a failed
       # fetch fails the listing; the kit records it in the debug log.
       @connections_by_id = provider.list_connections.index_by { |connection| connection[:id].to_s }
-      provider.list_accounts.select { |account| transactable_connection?(connection_for(account)) }
+      accounts = provider.list_accounts
+      item.verify_redbark_accounts_recognised!(accounts)
+      accounts.select { |account| account[:accountStatus] != "unavailable" && transactable_connection?(connection_for(account)) }
     rescue Provider::Redbark::AuthenticationError
       item.update!(status: :requires_update)
       raise
