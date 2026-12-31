@@ -7,7 +7,7 @@ class Rule::ActionExecutor::ExcludeTransaction < Rule::ActionExecutor
     [ :excluded ]
   end
 
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, &on_modified)
     scope = transaction_scope.with_entry
 
     unless ignore_attribute_locks
@@ -18,7 +18,7 @@ class Rule::ActionExecutor::ExcludeTransaction < Rule::ActionExecutor
       )
     end
 
-    count_modified_resources(scope) do |txn|
+    count_modified_resources(scope, on_modified:) do |txn|
       next false if txn.entry&.excluded? # no entry: deleted, so with_lock raises
 
       # Both rows are locked and reloaded, transaction first like a merge, so an
