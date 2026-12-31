@@ -165,6 +165,10 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     updated = false
 
     Entry.transaction do
+      # The tag picker and bulk edit lock the transaction before writing tags or
+      # the entry. Take the same lock first, so they cannot deadlock with this.
+      @entry.transaction.lock! if tags_provided?
+
       if @entry.update(entry_params_for_update)
         sync_needed = @entry.saved_changes_affect_balances?
 

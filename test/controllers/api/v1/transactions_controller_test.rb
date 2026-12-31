@@ -2041,6 +2041,32 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_not @transaction.reload.locked?(:tag_ids)
   end
 
+  test "update locks the transaction before it changes the entry or its tags" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+
+    statements = []
+    callback = ->(_name, _started, _finished, _unique_id, payload) { statements << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { name: "Updated Name", tag_ids: [] } },
+          headers: api_headers(@api_key),
+          as: :json
+    end
+
+    assert_response :success
+
+    lock_index = statements.index { |sql| sql.include?('FROM "transactions"') && sql.end_with?("FOR UPDATE") }
+    entry_index = statements.index { |sql| sql.start_with?('UPDATE "entries"') }
+    tagging_index = statements.index { |sql| sql.start_with?('DELETE FROM "taggings"') }
+
+    assert lock_index, "expected a lock on the transaction"
+    assert entry_index, "expected an entry update"
+    assert tagging_index, "expected the tagging to be deleted"
+    assert_operator lock_index, :<, entry_index
+    assert_operator lock_index, :<, tagging_index
+  end
+
   test "should update tags when tag_ids explicitly provided in update" do
     # Set up transaction with one tag
     @transaction.tags = [ Tag.first ]
