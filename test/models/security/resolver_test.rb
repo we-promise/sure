@@ -354,6 +354,31 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert other_ticker.offline?, "A bare ticker does not name the foreign listing"
   end
 
+  test "Yahoo's suffix or the exchange names a foreign listing for a family in another country" do
+    # XJSE and XTAI are not in EXCHANGE_CONFIG
+    [ %w[NESN .SW XSWX CH], %w[NPN .JO XJSE ZA], %w[2330 .TW XTAI TW] ].each do |bare_ticker, suffix, mic, country|
+      ticker = "#{bare_ticker}#{suffix}"
+
+      [ [ ticker, nil ], [ ticker, mic ], [ bare_ticker, mic ] ].each do |symbol, exchange|
+        Security.where(ticker: [ ticker, bare_ticker ]).delete_all
+        Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) ])
+
+        resolved = Security::Resolver.new(symbol, exchange_operating_mic: exchange, country_code: "US").resolve
+
+        refute resolved.reload.offline?, "#{symbol} on #{exchange.inspect}"
+        assert_equal [ ticker, mic, country ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
+      end
+    end
+  end
+
+  test "the dot of a share class does not name a foreign listing" do
+    [ [ "BRK.B", "XNYS", "US" ], [ "BBD.B", nil, "CA" ] ].each do |ticker, mic, country|
+      Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) ])
+
+      assert Security::Resolver.new(ticker, country_code: "GB").resolve.offline?, ticker
+    end
+  end
+
   test "genuine no-match from a successful provider search still uses the generic offline fallback" do
     Security.expects(:search_provider).returns([])
 

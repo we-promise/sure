@@ -269,14 +269,26 @@ class Security::Resolver
       end
     end
 
-    # Whether the symbol that was looked up carries Yahoo's exchange suffix and
-    # names this match. Yahoo reports NESN.SW on XSWX; as the keyless substitute
-    # it reports NESN.
+    # Whether the symbol that was looked up names this match once Yahoo's exchange
+    # suffix is taken into account. Yahoo reports NESN.SW on XSWX; as the keyless
+    # substitute it reports NESN. NESN.SW names both, NESN only together with XSWX.
     def yahoo_symbol_for?(match)
-      mic = Security.canonical_exchange_operating_mic(match.exchange_operating_mic)
-      suffix = Provider::YahooFinance::EXCHANGE_CONFIG.dig(mic, :yahoo_suffix)
+      ticker = match.ticker.to_s.upcase
+      suffix = yahoo_suffix_for(ticker, Security.canonical_exchange_operating_mic(match.exchange_operating_mic))
+      return false if suffix.blank?
 
-      suffix.present? && symbol == "#{match.ticker.to_s.upcase.delete_suffix(suffix)}#{suffix}"
+      bare_ticker = ticker.delete_suffix(suffix)
+      symbol == "#{bare_ticker}#{suffix}" ||
+        (symbol == bare_ticker && exchange_operating_mics_equivalent?(match.exchange_operating_mic, exchange_operating_mic))
+    end
+
+    # EXCHANGE_CONFIG doesn't list every exchange. On the others the suffix is
+    # read off the ticker (NPN.JO on XJSE), except in the US, where Yahoo adds
+    # none and a dot marks a share class (BRK.B).
+    def yahoo_suffix_for(ticker, mic)
+      suffix = Provider::YahooFinance::EXCHANGE_CONFIG.dig(mic, :yahoo_suffix)
+      country = Security::EXCHANGES.dig(mic, "country")
+      suffix || (ticker[/\.[A-Z]{1,3}\z/] if country.present? && country != "US")
     end
 
     def pending_placeholder_for(ticker)
