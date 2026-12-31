@@ -1116,14 +1116,51 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_match "more than one account named", flash[:alert]
     assert import.reload.pending?
 
+    # Accounts their other imports create while this one waits count too.
     name = first.name
     [ first, second ].each { |account| account.update!(name: "Other") }
     post publish_import_url(import)
-    [ first, second ].each { |account| account.update!(name: name) }
+    [ first, second ].each { |account| account.update!(name: name, owner: member, import: imports(:account)) }
     Current.reset
     assert_no_difference([ "Account.count", "Entry.count" ]) { perform_enqueued_jobs(only: ImportJob) }
     assert import.reload.failed?
     assert_match "more than one account named", import.error
+  end
+
+  test "a queued QIF import doesn't write into an account that gets shared after it was published" do
+    member = users(:family_member)
+    hidden = accounts(:investment)
+    sign_in member
+    import = qif_import_with_embedded_account(hidden.name)
+    post publish_import_url(import)
+    hidden.share_with!(member, permission: "full_control")
+    Current.reset
+
+    assert_no_difference(-> { hidden.entries.count }) { perform_enqueued_jobs(only: ImportJob) }
+    assert_equal "complete", import.reload.status, import.error
+    assert_equal member, import.accounts.sole.owner
+  end
+
+  test "a queued import can't add categories or tags once its publisher is a guest" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    sign_in member
+
+    [ "New tag", "" ].each do |tag|
+      import = families(:dylan_family).imports.create!(
+        type: "TransactionImport", account: account, raw_file_str: "date,amount,name,tags\n2024-01-01,-10.00,Guest #{tag},#{tag}",
+        date_col_label: "date", amount_col_label: "amount", name_col_label: "name", tags_col_label: "tags", date_format: "%Y-%m-%d"
+      )
+      import.generate_rows_from_csv
+      import.reload.sync_mappings(user: member)
+      post publish_import_url(import)
+      member.update_columns(role: "guest")
+      Current.reset
+
+      assert_no_difference("Tag.count") { perform_enqueued_jobs(only: ImportJob) }
+      assert_equal (tag.present? ? "failed" : "complete"), import.reload.status, import.error
+      member.update_columns(role: "member")
+    end
   end
 
   test "a queued QIF import stops when its publisher loses write access to an account it matched" do

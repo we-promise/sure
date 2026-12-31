@@ -126,10 +126,10 @@ class QifImport < Import
 
   # Embedded QIF accounts and per-row account names are matched to accounts by
   # name when the import is published, in the publisher's view (see
-  # accounts_for_names). A name that matches nothing is looked up again when the
-  # import runs, because another import may have created its account by then.
+  # accounts_for_names). A name that matches nothing gets a new account, unless
+  # another of the publisher's imports has created it by the time this one runs.
   def match_accounts_by_name(user)
-    accounts_for_names(qif_account_names, user).transform_values(&:id) if user
+    accounts_for_names(qif_account_names, family.accounts.writable_by(user)).transform_values(&:id) if user
   end
 
   def preexisting_target_account_ids
@@ -205,21 +205,22 @@ class QifImport < Import
       user ? visible - accounts_named(names, family.accounts.writable_by(user)).pluck(:name) : visible
     end
 
-    # The one account the user can write to for each name, by name. A name that
+    # The one account in the scope for each name, by name. A name that
     # isn't in it gets a new account, so one that only a hidden account has is
     # treated like any unknown name. accounts_writable_by? refuses a name whose
     # account they can only read.
-    def accounts_for_names(names, user)
-      writable = accounts_named(names, family.accounts.writable_by(user)).group_by(&:name)
-      writable.transform_values do |matches|
+    def accounts_for_names(names, scope)
+      accounts_named(names, scope).group_by(&:name).transform_values do |matches|
         next matches.first if matches.one?
 
         raise Import::MappingError, "You have more than one account named '#{matches.first.name}'. Rename one of them so the import knows which to use."
       end
     end
 
-    def account_named(name, user)
-      accounts_for_names([ name ], user)[name]
+    # Not every account they can write to: one that was shared with them while
+    # this import waited is someone else's, and nobody chose to import into it.
+    def account_from_other_import(name, user)
+      accounts_for_names([ name ], family.accounts.where(owner: user).where.not(import_id: nil))[name]
     end
 
     def parsed_transactions_with_splits
@@ -610,11 +611,11 @@ class QifImport < Import
           raise(Import::MappingError, "The account '#{name}' is no longer available.")
       end
 
-      account_named(name, user) || begin
+      account_from_other_import(name, user) || begin
         # Another import of theirs may be creating this account right now.
         # Creating one holds this lock until it commits, so look again after it.
         user.lock!("FOR NO KEY UPDATE")
-        account_named(name, user)
+        account_from_other_import(name, user)
       end
     end
 

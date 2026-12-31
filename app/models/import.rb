@@ -575,7 +575,9 @@ class Import < ApplicationRecord
     return unless publisher_id
 
     user = publisher
-    raise MappingError, "Guests can't change the family's settings with an import." if family_config? && user.guest?
+    if user.guest? && (family_config? || creates_categories_or_tags?)
+      raise MappingError, "Guests can't add categories or tags, or change other family settings, with an import."
+    end
     raise MappingError, "You no longer have write access to every account in this import." unless accounts_writable_by?(user)
   end
 
