@@ -54,6 +54,8 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
+      return link_vest_part!(entry) if entry.persisted? && entry.vest_entry_id?
+
       # Determine early whether the incoming transaction is pending — needed by both
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
@@ -191,15 +193,7 @@ class Account::ProviderImportAdapter
         end
       end
 
-      # A vest's income or tax changes only with its vest, so the provider's copy
-      # of one is linked to it and changes nothing else, however it was matched.
-      if entry.vest_entry_id?
-        entry.restore_attributes([ "date" ])
-        entry.save!
-        entry.transaction.save! if entry.transaction.changed?
-        record_skip(entry, determine_skip_reason(entry) || "protected")
-        return entry
-      end
+      return link_vest_part!(entry) if entry.vest_entry_id?
 
       # Pending→booked for same-external-id providers (non-protected path).
       # For ASPSPs like Revolut Italy that reuse the same transaction_id for pending and
@@ -1289,6 +1283,16 @@ class Account::ProviderImportAdapter
       transaction_id = entry.transaction.id
       transfers = Transfer.eager_load(inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account })
       transfers.where(inflow_transaction_id: transaction_id).or(transfers.where(outflow_transaction_id: transaction_id)).first
+    end
+
+    # A vest's income or tax changes only with its vest, so the provider's copy
+    # of one is linked to it and changes nothing else, however it was matched.
+    def link_vest_part!(entry)
+      entry.restore_attributes([ "date" ])
+      entry.save!
+      entry.transaction.save! if entry.transaction.changed?
+      record_skip(entry, determine_skip_reason(entry) || "protected")
+      entry
     end
 
     # Memoized per adapter instance (which is per-account). Membership in
