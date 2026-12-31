@@ -601,6 +601,55 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
   end
 
+  test "a carried-forward price stored while the close is looked up doesn't stand in for it" do
+    day = Date.current
+    security = Security.create!(ticker: "VRACE", name: "Vest race")
+    carried = Security::Price.new(security: security, date: day, price: 9, currency: "USD", carried_forward: true)
+    Security.any_instance.stubs(:find_or_fetch_price).returns(carried)
+
+    assert_nil vest_form(price: "", manual_ticker: "VRACE", date: day).vest_day_close(lookup_only: true)
+  end
+
+  test "a close that isn't above zero is neither shown nor saved, stored or from a provider" do
+    day = Date.current
+    stored = Security.create!(ticker: "VSTORED", name: "Vest stored")
+    Security::Price.create!(security: stored, date: day, price: -1, currency: "USD")
+    Security.create!(ticker: "VQUOTED", name: "Vest quoted")
+    quote = Security::Price.new(date: day, price: -1, currency: "USD")
+    Security.any_instance.stubs(:price_data_provider).returns(stub(fetch_security_price: Provider::Response.new(success?: true, data: quote, error: nil)))
+
+    %w[VSTORED VQUOTED].each do |ticker|
+      form = vest_form(vested_qty: 10, price: "", manual_ticker: ticker, date: day)
+      assert_nil form.vest_day_close(lookup_only: true), ticker
+      assert_no_difference "Entry.count", ticker do
+        assert_not form.save, ticker
+      end
+      assert_includes form.errors[:base], I18n.t("vests.form.price_unknown"), ticker
+    end
+  end
+
+  test "looking a close up leaves an old exchange code for the save to update" do
+    day = Date.current
+    security = Security.create!(ticker: "VGER", name: "Vest Xetra", exchange_operating_mic: "GER")
+    asked = []
+    provider = Object.new
+    provider.define_singleton_method(:fetch_security_price) do |exchange_operating_mic:, **|
+      asked << exchange_operating_mic
+      Provider::Response.new(success?: true, data: Security::Price.new(date: day, price: 12, currency: "USD"), error: nil)
+    end
+    Security.any_instance.stubs(:price_data_provider).returns(provider)
+    picked = { vested_qty: 10, price: "", manual_ticker: nil, ticker: "VGER|XETR", date: day }
+
+    assert_equal 12, vest_form(**picked).vest_day_close(lookup_only: true)
+    assert_equal "GER", security.reload.exchange_operating_mic
+    assert_equal [ "XETR" ], asked, "the close shown is the current exchange's"
+
+    form = vest_form(**picked)
+    assert form.save, form.errors.full_messages.to_sentence
+    assert_equal security, form.entry.trade.security
+    assert_equal "XETR", security.reload.exchange_operating_mic
+  end
+
   test "a saved vest's price can't be cleared, so it isn't repriced at the close" do
     day = Date.current
     security = Security.create!(ticker: "VCLOSE", name: "Vest close")

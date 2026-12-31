@@ -328,11 +328,13 @@ class Security < ApplicationRecord
   # Finds a security by ticker + MIC, treating legacy MIC aliases as the same
   # venue. When a legacy row is found, upgrades it to the canonical MIC unless
   # a canonical row already exists (in which case the canonical row wins).
+  # With save_upgrade: false the upgrade is only set on the returned record, for
+  # a lookup that must not write.
   #
   # When +exchange_operating_mic+ is blank:
   # - match_blank_mic: true  → only rows with a blank MIC (find-or-initialize)
   # - match_blank_mic: false → do not filter by MIC (exact DB match by ticker)
-  def self.find_by_ticker_and_exchange(ticker:, exchange_operating_mic: nil, country_code: nil, match_blank_mic: false)
+  def self.find_by_ticker_and_exchange(ticker:, exchange_operating_mic: nil, country_code: nil, match_blank_mic: false, save_upgrade: true)
     return nil if ticker.blank?
 
     scope = where("UPPER(ticker) = ?", ticker.to_s.upcase)
@@ -367,7 +369,8 @@ class Security < ApplicationRecord
     existing_canonical = find_by(ticker: security.ticker, exchange_operating_mic: canonical)
     return existing_canonical if existing_canonical
 
-    security.update!(exchange_operating_mic: canonical)
+    security.exchange_operating_mic = canonical
+    security.save! if save_upgrade
     security
   end
 

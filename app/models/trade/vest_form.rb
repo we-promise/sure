@@ -192,9 +192,8 @@ class Trade::VestForm
     @vest_day_close_key = key
     day = ActiveModel::Type::Date.new.cast(date)
     listed = listed_security(lookup_only: lookup_only) if day
-    stored = listed&.prices&.find_by(date: day, currency: currency)
-    close = stored ? (stored unless stored.carried_forward?) : listed&.find_or_fetch_price(date: day, cache: !lookup_only)
-    @vest_day_close = (close.price.to_d if close && close.date == day && close.currency == currency)
+    close = listed&.prices&.find_by(date: day, currency: currency) || listed&.find_or_fetch_price(date: day, cache: !lookup_only)
+    @vest_day_close = (close.price.to_d if close && close_on?(close, day))
   end
 
   def shares_value
@@ -446,12 +445,20 @@ class Trade::VestForm
       errors.add(:base, I18n.t("vests.form.price_unknown")) if !persisted? && price.blank? && vest_price.zero?
     end
 
+    # Whether a price, stored or from a provider, can stand in for the day's
+    # close: a positive one for that day, in the vest's currency, that the
+    # importer didn't carry forward. Only a stored price knows the last.
+    def close_on?(price, day)
+      price.date == day && price.currency == currency && price.price.to_d.positive? && !price.try(:carried_forward?)
+    end
+
     # The security whose close stands in for an empty price: the vest's own,
     # or the one the ticker names. A save resolves it as the vest will record
     # it; a lookup, and any typed ticker, finds it only if Sure already has it,
     # the way Security::Resolver looks first, so a typo shown a close isn't
-    # saved as a security. A picked price provider is set on it unsaved, so the
-    # close shown is the one a save, which does store that choice, would use.
+    # saved as a security. A picked price provider and an old exchange code's
+    # current one are set on it unsaved, so the close shown is the one a save,
+    # which does store them, would use.
     def listed_security(lookup_only:)
       return entry.trade.security if entry
       return security if ticker.present? && !lookup_only
@@ -460,7 +467,8 @@ class Trade::VestForm
       return if parsed[:ticker].blank?
 
       listed = Security.find_by_ticker_and_exchange(ticker: parsed[:ticker].strip.upcase,
-                                                    exchange_operating_mic: Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic]))
+                                                    exchange_operating_mic: Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic]),
+                                                    save_upgrade: false)
       picked_provider = Security::Resolver.validated_price_provider(parsed[:price_provider])
       listed.price_provider = picked_provider if listed && picked_provider
       listed
