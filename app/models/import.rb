@@ -145,6 +145,8 @@ class Import < ApplicationRecord
   has_many :rows, dependent: :destroy
   # Who published the import, or asked to undo it, for the job that does so. Not saved.
   attr_accessor :publisher_id
+  # What match_accounts_by_name found when the import was published, for the job. Not saved.
+  attr_accessor :matched_account_ids
 
   has_many :mappings, dependent: :destroy
   has_many :accounts, dependent: :destroy
@@ -299,6 +301,7 @@ class Import < ApplicationRecord
     raise MaxRowCountExceededError if row_count_exceeded?
 
     previous_status = nil
+    matched_account_ids = nil
     token = SecureRandom.uuid
     with_lock do
       # complete means a competing request finished publishing between the
@@ -307,12 +310,13 @@ class Import < ApplicationRecord
       raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
       raise "Import is not publishable" unless publishable?
 
+      matched_account_ids = match_accounts_by_name(user)
       previous_status = status
       update! status: :importing, reread_token: token, claim: "publish"
     end
 
     enqueued = begin
-      ImportJob.perform_later(self, publish_token: token, publisher_id: user&.id)
+      ImportJob.perform_later(self, publish_token: token, publisher_id: user&.id, matched_account_ids:)
     rescue StandardError => e
       release_publish_claim!(previous_status, token)
       raise EnqueueFailedError, e.message
@@ -322,6 +326,14 @@ class Import < ApplicationRecord
 
     release_publish_claim!(previous_status, token)
     raise EnqueueFailedError, "Import job could not be enqueued"
+  end
+
+  # The IDs of the accounts the file's account names match, by name, for an
+  # import that matches them without saved mappings. The job is given them, so a
+  # share or name that changes while it waits can't send rows somewhere else.
+  # Subclasses that do this override it.
+  def match_accounts_by_name(user)
+    nil
   end
 
   # Whether publishing would change existing records even when the dry run

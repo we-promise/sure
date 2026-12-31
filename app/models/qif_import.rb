@@ -125,11 +125,15 @@ class QifImport < Import
   end
 
   # Embedded QIF accounts and per-row account names are matched to accounts by
-  # name when the import runs, in the publisher's view (see accounts_for_names).
-  # Checked here first, so that a name nobody can resolve is refused right away.
-  def publish_later(user: Current.user)
-    accounts_for_names(qif_account_names, user) if user
-    super
+  # name when the import is published, in the publisher's view (see
+  # accounts_for_names). A name that matches nothing is looked up again when the
+  # import runs, because another import may have created its account by then.
+  def match_accounts_by_name(user)
+    accounts_for_names(qif_account_names, user).transform_values(&:id) if user
+  end
+
+  def preexisting_target_account_ids
+    matched_account_ids.to_h.values
   end
 
   # Before publishing, a visible account the user can't write to refuses the
@@ -546,10 +550,10 @@ class QifImport < Import
           )
         end
 
-        accounts_by_name.each_value do |target_account|
-          next if opening_balances.any? { |opening_balance| opening_balance[:account_name] == target_account.name }
+        accounts_by_name.each do |name, target_account|
+          next if opening_balances.any? { |opening_balance| opening_balance[:account_name] == name }
 
-          adjust_opening_anchor_if_needed!(target_account, earliest_row_date(target_account.name))
+          adjust_opening_anchor_if_needed!(target_account, earliest_row_date(name))
         end
       elsif (opening_balance = opening_balances.first)
         Account::OpeningBalanceManager.new(account).set_opening_balance(
@@ -601,6 +605,11 @@ class QifImport < Import
       return family.accounts.find_by(name: name) unless publisher_id
 
       user = publisher
+      if (id = matched_account_ids.to_h[name])
+        return family.accounts.writable_by(user).where.not(status: :pending_deletion).find_by(id: id) ||
+          raise(Import::MappingError, "The account '#{name}' is no longer available.")
+      end
+
       account_named(name, user) || begin
         # Another import of theirs may be creating this account right now.
         # Creating one holds this lock until it commits, so look again after it.

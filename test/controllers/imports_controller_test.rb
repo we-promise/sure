@@ -1116,13 +1116,53 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_match "more than one account named", flash[:alert]
     assert import.reload.pending?
 
-    second.update!(name: "Other")
+    name = first.name
+    [ first, second ].each { |account| account.update!(name: "Other") }
     post publish_import_url(import)
-    second.update!(name: first.name)
+    [ first, second ].each { |account| account.update!(name: name) }
     Current.reset
     assert_no_difference([ "Account.count", "Entry.count" ]) { perform_enqueued_jobs(only: ImportJob) }
     assert import.reload.failed?
     assert_match "more than one account named", import.error
+  end
+
+  test "a queued QIF import stops when its publisher loses write access to an account it matched" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    sign_in member
+
+    [ nil, "read_only" ].product([ false, true ]).each do |permission, replacement|
+      account.unshare_with!(member)
+      account.share_with!(member, permission: "full_control")
+      import = qif_import_with_embedded_account(account.name)
+      post publish_import_url(import)
+      account.unshare_with!(member)
+      account.share_with!(member, permission: permission) if permission
+      namesake = account.dup.tap { |copy| copy.update!(accountable: Depository.new, owner: member) } if replacement
+      Current.reset
+
+      assert_no_difference([ "Account.count", "Entry.count" ]) { perform_enqueued_jobs(only: ImportJob) }
+      assert import.reload.failed?
+      assert_match "no longer have write access", import.error
+      namesake&.destroy!
+    end
+  end
+
+  test "a queued QIF import keeps the account it matched when names change" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    name = account.name
+    sign_in member
+    import = qif_import_with_embedded_account(name)
+    post publish_import_url(import)
+    account.update!(name: "Renamed")
+    namesake = account.dup.tap { |copy| copy.update!(name: name, accountable: Depository.new, owner: member) }
+    Current.reset
+
+    assert_no_difference("Account.count") { perform_enqueued_jobs(only: ImportJob) }
+    assert_equal "complete", import.reload.status, import.error
+    assert account.entries.exists?(import: import)
+    assert_empty namesake.entries.where(import: import)
   end
 
   test "a published QIF import can be deleted after one of its accounts is gone" do
