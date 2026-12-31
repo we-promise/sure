@@ -450,6 +450,80 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_match "\"€25\" isn't in USD", import(header + "OP1,WXYZ,option,€25,2026-03-15,60\n").errors.sole
   end
 
+  test "a row with nothing vesting changes nothing on its ID's saved grant" do
+    header = "grant_id,ticker,grant_type,grant_date,vest_date,units\n"
+    import(header + "G1,ACME,rsu,2025-03-01,2026-03-15,60\n")
+
+    [ "2026-06-15,0", "2026-06-15,", "," ].each do |nothing|
+      rows = [ "G1,,,,2026-03-15,70\n", "G1,WXYZ,option,2025-04-01,#{nothing}\n" ]
+      [ rows, rows.reverse ].each do |order|
+        2.times do
+          result = import(header + order.join)
+          assert_equal [ 1, 1, [] ], [ result.imported, result.skipped, result.errors ], order
+          assert_equal [ "ACME", "rsu", Date.new(2025, 3, 1), [ 70 ] ], grant("G1").then { |g| [ g.ticker, g.grant_type, g.grant_date, g.vests.map(&:units) ] }, order
+        end
+      end
+    end
+  end
+
+  test "a new grant takes what a row with nothing vesting gives, and is told apart by it" do
+    header = "grant_id,ticker,grant_type,grant_date,vest_date,units\n"
+    rows = [ "OP1,ACME,option,2025-03-01,,\n", "OP1,,,,2026-03-15,60\n", ",ACME,rsu,2025-03-01,2026-03-15,40\n" ]
+
+    rows.permutation.each do |order|
+      @account.equity_grants.destroy_all
+      2.times do
+        assert_empty import(header + order.join).errors, order
+        assert_equal [ [ nil, "rsu", [ 40 ] ], [ "OP1", "option", [ 60 ] ] ],
+                     @account.equity_grants.reload.map { |g| [ g.grant_identifier, g.grant_type, g.vests.map(&:units) ] }.sort_by { |id, *| id.to_s }, order
+      end
+    end
+  end
+
+  test "a corrected ticker is checked against grants of the type the saved grant keeps" do
+    header, day = "grant_id,ticker,grant_type,grant_date,vest_date,units\n", Date.new(2025, 3, 1)
+    @account.equity_grants.create!(ticker: "ACME", grant_type: "option", grant_date: day)
+    @account.equity_grants.create!(ticker: "ACME", grant_type: "rsu", grant_date: day, grant_identifier: "R1")
+    @account.equity_grants.create!(ticker: "ACMX", grant_type: "option", grant_date: day, grant_identifier: "O1")
+
+    rows = [ "O1,ACME,,2025-03-01,2026-03-15,60\n", "R1,ACME,rsu,2025-03-01,2026-03-15,40\n" ]
+    [ rows, rows.reverse ].each do |order|
+      2.times do
+        result = import(header + order.join)
+        assert_equal 1, result.imported, order
+        assert_match "Row #{order.index(rows.first) + 2}: ", result.errors.sole, order
+        assert_equal [ "ACMX", [] ], [ grant("O1").ticker, grant("O1").vests.to_a ], order
+      end
+    end
+  end
+
+  test "a row that leaves out what its ID's saved grant has is told apart by it" do
+    header, day = "grant_id,ticker,grant_type,grant_date,vest_date,units\n", Date.new(2025, 3, 1)
+    rsu = ",ACME,rsu,2025-03-01,2026-03-15,40\n"
+
+    [ "OP1,ACME,option,,", "OP1,ACME,,,", "OP1,,option,2025-03-01,", "OP1,ACME,,2025-03-01,", "OP1,,,," ].each do |identity|
+      rows = [ "#{identity}2026-03-15,60\n", rsu ]
+      [ rows, rows.reverse ].each do |order|
+        @account.equity_grants.destroy_all
+        @account.equity_grants.create!(ticker: "ACME", grant_type: "option", grant_date: day, grant_identifier: "OP1")
+        2.times do
+          assert_empty import(header + order.join).errors, order
+          assert_equal [ [ nil, "rsu", [ 40 ] ], [ "OP1", "option", [ 60 ] ] ],
+                       @account.equity_grants.reload.map { |g| [ g.grant_identifier, g.grant_type, g.vests.map(&:units) ] }.sort_by { |id, *| id.to_s }, order
+        end
+      end
+    end
+  end
+
+  test "a saved grant's type doesn't make the file one that gives types" do
+    day = Date.new(2025, 3, 1)
+    @account.equity_grants.create!(ticker: "ACME", grant_type: "option", grant_date: day, grant_identifier: "OP1")
+    saved = @account.equity_grants.create!(ticker: "ACME", grant_type: "option", grant_date: day + 1)
+
+    assert_empty import("grant_id,ticker,grant_date,vest_date,units\nOP1,,,2026-03-15,60\n,ACME,2025-03-02,2026-03-15,40\n").errors
+    assert_equal [ 40 ], saved.vests.reload.map(&:units)
+  end
+
   test "a file of rows that all differ and can't be saved is reported without starting over for each" do
     rows = Array.new(200) { |index| "RS1,T#{index},#{Date.new(2026, 1, 1) + index},5,6\n" }
     importer = EquityGrant::CsvImport.new(account: @account, content: "grant_id,ticker,vest_date,units,units_withheld\n#{rows.join}")

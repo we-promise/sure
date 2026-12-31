@@ -11,7 +11,8 @@ require "csv"
 #
 # Only rows that import say what the file gives: the ticker, type and date of a
 # grant ID, whether it has types, and what it has on a day, which tells its grants
-# apart. So when some fail, the import starts over without counting those.
+# apart. So when some fail, the import starts over without counting those. What
+# they leave out for a grant ID is what its saved grant has.
 class EquityGrant::CsvImport
   # What the person can fix in the file, in their words.
   Error = Class.new(StandardError)
@@ -64,8 +65,9 @@ class EquityGrant::CsvImport
     # Locked, so the same file sent twice updates what the first one added.
     account.with_lock do
       counted = vesting
+      saved = saved_identities(rows)
       loop do
-        share_identities(rows, counted.map(&:first))
+        share_identities(rows, counted.map(&:first), saved)
         failed = import_rows(vesting, counted)
         break errors.merge!(failed.transform_values { |error| message_of(error) }) if counted.none? { |_, index| unusable?(failed[index]) }
 
@@ -136,12 +138,20 @@ class EquityGrant::CsvImport
     end
 
     # The rows of a grant ID are one grant, so one without a ticker, type or date
-    # takes what another gives. The hints also have what only a row that can't be
-    # imported gives, which counts for a new grant: the date can show that the
-    # grant is already saved without its ID.
-    def share_identities(rows, counted)
-      @identities = collect_identities(counted + rows.reject { |row| row.error || row.vests? }, {})
-      @hints = collect_identities(rows, @identities.dup)
+    # takes what another gives. What none gives is the saved grant's own. For a new
+    # grant, a row that isn't imported can say it: there is nothing saved to replace,
+    # and the date can show that the grant is already saved without its ID.
+    def share_identities(rows, counted, saved)
+      @identities = collect_identities(counted, {})
+      @defaults = collect_identities(rows, @identities.dup).merge(saved)
+    end
+
+    # What the saved grants that the file names have, by ID.
+    def saved_identities(rows)
+      ids = rows.filter_map { |row| row.values[:grant_identifier] }.uniq
+      EquityGrant.where(account: account, grant_identifier: ids).to_h do |grant|
+        [ grant.grant_identifier, IDENTITY.index_with { |name| grant.public_send(name) }.compact ]
+      end
     end
 
     # Adds what the rows give to the identities known by ID. One that gives an ID
@@ -160,7 +170,10 @@ class EquityGrant::CsvImport
       values.slice(*IDENTITY).any? { |name, value| identity.fetch(name, value) != value }
     end
 
-    def with_identity(values) = @identities.fetch(values[:grant_identifier], {}).merge(values)
+    def from_file(values) = @identities.fetch(values[:grant_identifier], {}).merge(values)
+
+    # What the row's grant will have once it is imported.
+    def with_identity(values) = @defaults.fetch(values[:grant_identifier], {}).merge(from_file(values))
 
     # Whether what the row says about the file no longer counts. One that differs
     # from its ID's other rows never did, and isn't a reason to start over.
@@ -174,12 +187,12 @@ class EquityGrant::CsvImport
     # one is unusable, as another row could have been matched because of it.
     def import_rows(rows, counted)
       # A row that gives its ID something else is reported, so it isn't counted.
-      values = counted.filter_map { |row, _| with_identity(row.values) unless identity_differs?(row.values, @identities) }
+      values = counted.map { |row, _| row.values }.reject { |row| identity_differs?(row, @identities) }
       # An empty type means RSUs in a file that gives types.
       @types_given = values.any? { |row| row[:grant_type] }
       @ids_given = values.filter_map { |row| row[:grant_identifier] }.to_set
-      @types_by_day = values.group_by { |row| [ ticker_of(row), row[:grant_date] ] }
-                            .transform_values { |same_day| { given: same_day.filter_map { |row| row[:grant_type] }.uniq, all: same_day.map { |row| type_of(row) }.uniq } }
+      @types_by_day = values.group_by { |row| with_identity(row).then { |full| [ ticker_of(full), full[:grant_date] ] } }
+                            .transform_values { |same_day| { given: same_day.filter_map { |row| row[:grant_type] }.uniq, all: same_day.map { |row| type_of(with_identity(row)) }.uniq } }
       @types_by_day.default = { given: [], all: [] }
       @imported_vests = Set.new
       failed = {}
@@ -215,7 +228,7 @@ class EquityGrant::CsvImport
       raise IdentityDiffers, t(:identity_differs) if identity_differs?(given, @identities)
 
       @imported_vests << vest.id
-      @identities[values[:grant_identifier]] = values.slice(*IDENTITY) if values[:grant_identifier]
+      @identities[values[:grant_identifier]] = from_file(given).slice(*IDENTITY) if values[:grant_identifier]
     end
 
     # With the row's values, not saved yet. The ticker typed beside the file is
@@ -228,8 +241,6 @@ class EquityGrant::CsvImport
       else
         same_day_grant(values) || EquityGrant.new(account: account)
       end
-      # A new grant has nothing saved that a row that failed could replace.
-      values = @hints.fetch(values[:grant_identifier], {}).merge(values) if grant.new_record?
       grant.assign_attributes(values.slice(*IDENTITY, :total_units, :strike_price))
       grant.ticker ||= default_ticker
       raise Error, t(:ticker_missing) if grant.ticker.blank?
