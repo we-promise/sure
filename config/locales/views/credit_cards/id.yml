@@ -43,10 +43,13 @@ id:
         tanda yang ambigu. Mode otomatis akan terus menggunakan riwayat transaksi dan
         saldo penyedia.
       simplefin_balance_sign_label: Arti saldo SimpleFIN
-      treat_balance_as_available_credit_description: "Aktifkan jika bank Anda melaporkan saldo kartu ini sebagai sisa kredit yang tersedia alih-alih jumlah utang. Utang kemudian dihitung dari batas kredit yang dilaporkan bank Anda, atau dari kolom Batas kredit jika bank Anda tidak menyediakannya."
+      treat_balance_as_available_credit_description: Aktifkan jika bank Anda melaporkan
+        saldo kartu ini sebagai sisa kredit yang tersedia alih-alih jumlah utang. Utang
+        kemudian dihitung dari batas kredit yang dilaporkan bank Anda, atau dari kolom
+        Kredit tersedia jika bank Anda tidak menyediakannya.
       treat_balance_as_available_credit_label: Saldo adalah kredit yang tersedia
-      treat_balance_as_available_credit_limit_note: "Jika bank Anda tidak melaporkan batas, masukkan batas total kartu di kolom Batas kredit: utang dihitung dari nilai tersebut."
-      treat_balance_as_available_credit_lunchflow_limit_note: "Masukkan batas total kartu di kolom Batas kredit: utang dihitung dari nilai tersebut."
+      treat_balance_as_available_credit_limit_note: "Jika bank Anda tidak melaporkan batas, masukkan batas total kartu di kolom Kredit tersedia: utang dihitung dari nilai tersebut. Kolom Batas kredit tidak mengubah utang; kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Masukkan batas total kartu di kolom Kredit tersedia: utang dihitung dari nilai tersebut. Kolom Batas kredit tidak mengubah utang; kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
       after_intro_apr: "Suku bunga setelah promo"
       after_intro_apr_placeholder: "24.9"
       day_count_convention: "Basis perhitungan bunga"

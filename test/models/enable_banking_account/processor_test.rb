@@ -21,265 +21,6 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     AccountProvider.create!(account: @account, provider: @enable_banking_account)
   end
 
-  test "available credit mode does not promote an unmigrated available credit value" do
-    cc_account = accounts(:credit_card)
-    cc_account.update!(balance: 3_000, cash_balance: 3_000)
-    cc_account.accountable.update!(
-      available_credit: 10_000.00,
-      credit_limit: nil,
-      locked_attributes: { "available_credit" => Time.current.iso8601 }
-    )
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 3_000.0, cc_account.reload.cash_balance
-    assert_nil cc_account.accountable.reload.credit_limit
-  end
-
-  test "available credit mode defers a display limit when legacy available credit is unconfirmed" do
-    cc_account = accounts(:credit_card)
-    cc_account.update!(balance: 3_000, cash_balance: 3_000)
-    cc_account.accountable.update!(
-      available_credit: 10_000.00,
-      credit_limit: 8_000.00,
-      locked_attributes: {
-        "available_credit" => Time.current.iso8601,
-        "legacy_available_credit_unconfirmed" => Time.current.iso8601
-      }
-    )
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    # Old basis was 10,000 total less 7,000 remaining = 3,000 owed, not 1,000.
-    assert_equal 3_000.0, cc_account.reload.cash_balance
-  end
-
-  test "available credit mode does not promote a new available credit edit as a legacy total" do
-    cc_account = accounts(:credit_card)
-    cc_account.update!(balance: 3_000, cash_balance: 3_000)
-    cc_account.accountable.update!(
-      available_credit: 7_000.00,
-      credit_limit: nil,
-      locked_attributes: { "available_credit" => Time.current.iso8601 }
-    )
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 3_000.0, cc_account.reload.cash_balance
-    assert_nil cc_account.accountable.reload.credit_limit
-  end
-
-  test "available credit mode ignores a stale manual lock overwritten by a provider write" do
-    cc_account = accounts(:credit_card)
-    cc_account.update!(balance: 3_000, cash_balance: 3_000)
-    cc_account.accountable.update!(
-      available_credit: 7_000.00,
-      credit_limit: nil,
-      locked_attributes: { "available_credit" => 1.hour.ago.iso8601 }
-    )
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 3_000.0, cc_account.reload.cash_balance
-    assert_nil cc_account.accountable.reload.credit_limit
-  end
-
-  test "available credit mode keeps using a confirmed credit limit after a later sync advances updated_at" do
-    cc_account = accounts(:credit_card)
-    cc_account.accountable.update!(
-      available_credit: 10_000.00,
-      credit_limit: 12_000.00,
-      locked_attributes: { "credit_limit" => Time.current.iso8601 }
-    )
-    relink_provider_to(cc_account)
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    travel 2.seconds do
-      EnableBankingAccount::Processor.new(@enable_banking_account).process
-    end
-    assert_equal 5_000.0, cc_account.reload.cash_balance
-
-    travel 4.seconds do
-      @enable_banking_account.update!(current_balance: 6_000.00)
-      EnableBankingAccount::Processor.new(@enable_banking_account).process
-    end
-
-    assert_equal 6_000.0, cc_account.reload.cash_balance
-  end
-
-  test "available credit mode retains the last bank limit when the bank omits it" do
-    cc_account = accounts(:credit_card)
-    cc_account.accountable.update!(
-      credit_limit: 8_000.00,
-      locked_attributes: { "credit_limit" => Time.current.iso8601 }
-    )
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: 10_000.00,
-      treat_balance_as_available_credit: true
-    )
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 3_000.0, cc_account.reload.cash_balance
-    assert_equal 10_000.0, cc_account.accountable.reload.provider_credit_limit
-
-    @enable_banking_account.update!(credit_limit: nil, current_balance: 7_000.00)
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 3_000.0, cc_account.reload.cash_balance
-  end
-
-  test "available credit mode ignores a post-upgrade available credit edit when debit limit is locked" do
-    cc_account = accounts(:credit_card)
-    cc_account.accountable.update!(
-      available_credit: 7_000.00,
-      credit_limit: 10_000.00,
-      locked_attributes: {
-        "credit_limit" => 1.hour.ago.iso8601,
-        "available_credit" => Time.current.iso8601
-      }
-    )
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 3_000.0, cc_account.reload.cash_balance
-  end
-
-  test "available credit mode keeps debt and a nil limit when old debt-mode credit is unlocked" do
-    cc_account = accounts(:credit_card)
-    # An old debt-mode provider write stored remaining credit here without
-    # enrichment history or a manual lock; switching modes must not treat it
-    # as a total.
-    cc_account.accountable.update!(available_credit: 7_000.00, credit_limit: nil)
-    cc_account.update!(balance: 3_000, cash_balance: 3_000)
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    2.times do
-      EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-      assert_equal 3_000.0, cc_account.reload.cash_balance
-      assert_nil cc_account.accountable.reload.credit_limit
-    end
-  end
-
-  test "available credit mode does not promote remaining credit from the default mode to a total" do
-    cc_account = accounts(:credit_card)
-    # A provider already wrote a limit once, so this available_credit is
-    # remaining credit from the default mode, not a legacy total.
-    cc_account.accountable.update!(available_credit: 7_000.00, credit_limit: nil)
-    cc_account.accountable.data_enrichments.create!(
-      attribute_name: "credit_limit", source: "enable_banking", value: "10000"
-    )
-    relink_provider_to(cc_account)
-
-    balance_before = cc_account.cash_balance
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal balance_before, cc_account.reload.cash_balance
-    assert_nil cc_account.accountable.reload.credit_limit
-  end
-
-  test "available credit mode does not promote provider-synced remaining credit after a mode switch" do
-    cc_account = accounts(:credit_card)
-    # Debt-mode sync stored remaining credit in available_credit.
-    cc_account.accountable.update!(available_credit: 7_000.00, credit_limit: nil)
-    cc_account.accountable.data_enrichments.create!(
-      attribute_name: "available_credit", source: "enable_banking", value: "7000"
-    )
-    relink_provider_to(cc_account)
-
-    balance_before = cc_account.cash_balance
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal balance_before, cc_account.reload.cash_balance
-    assert_nil cc_account.accountable.reload.credit_limit
-    assert_equal 7_000.0, cc_account.accountable.reload.available_credit
-  end
-
-  test "available credit mode derives debt from a limit edited while the sync was running" do
-    cc_account = accounts(:credit_card)
-    cc_account.accountable.update!(credit_limit: 10_000.00)
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 7_000.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    # Hand the processor an account whose accountable is already loaded, then
-    # commit a manual limit edit from another instance. Reading the cached
-    # accountable would derive the debt from the old limit.
-    stale = Account.find(cc_account.id)
-    stale.accountable
-    CreditCard.find(cc_account.accountable_id).update!(credit_limit: 12_000.00)
-    @enable_banking_account.stubs(:current_account).returns(stale)
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    # 12,000 total less 7,000 remaining is 5,000 owed, not 3,000.
-    assert_equal 5_000.0, cc_account.reload.cash_balance
-    assert_equal 12_000.0, cc_account.accountable.reload.credit_limit
-  end
-
   test "calls set_current_balance instead of direct account update" do
     EnableBankingAccount::Processor.new(@enable_banking_account).process
 
@@ -367,7 +108,7 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
 
   test "available credit mode uses manual limit when provider reports a non-positive limit" do
     cc_account = accounts(:credit_card)
-    cc_account.accountable.update!(credit_limit: 3000.00)
+    cc_account.accountable.update!(available_credit: 3000.00)
     relink_provider_to(cc_account)
 
     [ 0, -1 ].each do |provider_credit_limit|
@@ -380,110 +121,8 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
       EnableBankingAccount::Processor.new(@enable_banking_account).process
 
       assert_equal 4.68, cc_account.reload.cash_balance
-      assert_equal 3000.0, cc_account.accountable.reload.credit_limit
+      assert_equal 3000.0, cc_account.accountable.reload.available_credit
     end
-  end
-
-  test "available credit mode replaces a stale retained credit limit" do
-    cc_account = accounts(:credit_card)
-    cc_account.accountable.update!(available_credit: 1000.00, credit_limit: 2000.00)
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 900.00,
-      credit_limit: 1000.00,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 1000.0, cc_account.accountable.reload.credit_limit
-  end
-
-  test "omits an unsupported provider credit limit while keeping available credit" do
-    cc_account = accounts(:credit_card)
-    cc_account.accountable.update!(available_credit: nil, credit_limit: nil)
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 99_999_000.00,
-      credit_limit: CreditCard::CREDIT_LIMIT_CEILING,
-      treat_balance_as_available_credit: false
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 99_999_000.0, cc_account.reload.cash_balance
-    card = cc_account.accountable.reload
-    assert_nil card.credit_limit
-    assert_equal 1_000.0, card.available_credit
-  end
-
-  test "available credit mode uses an out-of-range provider limit for debt but omits it from the write" do
-    cc_account = accounts(:credit_card)
-    card = cc_account.accountable
-    card.update!(available_credit: 2_000.00, credit_limit: nil)
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 99_999_900.00,
-      credit_limit: CreditCard::CREDIT_LIMIT_CEILING,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    # Debt comes from the provider limit (100M - 99,999,900), not from the
-    # retained 2,000, but neither limit field is overwritten with the
-    # out-of-range provider value.
-    assert_equal 100.0, cc_account.reload.cash_balance
-    card.reload
-    assert_nil card.credit_limit
-    assert_equal 2_000.0, card.available_credit
-  end
-
-  test "available credit mode keeps a manually locked credit limit" do
-    cc_account = accounts(:credit_card)
-    card = cc_account.accountable
-    card.update!(available_credit: 2000.00, credit_limit: 2000.00)
-    card.lock_attr!(:credit_limit)
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 900.00,
-      credit_limit: 1000.00,
-      treat_balance_as_available_credit: true
-    )
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    card.reload
-    assert_equal 2000.0, card.credit_limit
-    assert_equal 1000.0, card.available_credit
-  end
-
-  test "keeps a credit limit locked after the card was loaded" do
-    cc_account = accounts(:credit_card)
-    relink_provider_to(cc_account)
-
-    @enable_banking_account.update!(
-      current_balance: 3000.00,
-      credit_limit: 10000.00,
-      treat_balance_as_available_credit: false
-    )
-
-    # Cache the accountable on the provider's account chain, then edit it
-    # through a fresh instance as a concurrent manual edit would.
-    @enable_banking_account.current_account.accountable
-    concurrent = CreditCard.find(cc_account.accountable_id)
-    concurrent.update!(credit_limit: 12000.00)
-    concurrent.lock_attr!(:credit_limit)
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    card = cc_account.accountable.reload
-    assert_equal 12000.0, card.credit_limit
-    assert_equal 7000.0, card.available_credit
   end
 
   test "when treat_balance_as_available_credit is true and card is overpaid, floors debt at zero" do
@@ -504,10 +143,10 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
-  test "when treat_balance_as_available_credit is true and API limit absent, derives debt from manually set credit_limit" do
+  test "when treat_balance_as_available_credit is true and API limit absent, derives debt from manually set available_credit" do
     cc_account = accounts(:credit_card)
 
-    cc_account.accountable.update!(credit_limit: 1000.0)
+    cc_account.accountable.update!(available_credit: 1000.0)
 
     @enable_banking_account.update!(
       current_balance: 900.00,
@@ -519,53 +158,10 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
 
     EnableBankingAccount::Processor.new(@enable_banking_account).process
 
-    # The manually configured credit limit must survive the sync unchanged.
+    # The manually configured available_credit acts as the credit limit and
+    # must survive the sync unchanged.
     assert_equal 100.0, cc_account.reload.cash_balance
-    assert_equal 1000.0, cc_account.accountable.reload.credit_limit
-  end
-
-  test "when switching to available-credit mode, stale remaining available_credit is not treated as the limit" do
-    cc_account = accounts(:credit_card)
-
-    # Simulates debt-mode state: remaining credit was stored, but no limit is known.
-    cc_account.accountable.update!(available_credit: 700.0, credit_limit: nil)
-
-    @enable_banking_account.update!(
-      current_balance: 700.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: true
-    )
-
-    relink_provider_to(cc_account)
-
-    balance_before = cc_account.cash_balance
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    # 700 is remaining credit from debt mode, not a total limit. Debt is
-    # unknown, so the existing balance must not be overwritten.
-    assert_equal balance_before, cc_account.reload.cash_balance
-    assert_equal 700.0, cc_account.accountable.reload.available_credit
-  end
-
-  test "when switching to debt mode, derives remaining credit from stored credit_limit" do
-    cc_account = accounts(:credit_card)
-
-    # Simulates available-credit-mode state: the limit was stored.
-    cc_account.accountable.update!(credit_limit: 1000.0, available_credit: 1000.0)
-
-    @enable_banking_account.update!(
-      current_balance: 300.00,
-      credit_limit: nil,
-      treat_balance_as_available_credit: false
-    )
-
-    relink_provider_to(cc_account)
-
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    assert_equal 300.0, cc_account.reload.cash_balance
-    assert_equal 700.0, cc_account.accountable.reload.available_credit
+    assert_equal 1000.0, cc_account.accountable.reload.available_credit
   end
 
   test "when treat_balance_as_available_credit is true but no limit is known, keeps existing balance" do

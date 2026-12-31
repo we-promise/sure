@@ -103,14 +103,14 @@ class LunchflowAccount::Processor
     end
 
     # Lunch Flow does not report a credit limit, so in available-credit mode
-    # the card's Credit limit field holds the user-entered limit. A
+    # the card's Available credit field holds the user-entered limit. A
     # reported amount above the limit is an overpayment, which stays a
     # negative (credit) balance like the default path. Returns nil when no
     # limit is set: the debt is then unknown, so the existing balance is kept
     # rather than recording available credit as debt.
     def debt_from_available_credit(account, reported_available_credit)
       debt = CreditCard.debt_from_available_credit(
-        credit_limit: account.accountable&.credit_limit,
+        credit_limit: account.accountable&.available_credit,
         available_credit: reported_available_credit,
         clamp_overpayment: false
       )

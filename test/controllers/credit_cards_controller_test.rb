@@ -52,38 +52,6 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: SyncJob)
   end
 
-  test "a credit limit entered while creating the card is locked against provider syncs" do
-    post credit_cards_path, params: {
-      account: {
-        name: "New Credit Card",
-        balance: 1000,
-        currency: "USD",
-        accountable_type: "CreditCard",
-        accountable_attributes: { credit_limit: 5000 }
-      }
-    }
-
-    card = Account.order(:created_at).last.credit_card
-    assert_equal 5000, card.credit_limit
-    assert card.locked?(:credit_limit), "a limit typed on create is kept from provider syncs"
-  end
-
-  test "creating a card without a credit limit leaves the limit open to provider syncs" do
-    post credit_cards_path, params: {
-      account: {
-        name: "New Credit Card",
-        balance: 1000,
-        currency: "USD",
-        accountable_type: "CreditCard",
-        accountable_attributes: {}
-      }
-    }
-
-    card = Account.order(:created_at).last.credit_card
-    assert_nil card.credit_limit
-    assert_not card.locked?(:credit_limit)
-  end
-
   test "updates with credit card details" do
     assert_no_difference [ "Account.count", "CreditCard.count" ] do
       patch credit_card_path(@account), params: {
@@ -123,24 +91,6 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to @account
     assert_equal "Credit card account updated", flash[:notice]
     assert_enqueued_with(job: SyncJob)
-  end
-
-  test "a manual available-credit edit leaves the credit limit and its provenance untouched" do
-    @account.accountable.update!(available_credit: 7_000, credit_limit: 10_000)
-
-    patch credit_card_path(@account), params: {
-      account: {
-        accountable_attributes: {
-          id: @account.accountable_id,
-          available_credit: 12_000
-        }
-      }
-    }
-
-    @account.accountable.reload
-    assert_equal 12_000, @account.accountable.available_credit
-    assert_equal 10_000, @account.accountable.credit_limit
-    assert_not @account.accountable.locked?(:credit_limit), "editing available credit must not lock the separate limit"
   end
 
   test "updates the statement cycle" do
@@ -189,17 +139,6 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     card = @account.reload.credit_card
     assert_equal 6000, card.credit_limit
     assert card.locked?(:credit_limit), "a limit set by hand is kept from provider syncs"
-  end
-
-  test "the edit form locks the card's own edited fields, not only the account's" do
-    patch credit_card_path(@account), params: {
-      account: { accountable_attributes: { id: @account.accountable_id, credit_limit: 6000, apr: 21.5 } }
-    }
-
-    assert_redirected_to @account
-    card = @account.reload.credit_card
-    assert card.locked?(:credit_limit)
-    assert card.locked?(:apr), "the accountable's saved changes are locked by the account's lock"
   end
 
   test "the edit form offers the due offset and saves it" do
@@ -478,7 +417,7 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Still works", @account.reload.name
   end
 
-  test "the balance is available credit toggles point at the credit limit field" do
+  test "the balance is available credit toggles say the credit limit field does not change the debt" do
     create_linked_enable_banking_account
     create_linked_lunchflow_account
 
@@ -488,10 +427,6 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     enable_banking_note = I18n.t("credit_cards.form.treat_balance_as_available_credit_limit_note")
     lunchflow_note = I18n.t("credit_cards.form.treat_balance_as_available_credit_lunchflow_limit_note")
     assert_no_match(/bank/i, lunchflow_note)
-    # The debt is derived from the credit limit, so the instruction must send
-    # the user to that field rather than Available credit.
-    assert_match(/Credit limit/, enable_banking_note)
-    assert_match(/Credit limit/, lunchflow_note)
     assert_select "div:has(> #enable_banking_balance_toggle_label)" do
       assert_select "p", text: enable_banking_note, count: 1
       assert_select "p", text: lunchflow_note, count: 0
@@ -537,44 +472,6 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to @account
     assert_not lunchflow_account.reload.treat_balance_as_available_credit?
-  end
-
-  test "confirming an unchanged enable banking limit clears the unconfirmed flag and resyncs" do
-    enable_banking_account = create_linked_enable_banking_account
-    enable_banking_account.update!(treat_balance_as_available_credit: true)
-    card = @account.accountable
-    card.update!(
-      available_credit: 10_000,
-      credit_limit: 10_000,
-      locked_attributes: { "legacy_available_credit_unconfirmed" => Time.current.iso8601 }
-    )
-
-    assert_enqueued_jobs 1, only: SyncJob do
-      patch credit_card_path(@account), params: {
-        account: { name: @account.name, accountable_type: "CreditCard",
-                   accountable_attributes: { id: card.id, credit_limit: 10_000 } }
-      }
-    end
-
-    card.reload
-    assert_not card.locked_attributes.key?("legacy_available_credit_unconfirmed")
-    assert card.locked?(:credit_limit)
-    assert_redirected_to @account
-  end
-
-  test "resyncs enable banking when the card limit changes in available credit mode" do
-    enable_banking_account = create_linked_enable_banking_account
-    enable_banking_account.update!(treat_balance_as_available_credit: true)
-
-    assert_enqueued_jobs 1, only: SyncJob do
-      patch credit_card_path(@account), params: {
-        account: { name: @account.name, accountable_type: "CreditCard",
-                   accountable_attributes: { id: @account.accountable.id, credit_limit: 7500 } }
-      }
-    end
-
-    assert_redirected_to @account
-    assert enable_banking_account.reload.treat_balance_as_available_credit?, "a form without the flag keeps it"
   end
 
   test "resyncs lunch flow when the card limit changes in available credit mode" do

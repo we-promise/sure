@@ -85,7 +85,7 @@ class LunchflowAccountProcessorTest < ActiveSupport::TestCase
   end
 
   test "derives credit card debt from the card limit when the balance is available credit" do
-    lf_acct, acct = create_linked_credit_card(current_balance: BigDecimal("4983.83"), credit_limit: 5000)
+    lf_acct, acct = create_linked_credit_card(current_balance: BigDecimal("4983.83"), available_credit: 5000)
     lf_acct.update!(treat_balance_as_available_credit: true)
 
     LunchflowAccount::Processor.new(lf_acct).send(:process_account!)
@@ -93,12 +93,12 @@ class LunchflowAccountProcessorTest < ActiveSupport::TestCase
     acct.reload
     assert_equal BigDecimal("16.17"), acct.balance
     assert_equal BigDecimal("16.17"), acct.cash_balance
-    assert_equal BigDecimal("5000"), acct.accountable.credit_limit,
+    assert_equal BigDecimal("5000"), acct.accountable.available_credit,
       "the user-entered limit must survive the sync"
   end
 
   test "keeps an overpaid card as a credit balance in available credit mode" do
-    lf_acct, acct = create_linked_credit_card(current_balance: BigDecimal("5020"), credit_limit: 5000)
+    lf_acct, acct = create_linked_credit_card(current_balance: BigDecimal("5020"), available_credit: 5000)
     lf_acct.update!(treat_balance_as_available_credit: true)
 
     LunchflowAccount::Processor.new(lf_acct).send(:process_account!)
@@ -130,7 +130,7 @@ class LunchflowAccountProcessorTest < ActiveSupport::TestCase
   end
 
   private
-    def create_linked_credit_card(current_balance:, available_credit: nil, credit_limit: nil)
+    def create_linked_credit_card(current_balance:, available_credit: nil)
       lf_acct = @item.lunchflow_accounts.create!(
         name: "Credit card",
         account_id: "lf_cc_#{SecureRandom.hex(4)}",
@@ -140,7 +140,7 @@ class LunchflowAccountProcessorTest < ActiveSupport::TestCase
 
       acct = accounts(:credit_card)
       acct.update!(balance: 300, cash_balance: 300, currency: "GBP")
-      acct.accountable.update!(available_credit: available_credit, credit_limit: credit_limit)
+      acct.accountable.update!(available_credit: available_credit)
       AccountProvider.create!(account: acct, provider: lf_acct)
 
       [ lf_acct, acct ]

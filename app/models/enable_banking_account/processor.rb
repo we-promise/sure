@@ -119,45 +119,18 @@ class EnableBankingAccount::Processor
       if account.accountable_type == "Loan" || account.accountable_type == "CreditCard"
         # Standardize the raw balance to an absolute positive debt
         balance = balance.abs
+
+        if account.accountable_type == "CreditCard"
+          balance, available_credit, skip_balance_update = interpret_credit_card_balance(account, balance)
+        end
       end
 
       currency = parse_currency(enable_banking_account.currency) || account.currency || "EUR"
 
       # Wrap both writes in a transaction so a failure on either rolls back both.
       ActiveRecord::Base.transaction do
-        if account.accountable_type == "CreditCard"
-          # Lock the card before the balance is interpreted: the debt in
-          # available-credit mode is derived from the card's stored limit, so a
-          # manual limit edit committed since the card was loaded must be the
-          # one used. Locking also keeps a concurrent edit from being
-          # overwritten by the enrichment below.
-          card = account.accountable
-          card.lock! if card&.persisted?
-          retain_provider_credit_limit(card) if card&.persisted?
-
-          balance, available_credit, skip_balance_update =
-            interpret_credit_card_balance(account, balance, card: card)
-        end
-
         if account.accountable.present? && account.accountable.respond_to?(:available_credit=)
-          attributes = {}
-          # A nil here means the value could not be stored (a provider limit
-          # outside the card's range), so leave the stored value untouched
-          # rather than clearing it.
-          attributes[:available_credit] = available_credit unless available_credit.nil?
-
-          if account.accountable.respond_to?(:credit_limit=)
-            explicit_limit = supported_credit_limit(enable_banking_account.credit_limit)
-            # In available-credit mode available_credit already holds the total
-            # limit, so keep the retained capacity in sync with it instead of
-            # letting an older cached value take precedence.
-            explicit_limit ||= supported_credit_limit(available_credit) if enable_banking_account.treat_balance_as_available_credit?
-            attributes[:credit_limit] = explicit_limit if explicit_limit
-          end
-
-          card ||= account.accountable
-          card.enrich_attributes(attributes, source: "enable_banking")
-          raise ActiveRecord::RecordInvalid.new(card) if card.errors.any?
+          account.accountable.update!(available_credit: available_credit)
         end
 
         if skip_balance_update
@@ -171,21 +144,18 @@ class EnableBankingAccount::Processor
     end
 
     # Interprets the reported credit card balance based on the
-    # treat_balance_as_available_credit flag. `card` is the accountable, read
-    # under its row lock so the limit it holds is the one a concurrent edit
-    # left behind.
+    # treat_balance_as_available_credit flag.
     # Returns [balance, available_credit, skip_balance_update].
-    def interpret_credit_card_balance(account, reported_balance, card: account.accountable)
+    def interpret_credit_card_balance(account, reported_balance)
       if enable_banking_account.treat_balance_as_available_credit?
-        # In this mode the API reports remaining credit as the balance. Debt is
-        # derived from a known limit. The limit lives in credit_limit (or the
-        # API-provided limit); available_credit stores remaining credit in the
-        # default mode and must not be treated as a limit after a mode switch.
-        provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
-        retained_limit = positive_credit_limit(card&.provider_credit_limit)
-        credit_limit = provider_limit || retained_limit || trusted_credit_limit(card)
+        # In this mode the accountable's available_credit field holds the credit
+        # limit: the API-provided one, or a user-entered value when the API
+        # omits it. Writing the limit back (never the reported balance) keeps
+        # the field stable across syncs so a manual limit is never clobbered.
+        credit_limit = positive_credit_limit(enable_banking_account.credit_limit) ||
+                       positive_credit_limit(account.accountable&.available_credit)
 
-        unless card.present?
+        unless account.accountable.present?
           capture_debug_log("CreditCard accountable missing for account", account)
         end
 
@@ -197,13 +167,9 @@ class EnableBankingAccount::Processor
             credit_limit: credit_limit, available_credit: reported_balance, clamp_overpayment: true
           )
 
-          # In this mode the write-back holds the limit, so an out-of-range
-          # provider limit is omitted (nil) instead of blocking the sync.
-          writable_limit = provider_limit ? supported_credit_limit(provider_limit) : supported_credit_limit(credit_limit)
-
-          [ outstanding_debt, writable_limit, false ]
+          [ outstanding_debt, credit_limit, false ]
         else
-          # No credit limit from the API or the card's credit_limit field.
+          # No credit limit from the API or the card's available credit field.
           # The reported balance is available credit, so the outstanding debt is
           # unknown. Keep the existing account balance instead of recording
           # available credit as debt.
@@ -214,86 +180,22 @@ class EnableBankingAccount::Processor
       else
         # Default behavior: API returns outstanding debt
         provider_credit_limit = positive_credit_limit(enable_banking_account.credit_limit)
-        stored_limit = positive_credit_limit(card&.credit_limit)
         available_credit = if provider_credit_limit
-          remaining = [ provider_credit_limit - reported_balance, 0 ].max
-          remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : card&.available_credit
-        elsif stored_limit
-          # A stored credit limit (for example one entered while in
-          # available-credit mode) still lets us derive remaining credit.
-          remaining = [ stored_limit - reported_balance, 0 ].max
-          remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : card&.available_credit
+          [ provider_credit_limit - reported_balance, 0 ].max
         else
           # In this mode available_credit is the actual remaining credit, not a
           # limit, so zero is valid and must be preserved intentionally.
-          card&.available_credit
+          account.accountable&.available_credit
         end
 
         [ reported_balance, available_credit, false ]
       end
     end
 
-    # The total a card kept in available_credit before the credit_limit field
-    # existed, or nil. Only a manual pre-credit-limit total is safe to read:
-    # a provider-written available_credit is remaining credit from the default
-    # mode (or was already promoted to credit_limit), so it must not be
-    # promoted.
-    def retain_provider_credit_limit(card)
-      provider_limit = supported_credit_limit(enable_banking_account.credit_limit)
-      return unless provider_limit && card.provider_credit_limit != provider_limit
-
-      card.update_column(:provider_credit_limit, provider_limit)
-    end
-
-    def trusted_credit_limit(card)
-      limit = positive_credit_limit(card&.credit_limit)
-      return nil unless limit
-      return limit unless legacy_available_credit_unconfirmed?(card)
-      return limit if card.data_enrichments.where(attribute_name: "credit_limit").exists?
-      return limit if fresh_manual_lock_time(card, :credit_limit)
-
-      nil
-    end
-
-    def legacy_available_credit_unconfirmed?(card)
-      card.locked_attributes&.key?("legacy_available_credit_unconfirmed") == true
-    end
-
-    # The lock must match the row's last manual save: manual edits lock every
-    # saved field together, so at least one lock sits at updated_at. Older
-    # provider writes could overwrite a locked field without clearing its lock.
-    def fresh_manual_lock_time(card, attribute)
-      return nil unless card.locked?(attribute)
-      return nil unless manual_locks_current?(card)
-
-      parse_manual_lock_time(card.locked_attributes[attribute.to_s])
-    end
-
-    def manual_locks_current?(card)
-      return false if card.updated_at.nil?
-
-      lock_times = (card.locked_attributes || {}).except("legacy_available_credit_unconfirmed").values.filter_map { |value| parse_manual_lock_time(value) }
-      lock_times.any? { |locked_at| locked_at <= card.updated_at && locked_at >= card.updated_at - 1.second }
-    end
-
-    def parse_manual_lock_time(value)
-      return nil if value.blank?
-
-      value.respond_to?(:to_time) ? value.to_time : Time.zone.parse(value.to_s)
-    rescue ArgumentError, TypeError
-      nil
-    end
-
     # Credit limits must be positive. Non-positive provider or manual values
     # mean that no usable limit is known.
     def positive_credit_limit(value)
       value if value&.positive?
-    end
-
-    # The card's stored credit_limit column is decimal(10, 2); a provider limit
-    # outside its validation range is omitted rather than blocking the sync.
-    def supported_credit_limit(value)
-      value if value&.positive? && value < CreditCard::CREDIT_LIMIT_CEILING
     end
 
     def capture_debug_log(message, account)

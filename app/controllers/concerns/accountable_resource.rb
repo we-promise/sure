@@ -47,9 +47,6 @@ module AccountableResource
         opening_balance_date: opening_balance_date,
         skip_initial_sync: true
       )
-      # A limit typed on the create form is a manual limit too, so a later
-      # provider sync must not overwrite it.
-      @account.accountable.lock_attr!(:credit_limit) if @account.credit_card? && @account.accountable.credit_limit
       # `sync_later` reloads the account it is called on, which would drop an
       # uploaded logo: the file is only stored once this transaction commits.
       Account.find(@account.id).sync_later
@@ -139,8 +136,6 @@ module AccountableResource
         # Inside the transaction, as `create` does: the locks are saved with
         # `update!`, and a raise there after the commit left the balance and the
         # attributes above in place behind a failed request.
-        # Account#lock_saved_attributes! locks its accountable too, so the
-        # accountable's own edits are locked by this one call.
         Account.no_touching { @account.lock_saved_attributes! }
         @account.touch
 

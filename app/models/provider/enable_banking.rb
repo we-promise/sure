@@ -191,8 +191,7 @@ class Provider::EnableBanking
       query: query_params.presence
     )
 
-    result = handle_response(response)
-    result.is_a?(Hash) ? result.merge(effective_date_from: date_from&.to_date) : result
+    handle_response(response)
   rescue EnableBankingError => e
     next_date_from = next_transactions_date_from(e, date_from, retry_attempt)
 

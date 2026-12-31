@@ -214,39 +214,6 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     assert_equal true, stored.first.with_indifferent_access[:_pending]
   end
 
-  test "the pending fetch is not bounded by the incremental sync cutoff" do
-    @importer.stubs(:include_pending?).returns(true)
-    @importer.stubs(:determine_sync_start_date).returns(Date.current)
-    captured = nil
-    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "BOOK")).returns([ [], false ])
-    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "PDNG")).with do |_account, kwargs|
-      captured = kwargs[:start_date]
-      true
-    end.returns([ [], false ])
-
-    @importer.send(:fetch_and_store_transactions, @enable_banking_account)
-
-    # A hold placed yesterday is still active today, so the window reaches back
-    # past the booked cutoff instead of starting at it.
-    assert_equal 30.days.ago.to_date, captured
-  end
-
-  test "the pending fetch keeps a booked window that starts earlier" do
-    @importer.stubs(:include_pending?).returns(true)
-    long_ago = 90.days.ago.to_date
-    @importer.stubs(:determine_sync_start_date).returns(long_ago)
-    captured = nil
-    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "BOOK")).returns([ [], false ])
-    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "PDNG")).with do |_account, kwargs|
-      captured = kwargs[:start_date]
-      true
-    end.returns([ [], false ])
-
-    @importer.send(:fetch_and_store_transactions, @enable_banking_account)
-
-    assert_equal long_ago, captured
-  end
-
   test "fetch_and_store_transactions filters out unidentified hold with BOOK status when include_pending is false" do
     @importer.stubs(:include_pending?).returns(false)
 

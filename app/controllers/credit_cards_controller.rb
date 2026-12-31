@@ -23,7 +23,6 @@ class CreditCardsController < ApplicationController
     # The update saves more than once (locks), which clears saved_changes, so
     # compare the limit before and after instead.
     @available_credit_before = @account.accountable&.available_credit
-    @credit_limit_before = @account.accountable&.credit_limit
     super
     # Only apply provider settings once the account update succeeded; a failed
     # update renders :edit and must not persist the flag.
@@ -37,44 +36,18 @@ class CreditCardsController < ApplicationController
 
   private
     def update_enable_banking_settings
-      provider_account = @account.provider_account_for("EnableBankingAccount")
-      return unless provider_account.present?
-
       eb_params = params.permit(account: { enable_banking: [ :treat_balance_as_available_credit ] })
         .dig(:account, :enable_banking)
-      if eb_params&.key?(:treat_balance_as_available_credit)
-        provider_account.update!(
-          treat_balance_as_available_credit: ActiveModel::Type::Boolean.new.cast(eb_params[:treat_balance_as_available_credit])
-        )
+      return if eb_params.blank?
+
+      update_provider_setting(
+        provider_type: "EnableBankingAccount",
+        attribute: :treat_balance_as_available_credit,
+        value: ActiveModel::Type::Boolean.new.cast(eb_params[:treat_balance_as_available_credit])
+      ) do |provider_account|
+        # Re-sync so the balance is reinterpreted right away instead of on the next scheduled sync
+        provider_account.enable_banking_item.sync_later
       end
-
-      flag_changed = provider_account.saved_change_to_treat_balance_as_available_credit?
-      confirmed = provider_account.treat_balance_as_available_credit? && confirm_enable_banking_credit_limit!
-      limit_changed = provider_account.treat_balance_as_available_credit? && (
-        @account.accountable.reload.credit_limit != @credit_limit_before ||
-        @account.accountable.available_credit != @available_credit_before
-      )
-      # Re-sync so the balance is reinterpreted right away instead of on the next scheduled sync
-      provider_account.enable_banking_item.sync_later if flag_changed || limit_changed || confirmed
-    end
-
-    # Submitting a positive Credit limit is an explicit confirmation, even when
-    # the value did not change and the form saved no other change to lock.
-    def confirm_enable_banking_credit_limit!
-      submitted = params.dig(:account, :accountable_attributes, :credit_limit)
-      return false if submitted.blank? || submitted.to_d <= 0
-
-      card = @account.accountable
-      return false unless card
-
-      locks = (card.locked_attributes || {}).except("legacy_available_credit_unconfirmed")
-      had_unconfirmed = card.locked_attributes&.key?("legacy_available_credit_unconfirmed")
-      had_retained = card.provider_credit_limit.present?
-      new_locks = locks.merge("credit_limit" => Time.current.iso8601)
-      return false if new_locks == card.locked_attributes && !had_unconfirmed && !had_retained
-
-      card.update!(locked_attributes: new_locks, provider_credit_limit: nil)
-      had_unconfirmed || had_retained
     end
 
     # In available-credit mode the debt is read from the card's limit (its
@@ -93,10 +66,8 @@ class CreditCardsController < ApplicationController
       end
 
       flag_changed = provider_account.saved_change_to_treat_balance_as_available_credit?
-      limit_changed = provider_account.treat_balance_as_available_credit? && (
-        @account.accountable.reload.credit_limit != @credit_limit_before ||
-        @account.accountable.available_credit != @available_credit_before
-      )
+      limit_changed = provider_account.treat_balance_as_available_credit? &&
+        @account.accountable.reload.available_credit != @available_credit_before
       provider_account.lunchflow_item.sync_later if flag_changed || limit_changed
     end
 
