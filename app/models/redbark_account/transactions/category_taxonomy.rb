@@ -12,11 +12,8 @@
 # PERSONAL_CARE, RENT_AND_UTILITIES, SERVICES, TRANSFER_IN, TRANSFER_OUT, TRANSPORTATION,
 # TRAVEL.
 #
-# NOTE: these are Redbark API *v1* codes, and `category` is a v1 field. The v2 migration
-# (issue #4311) replaces it with `provider_category`, whose values are not these. An
-# unrecognised code falls through to the MCC table, so after a v2 switch this matcher would
-# quietly degrade to MCC-only rather than failing loudly. CategoryMatcherTest pins the v1
-# codes so that migration breaks a test instead.
+# API v1 sends these codes as `category` and v2 as `provider_category`, which can also be a
+# subcategory such as FOOD_AND_DRINK_GROCERIES: that takes its parent's group.
 #
 # Codes with no honest Sure equivalent are intentionally absent:
 #
@@ -71,6 +68,8 @@ module RedbarkAccount::Transactions::CategoryTaxonomy
   def category_group(category)
     return nil if category.blank?
 
-    RedbarkAccount::Transactions::CategoryTaxonomy::CATEGORY_GROUPS[category.to_s.upcase]
+    code = category.to_s.upcase
+    groups = RedbarkAccount::Transactions::CategoryTaxonomy::CATEGORY_GROUPS
+    groups[code] || groups.find { |parent, _group| code.start_with?("#{parent}_") }&.last
   end
 end

@@ -27,6 +27,12 @@ class Provider::RedbarkAdapterTest < ActiveSupport::TestCase
     assert_instance_of Provider::Redbark, provider
   end
 
+  test "builds the client for the configured API version" do
+    Rails.configuration.x.redbark.stubs(:api_version).returns("v2")
+
+    assert_instance_of Provider::Redbark::V2, Provider::RedbarkAdapter.build_provider(family: families(:dylan_family))
+  end
+
   test "returns nil without credentials" do
     assert_nil Provider::RedbarkAdapter.build_provider(family: families(:empty))
   end

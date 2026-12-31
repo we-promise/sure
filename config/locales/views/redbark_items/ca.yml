@@ -15,6 +15,7 @@ ca:
         one: '%{count} entitat'
         other: '%{count} entitats'
     errors:
+      accounts_not_recognised: "Redbark no ha retornat cap dels comptes que ja té aquesta connexió, de manera que no s'ha canviat res. Si heu substituït tots els vostres bancs a Redbark, elimineu aquesta connexió i torneu-la a afegir."
       provider_not_configured: El proveïdor Redbark no està configurat
     syncer:
       accounts_need_setup: "%{count} comptes necessiten configuració..."

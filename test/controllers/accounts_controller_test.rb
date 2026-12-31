@@ -35,6 +35,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.ml-auto.privacy-sensitive"
   end
 
+  test "index rejects JSON requests as not acceptable" do
+    get accounts_url, headers: { "Accept" => "application/json" }
+    assert_response :not_acceptable
+  end
+
   # Every provider but FinanceKit, which lists its accounts on its own, shows its
   # connections here through the query its adapter declares.
   test "index loads each provider's connections with its declared query" do

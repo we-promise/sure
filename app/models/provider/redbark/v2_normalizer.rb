@@ -67,7 +67,8 @@ module Provider::Redbark::V2Normalizer
       type: data[:type],
       institutionName: data.dig(:institution, :name),
       accountNumber: data[:account_number],
-      currency: data[:currency]&.upcase
+      currency: data[:currency]&.upcase,
+      accountStatus: data[:status]
     }
   end
 
@@ -95,6 +96,13 @@ module Provider::Redbark::V2Normalizer
       availableBalance: money(data[:available]),
       currency: (data[:currency] || data.dig(:current, :currency))&.upcase
     }
+  end
+
+  # Every other field is v1's under a snake_case name, nested ones included.
+  def account_details(data)
+    data.except(:object, :account, :livemode)
+      .deep_transform_keys { |key| key.to_s.camelize(:lower).to_sym }
+      .merge(accountId: decode_id(data[:account], "acct"))
   end
 
   def transaction(data)
