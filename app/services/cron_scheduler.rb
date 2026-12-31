@@ -21,8 +21,9 @@ class CronScheduler
     end
 
     # For a worker that started before the database. Nothing else applies the
-    # settings until they are saved again or the worker restarts.
-    def sync_when_database_is_up
+    # settings until they are saved again or the worker restarts. Any other error
+    # ends the retries and is passed to the block, since the caller can't rescue it.
+    def sync_when_database_is_up(&on_failure)
       Thread.new do
         sleep RETRY_INTERVAL
         Rails.application.executor.wrap { sync! }
@@ -31,6 +32,7 @@ class CronScheduler
         retry
       rescue => e
         Rails.logger.error("[#{name}] Failed to apply the schedule: #{e.message}")
+        Rails.application.executor.wrap { on_failure.call(e) } if on_failure
       end
     end
 

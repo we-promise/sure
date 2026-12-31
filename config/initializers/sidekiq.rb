@@ -91,7 +91,9 @@ Sidekiq.configure_server do |config|
     Rails.logger.info("[MarketDataScheduler] Initialized import_market_data cron job")
   rescue *CronScheduler::DATABASE_UNAVAILABLE => e
     Rails.logger.warn("[MarketDataScheduler] Database not available yet, will retry: #{e.message}")
-    MarketDataScheduler.sync_when_database_is_up
+    MarketDataScheduler.sync_when_database_is_up do |error|
+      MarketDataScheduler.capture_sync_failure(error, source: "Sidekiq startup")
+    end
   rescue => e
     Rails.logger.error("[MarketDataScheduler] Failed to initialize: #{e.message}")
     MarketDataScheduler.capture_sync_failure(e, source: "Sidekiq startup")

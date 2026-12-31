@@ -39,10 +39,19 @@ class CronSchedulerTest < ActiveSupport::TestCase
     assert AutoSyncScheduler.sync_when_database_is_up.join(5), "still retrying"
   end
 
-  test "sync_when_database_is_up gives up on other errors" do
+  test "sync_when_database_is_up gives up on other errors and reports them" do
+    MarketDataScheduler.stubs(:sleep)
+    MarketDataScheduler.expects(:sync!).once.raises(StandardError, "redis down")
+    reported = []
+
+    assert MarketDataScheduler.sync_when_database_is_up { |error| reported << error.message }.join(5), "still retrying"
+    assert_equal [ "redis down" ], reported
+  end
+
+  test "sync_when_database_is_up needs no failure handler" do
     AutoSyncScheduler.stubs(:sleep)
     AutoSyncScheduler.expects(:sync!).once.raises(StandardError, "redis down")
 
-    assert AutoSyncScheduler.sync_when_database_is_up.join(5), "still retrying"
+    assert_nothing_raised { assert AutoSyncScheduler.sync_when_database_is_up.join(5), "still retrying" }
   end
 end
