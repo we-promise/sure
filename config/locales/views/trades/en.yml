@@ -53,6 +53,10 @@ en:
     new:
       title: New transaction
     show:
+      asset_transfer_title: Asset transfer
+      asset_transfer_preview: Preview
+      asset_transfer_description: Review a transfer between your accounts. Linking does not carry cost basis.
+      asset_transfer_review: Review transfer
       additional: Additional
       amount_label: Amount
       buy: Buy

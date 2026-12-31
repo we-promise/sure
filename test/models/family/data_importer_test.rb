@@ -7,6 +7,93 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     @family = families(:empty)
   end
 
+  test "asset transfer decisions round trip in one file and in session chunks" do
+    source = families(:dylan_family)
+    out_trade = Trade.create!(security: securities(:aapl), qty: -17, price: 1, currency: "USD", investment_activity_label: "Transfer")
+    in_trade = Trade.create!(security: securities(:aapl), qty: 17, price: 1, currency: "USD", investment_activity_label: "Transfer")
+    out_entry = accounts(:investment).entries.create!(entryable: out_trade, name: "sent", amount: 0, currency: "USD", date: Date.current)
+    in_entry = accounts(:depository).entries.create!(entryable: in_trade, name: "received", amount: 0, currency: "USD", date: Date.current)
+    AssetTransferLink.confirm!(outgoing_entry: out_entry, incoming_entry: in_entry, user: users(:family_admin))
+    fresh_ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| fresh_ndjson = zip.read("all.ndjson") }
+    fresh_records = fresh_ndjson.lines.map { |line| JSON.parse(line) }.select do |record|
+      (record["type"] == "Account" && [ out_entry.account_id, in_entry.account_id ].include?(record.dig("data", "id"))) ||
+        (record["type"] == "Trade" && [ out_trade.id, in_trade.id ].include?(record.dig("data", "id"))) ||
+        record["type"] == "AssetTransferLink"
+    end
+    Family::DataImporter.new(@family, fresh_records.map(&:to_json).join("\n")).import!
+    fresh_link = AssetTransferLink.joins(outgoing_entry: :account).where(accounts: { family_id: @family.id }).sole
+    assert_not fresh_link.needs_review?
+    # Keep a stale decision too: it must not become confirmed again on restore.
+    out_trade.update!(qty: -18)
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+    records = ndjson.lines.map { |line| JSON.parse(line) }.select do |record|
+      (record["type"] == "Account" && [ out_entry.account_id, in_entry.account_id ].include?(record.dig("data", "id"))) ||
+        (record["type"] == "Trade" && [ out_trade.id, in_trade.id ].include?(record.dig("data", "id"))) ||
+        record["type"] == "AssetTransferLink"
+    end
+    assert records.find { |r| r["type"] == "AssetTransferLink" }.dig("data", "stale")
+    missing = records.deep_dup
+    missing.find { |r| r["type"] == "AssetTransferLink" }["data"]["incoming_trade_id"] = SecureRandom.uuid
+    assert_raises(Family::DataImporter::MissingReferenceError) do
+      Family::DataImporter.new(@family, missing.map(&:to_json).join("\n")).import!
+    end
+    wrong_account = records.deep_dup
+    wrong_account.find { |r| r["type"] == "AssetTransferLink" }["data"]["incoming_account_id"] = out_entry.account_id
+    assert_raises(Family::DataImporter::MissingReferenceError) do
+      Family::DataImporter.new(@family, wrong_account.map(&:to_json).join("\n")).import!
+    end
+
+    [ false, true ].each do |chunked|
+      target = Family.create!(name: "Asset links #{chunked}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      if chunked
+        session = target.import_sessions.create!(expected_chunks: records.size)
+        records.each_with_index do |record, index|
+          session.attach_chunk!(sequence: index + 1, content: record.to_json,
+            filename: "chunk.ndjson", content_type: "application/x-ndjson")
+        end
+        session.publish
+        assert session.reload.complete?, session.error_details.inspect
+        # A retry cannot create a duplicate or clear the review state.
+        Family::DataImporter.new(target, records.last.to_json, import_session: session).import!
+      else
+        Family::DataImporter.new(target, records.map(&:to_json).join("\n")).import!
+      end
+      links = AssetTransferLink.joins(outgoing_entry: :account).where(accounts: { family_id: target.id })
+      assert_equal 1, links.count
+      assert links.first.needs_review?
+      assert_equal(-18, links.first.outgoing_entry.trade.qty)
+    end
+  end
+
+  test "backup warns about an asset link whose entry is no longer a trade" do
+    out_trade = Trade.create!(security: securities(:aapl), qty: -8, price: 1, currency: "USD", investment_activity_label: "Transfer")
+    in_trade = Trade.create!(security: securities(:aapl), qty: 8, price: 1, currency: "USD", investment_activity_label: "Transfer")
+    out_entry = accounts(:investment).entries.create!(entryable: out_trade, name: "sent", amount: 0, currency: "USD", date: Date.current)
+    in_entry = accounts(:depository).entries.create!(entryable: in_trade, name: "received", amount: 0, currency: "USD", date: Date.current)
+    link = AssetTransferLink.confirm!(outgoing_entry: out_entry, incoming_entry: in_entry, user: users(:family_admin))
+    in_entry.update_columns(entryable_type: "Transaction")
+
+    Zip::File.open_buffer(Family::DataExporter.new(families(:dylan_family)).generate_export) do |zip|
+      assert_includes zip.read("export_warnings.txt"), link.id
+      assert_includes zip.read("export_warnings.txt"), "omitted"
+      refute zip.read("all.ndjson").lines.any? { |line| JSON.parse(line)["type"] == "AssetTransferLink" }
+    end
+
+    foreign_account = @family.accounts.create!(name: "Foreign", owner: users(:empty), accountable: Depository.new,
+      balance: 0, currency: "USD")
+    in_entry.update_columns(entryable_type: "Trade", account_id: foreign_account.id)
+    [ @family, families(:dylan_family) ].each do |family|
+      Zip::File.open_buffer(Family::DataExporter.new(family).generate_export) do |zip|
+        warning = zip.read("export_warnings.txt")
+        assert_includes warning, link.id
+        refute_includes warning, foreign_account.id
+        refute zip.read("all.ndjson").lines.any? { |line| JSON.parse(line)["type"] == "AssetTransferLink" }
+      end
+    end
+  end
+
   test "imports accounts with accountable data" do
     ndjson = build_ndjson([
       {

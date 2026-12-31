@@ -91,6 +91,13 @@
         <% end %>
       </div>
     <% end %>
+    <% if @asset_transfer_available %>
+      <% dialog.with_section(title: t(".asset_transfer_title")) do %>
+        <%= render DS::Pill.new(label: t(".asset_transfer_preview")) %>
+        <p class="text-secondary text-sm"><%= t(".asset_transfer_description") %></p>
+        <%= render DS::Link.new(text: t(".asset_transfer_review"), variant: "outline", href: new_trade_asset_transfer_link_path(@entry), frame: :modal) %>
+      <% end %>
+    <% end %>
     <% dialog.with_section(title: t(".additional")) do %>
       <div class="pb-4">
         <%= styled_form_with model: @entry,
