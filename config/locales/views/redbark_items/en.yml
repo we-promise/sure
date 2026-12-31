@@ -16,6 +16,7 @@ en:
         one: "%{count} institution"
         other: "%{count} institutions"
     errors:
+      accounts_not_recognised: "Redbark returned none of the accounts this connection already has, so nothing was changed. If you replaced all your banks in Redbark, remove this connection and add it again."
       provider_not_configured: "Redbark provider is not configured"
       unexpected_error: "An unexpected error occurred. Please try again later."
     syncer:

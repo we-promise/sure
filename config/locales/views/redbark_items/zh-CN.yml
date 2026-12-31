@@ -15,6 +15,7 @@ zh-CN:
         one: "%{count} 个机构"
         other: "%{count} 个机构"
     errors:
+      accounts_not_recognised: "Redbark 未返回此连接已有的任何账户，因此未做任何更改。如果您已在 Redbark 中更换了所有银行，请移除此连接后重新添加。"
       provider_not_configured: "尚未配置 Redbark 提供商"
       unexpected_error: "发生意外错误，请稍后再试。"
 

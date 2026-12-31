@@ -1897,6 +1897,90 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a provider's copy of an upcoming vest's tax is linked to it and changes nothing" do
+    account = accounts(:investment)
+    vest_date = 2.days.ago.to_date
+    vest = travel_to(10.days.ago) { create_vest(account, date: vest_date) }
+    tax = vest.vest_parts.find { |part| part.amount.positive? }
+    adapter = Account::ProviderImportAdapter.new(account)
+    booking = { amount: 300, currency: "USD", date: Date.current, name: "TAX WITHHELD", source: "plaid", investment_activity_label: "Transfer" }
+
+    # Synced twice, as each sync sends the transaction again.
+    assert_no_difference "account.entries.count" do
+      2.times { assert_equal tax, adapter.import_transaction(external_id: "plaid_tax", **booking) }
+    end
+
+    assert_equal "plaid_tax", tax.reload.external_id
+    assert_equal vest.date, tax.date
+    assert_equal "Taxes withheld", tax.name
+    assert_equal [ Trade::VestForm::TAX_LABEL, "standard" ], [ tax.transaction.investment_activity_label, tax.transaction.kind ]
+    assert_equal 2, adapter.skipped_entries.count { |skipped| skipped[:id] == tax.id }
+  end
+
+  test "a pending copy of a vest's tax is left out until it books" do
+    account = accounts(:investment)
+    vest = create_vest(account, date: Date.current)
+    tax = vest.vest_parts.find { |part| part.amount.positive? }
+    adapter = Account::ProviderImportAdapter.new(account)
+    booking = { amount: 300, currency: "USD", name: "TAX WITHHELD", source: "simplefin" }
+
+    assert_no_difference "account.entries.count" do
+      assert_equal tax, adapter.import_transaction(external_id: "tax_pending", date: Date.current, extra: { "simplefin" => { "pending" => true } }, **booking)
+      assert_nil tax.reload.external_id
+      assert_not tax.transaction.pending?
+
+      assert_equal tax, adapter.import_transaction(external_id: "tax_posted", date: 7.days.from_now.to_date, **booking)
+    end
+    assert_equal [ "tax_posted", vest.date, 300 ], [ tax.reload.external_id, tax.date, tax.amount ]
+  end
+
+  test "a vest's tax is matched within a week, by exact amount and currency" do
+    account = accounts(:investment)
+    tax = create_vest(account, date: Date.current).vest_parts.find { |part| part.amount.positive? }
+    adapter = Account::ProviderImportAdapter.new(account)
+    booking = { amount: 300, currency: "USD", date: Date.current, name: "OTHER", source: "simplefin" }
+
+    [ { date: 8.days.from_now.to_date }, { amount: 301 }, { currency: "EUR" } ].each_with_index do |other, index|
+      [ true, false ].each do |pending|
+        assert_difference "account.entries.count", 1, "#{other} pending=#{pending}" do
+          adapter.import_transaction(external_id: "other_#{index}_#{pending}", extra: { "simplefin" => { "pending" => pending } },
+            allow_heuristic_matching: true, **booking, **other)
+        end
+        account.entries.find_by!(external_id: "other_#{index}_#{pending}").destroy!
+      end
+    end
+    assert_nil tax.reload.external_id
+  end
+
+  test "a pending charge imported before its vest was recorded stays a charge of its own" do
+    account = accounts(:investment)
+    adapter = Account::ProviderImportAdapter.new(account)
+    booking = { external_id: "tax", amount: 300, currency: "USD", date: Date.current, name: "TAX WITHHELD", source: "simplefin" }
+    charge = adapter.import_transaction(extra: { "simplefin" => { "pending" => true } }, **booking)
+    tax = create_vest(account, date: Date.current).vest_parts.find { |part| part.amount.positive? }
+
+    assert_no_difference "account.entries.count" do
+      [ true, false ].each { |pending| assert_equal charge, adapter.import_transaction(extra: { "simplefin" => { "pending" => pending } }, **booking) }
+    end
+    assert_not charge.reload.transaction.pending?
+    assert_nil tax.reload.external_id
+  end
+
+  test "a provider's copy of a restored vest's tax changes nothing on it" do
+    account = accounts(:investment)
+    vest = create_vest(account, date: Date.current)
+    # A backup import saves a vest without the marks its form leaves.
+    Entry.where(id: [ vest.id, *vest.vest_parts.ids ]).update_all(user_modified: false, locked_attributes: {})
+    tax = vest.vest_parts.reload.find { |part| part.amount.positive? }
+
+    entry = Account::ProviderImportAdapter.new(account).import_transaction(
+      external_id: "plaid_tax", amount: 300, currency: "USD", date: Date.current, name: "TAX WITHHELD", source: "plaid", investment_activity_label: "Transfer"
+    )
+
+    assert_equal tax, entry
+    assert_equal [ "Taxes withheld", "standard" ], [ tax.reload.name, tax.transaction.kind ]
+  end
+
   # ============================================================================
   # Pending→Posted Transaction Reconciliation Tests
   # ============================================================================
@@ -3043,6 +3127,13 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
         source: "plaid",
         account_provider_id: account_provider.id
       )
+    end
+
+    # 100 shares at 10 with 30 withheld, so its one tax is 300.
+    def create_vest(account, date:)
+      form = Trade::VestForm.new(account: account, date: date, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
+      assert form.save, form.errors.full_messages.to_sentence
+      form.entry
     end
 
     # Locked and user-modified, the way TransactionsController#create leaves a

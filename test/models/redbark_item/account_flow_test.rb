@@ -4,18 +4,22 @@ require "test_helper"
 
 class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   setup do
+    # The stubs in this file are on the v2 client, so pin the version here:
+    # the tests must build it even when the boot ran with REDBARK_API_VERSION=v1.
+    Rails.configuration.x.redbark.stubs(:api_version).returns("v2")
     @item = redbark_items(:one)
+    @item.upsert_redbark_snapshot!({ "api_version" => "v2" })
     @savings = redbark_accounts(:savings_account)
     @flow = RedbarkItem::AccountFlow.new(family: @item.family, item: @item)
   end
 
   test "accounts on a brokerage connection are not offered, banking and unknown ones are" do
-    Provider::Redbark.any_instance.stubs(:list_connections).returns([
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).returns([
       { id: "conn_bank", category: "banking", institutionName: "Bank", institutionLogo: "https://example.com/bank.png" },
       { id: "conn_docs", category: "documents" },
       { id: "conn_broker", category: "brokerage" }
     ])
-    Provider::Redbark.any_instance.stubs(:list_accounts).returns([
+    Provider::Redbark::V2.any_instance.stubs(:list_accounts).returns([
       { id: "acc_bank", name: "Everyday", connectionId: "conn_bank", currency: "AUD" },
       { id: "acc_docs", name: "Statement", connectionId: "conn_docs", currency: "AUD" },
       { id: "acc_broker", name: "Shares", connectionId: "conn_broker", currency: "AUD" },
@@ -32,8 +36,8 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   # Without connections the brokerage filter cannot tell which accounts to
   # leave out, so nothing is listed, and nothing is cached for the next request.
   test "a failed connections fetch lists no accounts, caches none and is logged" do
-    Provider::Redbark.any_instance.stubs(:list_connections).raises(Provider::Redbark::ServerError.new("connections down", :server_error))
-    Provider::Redbark.any_instance.stubs(:list_accounts).returns([ { id: "acc_broker", name: "Shares", connectionId: "conn_broker", currency: "AUD" } ])
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).raises(Provider::Redbark::ServerError.new("connections down", :server_error))
+    Provider::Redbark::V2.any_instance.stubs(:list_accounts).returns([ { id: "acc_broker", name: "Shares", connectionId: "conn_broker", currency: "AUD" } ])
 
     with_memory_cache do
       result = assert_difference("DebugLogEntry.count", 1) { @flow.select_accounts_result(accountable_type: "Depository") }
@@ -48,8 +52,8 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   end
 
   test "a failed connections fetch in setup imports nothing and logs one entry" do
-    Provider::Redbark.any_instance.stubs(:list_connections).raises(Provider::Redbark::ServerError.new("connections down", :server_error))
-    Provider::Redbark.any_instance.stubs(:list_accounts).returns([ { id: "acc_broker", name: "Shares", connectionId: "conn_broker", currency: "AUD" } ])
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).raises(Provider::Redbark::ServerError.new("connections down", :server_error))
+    Provider::Redbark::V2.any_instance.stubs(:list_accounts).returns([ { id: "acc_broker", name: "Shares", connectionId: "conn_broker", currency: "AUD" } ])
 
     message = assert_no_difference("RedbarkAccount.count") do
       assert_difference("DebugLogEntry.count", 1) { @flow.import_accounts_with_user_facing_error }
@@ -59,8 +63,8 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   end
 
   test "a rejected API key while fetching connections still fails the listing" do
-    Provider::Redbark.any_instance.stubs(:list_connections).raises(Provider::Redbark::AuthenticationError.new("bad key", :unauthorized))
-    Provider::Redbark.any_instance.stubs(:list_accounts).returns([ { id: "acc_bank", name: "Everyday", connectionId: "conn_bank", currency: "AUD" } ])
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).raises(Provider::Redbark::AuthenticationError.new("bad key", :unauthorized))
+    Provider::Redbark::V2.any_instance.stubs(:list_accounts).returns([ { id: "acc_bank", name: "Everyday", connectionId: "conn_bank", currency: "AUD" } ])
 
     result = assert_difference("DebugLogEntry.count", 1) do
       with_memory_cache { @flow.select_accounts_result(accountable_type: "Depository") }
@@ -71,10 +75,10 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   end
 
   test "an account imported in setup keeps its connection's institution" do
-    Provider::Redbark.any_instance.stubs(:list_connections).returns([
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).returns([
       { id: "conn_bank", category: "banking", status: "active", institutionName: "Bank", institutionLogo: "https://example.com/bank.png" }
     ])
-    Provider::Redbark.any_instance.stubs(:list_accounts).returns([
+    Provider::Redbark::V2.any_instance.stubs(:list_accounts).returns([
       { id: "acc_new", name: "Everyday", connectionId: "conn_bank", currency: "AUD", type: "transaction", provider: "fiskil" }
     ])
 
@@ -87,8 +91,8 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
 
   test "a linked account is named as the import names it" do
     RedbarkItem.any_instance.stubs(:sync_later)
-    Provider::Redbark.any_instance.stubs(:list_connections).returns([])
-    Provider::Redbark.any_instance.stubs(:list_accounts).returns([
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).returns([])
+    Provider::Redbark::V2.any_instance.stubs(:list_accounts).returns([
       { id: "acc_named", name: "Everyday", institutionName: "Bank", connectionId: "conn_bank", currency: "AUD" }
     ])
 
@@ -103,8 +107,8 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   # under its institution alone.
   test "an account without a name is not linked, even with an institution" do
     RedbarkItem.any_instance.expects(:sync_later).never
-    Provider::Redbark.any_instance.stubs(:list_connections).returns([])
-    Provider::Redbark.any_instance.stubs(:list_accounts).returns([
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).returns([])
+    Provider::Redbark::V2.any_instance.stubs(:list_accounts).returns([
       { id: "acc_nameless", name: "", institutionName: "Bank", connectionId: "conn_bank", currency: "AUD" }
     ])
 
@@ -157,7 +161,7 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   end
 
   test "a rejected API key while fetching accounts in setup asks for new credentials" do
-    Provider::Redbark.any_instance.stubs(:list_connections).raises(Provider::Redbark::AuthenticationError.new("bad key", :unauthorized))
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).raises(Provider::Redbark::AuthenticationError.new("bad key", :unauthorized))
 
     message = @flow.import_accounts_with_user_facing_error
 
@@ -166,7 +170,7 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   end
 
   test "a server error while fetching accounts leaves the connection's status alone" do
-    Provider::Redbark.any_instance.stubs(:list_connections).raises(Provider::Redbark::ServerError.new("connections down", :server_error))
+    Provider::Redbark::V2.any_instance.stubs(:list_connections).raises(Provider::Redbark::ServerError.new("connections down", :server_error))
 
     @flow.import_accounts_with_user_facing_error
 
