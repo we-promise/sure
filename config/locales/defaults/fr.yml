@@ -171,7 +171,9 @@ fr:
   mcp:
     errors:
       insufficient_scope: "Supprimez puis ajoutez à nouveau ce connecteur pour rétablir l’accès à MCP. S’il prend déjà en charge mcp:read_write, vous pouvez plutôt le réautoriser avec cette portée."
+      mcp_access_required: "Ce jeton ne permet pas l’accès à MCP. Autorisez à nouveau avec une portée MCP ou ajoutez de nouveau ce connecteur."
       invalid_session_id: Identifiant de session MCP invalide
+      missing_exchange_rate: "Aucun taux de change stocké ne permet de convertir %{from_currency} en %{to_currency} pour le %{date}."
       unsupported_protocol_version: 'Version du protocole MCP non prise en charge : %{version}'
   number:
     currency:

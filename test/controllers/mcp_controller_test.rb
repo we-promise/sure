@@ -25,7 +25,9 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_equal "unauthorized", JSON.parse(response.body)["error"]
     assert response.headers["WWW-Authenticate"].present?, "Must include WWW-Authenticate header"
     assert_includes response.headers["WWW-Authenticate"], "oauth-protected-resource/mcp"
-    assert_includes response.headers["WWW-Authenticate"], "scope=\"mcp:read_write\""
+    # RFC 6750 §3 scope hint, per the MCP authorization spec's Scope Selection
+    # Strategy: tells a client the least-privilege scope to request first.
+    assert_includes response.headers["WWW-Authenticate"], 'scope="mcp:read"'
   end
 
   test "returns 401 with wrong token" do
@@ -59,9 +61,9 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "authenticates a token issued to a dynamically registered MCP client" do
+  test "authenticates a token issued to a dynamically registered MCP client (default read scope)" do
     app = register_mcp_client
-    token = authorize_mcp_client(app, expected_scope: "mcp:read_write")
+    token = authorize_mcp_client(app, expected_scope: "mcp:read")
 
     post "/mcp", params: jsonrpc_request("initialize").to_json,
          headers: mcp_headers(token)
@@ -70,16 +72,56 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_mcp_initialize_response(JSON.parse(response.body)["result"])
   end
 
-  test "dynamically registered MCP token cannot access JSON API" do
-    app = register_mcp_client
-    token = authorize_mcp_client(app, expected_scope: "mcp:read_write")
+  test "neither OAuth MCP scope grants REST API access" do
+    %w[mcp:read mcp:read_write].each do |scope|
+      app = register_mcp_client(scope: scope)
+      token = authorize_mcp_client(app, expected_scope: scope)
 
-    assert_no_difference "User.count" do
-      delete "/api/v1/users/me", headers: { "Authorization" => "Bearer #{token}" }
+      get "/api/v1/accounts", headers: { "Authorization" => "Bearer #{token}" }
+
+      assert_response :unauthorized
     end
+  end
 
+  test "an existing MCP writer can reauthorize with the narrower scope from the challenge and refresh it" do
+    app = Doorkeeper::Application.create!(
+      name: "Existing MCP Client",
+      redirect_uri: "https://claude.ai/callback",
+      confidential: false,
+      scopes: "mcp:read_write"
+    )
+
+    post "/mcp", params: jsonrpc_request("initialize").to_json,
+         headers: { "Content-Type" => "application/json" }
     assert_response :unauthorized
-    assert_equal "unauthorized", JSON.parse(response.body)["error"]
+    advertised_scope = response.headers.fetch("WWW-Authenticate")[/scope="([^"]+)"/, 1]
+    token = authorize_mcp_client(app, expected_scope: "mcp:read", scope: advertised_scope)
+    refresh_token = response.parsed_body.fetch("refresh_token")
+
+    post "/mcp", params: jsonrpc_request("tools/list").to_json, headers: mcp_headers(token)
+    assert_response :ok
+    assert_not_includes response.parsed_body.dig("result", "tools").pluck("name"), "update_transaction"
+    assert_equal "mcp:read_write", app.reload.scopes.to_s
+
+    post "/oauth/token", params: { grant_type: "refresh_token", client_id: app.uid, refresh_token: refresh_token }
+    assert_response :ok
+    assert_equal "mcp:read", response.parsed_body.fetch("scope")
+  end
+
+  test "a mixed scope registration defaults to read and only grants write on an explicit authorization" do
+    app = register_mcp_client(scope: "mcp:read mcp:read_write")
+    authorize_mcp_client(app, expected_scope: "mcp:read")
+    token = authorize_mcp_client(app, expected_scope: "mcp:read_write", scope: "mcp:read_write")
+
+    post "/mcp", params: jsonrpc_request("tools/list").to_json, headers: mcp_headers(token)
+    assert_response :ok
+    assert_includes response.parsed_body.dig("result", "tools").pluck("name"), "update_transaction"
+  end
+
+  test "malformed registration scope cannot grant write even when authorization omits scope" do
+    app = register_mcp_client(scope: { "mcp:read_write" => false })
+    assert_equal "mcp:read", app.scopes.to_s
+    authorize_mcp_client(app, expected_scope: "mcp:read")
   end
 
   test "an unchanged API registration can reauthorize but cannot regain MCP access at the cutoff" do
@@ -98,7 +140,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   test "a legacy connector can re-register and authorize at the cutoff" do
     travel_to @deadline do
       app = register_mcp_client
-      token = authorize_mcp_client(app, expected_scope: "mcp:read_write")
+      token = authorize_mcp_client(app, expected_scope: "mcp:read")
 
       post "/mcp", params: jsonrpc_request("initialize").to_json,
            headers: mcp_headers(token)
@@ -168,7 +210,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
         assert_response :forbidden
         assert_equal "insufficient_scope", JSON.parse(response.body)["error"]
-        assert_includes response.headers["WWW-Authenticate"], 'scope="mcp:read_write"'
+        assert_includes response.headers["WWW-Authenticate"], 'scope="mcp:read"'
       end
     end
   end
@@ -215,7 +257,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_nil query["code"]
   end
 
-  test "MCP consent screen describes the permission being granted" do
+  test "MCP consent screen describes the default read-only permission" do
     app = register_mcp_client
     sign_in(@user)
 
@@ -228,11 +270,11 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_response :ok
-    assert_select "li span", text: "Read and modify your financial data through MCP"
-    assert_select 'input[name=scope][value="mcp:read_write"]'
+    assert_select "li span", text: "Read your financial data through MCP"
+    assert_select 'input[name=scope][value="mcp:read"]'
   end
 
-  test "returns 403 with the required scope for a valid read-only token" do
+  test "a valid API read token does not gain access to MCP" do
     app = Doorkeeper::Application.create!(
       name: "Test MCP Client #{SecureRandom.hex(4)}",
       redirect_uri: "https://claude.ai/callback",
@@ -251,11 +293,11 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
     body = JSON.parse(response.body)
     assert_equal "insufficient_scope", body["error"]
-    assert_equal "mcp:read_write", body["scope"]
-    assert_equal "Remove and re-add this connector to restore MCP access. If it already supports mcp:read_write, you can reauthorize it with that scope instead.", body["error_description"]
+    assert_equal "mcp:read", body["scope"]
+    assert_equal "This token lacks MCP access. Reauthorize with an MCP scope or re-add this connector.", body["error_description"]
     challenge = response.headers["WWW-Authenticate"]
     assert_includes challenge, 'error="insufficient_scope"'
-    assert_includes challenge, 'scope="mcp:read_write"'
+    assert_includes challenge, 'scope="mcp:read"'
     assert_includes challenge, "oauth-protected-resource/mcp"
   end
 
@@ -265,7 +307,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       redirect_uri: "https://claude.ai/callback",
       confidential: false
     )
-    %w[mcp:read_write read read_write].each do |scope|
+    %w[mcp:read mcp:read_write read read_write].each do |scope|
       token = Doorkeeper::AccessToken.create!( # pipelock:ignore
         application: app,
         resource_owner_id: @user.id,
@@ -397,6 +439,497 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # -- Read-only access mode --
+
+  test "MCP_API_TOKEN keeps read-write behavior when MCP_READ_ONLY and MCP_API_TOKEN_SCOPE are unset" do
+    with_mcp_env do
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(@token)
+
+      assert_response :ok
+      tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+      assert_includes tool_names, "update_transaction"
+      assert_includes tool_names, "update_budget"
+    end
+  end
+
+  WRITE_TOOL_NAMES = %w[
+    import_bank_statement create_goal create_tag update_tag create_category
+    update_category update_transaction update_budget upload_account_statement
+    record_valuation create_bill update_bill record_bill_payment
+  ].freeze
+
+  # -- OAuth scope: mcp:read --
+
+  test "OAuth read scope authenticates and exposes only read tools" do
+    token = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+
+    post "/mcp", params: jsonrpc_request("tools/list").to_json,
+         headers: mcp_headers(token.token)
+
+    assert_response :ok
+    tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+
+    assert_includes tool_names, "get_transactions"
+    assert_includes tool_names, "get_accounts"
+    assert_includes tool_names, "get_categories"
+    WRITE_TOOL_NAMES.each { |name| assert_not_includes tool_names, name }
+  end
+
+  test "OAuth read scope exposes exactly the approved tools even with preview features enabled" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    token = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+
+    post "/mcp", params: jsonrpc_request("tools/list").to_json,
+         headers: mcp_headers(token.token)
+
+    assert_response :ok
+    tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+
+    expected = %w[
+      get_account_statement get_accounts get_balance_sheet get_bill_audit get_bill_details
+      get_bills get_categories get_holdings get_income_statement get_insights get_merchants
+      get_paycheck_plan get_recurring_transactions get_rule_options get_rules get_statement_coverage
+      get_tags get_transactions get_transfer_match_candidates get_uncategorized_transactions
+      get_valuations list_account_statements preview_rule
+    ]
+    assert_equal expected.sort, tool_names.sort
+  end
+
+  test "OAuth read scope can inspect uncategorized transactions and transfer candidates without changing entries" do
+    outflow = create_transaction(account: accounts(:depository), amount: 87).transaction
+    inflow = create_transaction(account: accounts(:connected), amount: -87).transaction
+    token = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+    headers = mcp_headers(token.plaintext_token)
+
+    assert_no_changes -> { [ outflow.reload.attributes, inflow.reload.attributes, Transfer.count, Entry.count ] } do
+      post "/mcp", params: jsonrpc_request("tools/call", { name: "get_uncategorized_transactions" }).to_json, headers: headers
+      assert_response :ok
+      report = response.parsed_body.fetch("result")
+      assert_not report["isError"]
+      assert_operator JSON.parse(report.dig("content", 0, "text")).dig("summary", "transaction_count"), :>=, 2
+
+      post "/mcp", params: jsonrpc_request("tools/call", {
+        name: "get_transfer_match_candidates", arguments: { transaction_id: outflow.id }
+      }).to_json, headers: headers
+      assert_response :ok
+      result = response.parsed_body.fetch("result")
+      assert_not result["isError"]
+      assert_includes JSON.parse(result.dig("content", 0, "text")).fetch("candidates").pluck("transaction_id"), inflow.id
+    end
+  end
+
+  test "tools/call refuses a write tool by exact name for an OAuth read-scope token, identically to an unknown tool" do
+    token = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+    transaction = transactions(:one)
+    original_category_id = transaction.category_id
+
+    post "/mcp", params: jsonrpc_request("tools/call", {
+      name: "update_transaction",
+      arguments: { id: transaction.id, notes: "should never be written" }
+    }, id: 55).to_json, headers: mcp_headers(token.token)
+
+    assert_response :ok
+    body = JSON.parse(response.body)
+    assert_equal(-32602, body["error"]["code"])
+    assert_includes body["error"]["message"], "Unknown tool: update_transaction"
+
+    post "/mcp", params: jsonrpc_request("tools/call", {
+      name: "nonexistent_tool",
+      arguments: {}
+    }, id: 56).to_json, headers: mcp_headers(token.token)
+
+    unknown_tool_body = JSON.parse(response.body)
+    assert_equal body["error"]["message"].sub("update_transaction", "nonexistent_tool"), unknown_tool_body["error"]["message"],
+      "A hidden write tool and a genuinely unknown tool must be indistinguishable"
+
+    transaction.reload
+    assert_equal original_category_id, transaction.category_id
+    assert_not_equal "should never be written", transaction.entry.notes
+  end
+
+  test "read-only MCP financial tools use stored rates and report missing rates without fetching" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    accounts(:depository).update!(currency: "EUR")
+    accounts(:investment).update!(currency: "EUR")
+    holdings(:one).update!(currency: "EUR")
+
+    payday = Date.current + 3.days
+    income = @user.family.recurring_transactions.create!(
+      name: "Payday", account: accounts(:connected), currency: "USD", amount: -2000,
+      bill_type: "income", manual: true, status: "active", expected_day_of_month: payday.day,
+      last_occurrence_date: 1.month.ago.to_date, next_expected_date: payday
+    )
+    income.recurring_occurrences.destroy_all
+    income.recurring_occurrences.create!(
+      family: @user.family, original_due_on: payday, due_on: payday,
+      currency: "USD", expected_amount: 2000, status: "scheduled"
+    )
+
+    token = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+    headers = mcp_headers(token.token)
+    tools = {
+      "get_holdings" => { page: 1, accounts: [ accounts(:investment).name ] },
+      "get_balance_sheet" => { start_date: Date.current.iso8601, end_date: Date.current.iso8601 },
+      "get_paycheck_plan" => {}
+    }
+
+    post "/mcp", params: jsonrpc_request("tools/list").to_json, headers: headers
+    assert_response :ok
+    listed = response.parsed_body.dig("result", "tools").pluck("name")
+    assert_empty tools.keys - listed
+
+    ExchangeRate.expects(:provider).never
+    ExchangeRate::BalanceRefresh.expects(:enqueue).never
+    assert_no_difference [ "ExchangeRate.count", "ExchangeRatePair.count" ] do
+      tools.each do |name, arguments|
+        post "/mcp", params: jsonrpc_request("tools/call", { name: name, arguments: arguments }).to_json, headers: headers
+        assert_response :ok
+        result = response.parsed_body.fetch("result")
+        assert result["isError"], "#{name} must not present unconverted amounts as valid"
+        error = JSON.parse(result.dig("content", 0, "text"))
+        assert_equal "missing_exchange_rate", error["error"]
+        assert_equal "EUR", error["from_currency"]
+        assert_equal "USD", error["to_currency"]
+        assert_equal "No stored exchange rate is available from EUR to USD for #{Date.current.iso8601}.", error["message"]
+      end
+    end
+
+    # An older stored rate must work without attempting to refresh it.
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 2.weeks.ago.to_date, rate: 2)
+    assert_no_difference [ "ExchangeRate.count", "ExchangeRatePair.count" ] do
+      results = tools.to_h do |name, arguments|
+        post "/mcp", params: jsonrpc_request("tools/call", { name: name, arguments: arguments }).to_json, headers: headers
+        assert_response :ok
+        result = response.parsed_body.fetch("result")
+        assert_not result["isError"], "#{name}: #{result.inspect}"
+        [ name, JSON.parse(result.dig("content", 0, "text")) ]
+      end
+
+      assert_equal "$4,300.00", results.dig("get_holdings", "total_value")
+      assert_equal "$613,550.00", results.dig("get_balance_sheet", "assets", "current")
+      bridge = results.dig("get_paycheck_plan", "periods").find { |period| period["bridge"] }
+      assert_equal "$15,000.00", bridge["cash_on_hand"]
+    end
+  end
+
+  test "the global read-only switch blocks rate fetches even for an MCP write token" do
+    accounts(:investment).update!(currency: "EUR")
+    holdings(:one).update!(currency: "EUR")
+    token = create_oauth_token(scope: "mcp:read_write") # pipelock:ignore
+    headers = mcp_headers(token.token)
+    request = jsonrpc_request("tools/call", {
+      name: "get_holdings", arguments: { page: 1, accounts: [ accounts(:investment).name ] }
+    }).to_json
+
+    provider = mock("exchange rate provider")
+    ExchangeRate.stubs(:provider).returns(provider)
+    ExchangeRate.stubs(:fallback_provider?).returns(false)
+    quote = OpenStruct.new(from: "EUR", to: "USD", date: Date.current, rate: 2)
+    provider.expects(:fetch_exchange_rate).with(from: "EUR", to: "USD", date: Date.current).once
+      .returns(Provider::Response.new(success?: true, data: quote, error: nil))
+    ExchangeRate::BalanceRefresh.expects(:enqueue).once
+
+    with_env_overrides("MCP_READ_ONLY" => "true") do
+      assert_no_difference "ExchangeRate.count" do
+        post "/mcp", params: request, headers: headers
+        assert_response :ok
+        result = response.parsed_body.fetch("result")
+        assert result["isError"]
+        assert_equal "missing_exchange_rate", JSON.parse(result.dig("content", 0, "text"))["error"]
+      end
+    end
+
+    assert_difference "ExchangeRate.count", 1 do
+      post "/mcp", params: request, headers: headers
+      assert_response :ok
+      result = response.parsed_body.fetch("result")
+      assert_not result["isError"]
+      assert_equal "$4,300.00", JSON.parse(result.dig("content", 0, "text"))["total_value"]
+    end
+  end
+
+  test "tools/call executes a read tool normally for an OAuth read-scope token" do
+    token = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+
+    post "/mcp", params: jsonrpc_request("tools/call", {
+      name: "get_accounts",
+      arguments: {}
+    }).to_json, headers: mcp_headers(token.token)
+
+    assert_response :ok
+    result = JSON.parse(response.body)["result"]
+    assert_not result["isError"]
+    inner = JSON.parse(result["content"][0]["text"])
+    assert inner.key?("accounts")
+  end
+
+  # get_budget reads like the other Get* tools but is deliberately excluded
+  # from the read-only allowlist: its default (current-month) path calls
+  # Budget.find_or_bootstrap, which creates a Budget row on first access. A
+  # read-scoped credential must not be able to trigger that via tools/list
+  # or tools/call, and must not be able to create the month's budget as a
+  # side effect of an unrelated family gaining a first budget this month.
+  test "get_budget is not exposed to an OAuth read-scope token, and cannot be called" do
+    token = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+
+    post "/mcp", params: jsonrpc_request("tools/list").to_json,
+         headers: mcp_headers(token.token)
+    assert_response :ok
+    tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+    assert_not_includes tool_names, "get_budget"
+
+    assert_no_difference "Budget.count" do
+      post "/mcp", params: jsonrpc_request("tools/call", {
+        name: "get_budget",
+        arguments: {}
+      }, id: 61).to_json, headers: mcp_headers(token.token)
+
+      assert_response :ok
+      body = JSON.parse(response.body)
+      assert_equal(-32602, body["error"]["code"])
+      assert_includes body["error"]["message"], "Unknown tool: get_budget"
+    end
+  end
+
+  test "OAuth read_write scope keeps the full MCP surface available" do
+    token = create_oauth_token(scope: "mcp:read_write") # pipelock:ignore
+
+    post "/mcp", params: jsonrpc_request("tools/list").to_json,
+         headers: mcp_headers(token.token)
+
+    assert_response :ok
+    tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+    assert_includes tool_names, "update_transaction"
+    assert_includes tool_names, "update_budget"
+  end
+
+  # -- MCP_API_TOKEN_SCOPE (static token, same read/read_write levels as OAuth) --
+
+  test "MCP_API_TOKEN_SCOPE=read restricts the static token to read-only tools" do
+    with_env_overrides("MCP_API_TOKEN" => @token, "MCP_USER_EMAIL" => @user.email, "MCP_API_TOKEN_SCOPE" => "read") do # pipelock:ignore
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(@token)
+
+      assert_response :ok
+      tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+      assert_includes tool_names, "get_accounts"
+      WRITE_TOOL_NAMES.each { |name| assert_not_includes tool_names, name }
+    end
+  end
+
+  test "MCP_API_TOKEN_SCOPE=read_write matches the historical default" do
+    with_env_overrides("MCP_API_TOKEN" => @token, "MCP_USER_EMAIL" => @user.email, "MCP_API_TOKEN_SCOPE" => "read_write") do # pipelock:ignore
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(@token)
+
+      assert_response :ok
+      tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+      assert_includes tool_names, "update_transaction"
+    end
+  end
+
+  test "an invalid MCP_API_TOKEN_SCOPE fails authentication instead of defaulting to read_write" do
+    with_env_overrides("MCP_API_TOKEN" => @token, "MCP_USER_EMAIL" => @user.email, "MCP_API_TOKEN_SCOPE" => "admin") do # pipelock:ignore
+      Rails.logger.expects(:warn).with(regexp_matches(/MCP_API_TOKEN_SCOPE/)).once
+
+      post "/mcp", params: jsonrpc_request("initialize").to_json,
+           headers: mcp_headers(@token)
+
+      assert_response :unauthorized
+    end
+  end
+
+  # -- Global kill switch --
+
+  test "MCP_READ_ONLY=true blocks write tools even for the historical MCP_API_TOKEN" do
+    with_mcp_env do
+      with_env_overrides("MCP_READ_ONLY" => "true") do
+        post "/mcp", params: jsonrpc_request("tools/list").to_json,
+             headers: mcp_headers(@token)
+
+        assert_response :ok
+        tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+        WRITE_TOOL_NAMES.each { |name| assert_not_includes tool_names, name }
+
+        post "/mcp", params: jsonrpc_request("tools/call", {
+          name: "update_budget",
+          arguments: { budgeted_spending: 1 }
+        }, id: 57).to_json, headers: mcp_headers(@token)
+
+        body = JSON.parse(response.body)
+        assert_equal(-32602, body["error"]["code"])
+      end
+    end
+  end
+
+  test "MCP_READ_ONLY=true also restricts an OAuth read_write connection" do
+    token = create_oauth_token(scope: "mcp:read_write") # pipelock:ignore
+
+    with_env_overrides("MCP_READ_ONLY" => "true") do
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(token.token)
+
+      assert_response :ok
+      tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+      WRITE_TOOL_NAMES.each { |name| assert_not_includes tool_names, name }
+    end
+  end
+
+  # Black-box adversarial test: the full public HTTP surface only, no
+  # internal helpers — registration, authorization-code + PKCE, token
+  # issuance, tools/list, then a direct tools/call on a write tool's exact
+  # name that tools/list never advertised. A client that already knows (or
+  # guesses) a hidden tool's name must still be unable to run it, and the
+  # database must show no trace of the attempt.
+  test "adversarial: a client that never asked for read_write cannot reach a write tool by name" do
+    with_mcp_cache do
+      post "/register",
+        params: {
+          client_name: "Adversarial Client",
+          redirect_uris: [ "https://claude.ai/callback" ]
+          # No "scope" — least privilege by default gives this client "read".
+        }.to_json,
+        headers: { "Content-Type" => "application/json" }
+      assert_response :created
+      app = Doorkeeper::Application.find_by!(uid: JSON.parse(response.body)["client_id"])
+      assert_equal "mcp:read", app.scopes.to_s
+
+      sign_in(@user)
+      verifier = SecureRandom.urlsafe_base64(64)
+      challenge = Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false)
+
+      post "/oauth/authorize", params: {
+        client_id: app.uid,
+        redirect_uri: app.redirect_uri,
+        response_type: "code",
+        code_challenge: challenge,
+        code_challenge_method: "S256"
+      }
+      code = Rack::Utils.parse_query(URI.parse(response.location).query)["code"]
+
+      post "/oauth/token", params: {
+        grant_type: "authorization_code",
+        client_id: app.uid,
+        redirect_uri: app.redirect_uri,
+        code: code,
+        code_verifier: verifier
+      }
+      access_token = JSON.parse(response.body)["access_token"]
+      assert access_token.present?
+
+      post "/mcp", params: jsonrpc_request("initialize").to_json,
+           headers: mcp_headers(access_token)
+      assert_response :ok
+      session_id = JSON.parse(response.body).dig("result", "sessionId")
+
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(access_token).merge("Mcp-Session-Id" => session_id)
+      assert_response :ok
+      advertised_tools = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+      assert_not_includes advertised_tools, "update_transaction"
+
+      transaction = transactions(:one)
+      assert_no_changes -> { [ transaction.reload.category_id, transaction.entry.notes ] } do
+        post "/mcp", params: jsonrpc_request("tools/call", {
+          name: "update_transaction",
+          arguments: { id: transaction.id, notes: "planted by an adversarial client" }
+        }, id: 900).to_json, headers: mcp_headers(access_token).merge("Mcp-Session-Id" => session_id)
+      end
+
+      assert_response :ok
+      body = JSON.parse(response.body)
+      assert_equal(-32602, body["error"]["code"])
+      assert_includes body["error"]["message"], "Unknown tool: update_transaction"
+    end
+  end
+
+  # -- Session privilege preservation --
+
+  test "renewing an OAuth read-only session preserves its cap even when reused with a write token" do
+    with_mcp_cache do
+      reader = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+      writer = create_oauth_token(scope: "mcp:read_write") # pipelock:ignore
+      post "/mcp", params: jsonrpc_request("initialize").to_json, headers: mcp_headers(reader.plaintext_token)
+      assert_response :ok
+      session_id = response.headers.fetch("Mcp-Session-Id")
+
+      [ reader, writer ].each do |token|
+        travel 20.hours
+        post "/mcp", params: jsonrpc_request("tools/list").to_json,
+             headers: mcp_headers(token.plaintext_token).merge("Mcp-Session-Id" => session_id)
+        assert_response :ok
+        assert_not_includes response.parsed_body.dig("result", "tools").pluck("name"), "update_transaction"
+      end
+
+      post "/mcp", params: jsonrpc_request("tools/call", {
+        name: "update_transaction", arguments: { id: transactions(:one).id }
+      }).to_json, headers: mcp_headers(writer.plaintext_token).merge("Mcp-Session-Id" => session_id)
+      assert_response :ok
+      assert_equal(-32602, response.parsed_body.dig("error", "code"))
+    end
+  end
+
+  test "a session minted with an OAuth read_write token keeps write tools available on reuse" do
+    with_mcp_cache do
+      token = create_oauth_token(scope: "mcp:read_write") # pipelock:ignore
+
+      post "/mcp", params: jsonrpc_request("initialize").to_json,
+           headers: mcp_headers(token.token)
+      assert_response :ok
+      session_id = response.headers["Mcp-Session-Id"]
+
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(token.token).merge(
+             "Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION,
+             "Mcp-Session-Id" => session_id
+           )
+
+      assert_response :ok
+      tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+      assert_includes tool_names, "update_transaction"
+    end
+  end
+
+  test "an ambiguous access_mode in a cached session never grants more than the current credential already has" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = SecureRandom.uuid
+        Rails.cache.write("mcp:session:#{session_id}", { user_id: @user.id, access_mode: "not_a_real_mode" }, expires_in: 1.day)
+        readonly_token = create_oauth_token(scope: "mcp:read") # pipelock:ignore
+
+        post "/mcp", params: jsonrpc_request("tools/list").to_json,
+             headers: mcp_headers(readonly_token.token).merge(
+               "Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION,
+               "Mcp-Session-Id" => session_id
+             )
+
+        assert_response :ok
+        tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+        WRITE_TOOL_NAMES.each { |name| assert_not_includes tool_names, name }
+      end
+    end
+  end
+
+  test "a legacy cache entry storing a bare user id is still accepted, at its historical read-write level" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = SecureRandom.uuid
+        Rails.cache.write("mcp:session:#{session_id}", @user.id, expires_in: 1.day)
+
+        post "/mcp", params: jsonrpc_request("tools/list").to_json,
+             headers: mcp_headers(@token).merge(
+               "Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION,
+               "Mcp-Session-Id" => session_id
+             )
+
+        assert_response :ok
+        tool_names = JSON.parse(response.body)["result"]["tools"].map { |t| t["name"] }
+        assert_includes tool_names, "update_transaction", "legacy sessions predate read-only tokens and were always read-write"
+      end
+    end
+  end
+
   # -- JSON-RPC protocol --
 
   test "returns parse error for invalid JSON" do
@@ -423,6 +956,29 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an explicit null id is rejected rather than executed" do
+    with_mcp_env do
+      transaction = transactions(:one)
+      original_category_id = transaction.category_id
+
+      # "id" is present (so this is not a notification) but null (not a
+      # usable request id either) -- must not dispatch update_transaction.
+      post "/mcp", params: {
+        jsonrpc: "2.0", id: nil, method: "tools/call",
+        params: { name: "update_transaction", arguments: { id: transaction.id, notes: "should never be written" } }
+      }.to_json, headers: mcp_headers(@token)
+
+      assert_response :ok
+      body = JSON.parse(response.body)
+      assert_nil body["id"]
+      assert_equal(-32600, body["error"]["code"])
+
+      transaction.reload
+      assert_equal original_category_id, transaction.category_id
+      assert_not_equal "should never be written", transaction.entry.notes
+    end
+  end
+
   test "returns method not found for unknown method with request id preserved" do
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("unknown/method", {}, id: 77).to_json,
@@ -437,6 +993,10 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   end
 
   # -- Notifications (requests without id) --
+  #
+  # MCP Streamable HTTP: a notification (no "id") gets 202 Accepted with an
+  # empty body, not 204 — the historical initialize / notifications/initialized
+  # workflow still works, only the status code changed.
 
   test "notifications are accepted with 202 and no body, as MCP's Streamable HTTP transport requires" do
     with_mcp_env do
@@ -642,6 +1202,50 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "positional (array-valued) JSON-RPC params degrade to no named params instead of crashing" do
+    with_mcp_env do
+      # JSON-RPC 2.0 allows "params" to be an Array; nothing Sure implements
+      # uses positional params, but tools/list needs none, so this must not
+      # 500 on Array#dig receiving a String key.
+      post "/mcp", params: { jsonrpc: "2.0", id: 70, method: "tools/list", params: [] }.to_json,
+           headers: mcp_headers(@token)
+
+      assert_response :ok
+      body = JSON.parse(response.body)
+      assert_equal 70, body["id"]
+      assert_kind_of Array, body["result"]["tools"]
+    end
+  end
+
+  test "legacy 2025-03-26 workflow is unchanged: initialize, notifications/initialized, tools/list, tools/call" do
+    with_mcp_cache do
+      with_mcp_env do
+        post "/mcp", params: jsonrpc_request("initialize", { protocolVersion: "2025-03-26" }).to_json,
+             headers: mcp_headers(@token)
+        assert_response :ok
+        session_id = JSON.parse(response.body).dig("result", "sessionId")
+
+        post "/mcp", params: jsonrpc_notification("notifications/initialized").to_json,
+             headers: mcp_headers(@token).merge("Mcp-Protocol-Version" => "2025-03-26", "Mcp-Session-Id" => session_id)
+        assert_response :accepted
+        assert response.body.blank?
+
+        post "/mcp", params: jsonrpc_request("tools/list").to_json,
+             headers: mcp_headers(@token).merge("Mcp-Protocol-Version" => "2025-03-26", "Mcp-Session-Id" => session_id)
+        assert_response :ok
+        tools_result = JSON.parse(response.body)["result"]
+        assert_not tools_result.key?("resultType"), "legacy dialect must not gain resultType"
+        assert_kind_of Array, tools_result["tools"]
+
+        post "/mcp", params: jsonrpc_request("tools/call", { name: "get_balance_sheet", arguments: {} }).to_json,
+             headers: mcp_headers(@token).merge("Mcp-Protocol-Version" => "2025-03-26", "Mcp-Session-Id" => session_id)
+        assert_response :ok
+        call_result = JSON.parse(response.body)["result"]
+        assert_not call_result.key?("resultType")
+      end
+    end
+  end
+
   # -- tools/list --
 
   test "tools/list returns all assistant function tools" do
@@ -761,7 +1365,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
           assert_empty response.body
         end
 
-        assert_equal @user.id, Rails.cache.read("mcp:session:#{session_id}")
+        assert_equal({ user_id: @user.id, access_mode: "read_write" }, Rails.cache.read("mcp:session:#{session_id}"))
 
         travel McpController::MCP_SESSION_TTL + 1.minute
         post "/mcp", params: notification, headers: headers
@@ -790,7 +1394,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   test "another user cannot take over an MCP session id" do
     other_user = users(:family_member)
     app = Doorkeeper::Application.create!(name: "Test MCP Client #{SecureRandom.hex(4)}", redirect_uri: "https://claude.ai/callback", confidential: false)
-    other_token = Doorkeeper::AccessToken.create!(application: app, resource_owner_id: other_user.id, scopes: "read_write", expires_in: 1.year) # pipelock:ignore
+    other_token = Doorkeeper::AccessToken.create!(application: app, resource_owner_id: other_user.id, scopes: "mcp:read_write", expires_in: 1.year) # pipelock:ignore
 
     with_mcp_cache do
       with_mcp_env do
@@ -806,7 +1410,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
         assert_response :not_found
         assert_empty response.body
-        assert_equal @user.id, Rails.cache.read("mcp:session:#{session_id}")
+        assert_equal({ user_id: @user.id, access_mode: "read_write" }, Rails.cache.read("mcp:session:#{session_id}"))
       end
     end
   end
@@ -1489,47 +2093,26 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
   private
 
-    def register_mcp_client
+    def register_mcp_client(scope: nil)
       post "/register",
         params: {
           client_name: "Claude",
           redirect_uris: [ "https://claude.ai/callback" ],
           grant_types: [ "authorization_code" ],
           response_types: [ "code" ],
-          token_endpoint_auth_method: "none"
-        }.to_json,
+          token_endpoint_auth_method: "none",
+          scope: scope
+        }.compact.to_json,
         headers: { "Content-Type" => "application/json" }
 
       assert_response :created
-      app = Doorkeeper::Application.find_by!(uid: JSON.parse(response.body)["client_id"])
-      assert_equal "mcp:read_write", app.scopes.to_s
-      app
+      Doorkeeper::Application.find_by!(uid: response.parsed_body.fetch("client_id"))
     end
 
-    def authorize_mcp_client(app, expected_scope:)
-      sign_in(@user)
+    def authorize_mcp_client(app, expected_scope:, scope: nil)
       verifier = SecureRandom.urlsafe_base64(64)
-      challenge = Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false)
-
-      post "/oauth/authorize", params: {
-        client_id: app.uid,
-        redirect_uri: app.redirect_uri,
-        response_type: "code",
-        code_challenge: challenge,
-        code_challenge_method: "S256"
-      }
-
-      assert_response :redirect
-      code = Rack::Utils.parse_query(URI.parse(response.location).query)["code"]
-      assert code.present?, "Authorization response should contain a code"
-
-      post "/oauth/token", params: {
-        grant_type: "authorization_code",
-        client_id: app.uid,
-        redirect_uri: app.redirect_uri,
-        code: code,
-        code_verifier: verifier
-      }
+      code = authorize_mcp_code(app, verifier, scope: scope)
+      post_authorization_code(app, code, code_verifier: verifier)
 
       assert_response :success
       token_response = JSON.parse(response.body)
@@ -1539,6 +2122,20 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
     def with_mcp_env(&block)
       with_env_overrides("MCP_API_TOKEN" => @token, "MCP_USER_EMAIL" => @user.email, &block) # pipelock:ignore
+    end
+
+    def create_oauth_token(scope:, user: @user) # pipelock:ignore
+      app = Doorkeeper::Application.create!(
+        name: "Test MCP Client #{SecureRandom.hex(4)}",
+        redirect_uri: "https://claude.ai/callback",
+        confidential: false
+      )
+      Doorkeeper::AccessToken.create!( # pipelock:ignore
+        application: app,
+        resource_owner_id: user.id,
+        scopes: scope,
+        expires_in: 1.year
+      )
     end
 
     def with_guest_mcp_env(&block)
@@ -1610,15 +2207,16 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       device.issue_token!
     end
 
-    def authorize_mcp_code(app, verifier)
+    def authorize_mcp_code(app, verifier, scope: nil)
       sign_in(@user)
       post "/oauth/authorize", params: {
         client_id: app.uid,
         redirect_uri: app.redirect_uri,
         response_type: "code",
         code_challenge: Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false),
-        code_challenge_method: "S256"
-      }
+        code_challenge_method: "S256",
+        scope: scope
+      }.compact
 
       assert_response :redirect
       code = Rack::Utils.parse_query(URI.parse(response.location).query)["code"]

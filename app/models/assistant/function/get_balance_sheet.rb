@@ -9,6 +9,8 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
       "get_balance_sheet"
     end
 
+    def read_only? = true
+
     def description
       <<~INSTRUCTIONS
         Use this to get the user's balance sheet with varying amounts of historical data.

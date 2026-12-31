@@ -10,6 +10,8 @@ class Assistant::Function::GetHoldings < Assistant::Function
       "get_holdings"
     end
 
+    def read_only? = true
+
     def description
       <<~INSTRUCTIONS
         Use this to search user's investment holdings by using various optional filters.

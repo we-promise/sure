@@ -12,6 +12,8 @@ class Assistant::Function::GetTransferMatchCandidates < Assistant::Function
       "get_transfer_match_candidates"
     end
 
+    def read_only? = true
+
     def description
       <<~INSTRUCTIONS
         Shows how a transaction can be matched as a transfer between the user's

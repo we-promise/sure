@@ -6,6 +6,8 @@ class Assistant::Function::GetPaycheckPlan < Assistant::Function
       "get_paycheck_plan"
     end
 
+    def read_only? = true
+
     def description
       <<~INSTRUCTIONS
         Get the user's income plan: time sliced into pay periods by their declared income

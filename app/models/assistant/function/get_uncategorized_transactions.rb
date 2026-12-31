@@ -17,6 +17,8 @@ class Assistant::Function::GetUncategorizedTransactions < Assistant::Function
       "get_uncategorized_transactions"
     end
 
+    def read_only? = true
+
     def description
       <<~INSTRUCTIONS
         Lists the spending that has no category yet, grouped by payee rather than

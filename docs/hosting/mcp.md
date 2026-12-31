@@ -17,17 +17,39 @@ Sure supports two ways to authenticate MCP clients:
 
 ### 1. OAuth 2.0 / dynamic client registration (recommended)
 
-This is the best option for Claude.ai and other MCP clients that support OAuth. Sure exposes:
+This is the best option for Claude.ai, ChatGPT (via the OpenAI Secure MCP
+Tunnel), and other MCP clients that support OAuth. Sure exposes:
 
-- `/.well-known/oauth-protected-resource`
+- `/.well-known/oauth-protected-resource` (and the resource-scoped
+  `/.well-known/oauth-protected-resource/mcp`)
 - `/.well-known/oauth-authorization-server`
 - `POST /register` for dynamic client registration
 
-These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the MCP-only `mcp:read_write` scope.
+These endpoints let a compatible MCP client register, redirect the user to
+Sure for consent, and receive a bearer token for MCP only:
+
+| OAuth scope | Grants |
+|-------------|--------|
+| `mcp:read` | Only the tools allowed in [read-only mode](#read-only-mode) |
+| `mcp:read_write` | Full MCP access, including tools that can change data |
+
+New registrations default to `mcp:read`. A client that needs to write must
+explicitly include `mcp:read_write` when registering. If a client registers
+both scopes, omitting `scope` at authorization time grants only `mcp:read`.
+A client registered for `mcp:read_write` can explicitly request `mcp:read`
+without re-registering. A client registered only for `mcp:read` cannot request
+write access later without updating or replacing its registration.
+
+Unsupported scopes, including the REST API's `read` and `read_write`, are
+ignored during MCP registration. The response reports the registered scope.
+Neither MCP scope grants REST API access, and an API token with only `read`
+does not grant MCP access.
 
 ### 2. Static bearer token via environment variables
 
-This is the simpler fallback for custom agents, scripts, and deployments where you want to pin the MCP server to a specific Sure user.
+This is the fallback for custom agents, scripts, and deployments where OAuth
+isn't practical, or where you want to pin the MCP server to a specific Sure
+user regardless of which client connects.
 
 Set these environment variables:
 
@@ -35,9 +57,21 @@ Set these environment variables:
 |----------|-------------|---------|
 | `MCP_API_TOKEN` | Bearer token for authentication | `your-secret-token-here` |
 | `MCP_USER_EMAIL` | Email of the Sure user whose data the assistant can access | `user@example.com` |
+| `MCP_API_TOKEN_SCOPE` | Optional. `read` or `read_write` — separate from OAuth scope names. Defaults to `read_write`, matching this token's historical behavior. | `read` |
 
-Both variables are required for the legacy token flow. OAuth clients using the
-MCP discovery and dynamic registration endpoints do not need these variables.
+`MCP_API_TOKEN` and `MCP_USER_EMAIL` are both required for the static-token
+flow. OAuth clients using the MCP discovery and dynamic registration
+endpoints do not need these variables. An `MCP_API_TOKEN_SCOPE` value other
+than `read` or `read_write` is rejected — the token fails to authenticate
+rather than silently falling back to full access.
+
+> [!IMPORTANT]
+> In ChatGPT's Secure MCP Tunnel UI, selecting "Authentication: None" for the
+> tunnel does **not** mean Sure's `/mcp` endpoint is reachable anonymously —
+> the tunnel client injects the bearer token locally via `MCP_EXTRA_HEADERS`
+> (or equivalent), and Sure still requires and checks it on every request. Do
+> not expose `/mcp` without a token (or an OAuth-authenticated client)
+> configured on the Sure side.
 
 ### Generating a secure token
 
@@ -57,6 +91,82 @@ The `MCP_USER_EMAIL` must match the email address of an existing, active Sure us
 > [!CAUTION]
 > The AI assistant can call the MCP tools available to the specified user. This includes reading financial data and write-capable tools such as statement import, goal/category/tag changes, transaction updates, and budget updates. Only set this for users you trust with your AI provider.
 
+## Read-only mode
+
+A connection ends up limited to read-only tools when any of the following is
+true — they compose, and any one of them is enough:
+
+| Source | Effect |
+|--------|--------|
+| OAuth token scoped `mcp:read` | That connection only (the normal case — see [Authentication Modes](#authentication-modes)) |
+| `MCP_API_TOKEN_SCOPE=read` | The static token only |
+| `MCP_READ_ONLY=true` | Kill switch: **every** MCP connection, regardless of how it authenticated, including an OAuth token scoped `mcp:read_write` |
+
+Recommended setups:
+
+- **ChatGPT via OAuth (recommended):** register it with the default scope
+  (`mcp:read`) — no environment variable needed. See
+  [Authentication Modes](#authentication-modes).
+- **Claude via the static token, keeping ChatGPT read-only:** there is only
+  one `MCP_API_TOKEN` per install, so this only works if ChatGPT uses OAuth
+  (`mcp:read` scope) and the static token — with `MCP_API_TOKEN_SCOPE` unset or
+  `read_write` — is reserved for Claude. Two *static* tokens at different
+  scopes are not supported; use OAuth for whichever client needs a scope
+  different from the static token's.
+- **Lock down `/mcp` entirely, regardless of who connects:**
+  ```bash
+  MCP_READ_ONLY=true
+  ```
+
+### What "read-only" actually restricts
+
+Read-only mode is enforced with an explicit allowlist of tool classes whose
+implementation was read and confirmed to perform no `INSERT`, `UPDATE`,
+`DELETE`, file write, or other mutation — not a naming convention like
+"starts with `get_`". Both `tools/list` and `tools/call` consult the same
+filtered list, so a write tool is not only hidden from discovery, it also
+cannot be invoked by a client that already knows (or guesses) its exact name:
+calling `update_transaction` under a read-only credential returns the same
+"Unknown tool" error as calling a name that does not exist at all — the
+response does not confirm the tool exists but is forbidden.
+
+Allowed in read-only mode: `get_transactions`, `get_recurring_transactions`,
+`get_uncategorized_transactions`, `get_transfer_match_candidates`,
+`get_accounts`, `get_holdings`, `get_balance_sheet`, `get_income_statement`,
+`get_tags`, `get_categories`, `get_merchants`, `get_rules`,
+`get_rule_options`, `preview_rule` (it only reads and signs a token; the
+`apply_rule` it feeds is not reachable), and, for users
+with preview features enabled, `list_account_statements`,
+`get_account_statement`, `get_statement_coverage`, `get_valuations`,
+`get_insights`, `get_bills`, `get_bill_details`, `get_paycheck_plan`,
+`get_bill_audit`.
+
+In read-only mode, these tools use only stored exchange rates. If a conversion
+needs a rate that is not stored, the tool returns a `missing_exchange_rate`
+error. It does not contact the rate provider or queue a balance refresh.
+
+Never allowed in read-only mode, even though the name suggests otherwise:
+`get_budget` — its default (current-month) path calls
+`Budget.find_or_bootstrap`, which creates the month's budget record on first
+access. `search_family_files` and `get_document_text` are excluded because they
+expose uploaded documents, not because they mutate state. Write tools (`create_goal`, `create_tag`, `update_tag`, `create_category`,
+`update_category`, `create_transaction`, `update_transaction`, `delete_transaction`, `update_budget`,
+`import_bank_statement`, `upload_account_statement`, `record_valuation`,
+`create_bill`, `update_bill`, `record_bill_payment`, `create_rule`, `update_rule`,
+`apply_rule`, `unmatch_transfer`, `set_opening_balance`) performs a real mutation.
+
+### Sessions and read-only mode
+
+A session is created by `initialize` and keeps the access mode of the
+credential that opened it, so it can never escalate beyond it.
+
+An MCP session (`Mcp-Session-Id`) remembers the access mode of the credential
+that created it and never grants more than that for the life of the session,
+even after its expiration is extended or a request authenticates with a
+read-write token. Sessions created before this feature existed (no stored
+access mode) are treated as read-write, matching what every session meant
+before read-only mode was introduced.
+
 ## Configuration
 
 ### Docker Compose
@@ -67,6 +177,9 @@ Add the environment variables to your `compose.yml`:
 x-rails-env: &rails_env
   MCP_API_TOKEN: your-secret-token-here
   MCP_USER_EMAIL: user@example.com
+  # Optional — see "Read-only mode" above
+  # MCP_API_TOKEN_SCOPE: "read"
+  # MCP_READ_ONLY: "true"
 ```
 
 Both `web` and `worker` services inherit this configuration.
@@ -79,6 +192,9 @@ Add the variables to your `values.yaml` or set them via Secrets:
 env:
   MCP_API_TOKEN: your-secret-token-here
   MCP_USER_EMAIL: user@example.com
+  # Optional — see "Read-only mode" above
+  # MCP_API_TOKEN_SCOPE: "read"
+  # MCP_READ_ONLY: "true"
 ```
 
 Or create a Secret and reference it:
@@ -102,9 +218,8 @@ POST /mcp
 MCP supports OAuth authorization-code flow for clients such as Claude Code.
 Clients should discover the protected-resource metadata, register dynamically,
 request the advertised MCP scope, and send the resulting access token as a
-Bearer token. Dynamically registered clients are assigned the MCP-only `mcp:read_write`
-scope so their tokens can authenticate to MCP without granting global JSON API
-write access.
+Bearer token. New clients default to `mcp:read`; see
+[Authentication Modes](#authentication-modes).
 
 **Reconnect within 90 days of upgrading.** The upgrade migration records its
 first run in the installation database. Restarts and migration retries do not
@@ -112,9 +227,9 @@ extend this window. Fresh schema loads without the marker have no legacy window.
 
 Older public OAuth registrations do not identify whether they were created for
 MCP or the JSON API. Sure leaves their scopes, tokens and grants untouched.
-Reauthorize with `mcp:read_write`. If your registration only supports
+Reauthorize with `mcp:read` or `mcp:read_write`. If your registration only supports
 `read_write`, remove and re-add the connector to register a new client.
-Clients can omit the scope on the new registration or request `mcp:read_write`
+Clients can omit the scope on the new registration for read-only access or request `mcp:read_write`
 explicitly. Revoke obsolete authorizations separately to retire broad credentials.
 
 Before the cutoff, valid legacy `read_write` tokens can still access MCP. At
@@ -125,7 +240,7 @@ The deadline does not extend token lifetimes, revoke JSON API permissions,
 or change refresh behavior for ordinary API applications or Sure Mobile.
 
 For self-hosted deployments or clients without OAuth support, requests may use
-the legacy `MCP_API_TOKEN` as a Bearer token:
+the static `MCP_API_TOKEN` as a Bearer token:
 
 ```
 Authorization: Bearer <token>
@@ -149,6 +264,15 @@ Sure implements the following JSON-RPC 2.0 methods:
 A JSON-RPC notification (a message without an `id`, such as `notifications/initialized`) gets
 `202 Accepted` with an empty body, as MCP's Streamable HTTP transport requires. A `tools/call`
 sent as a notification doesn't run.
+
+### Protocol versions
+
+Sure accepts the `2025-03-26` and `2025-06-18` MCP protocol versions,
+resolved per request from the `MCP-Protocol-Version` header and falling back
+to `2025-06-18`. Any other value is rejected with `400 Bad Request`.
+`initialize` negotiates its own `protocolVersion` from the request
+`params`, and returns an `Mcp-Session-Id` that later requests may (but need
+not) send back.
 
 ### Available Tools
 
@@ -175,6 +299,8 @@ At the time of writing, `tools/list` includes:
 | `create_tag` / `update_tag` | Manage tags |
 | `create_category` / `update_category` / `delete_category` | Manage categories: create, rename, recolor, move between parents, and delete (optionally moving transactions to a replacement) |
 | `update_transaction` | Edit a transaction's name, date, amount, notes, category, merchant, tags and investment activity label, or mark it one-time |
+| `create_transaction` | Create a new transaction on one of the user's accounts |
+| `delete_transaction` | Permanently delete a transaction from the ledger (destructive, irreversible) |
 | `split_transaction` / `unsplit_transaction` | Split a transaction into parts with their own amounts, categories and tags (optionally excluding some, e.g. a flatmate's share), re-split it, or undo the split |
 | `get_transfer_match_candidates` | A transaction's current transfer (including a pending auto-match) or the transactions it could be matched with, as in the "Match transfer" dialog |
 | `match_transfer` | Match a transaction as a transfer with an existing counterpart, or create the counterpart in a target account (e.g. a manual loan). Supports `dry_run` |
@@ -298,7 +424,20 @@ The authorization-server metadata includes:
 - `authorization_endpoint`: `https://your-sure-instance/oauth/authorize`
 - `token_endpoint`: `https://your-sure-instance/oauth/token`
 - `registration_endpoint`: `https://your-sure-instance/register`
-- `scopes_supported`: `["mcp:read_write"]`
+- `scopes_supported`: `["mcp:read", "mcp:read_write"]`
+
+The protected-resource metadata is served at two paths, and `resource` differs
+between them on purpose (RFC 9728 §3.3: it must match the identifier the
+client built the metadata URL from):
+
+- `/.well-known/oauth-protected-resource` → `resource` is the bare origin
+  (`https://your-sure-instance`)
+- `/.well-known/oauth-protected-resource/mcp` → `resource` is the MCP endpoint
+  (`https://your-sure-instance/mcp`)
+
+An unauthenticated `/mcp` request gets a `401` whose `WWW-Authenticate` header
+points at the resource-scoped document and carries `scope="mcp:read"`, the minimum
+a client needs to request first.
 
 ### Call a Tool
 
@@ -380,6 +519,15 @@ The `/mcp` endpoint is exposed on the same port as the web UI (default 3000). Fo
 - Use NetworkPolicies to restrict access to the MCP endpoint
 - Route external agents through Pipelock's MCP reverse proxy
 - See the [Helm chart documentation](../../charts/sure/README.md) for Pipelock ingress setup
+
+Only `/mcp` traffic itself needs to go through Pipelock. The OAuth and
+discovery endpoints — `/.well-known/oauth-protected-resource`,
+`/.well-known/oauth-authorization-server`, `/register`, `/oauth/authorize`,
+`/oauth/token` — are served directly by Sure and should stay that way; there
+is no supported configuration where a reverse proxy fakes a 404 on these to
+simulate "no OAuth support". Doing so does not disable OAuth, it just breaks
+discovery for clients that rely on it, while the static-token fallback keeps
+working regardless.
 
 ## Production Deployment
 
@@ -471,27 +619,54 @@ MCP does not depend on the in-app assistant. To use only your own agent, set the
 
 **Fix:** Verify one of these is true:
 
-- The OAuth flow completed successfully and the client is sending the issued bearer token
+- The OAuth flow completed successfully, the token carries `mcp:read` or
+  `mcp:read_write` scope, and the client is sending the issued bearer token
 - The static token matches `MCP_API_TOKEN`
-- If you are using the static-token flow, `MCP_USER_EMAIL` matches an existing, active Sure user
+- If you are using the static-token flow, `MCP_USER_EMAIL` matches an existing, active Sure user, and `MCP_API_TOKEN_SCOPE` (if set) is `read` or `read_write`
 
 ### Static token works, but the user still gets rejected
 
 **Symptom:** Requests return HTTP 401 even though the bearer token matches `MCP_API_TOKEN`
 
-**Fix:** The `MCP_USER_EMAIL` probably does not match an existing, active user. Check that:
+**Fix:** Either the `MCP_USER_EMAIL` does not match an existing, active user, or
+`MCP_API_TOKEN_SCOPE` is set to something other than `read` or `read_write`
+(an invalid scope fails the token rather than falling back to full access).
+Check that:
 - The email is correct
 - The user exists in the database
 - The user is active (deactivated users are rejected)
 - There are no typos or extra spaces
+- `MCP_API_TOKEN_SCOPE`, if set, is exactly `read` or `read_write`
+
+### OAuth token authenticates but write tools are missing
+
+**Symptom:** `tools/list` succeeds but tools like `update_transaction` are
+absent, or `tools/call` on one returns "Unknown tool"
+
+**Fix:** This is expected for a token scoped `mcp:read` — see [Read-only
+mode](#read-only-mode). Re-authorizing an existing connection with a wider
+scope does **not** work: Doorkeeper validates a `/oauth/authorize` scope
+request against the client application's own registered scopes, and a
+client registered with only `mcp:read` stored can never be granted `mcp:read_write`
+that way. Two options actually grant it:
+
+1. **Re-register the client** with `"scope": "mcp:read_write"` in the `POST
+   /register` body — for Claude or ChatGPT, remove and re-add the connector.
+   This only helps if the client actually sends a `scope` field; check its
+   own settings for a scope or permissions option.
+2. **Edit the application's scopes directly**, for a client that doesn't
+   expose a scope option: a `super_admin` can open
+   `/oauth/applications/:id/edit` (Doorkeeper's admin UI, mounted and gated
+   on `super_admin?` — see `config/initializers/doorkeeper.rb`), set scopes
+   to `mcp:read_write`, then have the user re-authorize.
 
 ### "insufficient_scope" error
 
 **Symptom:** Requests return HTTP 403 with `insufficient_scope`.
 
 **Fix:** The bearer token is valid but does not grant MCP access. Reauthorize
-with the `mcp:read_write` scope. If the existing client registration does not allow that
-scope, remove and re-add the connector to register a new MCP-only client.
+with `mcp:read` for read-only access or `mcp:read_write` to retain write access.
+If the existing registration does not support MCP, remove and re-add the connector.
 The `WWW-Authenticate` header advertises the required scope and the protected
 resource metadata URL. Missing, expired, revoked, or otherwise invalid
 credentials continue to return HTTP 401.

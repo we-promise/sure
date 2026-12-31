@@ -1,6 +1,19 @@
 class ExchangeRate < ApplicationRecord
   include Provided
 
+  # Separate from Money::ConversionError: read-only tools must report a
+  # missing rate even when a caller normally substitutes a partial total.
+  class MissingStoredRate < StandardError
+    attr_reader :from_currency, :to_currency, :date
+
+    def initialize(from_currency:, to_currency:, date:)
+      @from_currency = from_currency
+      @to_currency = to_currency
+      @date = date
+      super("No stored exchange rate for #{from_currency}/#{to_currency} on #{date}")
+    end
+  end
+
   # Part of the cache key of every cached figure converted into the family
   # currency. Those keys follow entries and syncs, not the conversion rule, so
   # a change to the rule bumps this or old figures outlive the deploy.
