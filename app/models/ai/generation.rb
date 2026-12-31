@@ -538,12 +538,13 @@ class Ai::Generation
       judgement_class.new(**generation.arguments, family:).run(route, feature: request_feature)
     end
 
-    # Items the answer left out: an answer missing up to half of its items is still accepted.
+    # Items the answer left out: an answer missing up to half of its items is still accepted. Items
+    # #sendable kept from the request were never asked about, so they are filtered, not unanswered.
     def log_omitted(items, values)
       return unless merge_key   # one answer for the whole batch, with nothing to leave out
 
       answered_ids = values.flat_map { Array(_1[merge_key]) }.map { _1[merge_by].to_s }
-      log_unanswered(items.reject { answered_ids.include?(item_id(_1).to_s) })
+      log_unanswered((items - @filtered).reject { answered_ids.include?(item_id(_1).to_s) })
     end
 
     # Ids only: the items themselves hold the family's data. A unit can be reported by both

@@ -147,6 +147,20 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     end
   end
 
+  test "items left out because they stopped being sendable are filtered, not logged as unanswered" do
+    stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    sending = generation(2).tap { |g| g.sendable = ->(items) { items.reject { _1[:id] == "t1" } } }
+
+    result = nil
+    assert_no_difference -> { DebugLogEntry.where(message: "Items no route could answer were left unanswered").count } do
+      result = sending.call
+    end
+
+    assert_equal %w[t0], answered_ids(result)
+    assert_equal %w[t1], result.filtered.map { _1[:id] }
+    assert_empty result.skipped
+  end
+
   test "a batch with nothing left to send answers nothing, so a later unusable batch still fails the run" do
     use_ai_model_settings(batch_size: 1)
     stub_ai(:detect_merchants) { { merchants: [] } }
