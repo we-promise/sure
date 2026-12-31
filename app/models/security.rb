@@ -197,7 +197,7 @@ class Security < ApplicationRecord
   # numeric, so accept one only from the MFAPI provider and never on a known
   # equity exchange.
   AMFI_SCHEME_CODE = /\A\d{6}\z/
-  FUND_SCHEME_YAHOO_CODE = /\A0P[0-9A-Z]+(\.[A-Z]+)?\z/i
+  FUND_SCHEME_YAHOO_CODE = /\A0P[0-9A-Z]{8}(\.[A-Z]+)?\z/i
   FUND_SCHEME_INDIAN_ISIN = /\AINF[0-9A-Z]{9}\z/i
 
   def fund_scheme_identifier?

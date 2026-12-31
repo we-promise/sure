@@ -1104,6 +1104,8 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
     assert_not Security.new(ticker: "AAPL").fund_scheme_identifier?
     assert_not Security.new(ticker: "VTI").fund_scheme_identifier?
+    assert_not Security.new(ticker: "0P6N", exchange_operating_mic: "XLON").fund_scheme_identifier?
+    assert_not Security.new(ticker: "0P6N.L", exchange_operating_mic: "XLON").fund_scheme_identifier?
     assert_not Security.new(ticker: "3M").fund_scheme_identifier?
     assert_not Security.new(ticker: "BRK.B").fund_scheme_identifier?
     assert_not Security.new(ticker: "600519", exchange_operating_mic: "XSHG").fund_scheme_identifier?
