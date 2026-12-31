@@ -102,3 +102,22 @@ PLAID_ENV: ${PLAID_ENV}
 ---
 
 Once you access your Sure instance from your domain, you should now see the **Link account** option in the Sure UI.
+
+---
+
+# Using More Than One Plaid Team
+
+A Plaid team on the Trial plan can create 10 Production Items, and removing an Item doesn't give one back. The keys above are shared by every family on the server. If each adult in a household has their own Plaid team, a family admin can add each team's keys to the family:
+
+1. Go to **Settings > Plaid keys** (admins only). The Plaid panel under **Settings > Bank sync** links there too.
+2. Click **Add Plaid keys**, then enter a name, the owner, the region, the environment, and the team's Client ID and Secret.
+
+When there is more than one set of keys to choose from, Sure asks which keys a new connection should use. With only one, Plaid Link opens as before. A connection keeps the keys it was made with, so existing connections keep using the server's keys. Once a connection uses a set, its Client ID, region and environment can't change, but the secret can be rotated. The secret is write-only: Sure never shows it again, and leaving the field blank on edit keeps the current one.
+
+If your install has Active Record encryption configured, run the encryption backfill once after upgrading to a version with Plaid keys, so the new secret field is covered:
+
+```
+bin/rails 'security:backfill_encryption[100,false]'
+```
+
+The task defaults to a dry run; `false` makes it write. With Docker Compose, put `docker compose run --rm web` in front of it.
