@@ -147,14 +147,14 @@ class EquityGrant::CsvImport
     # Which of two rows is right isn't known, so neither imports. Decided before
     # anything is saved, so the order of the rows and what could be saved don't matter.
     def report_contradictions(rows)
-      @identities = rows.group_by { |row| row.values[:grant_identifier] }.except(nil).transform_values do |same_grant|
+      @terms = rows.group_by { |row| row.values[:grant_identifier] }.except(nil).transform_values do |same_grant|
         terms = TERMS.index_with { |name| same_grant.filter_map { |row| row.values[name] }.uniq }
         report(same_grant, t(:rows_differ)) if same_grant.any?(&:unclear) || terms.values.any?(&:many?)
 
         same_grant.select(&:vests).group_by { |row| row.values[:vest_date] }.except(nil).each do |date, same_vest|
           report(same_vest, t(:vest_repeated, date: I18n.l(date, format: :long))) if same_vest.many?
         end
-        terms.slice(*IDENTITY).transform_values(&:first).compact
+        terms.transform_values(&:first).compact
       end
     end
 
@@ -189,8 +189,11 @@ class EquityGrant::CsvImport
     # From whichever of its rows give them. The ticker typed beside the file is only
     # for new grants, so it never replaces a saved one.
     def describe(grant)
-      identity = { ticker: default_ticker, **@identities[grant.grant_identifier] }
+      terms = @terms[grant.grant_identifier]
+      identity = { ticker: default_ticker, **terms.slice(*IDENTITY) }
       raise Error, t(:ticker_missing) if identity[:ticker].nil?
+      # Without a type it would be an RSU, worth the whole share price.
+      raise Error, t(:strike_without_type) if terms[:strike_price]&.positive? && identity[:grant_type].nil?
       raise Error, t(:saved_without_id) if saved_without_id?(identity)
 
       grant.assign_attributes(identity)

@@ -360,6 +360,22 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_equal [ 20, Money.new(10, "EUR") ], [ grant("OP1").strike_price, grant("OP1").unit_value ]
   end
 
+  test "a new grant with a strike but no type is reported, in any order, and a saved one keeps its type" do
+    header = "grant_id,ticker,grant_type,strike_price,vest_date,units\n"
+    rows = [ "OP1,ACME,,,2026-03-15,60\n", "OP1,ACME,,12.50,2026-06-15,60\n" ]
+
+    [ rows, rows.reverse ].each do |order|
+      result = import(header + order.join + "RS1,ACME,,0,2026-03-15,60\n")
+      assert_equal [ 1, 2 ], [ result.imported, result.errors.size ], order
+      assert_match "needs a grant type", result.errors.first
+      assert_equal [ "RS1" ], @account.equity_grants.pluck(:grant_identifier)
+    end
+
+    assert_empty import(header + rows.first.sub("ACME,,", "ACME,option,") + rows.last).errors
+    assert_empty import(header + rows.join).errors
+    assert_equal [ "option", 12.5 ], grant("OP1").then { |g| [ g.grant_type, g.strike_price ] }
+  end
+
   test "a row with nothing vesting changes nothing on its ID's saved grant" do
     header = "grant_id,ticker,grant_type,grant_date,vest_date,units\n"
     import(header + "G1,ACME,rsu,2025-03-01,2026-03-15,60\n")
