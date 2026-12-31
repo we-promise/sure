@@ -224,11 +224,11 @@ zh-TW:
         body: 目前速度每月 %{avg} · 要達標每月需要 %{required}。
         adjust_target_cta: 改為調整目標
       confirm_complete_title: 要把這個目標標示為完成嗎？
-      confirm_complete_body: 這個目標會從「進行中」清單移除。之後仍可以封存或重新開啟。
+      confirm_complete_body: 指定給它的金額會釋出，供同一個帳戶的其他目標使用。這個目標會從「進行中」清單移除，之後仍可以封存或還原。
       confirm_complete_body_short: 您目前在 %{progress}%，目標 %{target} 中已存 %{saved}。標示為完成會把這個數字記錄成您的成果，而不是原本的目標。要繼續，還是關閉這裡改為調整目標？
       confirm_complete_cta: 標示為完成
       confirm_archive_title: 要封存這個目標嗎？
-      confirm_archive_body: 封存的目標不會出現在主清單中，您之後可以再還原。
+      confirm_archive_body: 封存的目標不會出現在主清單中，您之後可以再還原。封存不會記錄您達成的金額，若想保留紀錄，請先把目標標記為完成。
       confirm_archive_cta: 封存
       confirm_delete_title: 要刪除這個目標嗎？
       confirm_delete_body: '%{name} 和它的投入紀錄會被永久移除。您已連結的帳戶、餘額與交易都不會受到影響。若想保留成紀錄，請改為封存。'

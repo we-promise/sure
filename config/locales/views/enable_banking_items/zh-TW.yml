@@ -20,7 +20,7 @@ zh-TW:
       success: 已成功連線到您的銀行。您的帳戶正在同步中。
       unexpected_error: 發生預期之外的錯誤。請再試一次。
     complete_account_setup:
-      all_skipped: 已跳過所有帳戶。您可以稍後在帳戶頁面設定。
+      all_skipped: 已跳過所有帳戶。之後將其中一個連結到帳戶，就會開始同步。
       no_accounts: 沒有可設定的帳戶。
       success: 成功建立了 %{count} 個帳戶！
     create:
@@ -68,7 +68,7 @@ zh-TW:
       choose_account_type: 請為每個 Enable Banking 帳戶選擇正確的帳戶類型：
       historical_data_range: 歷史資料範圍：
       sync_start_date_label: 開始同步交易的日期：
-      sync_start_date_help: 選擇要往回同步多久的交易紀錄，最多可取得 2 年的歷史資料。
+      sync_start_date_help: 選填。留白會匯入銀行提供的所有歷史資料，可回溯多久依銀行而定。若選擇日期，就不會匯入該日期之前的交易。
       account_type_label: 帳戶類型：
       balance: 餘額
       create_accounts: 建立帳戶

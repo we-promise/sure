@@ -123,7 +123,7 @@ zh-TW:
       stop_processing: 停止
       stop_processing_hint: 排在下方的規則不會變更這條規則所符合的交易。
       apply_immediately: 立即
-      apply_immediately_hint: 交易經手動建立或編輯、批次編輯、在「分類交易」中處理、透過 API 或由助手變更後，也會與上方啟用中的規則一起立即執行。
+      apply_immediately_hint: 手動新增或編輯、批次編輯、在「分類交易」中處理、透過 API、由助手變更，或從已連結的銀行、券商自動同步進來的交易，也會立即套用這條規則，以及排在它上方的啟用中規則。
     form:
       rule_name_label: 規則名稱（選填）
       rule_name_placeholder: 為這條規則輸入一個名稱
@@ -137,7 +137,7 @@ zh-TW:
       stop_processing_label: 停止處理後續規則
       stop_processing_description: 清單中排在下方的規則不會變更這條規則所符合的交易。
       apply_immediately_label: 立即套用到新增與變更的交易
-      apply_immediately_description: 交易經手動建立或編輯、批次編輯、在「分類交易」中處理、透過 API 或由助手變更後立即執行，每晚的例行執行也照常進行。
+      apply_immediately_description: 手動新增或編輯、批次編輯、在「分類交易」中處理、透過 API、由助手變更，或從已連結的銀行、券商自動同步進來的交易，都會立即套用這條規則。每晚的例行執行也照常進行。
       group_label: 群組（選填）
       group_select_label: 群組
       no_group: 無群組

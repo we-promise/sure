@@ -58,8 +58,8 @@ zh-TW:
       page_title: "設定 Trade Republic 帳戶"
       subtitle: "連結您的 Trade Republic 投資帳戶。"
       available_accounts:
-        account_type_investment: "Investment portfolio"
-        account_type_cash: "Cash account"
+        account_type_investment: "投資組合"
+        account_type_cash: "現金帳戶"
       buttons:
         refresh: "重新整理"
         cancel: "取消"
@@ -108,4 +108,4 @@ zh-TW:
         card_fee: 卡片費用
         card_refund: 卡片退款
         tax_refund: 退稅
-        round_up: Round up
+        round_up: 零頭投資

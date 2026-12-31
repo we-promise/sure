@@ -132,7 +132,7 @@ zh-TW:
       no_credentials_configured: 請先在供應商設定中設定您的 Questrade 憑證。
       no_name_placeholder: （無名稱）
       settings_link: 前往供應商設定
-      subtitle: 選擇一個 Questrade 帳戶
+      subtitle: 將這個帳戶連結到您的其中一個 Questrade 帳戶
       title: 將 %{account_name} 與 Questrade 連結
     link_existing_account:
       account_already_linked: 此帳戶已與供應商連結
@@ -209,7 +209,7 @@ zh-TW:
       create_accounts: 建立帳戶
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：
-      subtitle: 為您匯入的帳戶選擇正確的帳戶類型
+      subtitle: 選擇每個帳戶的匯入方式
       sync_start_date_help: 選擇您希望回溯同步交易歷史的時間範圍。
       sync_start_date_label: 開始同步交易的日期：
       title: 設定您的 Questrade 帳戶

@@ -22,7 +22,7 @@ zh-TW:
           one: 1 筆交易
           other: '%{count} 筆交易'
         split_warning_title: 偵測到拆分交易
-        split_warning_description: 這個 QIF 檔案含有拆分交易。目前尚未支援拆分，因此每筆拆分交易都會以完整金額、不帶分類的方式匯入成單一交易，個別的拆分明細不會保留。
+        split_warning_description: 這個 QIF 檔案含有拆分交易。匯入前，請先檢查下方偵測到的拆分分類與標籤。
         split_badge: 拆分
         selection_list_changed_title: 分類與標籤已變更
         selection_list_changed_description: 採用新的日期格式後，檔案中的分類或標籤有所不同。請檢查下方的選擇；所有項目都已重新選取。
@@ -273,7 +273,7 @@ zh-TW:
         download_sample_csv: 下載 CSV 範例檔
         to_see_format: 即可查看必要的 CSV 格式
         qif_title: 上傳 QIF 檔案
-        qif_description: 選擇這個 QIF 檔案所屬的帳戶，然後上傳您從 Quicken 匯出的 .qif 檔案。
+        qif_description: 如果檔案只有一個帳戶，請選擇該帳戶；如果 QIF 匯出檔已包含帳戶名稱，請留白。
         qif_account_label: 帳戶
         qif_account_placeholder: 選擇一個帳戶...
         qif_file_prompt: 即可在此加入您的 QIF 檔案

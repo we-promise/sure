@@ -79,7 +79,7 @@ zh-TW:
         securities_provider_label: 證券（股價）資料供應商
       assistant_settings:
         title: AI 助手
-        description: 選擇聊天助手的回應方式。內建模式會直接使用您設定的 LLM 供應商；外部模式則交給遠端 AI 代理處理，該代理可以透過 MCP 回頭呼叫 Sure 的財務工具。
+        description: 選擇 AI 助手的回應方式。內建模式會直接使用您設定的 LLM 供應商；外部模式則交給遠端 AI 代理程式處理，該代理程式可以透過 MCP 回頭呼叫 Sure 的財務工具；「應用程式內不啟用」會移除應用程式內的對話功能，但保留 MCP 供您自己的代理程式使用。
         type_label: 助手類型
         type_builtin: 內建（直接使用 LLM）
         type_external: 外部（遠端代理）
@@ -96,9 +96,9 @@ zh-TW:
         token_label: API 權杖 (API Token)
         token_placeholder: 輸入您的代理供應商給的 Token
         token_help: 由您的外部代理提供的驗證 Token，每次請求都會以 Bearer token 的形式送出。
-        agent_id_label: Agent ID（選填）
+        agent_id_label: 代理程式（必填）
         agent_id_placeholder: main（預設）
-        agent_id_help: 當供應商託管多個代理時，用來指定其中一個。留白即使用預設值。
+        agent_id_help: Sure 會從端點的 /v1/models 回應載入這份清單。所選的代理程式決定請求送往哪裡，背後使用的模型則由外部服務管理。
         agent_discovery_configure_first: 儲存有效的端點 URL 與 API Token 以載入可用代理。
         external_agent_required: 儲存前請先選取外部代理。
         external_agent_invalid: 請選取所設定端點回傳的代理。
@@ -155,7 +155,7 @@ zh-TW:
         subject_placeholder: mailto:you@example.com 或 https://sure.example.com
       llm_provider_selector:
         title: AI 供應商
-        description: 選擇由哪一個 LLM 驅動 AI 聊天。批次作業（交易分類、商家辨識與 PDF 處理）目前一律使用 OpenAI。
+        description: 選擇由哪一個 LLM 負責 AI 對話、商家偵測與 PDF 處理。交易分類請在下方另外設定。
         env_configured_message: 已透過 LLM_PROVIDER 環境變數成功設定。
         provider_label: 目前啟用的 LLM 供應商
         provider_openai: OpenAI
@@ -323,7 +323,7 @@ zh-TW:
         step_1_html: 前往 <a href="https://eodhd.com/register" target="_blank" rel="noopener noreferrer" class="underline">eodhd.com</a> 註冊一個免費帳號。
         step_2_html: 前往您的 <a href="https://eodhd.com/cp/dashboard" target="_blank" rel="noopener noreferrer" class="underline">Dashboard</a> 找到您的 API Token。
         step_3: 複製您的 API Token 並貼到下方。
-        rate_limit_warning: EODHD 免費方案每天限用 20 次 API 呼叫，最適合當作補充用的供應商，處理其他供應商查不到的歐洲 ETF。
+        rate_limit_warning: EODHD 免費方案每天限用 20 次 API 呼叫，且只提供 1 年的歷史資料。付費方案才需要設定：請將 EODHD_MAX_REQUESTS_PER_DAY 設為您方案的每日上限，這樣也會解除歷史資料的限制。
       mansa_settings:
         title: Mansa
         description: 輸入 Mansa API 的 API 金鑰。支援 20 家非洲證券交易所，包括 NGX（奈及利亞交易所）、JSE、NSE（肯亞）、GSE（迦納）與 BRVM -- 其中數家是此處其他供應商未涵蓋的。

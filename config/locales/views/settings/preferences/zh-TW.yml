@@ -42,7 +42,7 @@ zh-TW:
         sharing_private: 預設保持私人
         preview:
           title: 啟用預覽功能
-          description: 加入標示為 preview 或 canary 的開發中功能。
+          description: 搶先使用仍在開發中的功能，例如儲蓄目標、帳單與投資組合頁面。
         theme_dark: 深色
         theme_light: 淺色
         theme_subtitle: 選擇您偏好的應用程式主題

@@ -29,11 +29,11 @@ zh-TW:
       spent: 已花費 %{amount}
     edit:
       setup_title: 設定您的預算
-      setup_description: 在下方輸入您每月的收入與計畫支出，以完成預算設定。
+      setup_description: 輸入您這個月打算支出的金額。如果也想追蹤收入，可以一併填入預期收入。
       budgeted_spending: 預算支出
       expected_income: 預期收入
       autosuggest_title: 自動建議收入與支出預算
-      autosuggest_description: 這會依據您的交易紀錄推算。AI 可能會出錯，請確認後再繼續。
+      autosuggest_description: 依據您過去的交易，填入您平常每月的收入與支出。請先確認金額再繼續。
       continue: 繼續
     name:
       custom_range: '%{start} - %{end_date}'

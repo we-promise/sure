@@ -134,7 +134,7 @@ zh-TW:
         add_transaction: 新增交易
       no_accounts:
         title: 尚無帳戶
-        description: 新增帳戶以顯示淨資產資料
+        description: 請透過連線、匯入或手動輸入來新增帳戶。
         add_account: 新增帳戶
         import: 從其他工具匯入
         connect_bank: 連結銀行

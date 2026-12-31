@@ -106,7 +106,7 @@ zh-TW:
       cost_basis_locked_description: 您手動設定的成本基礎不會被同步覆蓋。
       unlock_cost_basis: 解鎖
       unlock_confirm_title: 要解鎖成本基礎嗎？
-      unlock_confirm_body: 解鎖後，供應商同步或交易計算都可能覆蓋成本基礎。
+      unlock_confirm_body: 解鎖後，自動同步或交易計算都可能更新成本基礎。您為這筆持股在較早日期設定的成本基礎也會一併解鎖。
       shares_label: 股數
       book_value_label: 帳面價值
       market_value_label: 市場價值
