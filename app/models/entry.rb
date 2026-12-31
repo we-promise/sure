@@ -604,18 +604,19 @@ class Entry < ApplicationRecord
 
   # #unredact_name for the rows of a split of this entry. A row the split
   # editor filled from an existing part sends that part's id as +part_id+ and
-  # is compared with that part only; a row without one may send back the name
-  # shown for the part in its place, for another part, or for this entry,
-  # which the editor prefills in a new row. A row that keeps a part's stored
-  # name also keeps the account recorded with it (+named_account+, which
-  # #split! stores on the new part).
+  # is compared with that part only. A row without one, or with the id of a
+  # part replaced since the form was opened (the split was saved elsewhere),
+  # may send back the name shown for the part in its place, for another part,
+  # or for this entry, which the editor prefills in a new row. A row that
+  # keeps a part's stored name also keeps the account recorded with it
+  # (+named_account+, which #split! stores on the new part).
   def unredact_split_names(splits, accessible_account_ids)
     parts = child_entries.in_split_order.to_a
 
     splits.each_with_index.map do |split, index|
-      part_id = split[:part_id].presence
-      candidates = part_id ? parts.select { |part| part.id == part_id } : [ parts[index], *parts ].compact
-      source = (candidates + [ self ]).find { |candidate| candidate.shows_name?(split[:name], accessible_account_ids) } unless part_id && candidates.empty?
+      own_part = parts.find { |part| part.id == split[:part_id].presence }
+      candidates = own_part ? [ own_part ] : [ parts[index], *parts ].compact
+      source = (candidates + [ self ]).find { |candidate| candidate.shows_name?(split[:name], accessible_account_ids) }
       split = split.except(:part_id)
       next split unless source
 
