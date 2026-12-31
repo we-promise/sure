@@ -32,10 +32,9 @@ class AkahuEntry::Processor
     Digest::MD5.hexdigest(attributes)
   end
 
-  def initialize(akahu_transaction, akahu_account:, import_adapter: nil)
+  def initialize(akahu_transaction, akahu_account:)
     @akahu_transaction = akahu_transaction
     @akahu_account = akahu_account
-    @import_adapter = import_adapter
   end
 
   def process
@@ -65,11 +64,6 @@ class AkahuEntry::Processor
     Rails.logger.error "AkahuEntry::Processor - Unexpected error processing transaction #{external_id}: #{e.class} - #{e.message}"
     Rails.logger.error e.backtrace.join("\n")
     raise StandardError.new("Unexpected error importing transaction: #{e.message}")
-  end
-
-  # What the transaction is imported with, to tell apart charges of the same amount.
-  def name_and_notes
-    [ name, notes ]
   end
 
   private
@@ -113,10 +107,7 @@ class AkahuEntry::Processor
 
     def existing_pending_entry?(external_id)
       existing_entry = account&.entries&.find_by(external_id: external_id, source: "akahu")
-      return false unless existing_entry&.entryable.is_a?(Transaction)
-
-      # A vest's tax or income doesn't carry the pending flag of the copy linked to it.
-      existing_entry.entryable.pending? || existing_entry.vest_entry_id?
+      existing_entry&.entryable.is_a?(Transaction) && existing_entry.entryable.pending?
     end
 
     def entry_exists_with_external_id?(external_id)

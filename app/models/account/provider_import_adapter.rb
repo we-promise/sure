@@ -1,45 +1,17 @@
 class Account::ProviderImportAdapter
   SCHEDULED_MATCH_WINDOW_DAYS = 7
 
-  # Holds, in a transaction's extra, the date, name, and notes of the provider's
-  # pending copy that a vest's income or tax is linked to (see link_vest_part!).
-  VEST_COPY_PENDING_KEY = "vest_copy_pending".freeze
-
   attr_reader :account, :skipped_entries
 
   # @param account [Account] the account every import through this adapter lands on
-  # @param pending_external_ids [Array<String>] External ids the provider still lists as
-  #   pending. A vest's part linked to one goes to another charge of that amount only if
-  #   it has the same name and notes, as its booked copy may come under a new id. Pass the
-  #   ids in the provider's last response, not ones kept from an earlier one.
-  # @param booked_external_ids [Array<String>] External ids the provider lists as booked.
-  #   A vest's part linked to one never goes to another charge.
-  def initialize(account, pending_external_ids: [], booked_external_ids: [])
+  def initialize(account)
     @account = account
-    @pending_external_ids = pending_external_ids.to_set
-    @booked_external_ids = booked_external_ids.to_set
     @skipped_entries = []
   end
 
   # Resets skipped entries tracking (call at start of new sync batch)
   def reset_skipped_entries!
     @skipped_entries = []
-  end
-
-  # A sync's rows, with those that read the same as the pending copy of a vest's income
-  # or tax first. That copy's booked version can come under a new id, and imported first
-  # it is linked to the vest before another charge of that amount can be.
-  #
-  # @param rows [Array] rows from the provider, in the order it sent them
-  # @yield [row] the name and notes the row is imported with
-  # @return [Array] the same rows, otherwise in the same order
-  def vest_copies_first(rows)
-    copies = Transaction.where(id: account.entries.where(entryable_type: "Transaction").where.not(vest_entry_id: nil).select(:entryable_id))
-      .where("transactions.extra ? :key", key: VEST_COPY_PENDING_KEY)
-      .map { |transaction| transaction.extra[VEST_COPY_PENDING_KEY].values_at("name", "notes") }
-    return rows if copies.empty?
-
-    rows.partition { |row| copies.include?(yield(row)) }.flatten(1)
   end
 
   # Imports a transaction from a provider
@@ -95,8 +67,6 @@ class Account::ProviderImportAdapter
           (entry.user_modified? || !entry.import_locked?)
         entry.reactivate_auto_excluded_pending!
       end
-
-      return link_vest_part!(entry, date: date, name: name, notes: notes, pending: incoming_pending) if entry.persisted? && entry.vest_entry_id?
 
       # === PROTECTION CHECK: Skip entries that should not be overwritten ===
       # Check persisted Transaction entries for protection flags before making changes.
@@ -165,9 +135,8 @@ class Account::ProviderImportAdapter
           entry = scheduled
           entry.assign_attributes(external_id: external_id, source: source, date: date)
         elsif duplicate
-          # Check if duplicate is protected - if so, link but don't modify.
-          # A vest's income or tax is linked below, by link_vest_part!.
-          if duplicate.protected_from_sync? && !duplicate.vest_entry_id?
+          # Check if duplicate is protected - if so, link but don't modify
+          if duplicate.protected_from_sync?
             duplicate.update!(external_id: external_id, source: source)
             record_skip(duplicate, determine_skip_reason(duplicate) || "protected")
             return duplicate
@@ -195,7 +164,7 @@ class Account::ProviderImportAdapter
         # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
         # Only searches backward in time - pending date must be <= posted date
         if pending_match.nil? && allow_heuristic_matching
-          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source, name: name, notes: notes)
+          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
           if pending_match
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
           end
@@ -222,7 +191,15 @@ class Account::ProviderImportAdapter
         end
       end
 
-      return link_vest_part!(entry, date: date, name: name, notes: notes, pending: incoming_pending) if entry.vest_entry_id?
+      # A vest's income or tax changes only with its vest, so the provider's copy
+      # of one is linked to it and changes nothing else, however it was matched.
+      if entry.vest_entry_id?
+        entry.restore_attributes([ "date" ])
+        entry.save!
+        entry.transaction.save! if entry.transaction.changed?
+        record_skip(entry, determine_skip_reason(entry) || "protected")
+        return entry
+      end
 
       # Pending→booked for same-external-id providers (non-protected path).
       # For ASPSPs like Revolut Italy that reuse the same transaction_id for pending and
@@ -942,12 +919,9 @@ class Account::ProviderImportAdapter
   # @param amount [BigDecimal, Numeric] Transaction amount (must match exactly)
   # @param currency [String] Currency code
   # @param source [String] Provider name (e.g., "simplefin")
-  # @param name [String, nil] Posted transaction name
-  # @param notes [String, nil] Posted transaction notes. With the same name and notes, it can
-  #   take a vest's part whose pending copy the provider still lists
   # @param date_window [Integer] Days to search around the posted date (default: 8)
   # @return [Entry, nil] The pending entry, or nil when none or several match
-  def find_pending_transaction(date:, amount:, currency:, source:, name: nil, notes: nil, date_window: 8)
+  def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
     # Look for entries that:
@@ -958,18 +932,17 @@ class Account::ProviderImportAdapter
     # 5. Date within window (pending can post days later)
     # 6. Is a Transaction (not Trade or Valuation)
     # 7. Has pending=true in transaction.extra[<provider>]["pending"] for any provider
-    #    in Transaction::PENDING_PROVIDERS, or is a vest's part linked to a pending copy
-    # 8. Not excluded, unless it is a vest's part: excluding a vest keeps its income and
-    #    taxes out of reports, and the provider still books them
-    rows = account.entries
+    #    in Transaction::PENDING_PROVIDERS
+    candidates = account.entries
       .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
       .where(source: source)
       .where(amount: amount)
       .where(currency: currency)
-    window = (date - date_window.days)..date # Pending must be ON or BEFORE posted date
-    candidates = rows.where(date: window, excluded: false).where(Transaction.pending_sql("transactions"))
-      .or(rows.where("transactions.extra -> ? ->> 'date' BETWEEN ? AND ?", VEST_COPY_PENDING_KEY, window.begin.iso8601, window.end.iso8601))
-      .reject { |entry| entry.vest_entry_id? && vest_part_waits_for_own_booking?(entry, name: name, notes: notes) }
+      .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
+      .where(Transaction.pending_sql("transactions"))
+      .where(excluded: false)
+      .limit(2)
+      .to_a
 
     # Amount, currency and date alone cannot tell two same-amount pendings apart,
     # so only claim when the match is unambiguous (#2013). Otherwise the posted
@@ -1324,30 +1297,6 @@ class Account::ProviderImportAdapter
       return @account_linked_to_any_goal if defined?(@account_linked_to_any_goal)
 
       @account_linked_to_any_goal = account.linked_to_goal?
-    end
-
-    # A vest's income or tax changes only with its vest, so the provider's copy
-    # of one is linked to it and changes nothing else, however it was matched.
-    # A pending copy's date, name, and notes are kept under a key of their own, for the
-    # booked copy that may come under another id: the provider's pending flag would
-    # let the stale-pending cleanups exclude or delete the vest's entry.
-    def link_vest_part!(entry, date:, name:, notes:, pending:)
-      entry.restore_attributes([ "date" ])
-      entry.save!
-      kept = (entry.transaction.extra || {}).except(VEST_COPY_PENDING_KEY)
-      kept[VEST_COPY_PENDING_KEY] = { "date" => Date.parse(date.to_s).iso8601, "name" => name, "notes" => notes } if pending
-      entry.transaction.update!(extra: kept)
-      record_skip(entry, determine_skip_reason(entry) || "protected")
-      entry
-    end
-
-    # Whether the provider still lists the copy a vest's part is linked to, so a
-    # charge that doesn't read the same as that copy is another one.
-    def vest_part_waits_for_own_booking?(entry, name:, notes:)
-      return true if @booked_external_ids.include?(entry.external_id)
-
-      copy = entry.transaction.extra[VEST_COPY_PENDING_KEY]
-      @pending_external_ids.include?(entry.external_id) && copy&.values_at("name", "notes") != [ name, notes ]
     end
 
     # Writes provider-owned metadata onto the transaction.

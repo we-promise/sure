@@ -26,12 +26,7 @@ class SimplefinAccount::Transactions::Processor
     error_count = 0
 
     # Use a shared adapter to accumulate skipped entries across all transactions
-    adapter = Account::ProviderImportAdapter.new(acct, **listed_external_ids) if acct
-    if adapter
-      transactions = adapter.vest_copies_first(transactions) do |row|
-        SimplefinEntry::Processor.new(row, simplefin_account: simplefin_account).name_and_notes if row.is_a?(Hash)
-      end
-    end
+    adapter = Account::ProviderImportAdapter.new(acct) if acct
 
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.
@@ -56,15 +51,6 @@ class SimplefinAccount::Transactions::Processor
   end
 
   private
-
-    # From the last response, as the stored rows keep a pending row after its
-    # booked copy came under another id.
-    def listed_external_ids
-      pending, booked = simplefin_account.raw_payload.to_h.with_indifferent_access[:transactions].to_a
-        .partition { |row| SimplefinEntry::Processor.pending?(row) }
-        .map { |part| part.map { |row| "simplefin_#{row[:id]}" } }
-      { pending_external_ids: pending, booked_external_ids: booked }
-    end
 
     # TODO: When SimpleFIN category matching is wired up (SimplefinAccount::Transactions::CategoryMatcher
     # does not exist yet and this method is currently unused), apply the same
