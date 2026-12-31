@@ -1247,6 +1247,7 @@ class EnableBankingItem::Importer
       truncated = first_fetch && book_truncated
       if truncated
         Rails.logger.warn "EnableBankingItem::Importer - strategy=longest fetch for account #{enable_banking_account.uid} was cut short; the stored history may be incomplete"
+        pending_set_incomplete << enable_banking_account.id if include_pending
       end
 
       if include_pending
