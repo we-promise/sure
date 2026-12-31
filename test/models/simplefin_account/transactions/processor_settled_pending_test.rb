@@ -19,6 +19,37 @@ class SimplefinAccount::Transactions::ProcessorSettledPendingTest < ActiveSuppor
     end
   end
 
+  test "a pending charge isn't added again when only its booking names the payee" do
+    pending, booked = row("pending", pending: true, payee: ""), row("booked", payee: "Coffee Shop")
+    [ pending, booked ].each { |charge| charge[:description] = "COFFEE PONSONBY" }
+
+    sync(pending)
+    3.times do
+      sync(booked)
+      assert_equal [ "simplefin_booked" ], charges
+    end
+  end
+
+  test "a pending charge with only a memo isn't added again" do
+    pending, booked = [ row("pending", pending: true, payee: ""), row("booked", payee: "") ].each { |charge| charge[:memo] = "CHECK CARD COFFEE" }
+
+    sync(pending)
+    3.times do
+      sync(booked)
+      assert_equal [ "simplefin_booked" ], charges
+    end
+  end
+
+  test "the pending cleanup leaves another store's charge alone while one is hidden" do
+    pending = row("pending", pending: true)
+    sync(pending)
+    sync(row("other"), pending)
+    3.times do
+      sync(row("other"), pending, row("cafe", pending: true, payee: "Cafe"))
+      assert_equal %w[simplefin_cafe simplefin_other], charges
+    end
+  end
+
   test "a pending charge the user merged into its booking isn't added again" do
     sync(row("pending", pending: true))
     sync(row("booked", amount: "-60.00"))

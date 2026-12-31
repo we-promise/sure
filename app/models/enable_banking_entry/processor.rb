@@ -376,6 +376,7 @@ class EnableBankingEntry::Processor
         merchant: merchant,
         allow_heuristic_matching: !plain_sibling_pending_match?,
         notes: notes,
+        description: descriptive_remittance_name,
         extra: extra,
         investment_activity_label: investment_activity_label,
         # Claims that exact pending entry before the adapter falls back to

@@ -80,24 +80,29 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
-  test "a booking that takes another store's pending charge leaves the others alone" do
+  test "a booking that takes another charge's pending row leaves the others alone" do
     charge = ->(id, name, pending) { { "_id" => id, "date" => Date.current.iso8601, "amount" => -5, "description" => name, "_pending" => pending } }
     store = charge.("a", "Store", true)
-    fuel = charge.("b", "Fuel", false)
     cafe = charge.("c", "Cafe", true)
-
-    process_transactions([ store ])
-    process_transactions([ fuel, store, cafe ])
-    assert_equal %w[akahu_a akahu_b akahu_c], external_ids
-    entry = @account.entries.find_by!(external_id: "akahu_c")
     category = @family.categories.create!(name: "Eating out")
-    entry.transaction.update!(category: category)
 
-    3.times do
-      process_transactions([ fuel, charge.("a2", "Store", false), cafe ])
-      assert_equal %w[akahu_a2 akahu_b akahu_c], external_ids
-      assert_equal [ "akahu_c", "Cafe", category ], [ entry.reload.external_id, entry.name, entry.transaction.category ]
-      assert entry.transaction.pending?
+    # From the same store, the pending row looks settled and stays out until it books.
+    { "Fuel" => %w[akahu_a akahu_b akahu_c], "Store" => %w[akahu_b akahu_c] }.each do |name, listed|
+      @account.entries.reload.destroy_all
+      booked = charge.("b", name, false)
+
+      process_transactions([ store ])
+      process_transactions([ booked, store, cafe ])
+      assert_equal listed, external_ids
+      entry = @account.entries.find_by!(external_id: "akahu_c")
+      entry.transaction.update!(category: category)
+
+      3.times do
+        process_transactions([ booked, charge.("a2", "Store", false), cafe ])
+        assert_equal %w[akahu_a2 akahu_b akahu_c], external_ids
+        assert_equal [ "akahu_c", "Cafe", category ], [ entry.reload.external_id, entry.name, entry.transaction.category ]
+        assert entry.transaction.pending?
+      end
     end
   end
 

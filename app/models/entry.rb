@@ -156,6 +156,14 @@ class Entry < ApplicationRecord
       .where(Transaction.pending_sql)
   }
 
+  # Entries that took over a pending row by amount and date while the provider still lists
+  # it. The import leaves that row out, but it can be a charge of its own, so it counts as
+  # one more pending entry wherever a match has to be the only one.
+  scope :hiding_listed_pending, -> {
+    joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .where("transactions.extra @> ?", { auto_claimed_by: { still_listed: true } }.to_json)
+  }
+
   scope :excluding_pending, -> {
     # For non-Transaction entries (Trade, Valuation), always include
     # For Transaction entries, exclude if any provider marks it pending
@@ -497,14 +505,13 @@ class Entry < ApplicationRecord
   # amount/currency lookup Account::ProviderImportAdapter#find_pending_transaction
   # runs at import time, seen from the posted side.
   def self.sole_pending_for?(posted_entry, date_window:)
-    posted_entry.account.entries.pending
-      .where(excluded: false)
+    alike = posted_entry.account.entries
       .where(currency: posted_entry.currency)
       .where(amount: posted_entry.amount)
       .where(source: posted_entry.source)
       .where(date: (posted_entry.date - date_window.days)..posted_entry.date)
-      .limit(2)
-      .count == 1
+
+    alike.pending.where(excluded: false).limit(2).count == 1 && !alike.hiding_listed_pending.exists?
   end
   private_class_method :sole_pending_for?
 

@@ -52,6 +52,55 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
     end
   end
 
+  test "a booking doesn't take another store's pending row when it could be a hidden one's" do
+    NEW_ID_SOURCES.each do |source|
+      with_account(source) do
+        import("hold", pending: true)
+        import("other")
+        import("hold", pending: true)
+        cafe = import("cafe", pending: true, name: "Cafe")
+        import("hold2")
+
+        assert_equal %w[cafe hold2 other], ids, source
+        assert_equal "Cafe", cafe.reload.name
+        assert cafe.transaction.pending?
+      end
+    end
+  end
+
+  test "a repeat purchase still takes its own pending row while an earlier one is hidden" do
+    # The name can hold more than the bank's description, or be the user's own.
+    [ "Store", "Shop - Store", "My lunch" ].each do |name|
+      with_account("simplefin") do
+        import("hold", pending: true)
+        2.times { %w[booking hold].each { |id| import(id, pending: id == "hold") } }
+        again = import("hold2", pending: true, name: name, description: "Store")
+        import("booking2")
+
+        assert_equal %w[booking booking2], ids
+        assert_equal "booking2", again.reload.external_id
+        assert_not again.transaction.extra.key?("pending_payee")
+      end
+    end
+  end
+
+  test "a hidden pending row no longer counts once its charge books" do
+    # Under its own id, or a new one.
+    %w[hold hold2].each do |booked|
+      with_account("simplefin") do
+        import("hold", pending: true)
+        import("other")
+        import("hold", pending: true)
+        cafe = import("cafe", pending: true, name: "Cafe")
+        import(booked)
+        import("cafe2", name: "Cafe Ltd")
+
+        assert_equal [ "cafe2", booked, "other" ], ids
+        assert_equal "cafe2", cafe.reload.external_id
+      end
+    end
+  end
+
   test "a pending row the provider linked to its booking isn't added again under another name" do
     with_account("enable_banking") do
       import("hold", pending: true)
@@ -78,9 +127,9 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
   test "two charges without a name aren't taken for the same payee" do
     with_account("akahu") do
       unnamed = I18n.t("transactions.unknown_name")
-      import("hold", pending: true, name: unnamed)
-      import("other", name: unnamed)
-      import("hold", pending: true, name: unnamed)
+      import("hold", pending: true, name: unnamed, description: nil)
+      import("other", name: unnamed, description: nil)
+      import("hold", pending: true, name: unnamed, description: nil)
 
       assert_equal %w[hold other], ids
     end
@@ -205,9 +254,9 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
     end
 
     # A new adapter each time, as most syncs make one per row.
-    def import(id, pending: false, amount: 50, name: "Store", **options)
+    def import(id, pending: false, amount: 50, name: "Store", description: name, **options)
       Account::ProviderImportAdapter.new(@account).import_transaction(
-        external_id: id, amount: amount, currency: "USD", date: Date.current, name: name, source: @source,
+        external_id: id, amount: amount, currency: "USD", date: Date.current, name: name, description: description, source: @source,
         extra: { @source => { "pending" => pending } }, **options
       )
     end

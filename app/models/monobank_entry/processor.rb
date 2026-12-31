@@ -66,6 +66,7 @@ class MonobankEntry::Processor
       category_id: matched_category_id,
       merchant: merchant,
       notes: notes,
+      description: data[:description],
       extra: extra_metadata
     )
   rescue ArgumentError => e
