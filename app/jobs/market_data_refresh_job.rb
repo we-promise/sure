@@ -15,9 +15,7 @@
 #
 # An account whose sync already started may have calculated balances before the
 # refresh, and Syncable#sync_later would fold a new request into it, so those
-# accounts are retried once that sync has finished. Running syncs are found
-# without the Sync.visible window: sync_later stops reusing a sync after that
-# window, so a long-running sync would otherwise get a concurrent twin.
+# accounts are retried once that sync has finished.
 # Accounts whose sync could not be queued are retried the same way. Retries
 # only queue syncs; the market data is not downloaded again.
 #

@@ -41,10 +41,7 @@ class OnchainWalletItemsController < ApplicationController
       return redirect_back_or_to settings_providers_path, alert: t(".not_self_hosted")
     end
 
-    unless Onchain::SecurityResolver.price_provider_enabled?
-      Onchain::SecurityResolver.enable_price_provider!
-      # The setting is instance-wide: crypto holdings in every family become
-      # priceable, and their stored balances need rebuilding to show it.
+    if Onchain::SecurityResolver.enable_price_provider!
       MarketDataRefreshJob.refresh_later(source: self.class.name, family: Current.family, user: Current.user)
     end
 
