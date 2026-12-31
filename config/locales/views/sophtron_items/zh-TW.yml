@@ -14,7 +14,7 @@ zh-TW:
     create:
       success: Sophtron 連線建立成功
     destroy:
-      success: 已移除 Sophtron 連線
+      success: Sophtron 連線已移除
     update:
       success: Sophtron 連線更新成功！正在重新連結您的帳戶。
       errors:
@@ -42,8 +42,8 @@ zh-TW:
       loading_title: 載入中
     link_accounts:
       all_already_linked:
-        one: 所選的帳戶 (%{names}) 已經連結
-        other: 所有 %{count} 個選定的帳戶都已經連結：%{names}
+        one: 所選的帳戶 (%{names}) 已連結
+        other: 所選的 %{count} 個帳戶都已連結：%{names}
       api_error: API 連線錯誤
       invalid_account_names:
         one: 無法連結名稱空白的帳戶
@@ -56,7 +56,7 @@ zh-TW:
         one: 已成功連結 %{count} 個帳戶
         other: 已成功連結 %{count} 個帳戶
       no_credentials_configured: 請先在供應商設定中設定您的 Sophtron API User ID 與 Access Key。
-      no_accounts_found: 找不到帳戶。請檢查您的 API 金鑰設定。
+      no_accounts_found: 找不到任何帳戶。請檢查您的 API 金鑰設定。
       no_access_key: 尚未設定 Sophtron Access Key，請前往「設定」完成設定。
       no_user_id: 尚未設定 Sophtron User ID，請前往「設定」完成設定。
       no_institution_connected: 請先透過 Sophtron 連結一家銀行機構。
@@ -82,8 +82,8 @@ zh-TW:
       failed: Sophtron 無法完成這次的機構連線。
       failed_timeout: 機構完成登入的過程中，Sophtron 逾時了。
       timeout: Sophtron 未在預期時間內完成連線。您可以再檢查一次，或稍後重新連線。
-      title: 正在連接 Sophtron
-      waiting: Sophtron 仍在連接您的機構。
+      title: 正在連線到 Sophtron
+      waiting: Sophtron 仍在連線到您的機構。
     mfa:
       captcha: 圖形驗證碼文字
       captcha_alt: Sophtron 圖形驗證碼
@@ -108,11 +108,11 @@ zh-TW:
       manual_sync_action_for: 將 %{institution} 改為手動同步
       automatic_sync_for: 將 %{institution} 改為自動同步
       setup_action: 設定新帳戶
-      setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為新匯入的 Sophtron 帳戶選擇帳戶類型。
+      setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為您新匯入的 Sophtron 帳戶選擇帳戶類型。
       setup_needed: 有新帳戶可以設定
       status: '%{timestamp}前已同步'
       status_never: 從未同步
-      status_with_summary: 上次同步於 %{timestamp}前 • %{summary}
+      status_with_summary: 上次同步：%{timestamp}前 • %{summary}
       sync_now: 立即同步
       syncing: 同步中...
       total: 總計
@@ -122,7 +122,7 @@ zh-TW:
       api_error: API 連線錯誤
       unexpected_error: 發生未預期的錯誤
       no_credentials_configured: 請先在供應商設定中設定您的 Sophtron API User ID 與 Access Key。
-      no_accounts_found: 找不到帳戶。請檢查您的 API 金鑰設定。
+      no_accounts_found: 找不到任何帳戶。請檢查您的 API 金鑰設定。
       no_access_key: 尚未設定 Sophtron Access Key，請前往「設定」完成設定。
       no_user_id: 尚未設定 Sophtron User ID，請前往「設定」完成設定。
     select_accounts:
@@ -130,10 +130,10 @@ zh-TW:
       api_error: API 連線錯誤
       unexpected_error: 發生未預期的錯誤
       cancel: 取消
-      configure_name_in_sophtron: 無法匯入 - 請先在 Sophtron 設定帳戶名稱
+      configure_name_in_sophtron: 無法匯入，請先在 Sophtron 中設定帳戶名稱
       description: 選擇您想要連結到 %{product_name} 的帳戶。
       link_accounts: 連結所選帳戶
-      no_accounts_found: 找不到帳戶。請檢查您的 API 金鑰設定。
+      no_accounts_found: 找不到任何帳戶。請檢查您的 API 金鑰設定。
       no_access_key: 尚未設定 Sophtron Access Key，請前往「設定」完成設定。
       no_user_id: 尚未設定 Sophtron User ID，請前往「設定」完成設定。
       no_credentials_configured: 請先在供應商設定中設定您的 Sophtron API User ID 與 Access Key。
@@ -141,11 +141,11 @@ zh-TW:
       no_name_placeholder: （無名稱）
       title: 選擇 Sophtron 帳戶
     select_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
+      account_already_linked: 此帳戶已連結到供應商
       all_accounts_already_linked: 所有 Sophtron 帳戶都已連結
       api_error: API 連線錯誤
       cancel: 取消
-      configure_name_in_sophtron: 無法匯入 - 請先在 Sophtron 設定帳戶名稱
+      configure_name_in_sophtron: 無法匯入，請先在 Sophtron 中設定帳戶名稱
       description: 選擇一個要連結到這個帳戶的 Sophtron 帳戶。交易會自動同步，重複的不會再匯入。
       link_account: 連結帳戶
       no_account_specified: 未指定帳戶
@@ -154,10 +154,10 @@ zh-TW:
       no_user_id: 尚未設定 Sophtron User ID，請前往「設定」完成設定。
       no_institution_connected: 請先透過 Sophtron 連結一家銀行機構。
       no_name_placeholder: （無名稱）
-      title: 將 %{account_name} 與 Sophtron 連結
+      title: 將 %{account_name} 連結到 Sophtron
       unexpected_error: 發生未預期的錯誤
     link_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
+      account_already_linked: 此帳戶已連結到供應商
       api_error: API 連線錯誤
       unexpected_error: 發生未預期的錯誤
       invalid_account_name: 無法連結名稱空白的帳戶
@@ -165,7 +165,7 @@ zh-TW:
       sophtron_account_not_found: 找不到 Sophtron 帳戶
       missing_parameters: 缺少必要參數
       no_institution_connected: 請先透過 Sophtron 連結一家銀行機構。
-      success: 已成功將 %{account_name} 與 Sophtron 連結
+      success: 已成功將 %{account_name} 連結到 Sophtron
     setup_accounts:
       account_type_label: 帳戶類型：
       all_accounts_linked: 您所有的 Sophtron 帳戶都已設定完成。
@@ -194,7 +194,7 @@ zh-TW:
         other_asset: 其他資產不需要額外選項。
       balance: 餘額
       cancel: 取消
-      choose_account_type: 為每個 Sophtron 帳戶選擇正確的帳戶類型：
+      choose_account_type: 請為每個 Sophtron 帳戶選擇正確的帳戶類型：
       create_accounts: 建立帳戶
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：
@@ -250,7 +250,7 @@ zh-TW:
       institution_timeout: 機構逾時：銀行登入頁面未能及時完成
       unsupported_mfa: MFA 支援：Sophtron 可能不支援此機構目前的驗證流程
       check_provider_settings: 檢查供應商設定
-      try_again: 重新嘗試連接
+      try_again: 重新連線
     select_option: 選擇%{type}
     subtype: 子類型
     type: 類型
@@ -296,7 +296,7 @@ zh-TW:
         one: 無法連結 %{count} 個名稱空白的帳戶
         other: 無法連結 %{count} 個名稱空白的帳戶
       partial_invalid: 已成功連結 %{created_count} 個帳戶，%{already_linked_count} 個原本就已連結，%{invalid_count} 個帳戶名稱無效。
-      partial_success: 已連結 %{created_count} 個帳戶。%{already_linked_count} 個帳戶先前已連結。
+      partial_success: 已成功連結 %{created_count} 個帳戶。另有 %{already_linked_count} 個帳戶原本就已連結。
       success:
         one: 已成功連結 %{count} 個帳戶。
         other: 已成功連結 %{count} 個帳戶。

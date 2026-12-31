@@ -14,7 +14,7 @@ zh-TW:
       invalid_invite_code: 邀請碼無效，請再試一次。
       success: 您已成功註冊。
     new:
-      invitation_message: '%{inviter} 已邀請您以%{role}的身分加入'
+      invitation_message: '%{inviter} 邀請您以%{role}的身分加入'
       join_family_title: 加入 %{family} %{moniker}
       role_admin: 管理員
       role_guest: 訪客

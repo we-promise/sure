@@ -12,7 +12,7 @@ zh-TW:
     update:
       success: Kraken 連線更新成功。
     destroy:
-      success: 已排定刪除這個 Kraken 連線。
+      success: Kraken 連線即將刪除。
     select_accounts:
       select_connection: 請在供應商設定中選擇一個 Kraken 連線。
       no_credentials_configured: 設定帳戶前，請先加入 Kraken API 憑證。
@@ -21,7 +21,7 @@ zh-TW:
     select_existing_account:
       title: 連結 Kraken 帳戶
       no_accounts_found: 找不到 Kraken 帳戶。
-      wait_for_sync: 請等 Kraken 同步完成。
+      wait_for_sync: 請等待 Kraken 同步完成。
       check_provider_health: 請檢查您的 Kraken API 憑證是否有效。
       link: 連結
       cancel: 取消
@@ -31,7 +31,7 @@ zh-TW:
       errors:
         only_manual: 只有尚未連結任何供應商的手動加密貨幣交易所帳戶，才能連結到 Kraken
         invalid_kraken_account: Kraken 帳戶無效
-        kraken_account_already_linked: 這個 Kraken 帳戶已經連結過了
+        kraken_account_already_linked: 此 Kraken 帳戶已連結
     setup_accounts:
       title: 匯入 Kraken 帳戶
       subtitle: 選擇要追蹤的交易所帳戶
@@ -61,8 +61,8 @@ zh-TW:
           one: 已同步 %{count} 個帳戶
           other: 已同步 %{count} 個帳戶
         partial_sync: 已同步 %{linked_count} 個，%{unlinked_count} 個需要設定
-      status: 上次同步於 %{timestamp}前
-      status_with_summary: 上次同步於 %{timestamp}前 - %{summary}
+      status: 上次同步：%{timestamp}前
+      status_with_summary: 上次同步：%{timestamp}前 - %{summary}
       status_never: 從未同步
       delete: 刪除
       no_accounts_title: 找不到帳戶
@@ -75,7 +75,7 @@ zh-TW:
   kraken_item:
     syncer:
       checking_credentials: 正在檢查憑證...
-      credentials_invalid: Kraken API 憑證無效，請檢查您的 API 金鑰與 Secret。
+      credentials_invalid: Kraken API 憑證無效，請檢查您的 API 金鑰與私密金鑰。
       importing_accounts: 正在從 Kraken 匯入帳戶...
       checking_configuration: 正在檢查帳戶設定...
       accounts_need_setup:

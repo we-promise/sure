@@ -7,7 +7,7 @@ zh-TW:
       not_configured: 尚未設定此不動產資料供應商。
       missing_fields: 請提供名稱與完整的美國地址（街道、城市、州別與郵遞區號）。
       missing_fields_gb: 請提供名稱、街道地址與郵遞區號，以及該不動產的 UPRN。
-      preview_expired: 此房產預覽已過期 — 請重新查詢該地址。
+      preview_expired: 此不動產預覽已過期，請重新查詢該地址。
       entry_name: '%{provider} 估值'
     rentcast:
       errors:

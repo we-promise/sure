@@ -25,7 +25,7 @@ zh-TW:
         family_id: '%{moniker}'
         logo: 圖示
         name: 名稱
-        subtype: 次類型
+        subtype: 子類型
       depository:
         subtype: 帳戶類型
       investment:

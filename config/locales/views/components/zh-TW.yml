@@ -91,7 +91,7 @@ zh-TW:
           projection_basis: 將今天記錄的餘額與還款計畫中同一天的餘額相比。若還款在排定日期前入帳，在該日期之前會顯示為提早；若在排定日期後才入帳，則會顯示為落後。
           legend: 圖表系列
           since_start: （自貸款開始以來）
-        no_data_available: 沒有可用的資料
+        no_data_available: 尚無可用資料
         title:
           balance: 餘額
           cash_value: 現金價值

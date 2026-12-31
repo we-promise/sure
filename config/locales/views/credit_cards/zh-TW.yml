@@ -111,6 +111,6 @@ zh-TW:
         unknown: 未知
         utilization: 已使用 %{percent} 的額度
     new:
-      title: 請輸入信用卡詳細資訊
+      title: 輸入信用卡詳細資料
     update:
       sophtron_balance_sign_error: 無法套用 Sophtron 餘額含義設定。已保留您先前的設定。請再試一次。

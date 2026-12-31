@@ -66,7 +66,7 @@ zh-TW:
       amount_label: 該日期的帳戶價值
       date_label: 日期
       delete: 刪除
-      delete_subtitle: 此操作將無法復原
+      delete_subtitle: 此操作無法復原
       delete_title: 刪除紀錄
       details: 詳情
       name_label: 名稱

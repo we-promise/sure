@@ -21,8 +21,8 @@ zh-TW:
       unexpected_error: 發生未預期的錯誤。請再試一次。
     complete_account_setup:
       all_skipped: 已跳過所有帳戶。之後將其中一個連結到帳戶，就會開始同步。
-      no_accounts: 沒有可設定的帳戶。
-      success: 成功建立了 %{count} 個帳戶！
+      no_accounts: 沒有需要設定的帳戶。
+      success: 已成功建立 %{count} 個帳戶！
     create:
       success: Enable Banking 設定成功。
     destroy:
@@ -36,14 +36,14 @@ zh-TW:
     link_existing_account:
       success: 帳戶已成功連結到 Enable Banking
       errors:
-        only_manual: 僅能連結手動管理的帳戶
-        invalid_enable_banking_account: 所選 Enable Banking 帳戶無效
+        only_manual: 只能連結手動帳戶
+        invalid_enable_banking_account: 所選的 Enable Banking 帳戶無效
     enable_banking_item:
       deletion_in_progress: 正在刪除
       provider_name: Enable Banking
       syncing: 同步中...
       reconnect: 重新連線
-      last_synced: 上次同步於 %{time}前
+      last_synced: 上次同步：%{time}前
       never_synced: 從未同步
       update: 更新
       delete: 刪除
@@ -56,9 +56,9 @@ zh-TW:
       no_accounts_found_description: 在 Enable Banking 找不到任何帳戶，請再同步一次。
     select_existing_account:
       title: 連結 Enable Banking 帳戶
-      all_linked: 所有 Enable Banking 帳戶看起來都已經連結過了。
+      all_linked: 所有 Enable Banking 帳戶似乎都已連結。
       try_after_sync: 如果您剛完成連線或同步，請在同步完成後再試一次。
-      unlink_to_move: 要改連結別的帳戶，請先從該帳戶的動作選單取消連結。
+      unlink_to_move: 要改連結別的帳戶，請先從該帳戶的操作選單解除連結。
       balance: 餘額
       link: 連結
       cancel: 取消

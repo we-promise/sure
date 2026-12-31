@@ -32,7 +32,7 @@ zh-TW:
       delete_subtitle: 這將會移除轉帳連結，但不會刪除其對應的原始交易紀錄。
       delete_title: 確定要移除轉帳嗎？
       details: 詳情
-      investment_contribution_subtitle: 在預算與報表中將這筆轉帳計為支出。若經紀或加密貨幣帳戶只是把這筆錢換成另一種幣別，請關閉此選項。
+      investment_contribution_subtitle: 在預算與報表中將這筆轉帳計為支出。若券商或加密貨幣帳戶只是把這筆錢換成另一種幣別，請關閉此選項。
       investment_contribution_title: 投資投入
       mark_recurring: 標記為定期轉帳
       mark_recurring_subtitle: 把這筆轉帳當成定期轉帳追蹤，顯示在「即將到來」與定期交易頁面中。

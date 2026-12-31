@@ -14,7 +14,7 @@ zh-TW:
       once: 一次
       monthly: 每月
       weekly: 每週
-      biweekly: 每 2 週
+      biweekly: 每兩週
       semimonthly: 每月兩次
       quarterly: 每季
       semiannual: 每 6 個月
@@ -28,7 +28,7 @@ zh-TW:
     frequency:
       monthly: 每月 %{day}
       weekly: 每週%{weekday}
-      biweekly: 每 2 週的%{weekday}
+      biweekly: 每兩週的%{weekday}
       semimonthly: 每月兩次，%{first} 和 %{second}
       quarterly: 每季 %{day}
       semiannual: 每 6 個月的 %{day}
@@ -139,7 +139,7 @@ zh-TW:
       income_amount_label: 每次發薪金額
       income_due_on_label: 下次發薪日
       income_account_label: 入帳至
-      income_frequency_hint: 您多久領一次薪水。請選擇日期細節以符合您的發薪日。
+      income_frequency_hint: 您多久領一次薪水。請依您的發薪日選擇日期。
       income_frequency_label: 發薪頻率
       income_frequency_new_hint: 發薪日是依上方的日期設定的。儲存後可以再調整週期。
       income_notes_placeholder: 薪資直接入帳，分配到兩個帳戶
@@ -154,15 +154,15 @@ zh-TW:
       installment_count_label: 付款期數
       installment_count_hint: 付完這麼多期後即結束，在此之前會顯示進度。
       renews_on_label: 續訂日
-      trial_ends_on_label: 試用期結束
+      trial_ends_on_label: 試用結束
       amount_edit_hint: 適用於今後到期的帳單。已到期的帳單會維持原本的金額。
       income_amount_edit_hint: 適用於今後的發薪日。已到期的項目會維持原本的金額。
       cancelled_on_label: 已取消
       cancelled_on_hint: 記錄日期僅供您自己參考。若要停止之後的帳單出現，請暫停這筆帳單。
-      category_blank: 無分類
+      category_blank: 未分類
       frequency_new_hint: 每期的日期是依上方的到期日設定的。儲存後可以再調整週期。
       frequency_label: 頻率
-      frequency_hint: 這筆帳單多久到期一次。請選擇日期細節以符合您的帳單明細。
+      frequency_hint: 這筆帳單多久到期一次。請依您的帳單選擇日期。
       once_on_label: 到期日
       income_once_on_label: 日期
       once_hint: 只在這個日期到期一次，不會重複。將這筆交易標記為一次性，就不會計入平均值。
@@ -208,7 +208,7 @@ zh-TW:
     marked_as_recurring: 交易已標記為定期交易
     already_exists: 您已經手動建立過相同規律的定期交易
     already_covered: 這筆交易已與某筆定期交易相符
-    creation_failed: 建立定期交易失敗。請檢查交易詳情並再試一次。
+    creation_failed: 建立定期交易失敗，請檢查交易內容後再試一次。
     unexpected_error: 建立定期交易時發生未預期的錯誤
     amount_range: 範圍：%{min} 至 %{max}
     empty:

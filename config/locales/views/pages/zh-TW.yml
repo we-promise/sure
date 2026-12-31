@@ -75,8 +75,8 @@ zh-TW:
         add_accounts: 新增您的 %{name} 帳戶以查看詳細分析
         no_asset: 還沒有任何資產
         no_liability: 還沒有任何負債
-        add_asset_accounts: 新增您的資產帳戶就能看到完整的明細
-        add_liability_accounts: 新增您的負債帳戶就能看到完整的明細
+        add_asset_accounts: 新增您的資產帳戶以查看詳細分析
+        add_liability_accounts: 新增您的負債帳戶以查看詳細分析
         name: 名稱
         weight: 占比
         value: 金額
@@ -115,7 +115,7 @@ zh-TW:
         feedback_loading: 正在載入意見回饋表單…
         feedback_unavailable: 目前無法提供意見回饋，請稍後再試。
         feedback_thanks: 感謝您協助改善這張圖表！
-        feedback_privacy: 您的回覆會傳送給 PostHog。描述問題時請勿包含帳號、餘額或其他私人財務細節。
+        feedback_privacy: 您的回覆會傳送給 PostHog。描述問題時請勿包含帳號、餘額或其他私人財務資料。
         feedback_submit: 送出意見回饋
         sort_label: 資金流排序
         sort_auto: 自動
@@ -159,7 +159,7 @@ zh-TW:
         spent: 已支出
         of_income: ／收入 %{amount}
         left_amount: 剩餘 %{amount}
-        over_amount: 超出 %{amount}
+        over_amount: 超支 %{amount}
         left: 剩餘可花用
         over: 超出收入
         inflows: 流入

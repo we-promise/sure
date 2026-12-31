@@ -20,7 +20,7 @@ zh-TW:
     default_card_name: Brex 卡片
     default_cash_name: Brex 現金 %{id}
     destroy:
-      success: 已移除 Brex 連線
+      success: Brex 連線已移除
     index:
       title: Brex 連線
     institution_summary:
@@ -59,8 +59,8 @@ zh-TW:
       loading_title: 載入中
     link_accounts:
       all_already_linked:
-        one: 所選的帳戶 (%{names}) 已經連結
-        other: 所有 %{count} 個選定的帳戶都已經連結：%{names}
+        one: 所選的帳戶 (%{names}) 已連結
+        other: 所選的 %{count} 個帳戶都已連結：%{names}
       api_error: API 錯誤：%{message}
       invalid_account_names:
         one: 無法連結名稱空白的帳戶
@@ -69,7 +69,7 @@ zh-TW:
       link_failed: 連結帳戶失敗
       no_accounts_selected: 請至少選擇一個帳戶
       no_api_token: 找不到 Brex API Token，請在供應商設定中設定。
-      partial_invalid: 成功連結 %{created_count} 個帳戶，%{already_linked_count} 個帳戶原本就已連結，%{invalid_count} 個帳戶的名稱無效
+      partial_invalid: 已成功連結 %{created_count} 個帳戶，%{already_linked_count} 個原本就已連結，%{invalid_count} 個帳戶名稱無效
       partial_success: 已成功連結 %{created_count} 個帳戶。另有 %{already_linked_count} 個帳戶原本就已連結：%{already_linked_names}
       select_connection: 連結帳戶前，請先選擇一個 Brex 連線。
       success:
@@ -83,11 +83,11 @@ zh-TW:
       no_accounts_description: 此連線尚未連結任何帳戶。
       no_accounts_title: 無帳戶
       setup_action: 設定新帳戶
-      setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為新匯入的 Brex 帳戶選擇帳戶類型。
+      setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為您新匯入的 Brex 帳戶選擇帳戶類型。
       setup_needed: 有新帳戶可以設定
       status: '%{timestamp}前已同步'
       status_never: 從未同步
-      status_with_summary: 上次同步於 %{timestamp}前 - %{summary}
+      status_with_summary: 上次同步：%{timestamp}前 - %{summary}
       syncing: 同步中...
       total: 總計
       unlinked: 未連結
@@ -99,10 +99,10 @@ zh-TW:
       connection_name_placeholder: 公司支票帳戶
       default_connection_name: Brex 連線
       disconnect: 中斷連線
-      disconnect_label: 中斷 %{name}
-      disconnect_confirm: 確定要中斷 %{name} 嗎？
+      disconnect_label: 中斷 %{name} 的連線
+      disconnect_confirm: 確定要中斷 %{name} 的連線嗎？
       encryption_warning:
-        title: 資料庫加密未設定
+        title: 尚未設定資料庫加密
         message: 在正式環境加入 Brex Token 之前，請先設定 Active Record 加密金鑰。沒有加密金鑰時，Sure 會像其他供應商的紀錄一樣，以明文儲存 Brex 的憑證與快照。
       instructions:
         copy_token_html: 複製 Token，並在下方新增成一個具名連線。Sure 只會為了同步這個家庭而儲存這組 Token。
@@ -113,7 +113,7 @@ zh-TW:
       sandbox_note_html: 每一組您想同步的 Brex 公司／API Token，都請使用各自獨立的具名連線。正式環境請把 Base URL 留白。Staging 環境僅限 Brex 核可的測試使用，無法搭配客戶的 Token。
       setup_accounts: 設定帳戶
       sync: 同步
-      token_label: 權杖 (Token)
+      token_label: Token
       token_placeholder: 在此貼上 Token
       update_connection: 更新連線
     provider_connection:
@@ -136,8 +136,8 @@ zh-TW:
       title: 選擇 Brex 帳戶
       unexpected_error: 發生未預期的錯誤，請稍後再試。
     select_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
-      all_accounts_already_linked: 所有 Brex 帳戶都已經連結過了
+      account_already_linked: 此帳戶已連結到供應商
+      all_accounts_already_linked: 所有 Brex 帳戶都已連結
       api_error: API 錯誤：%{message}
       cancel: 取消
       configure_name_in_brex: 無法匯入 - 請先在 Brex 中設定帳戶名稱
@@ -149,7 +149,7 @@ zh-TW:
       no_credentials_configured: 請先在供應商設定中設定您的 Brex API Token。
       no_name_placeholder: （無名稱）
       select_connection: 請在供應商設定中選擇一個 Brex 連線。
-      title: 將 %{account_name} 與 Brex 連結
+      title: 將 %{account_name} 連結到 Brex
       unexpected_error: 發生未預期的錯誤，請稍後再試。
     setup_required:
       description: 連結 Brex 帳戶之前，您需要先設定您的 Brex API Token。
@@ -161,25 +161,25 @@ zh-TW:
         find_section_html: 找到 <strong>Brex</strong> 區塊
         open_settings_html: 前往 <strong>設定 > 供應商</strong>
         return_to_link: 回到這裡連結您的帳戶
-      title: 需要設定 Brex
+      title: 需要先設定 Brex
     subtype_select:
       placeholder:
         subtype: 選擇子類型
         type: 選擇類型
     link_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
+      account_already_linked: 此帳戶已連結到供應商
       api_error: API 錯誤：%{message}
       invalid_account_name: 無法連結名稱空白的帳戶
       missing_parameters: 缺少必要參數
       no_account_specified: 未指定帳戶
       no_api_token: 找不到 Brex API Token，請在供應商設定中設定。
-      provider_account_already_linked: 這個 Brex 帳戶已經連結到另一個帳戶了
+      provider_account_already_linked: 此 Brex 帳戶已連結到其他帳戶
       provider_account_not_found: 找不到 Brex 帳戶
       select_connection: 連結帳戶前，請先選擇一個 Brex 連線。
-      success: 已成功將 %{account_name} 與 Brex 連結
+      success: 已成功將 %{account_name} 連結到 Brex
     setup_accounts:
       account_type_label: 帳戶類型：
-      all_accounts_linked: 您所有的 Brex 帳戶都已經設定完成了。
+      all_accounts_linked: 您所有的 Brex 帳戶都已設定完成。
       api_error: API 錯誤：%{message}
       fetch_failed: 取得帳戶失敗
       no_accounts_to_setup: 沒有需要設定的帳戶
@@ -241,8 +241,8 @@ zh-TW:
       creation_failed: 建立帳戶失敗：%{error}
       creation_failed_count: 有 %{count} 個帳戶建立失敗。
       no_accounts: 沒有需要設定的帳戶。
-      partial_skipped: 成功建立 %{created_count} 個帳戶；跳過 %{skipped_count} 個帳戶。
-      partial_success: 成功建立 %{created_count} 個帳戶，但有 %{failed_count} 個帳戶失敗。
+      partial_skipped: 已成功建立 %{created_count} 個帳戶；跳過 %{skipped_count} 個帳戶。
+      partial_success: 已成功建立 %{created_count} 個帳戶，但有 %{failed_count} 個帳戶失敗。
       success: 已成功建立 %{count} 個帳戶。
       unexpected_error: 發生未預期的錯誤。
     sync:
@@ -255,15 +255,15 @@ zh-TW:
         one: 有 %{count} 個 Brex 帳戶的同步無法排程。
         other: 有 %{count} 個 Brex 帳戶的同步無法排程。
       accounts_need_setup:
-        one: '%{count} 個帳戶需要設定...'
-        other: '%{count} 個帳戶需要設定...'
+        one: 有 %{count} 個帳戶需要設定...
+        other: 有 %{count} 個帳戶需要設定...
       accounts_failed:
         one: 有 %{count} 個 Brex 帳戶匯入失敗。
         other: 有 %{count} 個 Brex 帳戶匯入失敗。
       calculating_balances: 正在計算餘額...
       checking_account_configuration: 正在檢查帳戶設定...
       credentials_invalid: Brex API Token 或帳戶權限無效
-      failed: 同步失敗。請重試或聯絡支援。
+      failed: 同步失敗。請再試一次，或聯絡技術支援。
       import_failed: Brex 匯入失敗。
       importing_accounts: 正在從 Brex 匯入帳戶...
       processing_transactions: 正在處理交易...

@@ -17,7 +17,7 @@ zh-TW:
       service_down_desc: Mercury API 可能暫時無法使用
       check_provider_settings: 檢查供應商設定
     setup_required:
-      title: 需要設定 Mercury
+      title: 需要先設定 Mercury
       api_token_not_configured: 尚未設定 API Token
       api_token_description: 連結 Mercury 帳戶之前，您需要先設定您的 Mercury API Token。
       setup_steps_title: 設定步驟：
@@ -29,7 +29,7 @@ zh-TW:
     create:
       success: Mercury 連線建立成功
     destroy:
-      success: 已移除 Mercury 連線
+      success: Mercury 連線已移除
     index:
       title: Mercury 連線
     loading:
@@ -37,8 +37,8 @@ zh-TW:
       loading_title: 載入中
     link_accounts:
       all_already_linked:
-        one: 所選的帳戶 (%{names}) 已經連結
-        other: 所有 %{count} 個選定的帳戶都已經連結：%{names}
+        one: 所選的帳戶 (%{names}) 已連結
+        other: 所選的 %{count} 個帳戶都已連結：%{names}
       api_error: API 錯誤：%{message}
       invalid_account_names:
         one: 無法連結名稱空白的帳戶
@@ -60,11 +60,11 @@ zh-TW:
       no_accounts_description: 此連線尚未連結任何帳戶。
       no_accounts_title: 無帳戶
       setup_action: 設定新帳戶
-      setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為新匯入的 Mercury 帳戶選擇帳戶類型。
+      setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為您新匯入的 Mercury 帳戶選擇帳戶類型。
       setup_needed: 有新帳戶可以設定
       status: '%{timestamp}前已同步'
       status_never: 從未同步
-      status_with_summary: 上次同步於 %{timestamp}前 - %{summary}
+      status_with_summary: 上次同步：%{timestamp}前 - %{summary}
       syncing: 同步中...
       total: 總計
       unlinked: 未連結
@@ -76,8 +76,8 @@ zh-TW:
       connection_name_placeholder: 公司支票帳戶
       default_connection_name: Mercury 連線
       disconnect: 中斷連線
-      disconnect_confirm: 確定要中斷 %{name} 嗎？
-      disconnect_label: "中斷連線 %{name}"
+      disconnect_confirm: 確定要中斷 %{name} 的連線嗎？
+      disconnect_label: "中斷 %{name} 的連線"
       instructions:
         copy_token_html: 複製<strong>完整的 Token</strong>（包含 <code>secret-token:</code> 前綴），並在下方新增為一個具名連線
         create_token: 建立一組具備「Read Only」存取權的新 API Token
@@ -89,7 +89,7 @@ zh-TW:
       setup_accounts: 設定帳戶
       setup_title: 設定說明：
       sync: 同步
-      token_label: 權杖 (Token)
+      token_label: Token
       token_placeholder: 在此貼上 Token
       update_connection: 更新連線
     provider_connection:
@@ -111,8 +111,8 @@ zh-TW:
       select_connection: 請在供應商設定中選擇一個 Mercury 連線。
       title: 選擇 Mercury 帳戶
     select_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
-      all_accounts_already_linked: 所有 Mercury 帳戶都已經連結過了
+      account_already_linked: 此帳戶已連結到供應商
+      all_accounts_already_linked: 所有 Mercury 帳戶都已連結
       api_error: API 錯誤：%{message}
       cancel: 取消
       configure_name_in_mercury: 無法匯入 - 請先在 Mercury 中設定帳戶名稱
@@ -123,20 +123,20 @@ zh-TW:
       no_credentials_configured: 請先在供應商設定中設定您的 Mercury API Token。
       no_name_placeholder: （無名稱）
       select_connection: 請在供應商設定中選擇一個 Mercury 連線。
-      title: 將 %{account_name} 與 Mercury 連結
+      title: 將 %{account_name} 連結到 Mercury
     link_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
+      account_already_linked: 此帳戶已連結到供應商
       api_error: API 錯誤：%{message}
       invalid_account_name: 無法連結名稱空白的帳戶
       missing_parameters: 缺少必要參數
       no_api_token: 找不到 Mercury API Token，請在供應商設定中設定。
-      provider_account_already_linked: 這個 Mercury 帳戶已經連結到另一個帳戶了
+      provider_account_already_linked: 此 Mercury 帳戶已連結到其他帳戶
       provider_account_not_found: 找不到 Mercury 帳戶
       select_connection: 連結帳戶前，請先選擇一個 Mercury 連線。
-      success: 已成功將 %{account_name} 與 Mercury 連結
+      success: 已成功將 %{account_name} 連結到 Mercury
     setup_accounts:
       account_type_label: 帳戶類型：
-      all_accounts_linked: 您所有的 Mercury 帳戶都已經設定完成了。
+      all_accounts_linked: 您所有的 Mercury 帳戶都已設定完成。
       api_error: API 錯誤：%{message}
       fetch_failed: 取得帳戶失敗
       no_accounts_to_setup: 沒有需要設定的帳戶

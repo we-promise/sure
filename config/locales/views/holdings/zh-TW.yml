@@ -45,8 +45,8 @@ zh-TW:
       no_cost_basis: 沒有成本基礎
     index:
       positions:
-        one: "%{count} 個持倉"
-        other: "%{count} 個持倉"
+        one: "%{count} 檔持股"
+        other: "%{count} 檔持股"
       average_cost: 平均成本
       holdings: 持股
       name: 名稱
@@ -73,7 +73,7 @@ zh-TW:
       avg_cost_label: 平均成本
       current_market_price_label: 目前市價
       delete: 刪除
-      delete_subtitle: 此操作將刪除該持股，以及此帳戶中所有相關的交易紀錄。此動作無法復原。
+      delete_subtitle: 這會刪除這筆持股，以及此帳戶中所有相關的交易紀錄。此操作無法復原。
       delete_title: 刪除持股
       edit_security: 編輯證券
       history: 歷史紀錄

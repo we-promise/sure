@@ -19,8 +19,8 @@ zh-TW:
         revoke_failed: 撤銷 API 金鑰失敗
       shared:
         active: 啟用中
-        created_ago: 建立於 %{time}前
-        last_used_ago: 上次使用於 %{time}前
+        created_ago: '%{time}前建立'
+        last_used_ago: 上次使用：%{time}前
         never_used: 從未使用
         scope_read_only: 唯讀
         scope_read_write: 讀寫
@@ -98,7 +98,7 @@ zh-TW:
           write_transactions: 建立與更新交易紀錄（即將推出）
         security_warning_title: 安全性警告
         security_warning_body: 您的 API 金鑰只會在建立後顯示一次，請務必複製並妥善保存。任何取得這把金鑰的人，都能依照您選擇的權限存取您的資料。
-        security_warning: API 金鑰在建立後僅會顯示一次。請將其安全地儲存，切勿公開分享。若遺失金鑰，您將需要重新建立一個。
+        security_warning: API 金鑰在建立後僅會顯示一次。請妥善保存，切勿公開分享。若遺失金鑰，就需要重新建立一組。
         create_key: 建立 API 金鑰
         cancel: 取消
         save_api_key: 儲存 API 金鑰
@@ -113,7 +113,7 @@ zh-TW:
         critical_warning_title: ⚠️ 重要：請立即儲存您的 API 金鑰
         critical_warning_1: 這是您唯一一次能以純文字 (Plain text) 看到 API 金鑰的機會。
         critical_warning_2: 請複製金鑰並將其安全地儲存在您的密碼管理員或應用程式中。
-        critical_warning_3: 若遺失此金鑰，您將需要重新建立一個。
+        critical_warning_3: 若遺失此金鑰，就需要重新建立一組。
         usage_instructions_title: 快速入門
         usage_instructions: 使用 API 金鑰時，請將其包含在 X-Api-Key 標頭中：
         copy_key: 複製 API 金鑰

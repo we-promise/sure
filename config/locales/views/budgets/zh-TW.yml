@@ -23,10 +23,10 @@ zh-TW:
     budgeted_summary:
       expected_income: 預期收入
       budgeted: 預算
-      earned: 已賺得 %{amount}
+      earned: 已收入 %{amount}
       over: 超支 %{amount}
       left: 剩餘 %{amount}
-      spent: 已花費 %{amount}
+      spent: 已支出 %{amount}
     edit:
       setup_title: 設定您的預算
       setup_description: 輸入您這個月打算支出的金額。如果也想追蹤收入，可以一併填入預期收入。
@@ -125,7 +125,7 @@ zh-TW:
       overview: 概覽
       spending: '%{date} 的支出'
       status: 狀態
-      overspent: 已超出
+      overspent: 已超支
       left: 可用
       budgeted: 預算
       rolled_over: 已結轉

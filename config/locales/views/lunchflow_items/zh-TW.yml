@@ -17,7 +17,7 @@ zh-TW:
       service_down_desc: Lunch Flow API 可能暫時無法使用
       check_provider_settings: 檢查供應商設定
     setup_required:
-      title: 需要設定 Lunch Flow
+      title: 需要先設定 Lunch Flow
       api_key_not_configured: 尚未設定 API 金鑰
       api_key_description: 連結 Lunch Flow 帳戶之前，您需要先設定您的 Lunch Flow API 金鑰。
       setup_steps_title: 設定步驟：
@@ -37,8 +37,8 @@ zh-TW:
       loading_title: 載入中
     link_accounts:
       all_already_linked:
-        one: 所選的帳戶 (%{names}) 已經連結
-        other: 所有 %{count} 個選定的帳戶都已經連結：%{names}
+        one: 所選的帳戶 (%{names}) 已連結
+        other: 所選的 %{count} 個帳戶都已連結：%{names}
       api_error: API 錯誤：%{message}
       invalid_account_names:
         one: 無法連結名稱空白的帳戶
@@ -62,7 +62,7 @@ zh-TW:
       setup_needed: 有新帳戶可以設定
       status: '%{timestamp}前已同步'
       status_never: 從未同步
-      status_with_summary: 上次同步於 %{timestamp}前 • %{summary}
+      status_with_summary: 上次同步：%{timestamp}前 • %{summary}
       syncing: 同步中...
       total: 總計
       unlinked: 未連結
@@ -70,36 +70,36 @@ zh-TW:
       accounts_selected: 個帳戶已選擇
       api_error: API 錯誤：%{message}
       cancel: 取消
-      configure_name_in_lunchflow: 無法匯入 - 請在 Lunch Flow 中設定帳戶名稱
+      configure_name_in_lunchflow: 無法匯入，請先在 Lunch Flow 中設定帳戶名稱
       description: 選擇您想要連結到 %{product_name} 的帳戶。
       link_accounts: 連結所選帳戶
-      no_accounts_found: 找不到帳戶。請檢查您的 API 金鑰設定。
+      no_accounts_found: 找不到任何帳戶。請檢查您的 API 金鑰設定。
       no_api_token: 尚未設定 Lunch Flow API 金鑰，請前往「設定」完成設定。
       no_name_placeholder: （無名稱）
       title: 選擇 Lunch Flow 帳戶
     select_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
+      account_already_linked: 此帳戶已連結到供應商
       all_accounts_already_linked: 所有 Lunch Flow 帳戶都已連結
       api_error: API 錯誤：%{message}
       cancel: 取消
-      configure_name_in_lunchflow: 無法匯入 - 請在 Lunch Flow 中設定帳戶名稱
+      configure_name_in_lunchflow: 無法匯入，請先在 Lunch Flow 中設定帳戶名稱
       description: 選擇一個要連結到這個帳戶的 Lunch Flow 帳戶。交易會自動同步，重複的不會再匯入。
       link_account: 連結帳戶
       no_account_specified: 未指定帳戶
       no_api_token: 尚未設定 Lunch Flow API 金鑰，請前往「設定」完成設定。
       no_name_placeholder: （無名稱）
-      title: 將 %{account_name} 與 Lunch Flow 連結
+      title: 將 %{account_name} 連結到 Lunch Flow
     link_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
+      account_already_linked: 此帳戶已連結到供應商
       api_error: API 錯誤：%{message}
       invalid_account_name: 無法連結名稱空白的帳戶
       missing_parameters: 缺少必要參數
       provider_account_already_linked: 此 Lunch Flow 帳戶已連結到其他帳戶
       provider_account_not_found: 找不到 Lunch Flow 帳戶
-      success: 已成功將 %{account_name} 與 Lunch Flow 連結
+      success: 已成功將 %{account_name} 連結到 Lunch Flow
     setup_accounts:
       account_type_label: 帳戶類型：
-      all_accounts_linked: 您的所有 Lunch Flow 帳戶都已設定完畢。
+      all_accounts_linked: 您所有的 Lunch Flow 帳戶都已設定完成。
       api_error: API 錯誤：%{message}
       fetch_failed: 取得帳戶失敗
       no_accounts_to_setup: 沒有需要設定的帳戶

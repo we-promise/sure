@@ -36,20 +36,20 @@ zh-TW:
       update_connection: 更新連線
       connection_name_label: 連線名稱
       connection_name_placeholder: 主要 Up
-      access_token_label: 個人存取權杖 (Personal Access Token)
+      access_token_label: Personal Access Token
       access_token_placeholder: 貼上您的 Up Personal Access Token
       keep_access_token_placeholder: 留白即保留現有的 Token
       setup_accounts: 設定帳戶
       syncing: 同步中...
       sync: 同步
       disconnect: 中斷連線
-      disconnect_confirm: 確定要中斷 %{name} 嗎？
+      disconnect_confirm: 確定要中斷 %{name} 的連線嗎？
     create:
-      success: 已儲存 Up 連線。
+      success: Up 連線已儲存。
     update:
-      success: 已更新 Up 連線。
+      success: Up 連線已更新。
     destroy:
-      success: 已排程刪除 Up 連線。
+      success: Up 連線即將刪除。
     select_accounts:
       title: 連結 Up 帳戶
       description: 選擇要新增的 Up 帳戶。
@@ -61,13 +61,13 @@ zh-TW:
       success:
         one: 已連結 1 個 Up 帳戶。
         other: 已連結 %{count} 個 Up 帳戶。
-      no_accounts_selected: 請選擇至少一個帳戶。
+      no_accounts_selected: 請至少選擇一個帳戶。
       no_api_token: 請先在供應商設定中設定 Up。
-      invalid_account_type: Up 不支援該帳戶類型。
+      invalid_account_type: Up 不支援此帳戶類型。
       link_failed: 沒有連結任何帳戶。
     select_existing_account:
       title: 將 Up 帳戶連結到 %{account_name}
-      description: 選擇一個未連結的 Up 帳戶來連接此帳戶。
+      description: 選擇一個未連結的 Up 帳戶，連結到這個帳戶。
       all_accounts_already_linked: 找不到未連結的 Up 帳戶。
       no_credentials_configured: 請先在供應商設定中設定 Up。
       account_already_linked: 此帳戶已連結到供應商。

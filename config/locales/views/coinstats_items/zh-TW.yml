@@ -11,10 +11,10 @@ zh-TW:
       errors:
         validation_failed: 驗證失敗：%{message}。
     destroy:
-      success: 已排定刪除這個 CoinStats 供應商連線。
+      success: CoinStats 供應商連線即將刪除。
     link_wallet:
       success: 已成功連結 %{count} 個加密貨幣錢包。
-      missing_params: 缺少必要參數：位址與區塊鏈。
+      missing_params: 缺少必要參數：地址與區塊鏈。
       failed: 加密貨幣錢包連結失敗。
       error: 加密貨幣錢包連結失敗：%{message}。
     link_exchange:
@@ -26,9 +26,9 @@ zh-TW:
     new:
       title: 透過 CoinStats 連結加密貨幣
       blockchain_fetch_error: 載入區塊鏈清單失敗，請稍後再試。
-      link_wallet_title: 連結錢包位址
+      link_wallet_title: 連結錢包地址
       link_wallet_description: 透過 CoinStats 追蹤自行保管的錢包或單一鏈上地址。
-      address_label: 位址
+      address_label: 地址
       address_placeholder: 必填
       blockchain_label: 區塊鏈
       blockchain_placeholder: 必填
@@ -66,9 +66,9 @@ zh-TW:
           other: 已同步 %{count} 個加密貨幣錢包
         partial_sync: 已同步 %{linked_count} 個加密貨幣錢包，%{unlinked_count} 個需要設定
       reconnect: 重新連線
-      status: 上次同步於 %{timestamp}前
+      status: 上次同步：%{timestamp}前
       status_never: 從未同步
-      status_with_summary: 上次同步於 %{timestamp}前 • %{summary}
+      status_with_summary: 上次同步：%{timestamp}前 • %{summary}
       update_api_key: 更新 API 金鑰
       delete: 刪除
       no_wallets_title: 沒有已連結的加密貨幣錢包

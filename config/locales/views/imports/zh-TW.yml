@@ -40,8 +40,8 @@ zh-TW:
       show:
         not_configured: 請先完成匯入設定再繼續。
         description: 在下表中編輯您的資料。紅色的儲存格為無效內容。
-        errors_notice: 您的資料中有錯誤。將游標移至錯誤上方可查看詳細資訊。
-        errors_notice_mobile: 您的資料中有錯誤。點擊錯誤提示框可查看詳細資訊。
+        errors_notice: 您的資料中有錯誤。將游標移至錯誤上方可查看說明。
+        errors_notice_mobile: 您的資料中有錯誤。點選錯誤提示框可查看說明。
         title: 校正您的資料
         data_cleaned: 您的資料已校正完成
         next_step: 下一步
@@ -151,7 +151,7 @@ zh-TW:
         apply_configuration: 套用設定
       category_import:
         button_label: 繼續
-        description: 上傳一個簡單的 CSV 檔案（類似於匯出資料時產生的檔案）。我們將自動為您對應欄位。
+        description: 上傳一個簡單的 CSV 檔案（類似於匯出資料時產生的檔案）。我們會自動幫您對應欄位。
         instructions: 點選「繼續」就會讀取您的 CSV，接著進入校正步驟。
       merchant_import:
         button_label: 繼續
@@ -168,13 +168,13 @@ zh-TW:
         format: 格式
         incomes_negative: 收入為負數
         incomes_positive: 收入為正數
-        intro: 我們已經幫您預先設定好 Mint 匯入，請直接前往下一步。
+        intro: 我們已經幫您預先設定好 Mint 匯入，請直接進行下一步。
         leave_empty: 留白
         name_optional: 名稱（選填）
         select_format: 選擇格式
         tags_optional: 標籤（選填）
       actual_import:
-        preconfigured_notice: 我們已經幫您預先設定好 Actual Budget 匯入，請直接前往下一步。
+        preconfigured_notice: 我們已經幫您預先設定好 Actual Budget 匯入，請直接進行下一步。
         leave_empty: 留白
         date_label: 日期
         date_format_label: 日期格式
@@ -188,7 +188,7 @@ zh-TW:
         notes_label: 備註（選填）
         apply_configuration: 套用設定
       ynab_import:
-        preconfigured_notice: 已為您預先設定好 YNAB 匯入，請直接進行下一步。
+        preconfigured_notice: 我們已經幫您預先設定好 YNAB 匯入，請直接進行下一步。
         amount_notice: 金額會自動從 Outflow 與 Inflow 欄位判讀。
         leave_empty: 留白
         date_label: 日期
@@ -201,7 +201,7 @@ zh-TW:
       rule_import:
         description: 設定規則匯入。系統會依 CSV 的內容建立或更新規則。
         process_button: 開始處理規則
-        process_help: 按下方按鈕就會處理您的 CSV 並產生規則資料列。
+        process_help: 點選下方按鈕就會處理您的 CSV 並產生規則資料列。
       show:
         description: 選擇 CSV 中對應各個欄位的項目。
         title: 設定您的匯入項目
@@ -352,7 +352,7 @@ zh-TW:
       fully_reconciled:
         one: 不需要匯入任何內容，對帳單上唯一的一筆交易已有紀錄。
         other: 不需要匯入任何內容，全部 %{count} 筆交易都已有紀錄。
-      statement_evidence_html: 已與%{statement}對帳。
+      statement_evidence_html: 已與%{statement}核對。
       close: 關閉
     update:
       account_saved: 帳戶已儲存。
@@ -367,7 +367,7 @@ zh-TW:
     revert:
       started: 正在背景還原匯入。
     cancel:
-      cancelled: 匯入已標記為失敗。您可以從匯入頁面重新嘗試。
+      cancelled: 匯入已標記為失敗。您可以從匯入頁面再試一次。
       not_cancellable: 目前無法將此匯入標記為失敗，背景工作可能還在執行。請等它超過一小時沒有動靜後再試。
     apply_template:
       template_applied: 範本已套用。
@@ -376,7 +376,7 @@ zh-TW:
       deleted: 您的匯入已刪除。
     failure:
       title: 匯入失敗
-      description: 請確認您的檔案格式無誤、沒有錯誤，且所有必填欄位都已填寫，然後回到這裡重試。
+      description: 請確認檔案格式正確、內容沒有錯誤，且所有必填欄位都已填寫，然後回到這裡再試一次。
       try_again: 再試一次
     success:
       title: 匯入成功
@@ -390,7 +390,7 @@ zh-TW:
           not_verified: 未驗證
           matched: 相符
           mismatch: 不符
-          failed: 已失敗
+          failed: 失敗
           reverted: 已還原
     importing:
       title: 匯入進行中
@@ -443,7 +443,7 @@ zh-TW:
         date: 日期
         operation: 操作
         status: 狀態
-        actions: 動作
+        actions: 操作
       row:
         type_labels:
           transaction_import: 交易
@@ -465,7 +465,7 @@ zh-TW:
           reverting: 還原中
           revert_failed: 還原失敗
           complete: 已完成
-          failed: 已失敗
+          failed: 失敗
           cancelled: 已停止
         actions:
           revert: 還原
@@ -571,7 +571,7 @@ zh-TW:
       provider_merchant_diff_row: '%{field}：保留 %{kept}，檔案中為 %{imported}'
     errors:
       custom_column_requires_inflow: 使用自訂欄位匯入時，必須選擇一個代表收入的欄位
-      interrupted: 背景工作在完成前被中斷。已匯入的資料已復原，您可以安心重試。
+      interrupted: 背景工作在完成前被中斷。這次匯入的資料已全部撤銷，您可以放心再試一次。
       presumed_lost: 背景工作似乎已中斷，因此標記為失敗。這次匯入的資料已全部撤銷，您可以放心再試一次。
       blank_dates: 匯入前請為每一列輸入日期。
     document_types:

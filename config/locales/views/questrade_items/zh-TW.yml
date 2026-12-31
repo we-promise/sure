@@ -22,7 +22,7 @@ zh-TW:
         calculating: 正在計算餘額...
         importing_data: 正在匯入帳戶資料...
         checking_setup: 正在檢查帳戶設定...
-        needs_setup: '%{count} 個帳戶需要設定...'
+        needs_setup: 有 %{count} 個帳戶需要設定...
       success: 同步已開始
     panel:
       setup_instructions: 設定說明：
@@ -36,7 +36,7 @@ zh-TW:
       save_button: 儲存設定
       update_button: 更新設定
       token_refresh_hint: Questrade Token 會在每次帳戶同步時自動更新。若連線超過 7 天未使用而失效，在這裡貼上新的 Token 即可重新啟用，不需中斷連線。
-      status_configured_html: 已設定完成，可以開始使用。請前往 <a href="%{accounts_path}" class="link">帳戶管理</a> 分頁管理與設定帳戶。
+      status_configured_html: 已設定完成，可以開始使用。請前往<a href="%{accounts_path}" class="link">帳戶管理</a>分頁，設定與管理您的帳戶。
       status_not_configured: 尚未設定
       fields:
         refresh_token:
@@ -52,9 +52,9 @@ zh-TW:
     create:
       success: Questrade 連線建立成功
     update:
-      success: 已更新 Questrade 連線
+      success: Questrade 連線已更新
     destroy:
-      success: 已移除 Questrade 連線
+      success: Questrade 連線已移除
     index:
       title: Questrade 連線
     loading:
@@ -62,8 +62,8 @@ zh-TW:
       loading_title: 載入中
     link_accounts:
       all_already_linked:
-        one: 所選的帳戶 (%{names}) 已經連結
-        other: 所有 %{count} 個選定的帳戶都已經連結：%{names}
+        one: 所選的帳戶 (%{names}) 已連結
+        other: 所選的 %{count} 個帳戶都已連結：%{names}
       api_error: API 錯誤：%{message}
       invalid_account_names:
         one: 無法連結名稱空白的帳戶
@@ -90,11 +90,11 @@ zh-TW:
       provider_name: Questrade
       requires_update: 連線需要更新
       setup_action: 設定新帳戶
-      setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為新匯入的 Questrade 帳戶選擇帳戶類型。
+      setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為您新匯入的 Questrade 帳戶選擇帳戶類型。
       setup_needed: 有新帳戶可以設定
       status: '%{timestamp}前已同步'
       status_never: 從未同步
-      status_with_summary: 上次同步於 %{timestamp}前 - %{summary}
+      status_with_summary: 上次同步：%{timestamp}前 - %{summary}
       syncing: 同步中...
       total: 總計
       unlinked: 未連結
@@ -103,25 +103,25 @@ zh-TW:
       accounts_selected: 個帳戶已選擇
       api_error: API 錯誤：%{message}
       cancel: 取消
-      configure_name_in_provider: 無法匯入 - 請先在 Questrade 設定帳戶名稱
+      configure_name_in_provider: 無法匯入，請先在 Questrade 中設定帳戶名稱
       description: 選擇您想要連結到 %{product_name} 的帳戶。
       link_accounts: 連結所選帳戶
-      no_accounts_found: 找不到帳戶。請檢查您的 API 金鑰設定。
+      no_accounts_found: 找不到任何帳戶。請檢查您的 API 金鑰設定。
       no_api_key: 尚未設定 Questrade API 金鑰，請前往「設定」完成設定。
       no_credentials_configured: 請先在供應商設定中設定您的 Questrade 憑證。
       no_name_placeholder: （無名稱）
       title: 選擇 Questrade 帳戶
     select_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
+      account_already_linked: 此帳戶已連結到供應商
       all_accounts_already_linked: 所有 Questrade 帳戶都已連結
       api_error: API 錯誤：%{message}
       balance_label: 餘額：
       cancel: 取消
       cancel_button: 取消
-      configure_name_in_provider: 無法匯入 - 請先在 Questrade 設定帳戶名稱
-      connect_hint: 連接 Questrade 帳戶以啟用自動同步。
+      configure_name_in_provider: 無法匯入，請先在 Questrade 中設定帳戶名稱
+      connect_hint: 連結一個 Questrade 帳戶即可啟用自動同步。
       description: 選擇一個要連結到這個帳戶的 Questrade 帳戶。交易會自動同步，重複的不會再匯入。
-      header: 與 Questrade 連結
+      header: 連結到 Questrade
       link_account: 連結帳戶
       link_button: 連結此帳戶
       linking_to: 正在連結到：
@@ -133,16 +133,16 @@ zh-TW:
       no_name_placeholder: （無名稱）
       settings_link: 前往供應商設定
       subtitle: 將這個帳戶連結到您的其中一個 Questrade 帳戶
-      title: 將 %{account_name} 與 Questrade 連結
+      title: 將 %{account_name} 連結到 Questrade
     link_existing_account:
-      account_already_linked: 此帳戶已與供應商連結
+      account_already_linked: 此帳戶已連結到供應商
       api_error: API 錯誤：%{message}
       invalid_account_name: 無法連結名稱空白的帳戶
       provider_account_already_linked: 此 Questrade 帳戶已連結到其他帳戶
       provider_account_not_found: 找不到 Questrade 帳戶
       missing_parameters: 缺少必要參數
       no_api_key: 找不到 Questrade API 金鑰。請在供應商設定中設定。
-      success: 已成功將 %{account_name} 與 Questrade 連結
+      success: 已成功將 %{account_name} 連結到 Questrade
     setup_accounts:
       account_type_label: 帳戶類型：
       accounts_count:
@@ -205,7 +205,7 @@ zh-TW:
           other: 其他貸款
       balance: 餘額
       cancel: 取消
-      choose_account_type: 為每個 Questrade 帳戶選擇正確的帳戶類型：
+      choose_account_type: 請為每個 Questrade 帳戶選擇正確的帳戶類型：
       create_accounts: 建立帳戶
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：

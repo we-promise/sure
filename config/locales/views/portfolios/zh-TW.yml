@@ -22,9 +22,9 @@ zh-TW:
         weight: 占比
       day_change_partial: 涵蓋 %{covered} / %{total} 筆持股
       label: 持股
-      missing_cost_basis: 無成本資料
+      missing_cost_basis: 沒有成本基礎
       missing_cost_basis_hint: 至少有一筆持股沒有已知的成本。平均成本與報酬率只涵蓋有成本資料的持股。
-      no_cost_basis: 無成本資料
+      no_cost_basis: 沒有成本基礎
       open_position: 查看
       position_missing_cost_basis_hint: 這筆持股沒有已知的成本，因此沒有平均成本，也不會計入此列的報酬率。
       positions_caption: 各帳戶的 %{ticker} 持股
@@ -84,7 +84,7 @@ zh-TW:
       performance: 績效
       value_chart: 投資組合價值
     show:
-      section_aria: '%{title} 區塊。按 Enter 或空白鍵抓取以重新排序，再使用方向鍵移動。'
+      section_aria: '「%{title}」區塊。按 Enter 鍵或空白鍵選取，再用方向鍵移動。'
       sections_aria: 投資組合區塊
       subtitle: 您在各投資帳戶中的持股，以及每個帳戶的價值。
       title: 投資組合

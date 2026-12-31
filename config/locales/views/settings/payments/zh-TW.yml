@@ -7,7 +7,7 @@ zh-TW:
         subscription_subtitle: 更新您的信用卡資訊
         subscription_title: 管理贊助
         currently_on_plan: 目前使用的方案為
-        trialing: 目前使用的是 %{product_name} 的公開試用版
+        trialing: 目前使用的是 %{product_name} 的公開體驗版
         trial_days_left:
           one: 資料將在 %{count} 天後刪除
           other: 資料將在 %{count} 天後刪除

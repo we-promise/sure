@@ -153,12 +153,12 @@ zh-TW:
       rule_health: 規則健檢
       order_hint: 規則會由上而下依序執行，包括群組內的規則。一旦某條規則設定了交易的某個欄位，下方的規則就不會再變更該欄位。標籤則會由每一條符合的規則新增。拖曳規則與群組即可變更順序。
       new_group: 新增群組
-      reorder_group: 移動群組 %{name}。按 Enter 或空白鍵抓取，然後使用方向鍵移動。
+      reorder_group: 移動群組 %{name}。按 Enter 鍵或空白鍵選取，再用方向鍵移動。
       filters:
         no_matches: 沒有符合搜尋或篩選條件的規則。
         drag_disabled: 使用搜尋或篩選條件時無法排序。請先重設，才能變更順序。
       fold_rule: 收合或展開規則 %{name}
-      reorder_rule: 移動規則 %{name}。按 Enter 或空白鍵抓取，然後使用方向鍵移動。
+      reorder_rule: 移動規則 %{name}。按 Enter 鍵或空白鍵選取，再用方向鍵移動。
       no_rules_title: 還沒有任何規則
       no_rules_description: 設定規則，就能在每次帳戶同步時對您的交易與其他資料執行動作。
     confirm:
@@ -249,7 +249,7 @@ zh-TW:
       success: 正在清除 AI 快取，可能需要一點時間。
     condition_filters:
       transaction_additional_detail:
-        label: 其他詳細資料（鍵=值）
+        label: 額外詳細資料（鍵=值）
       transaction_type:
         income: 收入
         expense: 支出

@@ -10,7 +10,7 @@ zh-TW:
     create:
       success: 已套用付款
     destroy:
-      success: 已取消連結付款
+      success: 已解除付款的連結
     confirm:
       success: 已將付款套用到帳單
     reject:

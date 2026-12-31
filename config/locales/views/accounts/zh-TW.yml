@@ -25,8 +25,8 @@ zh-TW:
       complete_setup: 完成設定
       edit: 編輯
       link_lunchflow: 連結 Lunch Flow
-      link_provider: 連結服務供應商
-      unlink_provider: 解除與服務供應商的連結
+      link_provider: 連結供應商
+      unlink_provider: 解除與供應商的連結
       change_simplefin_account: 更換 SimpleFIN 帳戶
       troubleshoot: 疑難排解
       enable: 啟用帳戶
@@ -112,7 +112,7 @@ zh-TW:
       accounts: 帳戶管理
       financekit_accounts:
         title: Apple 錢包
-        description: 請在 Sure iOS App 中管理 Apple 錢包的連線與同步。
+        description: 請在 Sure iOS 應用程式中管理 Apple 錢包的連線與同步。
       cancel_sync: 取消同步
       manual_accounts:
         other_accounts: 其他帳戶
@@ -131,7 +131,7 @@ zh-TW:
       method_selector:
         connected_entry: 連結帳戶
         connected_entry_eu: 連結歐盟 (EU) 帳戶
-        link_with_provider: 與 %{provider} 連結
+        link_with_provider: 透過 %{provider} 連結
         lunchflow_entry: 連結 Lunch Flow 帳戶
         manual_entry: 輸入帳戶餘額
         title: 您想如何新增？
@@ -268,7 +268,7 @@ zh-TW:
       title: 解除帳戶與供應商的連結？
       description_html: 您即將解除 <strong>%{account_name}</strong> 與 <strong>%{provider_name}</strong> 的連結。解除後這個帳戶會改為手動管理。
       warning_title: 這代表什麼
-      warning_wallet_connection: 這個 Apple 錢包連線中的所有帳戶都會解除連結。其交易與餘額會保留。您可以在 Sure iOS App 中重新設定「錢包」來恢復連線。
+      warning_wallet_connection: 這個 Apple 錢包連線中的所有帳戶都會解除連結。其交易與餘額會保留。您可以在 Sure iOS 應用程式中重新設定「錢包」來恢復連線。
       warning_no_sync: 這個帳戶之後不會再自動同步
       warning_manual_updates: 您將需要手動新增交易並更新餘額
       warning_transactions_kept: 所有現有的交易和餘額紀錄將會保留
@@ -276,13 +276,13 @@ zh-TW:
       confirm_button: 確認並解除連結
     unlink:
       success: 帳戶連結已成功解除。此帳戶現在改為手動管理。
-      not_linked: 帳戶未與任何供應商連結
+      not_linked: 這個帳戶沒有連結到任何供應商
       error: 解除連結失敗：%{error}
       generic_error: 發生未預期的錯誤。請再試一次。
     select_provider:
       title: 選擇要連結的供應商
       description: 選擇您想用來連結 %{account_name} 的供應商
-      already_linked: 帳戶已經與供應商連結
+      already_linked: 這個帳戶已連結到供應商
       no_providers: 目前未設定任何供應商
   email_confirmations:
     new:

@@ -31,5 +31,5 @@ zh-TW:
         dashboard_account_groups_description: 這些帳戶區塊在儀表板與帳戶側邊欄中會預設展開。您仍可隨時手動收合。
         split_grouped_title: 將拆分交易分組
         auto_generate_transaction_names_title: "自動產生交易名稱"
-        auto_generate_transaction_names_description: "手動輸入的交易名稱留空時，會依所選類別和商家自動填入（例如「娛樂 - Netflix」）。若兩者皆未選擇，名稱仍為必填。適用於整個家庭，且僅影響新交易。"
+        auto_generate_transaction_names_description: "手動輸入的交易名稱留白時，會依所選分類和商家自動填入（例如「娛樂 - Netflix」）。若兩者皆未選擇，名稱仍為必填。適用於整個家庭，且僅影響新交易。"
         split_grouped_description: 在交易清單中，把拆分出來的項目收在原始交易底下顯示。關閉時，每個拆分項目會各自成為一列。

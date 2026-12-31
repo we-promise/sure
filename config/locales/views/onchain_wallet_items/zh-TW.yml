@@ -8,7 +8,7 @@ zh-TW:
       subtitle: '%{address}'
       title: 要追蹤哪個網路？
     destroy:
-      success: 已排定刪除這個自行保管錢包連線。
+      success: 自行保管錢包連線即將刪除。
     disconnect_asset:
       success: 已停止追蹤 %{symbol}。它的帳戶與歷史紀錄都已保留。
     disconnect_wallet:

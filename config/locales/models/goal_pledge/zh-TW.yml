@@ -6,7 +6,7 @@ zh-TW:
         amount: 金額
         currency: 幣別
         account: 帳戶
-        kind: 種類
+        kind: 類型
         status: 狀態
         expires_at: 到期時間
     errors:

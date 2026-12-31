@@ -52,8 +52,8 @@ zh-TW:
       new_category: 新增分類
     perform_merge:
       success:
-        one: 成功合併 %{count} 個分類
-        other: 成功合併 %{count} 個分類
+        one: 已成功合併 %{count} 個分類
+        other: 已成功合併 %{count} 個分類
       no_categories_selected: 沒有選擇要合併的分類
       target_not_found: 找不到要保留的分類
       invalid_categories: 所選的分類無效

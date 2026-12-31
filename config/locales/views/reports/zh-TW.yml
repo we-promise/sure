@@ -13,7 +13,7 @@ zh-TW:
           other: '%{count} 個標籤'
         search: 搜尋標籤
         apply: 套用
-      section_aria: 「%{title}」區塊。按 Enter 鍵或空白鍵選取以重新排序，再用方向鍵移動。
+      section_aria: 「%{title}」區塊。按 Enter 鍵或空白鍵選取，再用方向鍵移動。
       sections_aria: 報表區塊
       built_at: '%{time}前更新'
       updating: 正在背景更新
@@ -22,9 +22,9 @@ zh-TW:
         monthly: 按月
         quarterly: 按季
         ytd: 按年
-        last_6_months: 過去 6 個月
-        last_12_months: 過去 12 個月
-        all_time: 所有時間
+        last_6_months: 最近 6 個月
+        last_12_months: 最近 12 個月
+        all_time: 全部期間
         custom: 自訂範圍
       date_range:
         from: 開始
@@ -162,14 +162,14 @@ zh-TW:
         income: 收入
         uncategorized: 未分類
         entries:
-          one: '%{count} 筆項目'
-          other: '%{count} 筆項目'
+          one: '%{count} 筆'
+          other: '%{count} 筆'
         percentage: 占總計 %
         transactions: 筆交易
       pagination:
         showing:
-          one: 顯示 %{count} 筆項目
-          other: 顯示 %{count} 筆項目
+          one: 顯示 %{count} 筆
+          other: 顯示 %{count} 筆
         previous: 上一頁
         next: 下一頁
     net_worth:
@@ -256,7 +256,7 @@ zh-TW:
       step1: 前往「設定」→「API 金鑰」
       step2: 建立一組具備「讀取」權限的新 API 金鑰
       step3: 複製 API 金鑰
-      step4: 將其加入此 URL 結尾：&api_key=您的金鑰
+      step4: 將其加到這個網址的結尾：&api_key=您的金鑰
       example: 範例
       then_use: 接著在 Google 試算表中使用帶有 =IMPORTDATA() 的完整連結。
       go_to_api_keys: 前往 API 金鑰設定

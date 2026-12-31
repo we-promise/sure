@@ -10,7 +10,7 @@ zh-TW:
       new:
         cancel: 取消
         category_label: 分類
-        category_prompt: 選擇一個分類
+        category_prompt: 選擇分類
         date_label: 日期
         header_title: 編輯交易
         merchant_label: 商家
@@ -46,12 +46,12 @@ zh-TW:
       create_category: 建立「%{name}」
       create_category_error: 無法建立分類
       create_as_subcategory: 新增為子分類…
-      choose_parent: 將「%{name}」建立於：
+      choose_parent: 將「%{name}」建立在以下分類之下：
       back_to_categories: 返回
       date: 日期
       description: 描述
       description_placeholder: 描述此筆交易
-      description_placeholder_optional: 留空以使用類別／商家名稱，或先選擇其中一項
+      description_placeholder_optional: 留白以使用分類／商家名稱，或先選擇其中一項
       expense: 支出
       income: 收入
       merchant_label: 商家
@@ -90,7 +90,7 @@ zh-TW:
       create_rule_title: 建立規則
       applied_to_title: 這筆交易支付的帳單
       applied_to_detail: '%{amount} 用於支付 %{date} 到期的帳單'
-      applied_to_unreviewed: 待檢視
+      applied_to_unreviewed: 需要檢查
       merge_duplicate: 好，合併
       potential_duplicate_description: 這筆待處理交易可能和下面那筆已入帳的交易是同一筆。若是如此，請合併這兩筆，以免重複計算。
       potential_duplicate_title: 偵測到可能重複的交易
@@ -213,7 +213,7 @@ zh-TW:
       one_time_expense_tooltip: 一次性支出（不計入平均值）
       pending: 待處理
       pending_tooltip: 待處理交易 - 入帳後可能會有變動
-      linked_with_provider: 已與 %{provider} 連結
+      linked_with_provider: 已透過 %{provider} 連結
       activity_type_tooltip: 投資活動類型
       possible_duplicate: 可能重複
       potential_duplicate_tooltip: 這筆可能和另一筆交易重複
@@ -255,7 +255,7 @@ zh-TW:
       confirm_title: 與已入帳的交易合併（%{posted_amount}）
       reject_title: 保留為各自獨立的交易
     summary:
-      total_transactions: 交易總數
+      total_transactions: 交易總筆數
       scheduled_count:
         one: 含 %{count} 筆已排程
         other: 含 %{count} 筆已排程

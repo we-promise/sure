@@ -32,7 +32,7 @@ zh-TW:
       next: 下一步
       avm_option: 透過 %{provider} 新增
       avm_title: 透過 %{provider} 新增不動產
-      avm_description: 輸入房產名稱與地址，%{provider} 會為您查詢房產細節與估計市值。
+      avm_description: 輸入不動產名稱與地址，%{provider} 會為您查詢不動產的詳細資料與估計市值。
       avm_us_only: '%{provider} 僅支援位於美國的不動產。'
       avm_uk_only: '%{provider} 僅支援位於英國的住宅不動產。'
       avm_uprn_label: UPRN
@@ -75,7 +75,7 @@ zh-TW:
     balances:
       title: 手動輸入不動產資料
       market_value_label: 估計市值
-      market_value_tooltip: 您房地產的估計市值。這個數字通常可以在 Zillow 或 Redfin 之類的網站上查到，而且從來都不是精確的數字。
+      market_value_tooltip: 您不動產的估計市值。這個數字通常可以在 Zillow 或 Redfin 之類的網站上查到，但只是估計，不會完全準確。
       purchase_date_label: 買入日期
       save: 儲存
       next: 下一步

@@ -13,7 +13,7 @@ zh-TW:
       category_training:
         apply: 套用
         categories: 分類
-        categories_all: 全部分類
+        categories_all: 所有分類
         categories_hint: 未勾選的分類及其子分類會被排除在訓練之外，因此貝氏絕不會選中它們。
         categories_some: '%{total} 個分類中的 %{count} 個'
         exclude_transfers: 排除轉帳
@@ -40,7 +40,7 @@ zh-TW:
         best: 找到的最佳設定
         best_changes: 找到的最佳設定，與您的設定不同之處：
         best_no_changes: 沒有任何設定的分數高於您的設定。
-        buttons_hint: 「測試我的設定」會為您的設定評分。「尋找最佳設定」會在所顯示月份之前的 %{tuning} 個月中搜尋，因此找到的設定會在它未見過的月份上評分。它以 ROC-AUC 判斷：在任何門檻下，分數能多好地將每個分類的交易排在其他交易之上；只有當整體分數較高、且在那 %{tuning} 個月中除一個月外單獨看也較高時，才保留某項更改。它會先挑選輸入（商家詞元、金額與帳戶的每一種組合；接著將商家與帳戶分開評分；再接著把商家名稱與備註當作詞彙），然後逐一嘗試更改其他設定，最後才嘗試「評分」。「預設值」是原始分類器的設定，搭配您所選的分類；「重設為預設值」會切換到預設值並加以測試。
+        buttons_hint: 「測試我的設定」會為您的設定評分。「尋找最佳設定」會在所顯示月份之前的 %{tuning} 個月中搜尋，因此找到的設定會在它未見過的月份上評分。它以 ROC-AUC 判斷：在任何門檻下，分數能多好地將每個分類的交易排在其他交易之上；只有當整體分數較高、而且逐月來看，那 %{tuning} 個月中最多只有一個月沒有比較高時，才保留某項變更。它會先挑選輸入（商家詞元、金額與帳戶的每一種組合；接著將商家與帳戶分開評分；再接著把商家名稱與備註當作詞彙），然後逐一嘗試變更其他設定，最後才嘗試「評分」。「預設值」是原始分類器的設定，搭配您所選的分類；「重設為預設值」會切換到預設值並加以測試。
         categories_heading: 交易分類器
         change: '%{setting}：%{value}'
         confusion: '%{actual} → %{predicted}'
@@ -90,8 +90,8 @@ zh-TW:
         similar_min_neighbours: 商家一致的數量
         similar_min_neighbours_hint: 至少要有幾筆幾乎相同的交易都是同一個商家，且沒有任何一筆是其他商家，才會填入。設為 1 時，只要有一筆相符就會照著填入，那筆有錯也一樣。
         similar_min_neighbours_option:
-          one: 1 家商家
-          other: '%{count} 家商家'
+          one: 1 個商家
+          other: '%{count} 個商家'
         similar_skip_self: 暫不複製比對器自己填入的商家，直到您確認過，或過了這裡設定的天數
         similar_skip_self_hint: 「確認」是指您變更或鎖定了商家。這樣填錯的商家就不會越傳越多；過了設定的天數都沒有更動的，視為正確。
       merchant:

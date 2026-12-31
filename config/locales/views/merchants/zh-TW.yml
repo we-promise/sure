@@ -3,9 +3,9 @@ zh-TW:
   family_merchants:
     create:
       error: 建立商家時發生錯誤：%{error}
-      success: 成功建立新商家
+      success: 商家建立成功
     destroy:
-      success: 成功刪除商家
+      success: 商家刪除成功
       unlinked_success: 已將商家從您的交易中移除
     edit:
       title: 編輯商家
@@ -66,8 +66,8 @@ zh-TW:
       title: 新增商家
     perform_merge:
       success:
-        one: 成功合併 %{count} 個商家
-        other: 成功合併 %{count} 個商家
+        one: 已成功合併 %{count} 個商家
+        other: 已成功合併 %{count} 個商家
       no_merchants_selected: 沒有選擇要合併的商家
       target_not_found: 找不到要保留的商家
       invalid_merchants: 所選的商家無效

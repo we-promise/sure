@@ -16,7 +16,7 @@ zh-TW:
         connected_title: 已連結的用戶端
         connected_subtitle: 這些應用程式目前可以存取您的 Sure 資料。不再使用的請撤銷。
         unknown_client: 未知用戶端
-        connected_ago: 於 %{time}前連接
+        connected_ago: '%{time}前連結'
         revoke: 撤銷
         revoke_confirm: 要撤銷此用戶端的存取權嗎？
       revoke:
