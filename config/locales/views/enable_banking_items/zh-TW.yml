@@ -26,7 +26,7 @@ zh-TW:
     create:
       success: Enable Banking 設定成功。
     destroy:
-      success: Enable Banking 連線已加入刪除佇列。
+      success: Enable Banking 連線即將刪除。
     link_accounts:
       already_linked: 所選帳戶已連結。
       link_failed: 連結帳戶失敗

@@ -14,14 +14,14 @@ zh-TW:
       outgoing_fee: 轉出手續費
       incoming_fee: 轉入手續費
       date: 日期
-      destination_amount: 目標金額
-      destination_amount_display: 目標金額：%{amount}
+      destination_amount: 轉入金額
+      destination_amount_display: 轉入金額：%{amount}
       exchange_rate_display: 匯率：%{rate}
       expense: 支出
       from: 從
       income: 收入
       select_account: 選擇帳戶
-      source_amount: 來源金額
+      source_amount: 轉出金額
       submit: 建立轉帳
       to: 至
       transfer: 轉帳
@@ -48,8 +48,8 @@ zh-TW:
       transaction: 交易
       total: 總計
       bank_charges: 銀行費用
-      source_fee: 來源手續費
-      destination_fee: 目標手續費
+      source_fee: 轉出手續費
+      destination_fee: 轉入手續費
       category: 分類
       uncategorized: 未分類
     update:

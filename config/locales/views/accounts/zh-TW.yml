@@ -76,7 +76,7 @@ zh-TW:
     set_default:
       depository_only: 只有現金與信用卡帳戶可以設為預設。
     destroy:
-      success: '%{type} 帳戶已排定刪除'
+      success: '%{type} 帳戶即將刪除'
       cannot_delete_linked: 無法刪除已連結的帳戶。請先解除連結。
       failed: 資源刪除失敗，請稍後再試。
     empty:
@@ -227,7 +227,7 @@ zh-TW:
         hint: 拖曳帳戶的控點即可重新排序。
         done: 完成
     types:
-      depository: 現金/存款
+      depository: 銀行帳戶
       investment: 投資
       crypto: 加密貨幣
       property: 不動產
@@ -240,7 +240,7 @@ zh-TW:
       depository: 現金/存款
       investment: 投資
       crypto: 加密貨幣
-      property: 不動產/房產
+      property: 不動產
       vehicle: 車輛
       other_asset: 其他資產
       credit_card: 信用卡
@@ -286,5 +286,5 @@ zh-TW:
       no_providers: 目前未設定任何供應商
   email_confirmations:
     new:
-      invalid_token: 無效或已過期的驗證連結。
-      success_login: 您的電子郵件已通過驗證。請使用新的電子郵件地址登入。
+      invalid_token: 確認連結無效或已過期。
+      success_login: 您的電子郵件已確認。請使用新的電子郵件地址登入。

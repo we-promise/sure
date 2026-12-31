@@ -22,7 +22,7 @@ zh-TW:
           body: 您確定要移除對 %{email} 的邀請嗎？
           title: 移除邀請
         confirm_remove_member:
-          body: 您確定要將 %{name} 從您的帳號中移除嗎？
+          body: 您確定要將 %{name} 從您的家庭中移除嗎？
           title: 移除成員
         danger_zone_title: 危險區域
         delete_account: 刪除帳號

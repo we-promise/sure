@@ -43,13 +43,13 @@ zh-TW:
       statement_close_day: 帳單結帳日
       statement_cycle_description: 每月帳單結帳的日子與繳款截止日。設定後，「概覽」分頁會顯示上一期帳單的金額，以及正在累積到下一期的金額。已連結的信用卡會自動填入這些資訊，並保留您手動設定的內容。
       sophtron_balance_sign_auto: 自動
-      sophtron_balance_sign_credit: 貸方（銀行欠您）
-      sophtron_balance_sign_debt: 借方（您欠銀行）
+      sophtron_balance_sign_credit: 溢繳（銀行欠您）
+      sophtron_balance_sign_debt: 欠款（您欠銀行）
       sophtron_balance_sign_description: 僅在 Sophtron 回報的正負號不明確時才使用覆寫。「自動」會繼續將信用卡餘額與交易的正負號反轉。覆寫也會在下次同步時修正這張卡的交易正負號。
       sophtron_balance_sign_label: Sophtron 餘額含義
       simplefin_balance_sign_auto: 自動
-      simplefin_balance_sign_credit: 貸方（銀行欠您）
-      simplefin_balance_sign_debt: 借方（您欠銀行）
+      simplefin_balance_sign_credit: 溢繳（銀行欠您）
+      simplefin_balance_sign_debt: 欠款（您欠銀行）
       simplefin_balance_sign_description: 僅在 SimpleFIN 回報的正負號不明確時才使用覆寫。「自動」會繼續依據交易紀錄與供應商回報的餘額判斷。
       simplefin_balance_sign_label: SimpleFIN 餘額含義
       treat_balance_as_available_credit_description: 如果您的銀行是以剩餘可用額度而非應付金額來回報這張卡的餘額，請啟用此選項。負債金額會改由銀行回報的信用額度推算；若銀行未提供，則由「可用額度」欄位推算。

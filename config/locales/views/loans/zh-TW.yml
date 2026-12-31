@@ -34,7 +34,7 @@ zh-TW:
       down_payment: 頭期款
       insurance_rate: 保險費率
       insurance_rate_placeholder: '0.36'
-      insurance_rate_hint: 年費率，每月隨還款一併收取。平準型依原始餘額收取；遞減型依尚未償還的金額收取。
+      insurance_rate_hint: 年費率，每月隨還款一併收取。平準型依原始貸款金額計算；遞減型依尚未償還的金額計算。
       insurance_rate_type: 保險類型
       insurance_rate_type_decreasing_life: 遞減型
       insurance_rate_type_level_term: 平準型
@@ -47,8 +47,8 @@ zh-TW:
       monthly_payment: 每月還款額
       not_applicable: 不適用
       original_payoff_date: 原定還清日期
-      original_principal: 原始本金
-      remaining_principal: 剩餘本金
+      original_principal: 原始貸款金額
+      remaining_principal: 剩餘貸款金額
       term: 貸款期限
       type: 類型
       unknown: 未知
@@ -147,8 +147,8 @@ zh-TW:
         monthly_payment: 每月還款額
         not_applicable: 不適用
         original_payoff_date: 原定還清日期
-        original_principal: 原始本金
-        remaining_principal: 剩餘本金
+        original_principal: 原始貸款金額
+        remaining_principal: 剩餘貸款金額
         total_cost: 總成本
         total_cost_with_insurance: 總成本（含保險）
         total_insurance: 保險

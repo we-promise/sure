@@ -19,7 +19,7 @@ zh-TW:
     exchange_rate_tabs:
       calculate_rate_tab: 計算匯率
       convert_tab: 用匯率轉換
-      destination_amount: 目標金額
+      destination_amount: 換算後金額
       exchange_rate: 匯率
       exchange_rate_help: 選擇如何輸入金額。
     syncing_notice:

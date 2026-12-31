@@ -18,7 +18,7 @@ zh-TW:
       acknowledge: 我知道了
       acknowledge_title: 在數字變動前先隱藏這則
       new: 新
-      acknowledged: 我知道了 — 在情況改變前隱藏
+      acknowledged: 已隱藏這則洞察
       undo: 復原
     feed:
       view_all: 查看所有洞察

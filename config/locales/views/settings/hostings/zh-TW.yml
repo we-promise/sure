@@ -234,7 +234,7 @@ zh-TW:
         json_mode_strict: 嚴格 (Strict) - 最適合思考模型
         json_mode_none: 無 (None) - 最適合標準模型
         json_mode_json_object: JSON 物件 (JSON Object)
-        json_mode_help: 「嚴格模式」最適合思考模型（如 qwen-thinking, deepseek-reasoner）。「無模式」最適合標準模型（如 llama, mistral, gpt-oss）。
+        json_mode_help: 「嚴格 (Strict)」最適合思考模型（qwen-thinking、deepseek-reasoner）；「無 (None)」最適合標準模型（llama、mistral、gpt-oss）。
         budget_heading: Token 預算
         budget_description: 適用於相容 OpenAI 的呼叫（聊天、自動分類、商家辨識與 PDF 處理）。預設值是為了小上下文的本機模型而保守設定的。若使用上下文視窗較大的雲端模型，請把數值調高。
         context_window_label: 上下文視窗（選填）
@@ -305,7 +305,7 @@ zh-TW:
       tinkoff_invest_settings:
         title: T-Invest (T-Bank)
         description: 輸入唯讀的 T-Invest API Token。用於取得證券的品牌標誌（包含基金與債券，即使價格來自 MOEX），並在上方啟用時提供俄羅斯金融商品的價格。
-        moex_only_notice: 未啟用上方價格 — 只要設定了 Token，無論上方核取方塊如何，T-Invest 都會用於為您所有證券取得品牌標誌。
+        moex_only_notice: 上方的價格來源未啟用 T-Invest，但只要設定了 Token，不論上方是否勾選，都會用 T-Invest 取得您所有證券的品牌標誌。
         env_configured_message: 已透過 TINKOFF_INVEST_API_KEY 環境變數成功設定。
         label: API 權杖 (API Token)
         placeholder: 在此輸入您的 T-Invest API Token

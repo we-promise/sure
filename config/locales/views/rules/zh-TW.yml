@@ -13,7 +13,7 @@ zh-TW:
       turn_off_suggestions: 關閉規則建議
       message: 已更新為 %{category_name}
     classifier_rules:
-      category_classifier: 類別分類器
+      category_classifier: 交易分類器
       merchant_matcher: 商家比對器
     filters:
       search_label: 搜尋規則

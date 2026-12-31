@@ -26,4 +26,4 @@ zh-TW:
     update:
       success: 共享設定已更新
       not_owner: 只有帳戶擁有者才能管理共享設定
-      finance_toggle_success: 財務納入設定已更新
+      finance_toggle_success: 已更新是否納入預算與報表

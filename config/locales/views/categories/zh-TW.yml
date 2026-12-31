@@ -3,10 +3,10 @@ zh-TW:
   categories:
     bootstrap:
       success: 預設分類已建立成功
-    locked: 分類已鎖定。請先解鎖才能新增分類。
+    locked: 目前不能新增分類。請先允許新增分類，再新增。
     toggle_lock:
-      locked: 已鎖定分類
-      unlocked: 已解鎖分類
+      locked: 已禁止新增分類
+      unlocked: 已允許新增分類
     category:
       delete: 刪除分類
       edit: 編輯分類
@@ -35,11 +35,11 @@ zh-TW:
       categories_incomes: 收入分類
       delete_all: 全部刪除
       empty: 找不到分類
-      lock_categories: 鎖定分類建立
+      lock_categories: 禁止新增分類
       locked_message: 分類建立已鎖定。匯入與銀行同步仍可新增分類。
       merge: 合併分類
       new: 新增分類
-      unlock_categories: 解鎖分類建立
+      unlock_categories: 允許新增分類
     merge:
       title: 合併分類
       description: 請選擇目標分類，以及要併入目標的分類。相符的交易與預算項目都會移到目標分類。

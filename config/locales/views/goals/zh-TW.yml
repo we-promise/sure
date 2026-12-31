@@ -124,8 +124,8 @@ zh-TW:
         account_not_linked: 該帳戶並未為這個目標提供資金。
         not_active: 這個目標已不在進行中，因此無法再為它記錄任何動用。
         exceeds_earmark: 這超過了這個目標在此帳戶上的指定金額。
-        transaction_already_claimed: 這筆流出已經歸屬過了。
-        transaction_not_found: 這筆流出已無法歸屬。
+        transaction_already_claimed: 這筆流出已經標示過了。
+        transaction_not_found: 這筆流出已無法標示。
         no_linked_account: 這個目標已經沒有任何資金帳戶。
     unattributed_outflows:
       heading: 有資金從這些帳戶流出

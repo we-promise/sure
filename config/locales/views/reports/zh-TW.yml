@@ -21,7 +21,7 @@ zh-TW:
       periods:
         monthly: 按月
         quarterly: 按季
-        ytd: 年初至今 (YTD)
+        ytd: 按年
         last_6_months: 過去 6 個月
         last_12_months: 過去 12 個月
         all_time: 所有時間

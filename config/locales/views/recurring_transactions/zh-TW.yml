@@ -9,7 +9,7 @@ zh-TW:
     expected_in:
       one: 預計 %{count} 天後
       other: 預計 %{count} 天後
-    day_of_month: 每月第 %{day} 天
+    day_of_month: 每月 %{day} 日
     frequency_presets:
       once: 一次
       monthly: 每月
@@ -121,7 +121,7 @@ zh-TW:
       bank_reference_label: 銀行參考編號
       bank_reference_placeholder: 合約或客戶編號
       reference_only_label: 僅依參考編號比對
-      reference_only_hint: 忽略帳單名稱與收款人；只有備註中含有參考編號的付款才會相符。需要填寫銀行參考編號。
+      reference_only_hint: 不比對帳單名稱與收款人，只要付款備註中含有參考編號就算相符。需要填寫銀行參考編號。
       bank_reference_hint: 付款備註（Verwendungszweck）中固定不變的識別字串。此帳戶中備註含有該字串的付款，不論金額或日期都會與這筆帳單相符；但若帳單綁定了商家，而付款帶有不同的商家則除外。請使用具辨識度的內容，至少 3 個字元。
       autopay_label: 自動扣款
       autopay_hint: 保留在您的帳單清單中，但不再將它視為待辦事項。

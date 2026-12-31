@@ -23,7 +23,7 @@ zh-TW:
       birth_year: 出生年份
       end_age: 規劃至年齡
       inflation_rate: 通膨率（%）
-      returns_hint: 預期報酬率是您扣除通膨前的年複利報酬率。所有數字皆為稅前金額。
+      returns_hint: 預期報酬率是尚未扣除通膨的年複利報酬率。所有數字皆為稅前金額。
       return_volatility: 報酬波動度（%）
       return_volatility_hint: 單一年度的報酬通常會偏離預期報酬多少。12% 大約相當於平衡型投資組合；單純持有股票的波動會更大。
       funding_accounts: 計畫資金來源

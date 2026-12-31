@@ -170,7 +170,7 @@ zh-TW:
       dividend: 股息
       reinvestment: 股息再投資
       interest: 利息
-      fee: 費用
+      fee: 手續費
       transfer: 轉帳
       contribution: 投入
       withdrawal: 提領
@@ -185,8 +185,8 @@ zh-TW:
     split_parent_row:
       split_label: 拆分
     transfer_match:
-      auto_matched: 自動配對
-      auto_matched_short: 自動
+      auto_matched: 待確認配對
+      auto_matched_short: 待確認
       auto_matched_tooltip_html: '%{date} 在 %{account} 中的 %{amount}。點一下以檢視。'
       auto_matched_tooltip_hidden: 您無權檢視的帳戶中的一筆交易。
       confirm_match: 確認配對
@@ -215,7 +215,7 @@ zh-TW:
       pending_tooltip: 待處理交易 - 入帳後可能會有變動
       linked_with_provider: 已與 %{provider} 連結
       activity_type_tooltip: 投資活動類型
-      possible_duplicate: 重複？
+      possible_duplicate: 可能重複
       potential_duplicate_tooltip: 這筆可能和另一筆交易重複
       review_recommended: 待檢視
       review_recommended_tooltip: 金額差距很大 - 建議檢視一下是不是重複的交易
@@ -224,7 +224,7 @@ zh-TW:
       split: 拆分
       split_tooltip: 這筆交易已被拆分成多筆項目
       split_child_tooltip: 屬於某筆拆分交易的一部分
-      transfer_hint: 轉帳？
+      transfer_hint: 可能是轉帳
       transfer_hint_dismiss: 不是轉帳
       transfer_hint_tooltip: 另一個帳戶中有筆相符的交易，看起來像是這筆轉帳的另一端，點一下即可配對
       view_merchant: 檢視商家
@@ -248,8 +248,8 @@ zh-TW:
         cleared_tooltip: 已在對帳單上確認，但尚未完成對帳。點一下以標記為已對帳。
         reconciled_tooltip: 此對帳單期間已完成對帳。點一下以重設為未對帳。
     pending_duplicate_merge:
-      possible_duplicate: 重複？
-      possible_duplicate_short: 重複？
+      possible_duplicate: 可能重複
+      possible_duplicate_short: 可能重複
       review_recommended: 待檢視
       review_recommended_short: 檢視
       confirm_title: 與已入帳的交易合併（%{posted_amount}）
@@ -265,7 +265,7 @@ zh-TW:
       outflow: 流出
     header:
       edit_categories: 編輯分類
-      edit_imports: 編輯匯入
+      edit_imports: 管理匯入
       edit_merchants: 編輯商家
       edit_tags: 編輯標籤
       import: 匯入
@@ -279,7 +279,7 @@ zh-TW:
       edit_categories: 編輯分類
       edit_tags: 編輯標籤
       edit_merchants: 編輯商家
-      edit_imports: 編輯匯入
+      edit_imports: 管理匯入
       new_transaction: 新增交易
       categorize_button:
         one: 分類交易 (1)

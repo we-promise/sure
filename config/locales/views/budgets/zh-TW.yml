@@ -80,7 +80,7 @@ zh-TW:
       one: 有 1 筆帳單未保留，因為沒有可用的匯率
       other: 有 %{count} 筆帳單未保留，因為沒有可用的匯率
     allocation_progress:
-      budget_exceeded_html: 預算超支 <span class="text-red-500 privacy-sensitive">%{amount}</span>
+      budget_exceeded_html: 超出預算 <span class="text-red-500 privacy-sensitive">%{amount}</span>
       left_to_allocate: 尚待分配
       over_set: 已設定 > 100%
       percent_set: 已設定 %{percent}

@@ -102,7 +102,7 @@ zh-TW:
           loan_remaining_balance: 剩餘餘額
           remaining_principal_balance: 剩餘本金餘額
           total_account_value: 帳戶總價值
-          total_gains: 總獲利
+          total_gains: 總損益
         views:
           cash: 現金
           gains: 獲利 / 報酬率
@@ -158,8 +158,8 @@ zh-TW:
       skipped: 已跳過：%{count}
       fetching: 正在從券商取得資料...
       protected:
-        one: '%{count} 筆項目受保護（未被覆蓋）'
-        other: '%{count} 筆項目受保護（未被覆蓋）'
+        one: '%{count} 筆紀錄受保護，未被同步覆蓋'
+        other: '%{count} 筆紀錄受保護，未被同步覆蓋'
       view_protected: 查看受保護的項目
     skip_reasons:
       excluded: 已排除
@@ -183,9 +183,9 @@ zh-TW:
       errors: 錯誤：%{count}
       sync_failed: 上次同步失敗
       pending_reconciled:
-        one: 已對帳 %{count} 筆重複的待處理交易
-        other: 已對帳 %{count} 筆重複的待處理交易
-      view_reconciled: 查看已對帳的交易
+        one: 已處理 %{count} 筆重複的待處理交易
+        other: 已處理 %{count} 筆重複的待處理交易
+      view_reconciled: 查看已處理的交易
       duplicate_suggestions:
         one: '%{count} 筆可能重複的交易需要檢視'
         other: '%{count} 筆可能重複的交易需要檢視'

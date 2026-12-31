@@ -14,4 +14,4 @@ zh-TW:
     confirm:
       success: 已將付款套用到帳單
     reject:
-      success: "已略過。之後不會再為這張帳單建議這筆交易。"
+      success: "已忽略。之後不會再為這筆帳單建議這筆交易。"

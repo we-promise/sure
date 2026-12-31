@@ -28,7 +28,7 @@ zh-TW:
       no_search_results: "找不到符合「%{query}」的項目。"
       link_payment: 連結付款
       amount_left: "剩餘 %{amount}"
-      used_up: 已用完
+      used_up: 已用於其他款項
       used_up_hint: 其他帳單已用掉這筆交易的全部金額。
       not_this_one: 不是這筆
       cant_find: 找不到這筆交易嗎？

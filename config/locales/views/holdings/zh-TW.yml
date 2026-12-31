@@ -20,10 +20,10 @@ zh-TW:
       failed: 無法重設證券。沒有變更任何資料，請再試一次。
     sync_prices:
       success: 市場資料同步成功。
-      unavailable: 離線證券無法同步市場資料。
+      unavailable: 這檔證券沒有設定自動取得報價，因此無法同步市場資料。
       provider_error: 無法取得最新價格，請幾分鐘後再試。
     errors:
-      security_collision: 無法重新對應：您在 %{date} 已經有一筆 %{ticker} 的持股了。
+      security_collision: 無法更換證券：您在 %{date} 已經有一筆 %{ticker} 的持股了。
     cost_basis_sources:
       manual: 使用者設定
       calculated: 由交易計算
@@ -93,7 +93,7 @@ zh-TW:
       switch_provider_description: '%{provider} 已停用。請從另一個已啟用的供應商搜尋這檔證券。'
       switch_provider_button: 切換
       no_security_provider: 尚未設定證券資料供應商，無法搜尋證券。
-      security_remapped_label: 證券已重新對應
+      security_remapped_label: 已更換證券
       provider_sent: 供應商送來的是：%{ticker}
       reset_to_provider: 重設為供應商的值
       reset_confirm_title: 要把證券重設為供應商的值嗎？

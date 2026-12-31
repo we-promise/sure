@@ -383,7 +383,7 @@ zh-TW:
       description: 您匯入的資料已成功加入應用程式，現在可以使用了。
       back_to_dashboard: 回到儀表板
       verification:
-        title: 回讀驗證
+        title: 匯入結果核對
         checked: 已檢查
         mismatches: 不符筆數
         status:

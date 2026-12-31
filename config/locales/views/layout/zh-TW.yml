@@ -39,6 +39,6 @@ zh-TW:
         download_location: 檔案在您的「下載」資料夾中。
         order_save_failed: 無法確認新的排序是否已儲存。請檢查網路連線，並重新載入頁面查看已儲存的排序。
     trial:
-      open_demo: 開放示範
+      open_demo: 公開體驗版
       data_deleted_in_days: 資料將在 %{days} 天後刪除
-      contribute: 貢獻
+      contribute: 贊助

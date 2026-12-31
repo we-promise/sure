@@ -150,8 +150,8 @@ zh-TW:
       dismiss_aria: 忽略換卡建議
     reconciled_status:
       message:
-        one: 已對帳 %{count} 筆重複的待處理交易
-        other: 已對帳 %{count} 筆重複的待處理交易
+        one: 已處理 %{count} 筆重複的待處理交易
+        other: 已處理 %{count} 筆重複的待處理交易
     stale_pending_status:
       message:
         one: 有 %{count} 筆待處理交易超過 %{days} 天
