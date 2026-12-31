@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Credit card limits
+
+- **Enable Banking cards with a legacy total in Available credit: enter the total in Credit limit after upgrading.**
+  Manual totals entered in Available credit before the Credit limit field existed
+  are migrated when they are verified. Enable Banking values without a manual
+  lock could also be remaining credit reported by the bank, so they are left
+  unchanged and need confirmation.
+
+
 ### MCP OAuth scope migration
 
 - **Reconnect existing MCP clients within 90 days of the upgrade migration.**

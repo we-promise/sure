@@ -484,6 +484,39 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
   end
 
+  test "interim available credit abstains when a pending hold is from the same day" do
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(
+      @enable_banking_account.id => [
+        {
+          transaction_amount: { amount: "500.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          booking_date: Date.current.to_s
+        }
+      ]
+    )
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "7000.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
+      }
+    ]
+
+    assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
   test "identical pending holds collapsed by deduplication abstain from limit inference" do
     @importer.stubs(:include_pending?).returns(true)
     hold = {

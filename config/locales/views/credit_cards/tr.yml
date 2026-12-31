@@ -20,9 +20,9 @@ tr:
       simplefin_balance_sign_debt: Borç (bankaya borçlusunuz)
       simplefin_balance_sign_description: Geçersiz kılmayı yalnızca SimpleFIN belirsiz bir işaret bildirdiğinde kullanın. Otomatik seçeneği işlem geçmişini ve sağlayıcı bakiyesini kullanmaya devam eder.
       simplefin_balance_sign_label: SimpleFIN bakiyesinin anlamı
-      treat_balance_as_available_credit_description: Bankanız bu kartın bakiyesini borç tutarı yerine kalan kullanılabilir kredi olarak bildiriyorsa etkinleştirin. Bu durumda borç, bankanızın bildirdiği kredi limitinden veya bankanız limit bildirmiyorsa Kullanılabilir kredi alanından hesaplanır.
+      treat_balance_as_available_credit_description: "Bankanız bu kartın bakiyesini borç tutarı yerine kalan kullanılabilir kredi olarak bildiriyorsa etkinleştirin. Bu durumda borç, bankanızın bildirdiği kredi limitinden veya bankanız limit bildirmiyorsa Kredi limiti alanından hesaplanır."
       treat_balance_as_available_credit_label: Bakiye kullanılabilir kredidir
-      treat_balance_as_available_credit_limit_note: "Bankanız bir limit bildirmiyorsa, kartın toplam limitini Kullanılabilir kredi alanına girin: borç bu değerden hesaplanır. Kredi limiti alanı borcu değiştirmez; yalnızca limitin ne kadarının kullanılmış olarak gösterileceğini belirler."
-      treat_balance_as_available_credit_lunchflow_limit_note: "Kartın toplam limitini Kullanılabilir kredi alanına girin: borç bu değerden hesaplanır. Kredi limiti alanı borcu değiştirmez; yalnızca limitin ne kadarının kullanılmış olarak gösterileceğini belirler."
+      treat_balance_as_available_credit_limit_note: "Bankanız bir limit bildirmiyorsa, kartın toplam limitini Kredi limiti alanına girin: borç bu değerden hesaplanır."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Kartın toplam limitini Kredi limiti alanına girin: borç bu değerden hesaplanır."
     new:
       title: Kredi kartı bilgilerini girin

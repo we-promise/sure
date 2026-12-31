@@ -19,8 +19,8 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     )
   end
 
-  test "migrates and locks a verified manual Lunch Flow available-credit total" do
-    card, account = credit_card(available_credit: 5_000, locked_attributes: manual_available_lock)
+  test "migrates and locks a Lunch Flow available-credit total entered on create" do
+    card, account = credit_card(available_credit: 5_000)
     lunchflow_account(account, treat_balance_as_available_credit: true)
 
     run_migration
@@ -33,7 +33,7 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     card, account = credit_card(
       available_credit: 10_000,
       credit_limit: 8_000,
-      locked_attributes: manual_available_lock.merge("credit_limit" => LOCKED_AT)
+      locked_attributes: { "credit_limit" => LOCKED_AT }
     )
     lunchflow_account(account, treat_balance_as_available_credit: true)
 
@@ -41,6 +41,16 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
 
     assert_equal 10_000, card.reload.credit_limit
     assert card.locked?(:credit_limit)
+  end
+
+  test "leaves an unlocked Enable Banking available-credit total unchanged" do
+    card, account = credit_card(available_credit: 10_000)
+    enable_banking_account(account, treat_balance_as_available_credit: true)
+
+    run_migration
+
+    assert_nil card.reload.credit_limit
+    assert_not card.locked?(:credit_limit)
   end
 
   test "preserves the manual available-credit basis over a display limit for Enable Banking" do

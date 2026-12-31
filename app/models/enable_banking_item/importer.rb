@@ -584,12 +584,12 @@ class EnableBankingItem::Importer
         tx_currency = parse_currency(tx.dig(:transaction_amount, :currency)) || parse_currency(tx[:currency])
         next unless currency.nil? || tx_currency.nil? || tx_currency == currency
 
-        # A hold that arrives after the available balance observation is not
-        # reflected in that balance, so adding it back would overstate the
+        # A hold that arrives on or after the available balance observation is
+        # not reflected in that balance, so adding it back would overstate the
         # limit. Defer inference unless the hold predates availability.
         tx_date = parse_reference_date(tx[:booking_date] || tx[:value_date] || tx[:transaction_date])
         available_date = parse_reference_date(balance[:reference_date])
-        return nil if tx_date && available_date && tx_date > available_date
+        return nil if tx_date && available_date && tx_date >= available_date
 
         amount = pending_flow_amount(tx)
         return nil if amount.nil?

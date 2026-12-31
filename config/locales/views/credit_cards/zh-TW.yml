@@ -52,10 +52,10 @@ zh-TW:
       simplefin_balance_sign_debt: 借方（您欠銀行）
       simplefin_balance_sign_description: 僅在 SimpleFIN 回報的正負號不明確時才使用覆寫。「自動」會繼續依據交易紀錄與供應商回報的餘額判斷。
       simplefin_balance_sign_label: SimpleFIN 餘額含義
-      treat_balance_as_available_credit_description: 如果您的銀行是以剩餘可用額度而非應付金額來回報這張卡的餘額，請啟用此選項。負債金額會改由銀行回報的信用額度推算；若銀行未提供，則由「可用額度」欄位推算。
+      treat_balance_as_available_credit_description: "如果您的銀行是以剩餘信用額度而非應付金額來回報這張卡的餘額，請啟用此選項。負債金額會改由銀行回報的信用額度推算；若銀行未提供，則由「信用額度」欄位推算。"
       treat_balance_as_available_credit_label: 餘額為可用額度
-      treat_balance_as_available_credit_limit_note: 如果銀行未提供額度，請在「可用額度」欄位中填寫卡片的總額度：欠款依此計算。「信用額度」欄位不會改變欠款，它只決定顯示已使用多少額度。
-      treat_balance_as_available_credit_lunchflow_limit_note: 請在「可用額度」欄位中填寫卡片的總額度：欠款依此計算。「信用額度」欄位不會改變欠款，它只決定顯示已使用多少額度。
+      treat_balance_as_available_credit_limit_note: "如果銀行未提供額度，請在「信用額度」欄位中填寫卡片的總額度：欠款依此計算。"
+      treat_balance_as_available_credit_lunchflow_limit_note: "請在「信用額度」欄位中填寫卡片的總額度：欠款依此計算。"
     tabs:
       overview:
         above_minimum: 此期帳單金額為 %{balance}，高於最低還款額 %{minimum}。若只繳最低還款額，卡上餘額將按此年利率計息。
