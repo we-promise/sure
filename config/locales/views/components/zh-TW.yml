@@ -91,21 +91,21 @@ zh-TW:
           projection_basis: 將今天記錄的餘額與還款計畫中同一天的餘額相比。若還款在排定日期前入帳，在該日期之前會顯示為提早；若在排定日期後才入帳，則會顯示為落後。
           legend: 圖表系列
           since_start: （自貸款開始以來）
-        no_data_available: 沒有可用的資料
+        no_data_available: 尚無可用資料
         title:
           balance: 餘額
           cash_value: 現金價值
           debt_balance: 負債餘額
-          estimated_property_value: 房地產估計價值
+          estimated_property_value: 不動產估計價值
           estimated_vehicle_value: 車輛估計價值
           holdings_value: 持股價值
           loan_remaining_balance: 剩餘餘額
           remaining_principal_balance: 剩餘本金餘額
           total_account_value: 帳戶總價值
-          total_gains: 總獲利
+          total_gains: 總損益
         views:
           cash: 現金
-          gains: 獲利 / 報酬率
+          gains: 獲利／報酬率
           holdings: 持股
           total_value: 總價值
         vs_available_history: （對比可用歷史資料）
@@ -158,8 +158,8 @@ zh-TW:
       skipped: 已跳過：%{count}
       fetching: 正在從券商取得資料...
       protected:
-        one: '%{count} 筆項目受保護（未被覆蓋）'
-        other: '%{count} 筆項目受保護（未被覆蓋）'
+        one: '%{count} 筆紀錄受保護，未被同步覆蓋'
+        other: '%{count} 筆紀錄受保護，未被同步覆蓋'
       view_protected: 查看受保護的項目
     skip_reasons:
       excluded: 已排除
@@ -178,14 +178,14 @@ zh-TW:
     health:
       title: 健康狀態
       view_error_details: 查看錯誤詳情
-      rate_limited: '%{time_ago}前遭到用量限制'
+      rate_limited: '%{time_ago}前因請求太頻繁而暫時受限'
       recently: 不久
       errors: 錯誤：%{count}
       sync_failed: 上次同步失敗
       pending_reconciled:
-        one: 已對帳 %{count} 筆重複的待處理交易
-        other: 已對帳 %{count} 筆重複的待處理交易
-      view_reconciled: 查看已對帳的交易
+        one: 已處理 %{count} 筆重複的待處理交易
+        other: 已處理 %{count} 筆重複的待處理交易
+      view_reconciled: 查看已處理的交易
       duplicate_suggestions:
         one: '%{count} 筆可能重複的交易需要檢視'
         other: '%{count} 筆可能重複的交易需要檢視'

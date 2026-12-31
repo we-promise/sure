@@ -17,6 +17,10 @@ class AddPlannerToRetirementPlansMigrationTest < ActiveSupport::TestCase
     chk_retirement_plans_inflation_rate chk_retirement_plans_mode
   ].freeze
   TABLES = %w[retirement_plan_accounts retirement_plan_streams].freeze
+  # Columns later migrations add to this migration's tables. Its down drops
+  # them with the table and its up does not bring them back, which is theirs
+  # to do, so the round trip compares the columns this migration declares.
+  LATER_COLUMNS = { "retirement_plan_streams" => %w[amount_set_by_user] }.freeze
 
   test "down then up restores the columns, the tables and their constraints" do
     before = shape
@@ -95,7 +99,7 @@ class AddPlannerToRetirementPlansMigrationTest < ActiveSupport::TestCase
 
     def table_shape(table)
       {
-        columns: column_shapes(connection.columns(table)),
+        columns: column_shapes(connection.columns(table).reject { |c| LATER_COLUMNS.fetch(table, []).include?(c.name) }),
         indexes: connection.indexes(table).map { |i| [ i.name, i.columns, i.unique ] }.sort,
         foreign_keys: connection.foreign_keys(table).map { |k| [ k.column, k.to_table, k.on_delete ] }.sort,
         constraints: connection.check_constraints(table).map(&:name).sort

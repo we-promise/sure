@@ -8,8 +8,9 @@
 class Transfer::NamedAccount < Data.define(:account_id, :account_name, :reader_ids)
   # The shape of those names, case-insensitive as a bank's label for a leg the
   # matcher paired often comes in capitals. What follows the prefix is the
-  # other account's name as it was then, or a bank's text about it.
-  GENERATED_NAME = /\A((?:Transfer fee — )?(?:Transfer|Payment) (?:to|from) ).+\z/i
+  # other account's name as it was then, or a bank's text about it, which may
+  # run over several lines.
+  GENERATED_NAME = /\A((?:Transfer fee — )?(?:Transfer|Payment) (?:to|from) ).+\z/im
 
   def initialize(account_id:, account_name:, reader_ids: nil)
     super
@@ -25,6 +26,14 @@ class Transfer::NamedAccount < Data.define(:account_id, :account_name, :reader_i
       return unless stored.is_a?(Hash) && stored["account_id"].present?
 
       new(account_id: stored["account_id"], account_name: stored["account_name"].to_s, reader_ids: stored["reader_ids"].presence)
+    end
+
+    # The account +stored+ records while it still applies to +name+ (#named_in?,
+    # with the name it was recorded with, or any name for a record without
+    # one); nil otherwise.
+    def applying(stored, name)
+      account = load(stored)
+      account if account&.named_in?(name, stored.fetch("name", name))
     end
 
     # Before +account+ is deleted, records on every name kept with it (a
@@ -63,6 +72,19 @@ class Transfer::NamedAccount < Data.define(:account_id, :account_name, :reader_i
 
   def to_h
     { "account_id" => account_id, "account_name" => account_name, "reader_ids" => reader_ids }.compact
+  end
+
+  # Whether +text+ still refers to this account: it is +recorded_name+, the
+  # name this account was recorded with, or it mentions the account. Any other
+  # text is a rename that no longer names it.
+  # Transaction::RECORDED_NAME_STILL_CURRENT_SQL is the same rule in SQL.
+  def named_in?(text, recorded_name)
+    text == recorded_name || mentioned_in?(text)
+  end
+
+  # Whether +text+ contains this account's name, in any letter case.
+  def mentioned_in?(text)
+    account_name.present? && text.to_s.downcase.include?(account_name.downcase)
   end
 
   # Whether someone who can open only the accounts in +accessible_account_ids+

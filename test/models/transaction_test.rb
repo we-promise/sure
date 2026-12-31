@@ -1310,20 +1310,62 @@ class TransactionTest < ActiveSupport::TestCase
     assert_equal "Moving money", entry.unredact_name("Moving money", account_ids_of(users(:family_member)))
   end
 
+  test "a released leg renamed with a name that still names the hidden account keeps hiding it" do
+    transfer = transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    transfer.reload.destroy!
+    leg.entry.reload.update!(name: "Transfer to hidden savings (June)")
+
+    assert_equal "Transfer to another account", Transaction.find(leg.id).name_for(account_ids_of(users(:family_member)))
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "a generated name over two lines does not name the account once it is renamed" do
+    leg = transfer_to_hidden_account.outflow_transaction.entry
+    leg.update!(name: "Transfer to Hidden Savings\nREF 4471")
+    hidden_account.update!(name: "Rainy Day Fund")
+
+    assert_equal "Transfer to another account", Transaction.find(leg.entryable_id).name_for(account_ids_of(users(:family_member)))
+  end
+
+  test "a leg matched to the wrong account, unlinked and matched to the hidden one keeps the hidden one once that transfer goes" do
+    leg = leg_named_after_hidden_account_matched_to_wrong_account_then_hidden_one
+    leg.transfer.destroy!
+
+    assert_equal "Transfer to another account", Transaction.find(leg.id).name_for(account_ids_of(users(:family_member)))
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "a series made from a leg whose name refers to a hidden account keeps that account, not an earlier counterpart" do
+    leg = leg_named_after_hidden_account_matched_to_wrong_account_then_hidden_one
+
+    series = RecurringTransaction.create_from_transaction(leg)
+
+    assert_equal hidden_account.id, series.named_account.account_id
+    assert_equal "Transfer to another account", series.display_name(account_ids_of(users(:family_member)))
+  end
+
   private
-    # A leg released from its transfer into Hidden Savings, then matched to a
-    # deposit into an account the family member can open; its name still
-    # reads "Transfer to Hidden Savings".
     def released_leg_matched_to_open_account
-      transfer = transfer_to_hidden_account
-      leg = transfer.outflow_transaction
-      transfer.reload.destroy!
-      open_account = families(:dylan_family).accounts.create!(name: "Open Savings", owner: users(:family_admin), balance: 0,
-                                                               currency: "USD", accountable: Depository.new)
-      open_account.account_shares.create!(user: users(:family_member), permission: "read_only")
-      deposit = create_transaction(account: open_account, name: "Deposit", amount: -100)
-      Transfer.create!(inflow_transaction: deposit.transaction, outflow_transaction: Transaction.find(leg.id), status: "confirmed")
-      leg.reload.update!(kind: "funds_movement")
+      Transaction.find(match_leg_released_from_hidden_account.outflow_transaction_id)
+    end
+
+    # A bank's "Transfer to Hidden Savings" from the shared account, matched
+    # first to a deposit into an account the member can open and unlinked,
+    # then matched to the deposit into Hidden Savings it was. Returns the leg.
+    def leg_named_after_hidden_account_matched_to_wrong_account_then_hidden_one
+      leg = create_transaction(account: shared_account, name: "Transfer to Hidden Savings", amount: 100).transaction
+      wrong = families(:dylan_family).accounts.create!(name: "Open Savings", owner: users(:family_admin), balance: 0,
+                                                        currency: "USD", accountable: Depository.new)
+      wrong.account_shares.create!(user: users(:family_member), permission: "read_only")
+
+      [ wrong, hidden_account ].each_with_index do |account, index|
+        Transfer.find_by(outflow_transaction_id: leg.id)&.destroy!
+        deposit = create_transaction(account: account, name: "Deposit #{index}", amount: -100)
+        Transfer.create!(inflow_transaction: deposit.transaction, outflow_transaction: Transaction.find(leg.id), status: "confirmed")
+        Transaction.find(leg.id).update!(kind: "funds_movement")
+      end
+
       Transaction.find(leg.id)
     end
 

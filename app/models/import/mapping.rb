@@ -18,7 +18,7 @@ class Import::Mapping < ApplicationRecord
       find_by(key: key)&.mappable
     end
 
-    def mappables_by_key(import)
+    def mappables_by_key(import, user: nil)
       raise NotImplementedError, "Subclass must implement mappables_by_key"
     end
   end

@@ -167,11 +167,14 @@ class RecurringTransaction < ApplicationRecord
   # +text+, one of the names this series answers to (its own, the detected
   # one, a learned bank text), as read by someone who can open only the
   # accounts in +accessible_account_ids+ (see #display_name). A learned text
-  # is read with the account it was learned with, any other with the series'.
+  # is read with the account it was learned with, any other with the series'
+  # while it still refers to it: the name the series was made with
+  # (#matcher_name), or one that still contains the account's name. A bill
+  # renamed to anything else reads as written.
   def name_as_read(text, accessible_account_ids = nil)
     return text if text.blank?
 
-    account = alias_named_account(text) || named_account
+    account = alias_named_account(text) || named_account&.then { |named| named if named.named_in?(text, matcher_name) }
     account&.redact(text, accessible_account_ids || Current.accessible_account_ids) || text
   end
 
@@ -1165,6 +1168,36 @@ class RecurringTransaction < ApplicationRecord
   # Assigns rather than saves: callers are mid-edit and persist the record.
   def pin_schedule
     self.matcher_hints = matcher_hints.to_h.merge("schedule_pinned_at" => Time.current.iso8601)
+  end
+
+  # Re-anchors the schedule: `date` becomes the next due date and the one an
+  # every-N cadence counts from. Occurrence rows before it belong to the
+  # schedule it replaces, so the schedule never projects an occurrence before
+  # it again (see #schedule_starts_on). Kept in matcher_hints beside the pin,
+  # which travels with exports. Assigns rather than saves, like pin_schedule.
+  def restart_schedule_on(date)
+    self.anchor_date = date
+    self.next_expected_date = date
+    self.matcher_hints = matcher_hints.to_h.merge("schedule_starts_on" => date.iso8601)
+  end
+
+  # The date a re-anchored schedule starts on, or nil when it never was.
+  # Schedule.for takes it as a floor on raw occurrence dates, so the bill
+  # page, next_due_date and generation all start there, and rows an earlier
+  # schedule left before it stand in for none of the new occurrences.
+  def schedule_starts_on
+    value = matcher_hints.to_h["schedule_starts_on"]
+    Date.iso8601(value) if value.present?
+  rescue Date::Error
+    nil
+  end
+
+  # Due date of the latest occurrence that is paid or carries a confirmed
+  # payment, in full or in part. The cycles up to it are paid history, so a
+  # schedule re-anchored before it would lay new obligations among them.
+  def last_paid_due_on
+    paid_ids = RecurringAllocation.confirmed.select(:recurring_occurrence_id)
+    recurring_occurrences.paid.or(recurring_occurrences.where(id: paid_ids)).maximum(:due_on)
   end
 
   # Mark as inactive

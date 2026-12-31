@@ -23,7 +23,7 @@ This is the best option for Claude.ai and other MCP clients that support OAuth. 
 - `/.well-known/oauth-authorization-server`
 - `POST /register` for dynamic client registration
 
-These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the `read_write` scope.
+These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the MCP-only `mcp:read_write` scope.
 
 ### 2. Static bearer token via environment variables
 
@@ -101,9 +101,28 @@ POST /mcp
 
 MCP supports OAuth authorization-code flow for clients such as Claude Code.
 Clients should discover the protected-resource metadata, register dynamically,
-request the advertised `read_write` scope, and send the resulting access token
-as a Bearer token. Dynamically registered clients are assigned this scope so
-their tokens can authenticate to MCP.
+request the advertised MCP scope, and send the resulting access token as a
+Bearer token. Dynamically registered clients are assigned the MCP-only `mcp:read_write`
+scope so their tokens can authenticate to MCP without granting global JSON API
+write access.
+
+**Reconnect within 90 days of upgrading.** The upgrade migration records its
+first run in the installation database. Restarts and migration retries do not
+extend this window. Fresh schema loads without the marker have no legacy window.
+
+Older public OAuth registrations do not identify whether they were created for
+MCP or the JSON API. Sure leaves their scopes, tokens and grants untouched.
+Reauthorize with `mcp:read_write`. If your registration only supports
+`read_write`, remove and re-add the connector to register a new client.
+Clients can omit the scope on the new registration or request `mcp:read_write`
+explicitly. Revoke obsolete authorizations separately to retire broad credentials.
+
+Before the cutoff, valid legacy `read_write` tokens can still access MCP. At
+the cutoff and afterward, `/mcp` returns HTTP 403 `insufficient_scope` for
+tokens without MCP access. Neither OAuth nor API refresh will renew a legacy
+`read_write` token for an MCP-only public application after the window closes.
+The deadline does not extend token lifetimes, revoke JSON API permissions,
+or change refresh behavior for ordinary API applications or Sure Mobile.
 
 For self-hosted deployments or clients without OAuth support, requests may use
 the legacy `MCP_API_TOKEN` as a Bearer token:
@@ -225,9 +244,10 @@ permissions enforced in the web UI.
 | `get_bill_details` | One bill's full configuration, open occurrences, payment history, price-change history and cost analytics |
 | `get_paycheck_plan` | Income plan sliced into pay periods: what is due before the next payday, what stays reserved for later bills, what is safe to spend |
 | `get_bill_audit` | Deterministic bills review: possible duplicates, price changes, trials about to convert, upcoming renewals, long-overdue bills and undeclared recurring patterns |
-| `create_bill` | Create a bill, subscription, installment plan or income schedule |
-| `update_bill` | Update one bill's configuration; amount changes apply from today forward |
+| `create_bill` | Create a bill, subscription, installment plan or income schedule, including a custom every-N-weeks/months/years cadence |
+| `update_bill` | Update one bill's configuration; amount changes apply from today forward. Can set a custom cadence, re-anchor the series on a new next due date (rebuilding only open future occurrences), and preview the occurrence changes with `dry_run` |
 | `record_bill_payment` | Record a partial payment against a bill's open occurrence, or settle it in full |
+| `skip_bill_occurrence` | Mark one open occurrence skipped (a duplicate or phantom date), as Skip does on the Bills page |
 | `prepare_trade_import` | Map a broker's trade CSV to a pending trade import with the manual import's own steps, and report the mapping, detected date format, invalid rows and a sample. Nothing is imported: the import stays pending until it is published from the Imports page |
 | `suggest_security_classification` | Propose an asset class, sub-class, sector and region for held securities. Records a proposal for a person to approve and changes no security; securities classified by hand or locked are skipped. The app cannot list or approve proposals yet |
 
@@ -309,7 +329,7 @@ The authorization-server metadata includes:
 - `authorization_endpoint`: `https://your-sure-instance/oauth/authorize`
 - `token_endpoint`: `https://your-sure-instance/oauth/token`
 - `registration_endpoint`: `https://your-sure-instance/register`
-- `scopes_supported`: `["read_write"]`
+- `scopes_supported`: `["mcp:read_write"]`
 
 ### Call a Tool
 
@@ -495,6 +515,17 @@ MCP does not depend on the in-app assistant. To use only your own agent, set the
 - The user exists in the database
 - The user is active (deactivated users are rejected)
 - There are no typos or extra spaces
+
+### "insufficient_scope" error
+
+**Symptom:** Requests return HTTP 403 with `insufficient_scope`.
+
+**Fix:** The bearer token is valid but does not grant MCP access. Reauthorize
+with the `mcp:read_write` scope. If the existing client registration does not allow that
+scope, remove and re-add the connector to register a new MCP-only client.
+The `WWW-Authenticate` header advertises the required scope and the protected
+resource metadata URL. Missing, expired, revoked, or otherwise invalid
+credentials continue to return HTTP 401.
 
 ### Pipelock connection refused
 

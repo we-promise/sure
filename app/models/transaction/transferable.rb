@@ -54,9 +54,14 @@ module Transaction::Transferable
   end
 
   # A recorded account (Transfer#record_named_accounts) describes the name the
-  # transaction had then; once the name changes it no longer applies. One
-  # recorded before the name was kept with it applies until the next record.
-  RECORDED_NAME_STILL_CURRENT_SQL = "COALESCE(transactions.extra -> 'named_account' ->> 'name', entries.name) = entries.name".freeze
+  # transaction had then; it applies while the transaction keeps that name or
+  # a name that still contains the account's, in any letter case
+  # (Transfer::NamedAccount#named_in?). One recorded before the name was kept
+  # with it applies until the next record.
+  RECORDED_NAME_STILL_CURRENT_SQL = <<~SQL.squish.freeze
+    (COALESCE(transactions.extra -> 'named_account' ->> 'name', entries.name) = entries.name
+     OR STRPOS(LOWER(entries.name), LOWER(NULLIF(transactions.extra -> 'named_account' ->> 'account_name', ''))) > 0)
+  SQL
 
   # What #name_for reads besides the transaction itself: the transfer it is a
   # leg of, a fee's transfer with both accounts, and the transaction a split
@@ -115,10 +120,11 @@ module Transaction::Transferable
     ].compact.uniq(&:account_id)
   end
 
-  # The account this transaction's name refers to first (#named_accounts), as
-  # a series made from it keeps it.
+  # The account this transaction's name refers to (#named_accounts), as a
+  # series made from it keeps it: the one the name mentions, else the first.
   def named_account
-    named_accounts.first
+    accounts = named_accounts
+    accounts.find { |account| account.mentioned_in?(entry.name) } || accounts.first
   end
 
   # What a split part made from this transaction's name keeps in its extra,
@@ -150,11 +156,11 @@ module Transaction::Transferable
 
   private
     # What Transfer#record_named_accounts kept in extra, which a provider or SQL
-    # may have written as something other than a hash, while the name it was
-    # recorded with is still the entry's (RECORDED_NAME_STILL_CURRENT_SQL).
+    # may have written as something other than a hash, while it still applies
+    # to the entry's name (RECORDED_NAME_STILL_CURRENT_SQL).
     def recorded_named_account
       recorded = extra["named_account"] if extra.is_a?(Hash)
-      recorded if recorded.is_a?(Hash) && recorded.fetch("name", entry.name) == entry.name
+      recorded if Transfer::NamedAccount.applying(recorded, entry.name)
     end
 
     def record_transfer_named_accounts

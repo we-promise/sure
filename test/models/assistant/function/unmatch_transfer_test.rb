@@ -309,6 +309,21 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
     assert Transfer.exists?(@transfer.id)
   end
 
+  test "a leg released from a hidden account and matched again does not name that account" do
+    transfer = match_leg_released_from_hidden_account
+    params = { "transfer_id" => transfer.id }
+
+    preview = Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member)).call(params)
+    result = unmatch(params, Assistant::Function::UnmatchTransfer.new(users(:family_member)),
+                     Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member)))
+
+    assert result[:unmatched], result.inspect
+    [ preview, result ].each do |response|
+      assert_equal "Transfer to another account", response[:transfer][:outflow][:name]
+      assert_no_match "Hidden Savings", response.to_json
+    end
+  end
+
   private
     def unmatch(params, function = @function, preview = @preview)
       token = preview.call(params)[:preview_token]

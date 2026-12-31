@@ -471,6 +471,8 @@ class Family::DataExporter
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
+        named_account = exported_named_account(transaction)
+        transaction_data[:named_account] = named_account if named_account
         split_lines = serialize_split_lines_for_export(transaction.entry)
         transaction_data[:split_lines] = split_lines if split_lines.any?
 
@@ -657,7 +659,7 @@ class Family::DataExporter
 
       child_entries.map do |child_entry|
         transaction = child_entry.entryable
-        {
+        line = {
           id: transaction.id,
           entry_id: child_entry.id,
           amount: child_entry.amount,
@@ -677,7 +679,18 @@ class Family::DataExporter
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
+        named_account = exported_named_account(transaction)
+        line[:named_account] = named_account if named_account
+        line
       end
+    end
+
+    # The account the transaction's name refers to, recorded when a transfer
+    # it was in was released (Transfer::NamedAccount), so its name stays
+    # hidden after an import from those who cannot open that account.
+    def exported_named_account(transaction)
+      recorded = transaction.extra["named_account"] if transaction.extra.is_a?(Hash)
+      recorded if recorded.is_a?(Hash)
     end
 
     def split_child_entries_for_export(parent_entry)
@@ -759,6 +772,7 @@ class Family::DataExporter
         weekend_adjust: recurring_transaction.weekend_adjust,
         holiday_calendar: recurring_transaction.holiday_calendar,
         matcher_hints: recurring_transaction.matcher_hints,
+        named_account: recurring_transaction.named_account&.to_h,
         dedup_scope: recurring_transaction.dedup_scope,
         replaced_by_id: recurring_transaction.replaced_by_id,
         created_at: recurring_transaction.created_at,

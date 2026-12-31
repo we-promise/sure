@@ -482,6 +482,22 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "#{fee.name} REF B" ], fee.reload.child_entries.pluck(:name)
   end
 
+  test "a member saving a split form opened before the split was saved elsewhere keeps the stored names" do
+    fee = create_transfer_fee_to_hidden_account
+    fee.split!([ { name: fee.name, amount: 1 }, { name: fee.name, amount: 1 } ])
+    sign_in users(:family_member)
+
+    get edit_transaction_split_path(fee)
+    rows = rendered_split_rows
+    fee.reload.resplit!([ { name: fee.name, amount: 1 }, { name: fee.name, amount: 1 } ])
+    assert_empty fee.reload.child_entries.where(id: rows.map { |row| row[:part_id] })
+
+    patch transaction_split_path(fee), params: { split: { splits: rows.zip(%w[-0.5 -1.5]).map { |row, amount| row.merge(amount: amount) } } }
+
+    assert_response :redirect
+    assert_equal [ fee.name, fee.name ], fee.reload.child_entries.pluck(:name)
+  end
+
   test "a part released from a transfer keeps reading without the hidden account after the split is edited" do
     entry = create_transaction(account: accounts(:depository), name: "Groceries", amount: 100)
     entry.split!([ { name: "Transfer to Hidden Savings", amount: 60 }, { name: "Food", amount: 40 } ])

@@ -391,7 +391,7 @@ class Assistant::Function::CreateTransaction < Assistant::Function
       {
         id: transaction.id,
         entry_id: entry.id,
-        name: entry.name,
+        name: entry_name(entry),
         date: entry.date,
         amount: entry.amount.to_s,
         amount_formatted: format_money(entry),

@@ -59,7 +59,7 @@ module Assistant::Function::UnmatchTransferSupport
         id: transaction.id,
         account_id: entry.account_id,
         account: entry.account.name,
-        name: entry.name,
+        name: entry_name(entry),
         date: entry.date,
         amount: entry.amount.abs.to_s,
         amount_formatted: entry.amount_money.abs.format,

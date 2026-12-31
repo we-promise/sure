@@ -147,7 +147,7 @@ class Assistant::Function::PrepareTradeImport < Assistant::Function
         **mapping.transform_keys { |key| :"#{key}_col_label" }
       ).tap do |created|
         created.generate_rows_from_csv
-        created.reload.sync_mappings
+        created.reload.sync_mappings(user: user)
       end
     end
 

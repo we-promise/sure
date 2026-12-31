@@ -5114,6 +5114,38 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "round trips the account a transfer name refers to, mapped to the imported account" do
+    source = Family.create!(name: "Source Names Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    checking = source.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    savings = source.accounts.create!(name: "Hidden Savings", balance: 0, currency: "USD", accountable: Depository.new)
+    transfer = Transfer::Creator.new(family: source, source_account_id: checking.id, destination_account_id: savings.id,
+                                     date: Date.current, amount: 100, source_fee_amount: 2).create
+    series = RecurringTransaction.create_from_transaction(transfer.fee_transactions.sole)
+    series.update!(matcher_hints: series.matcher_hints.merge(
+      "name_aliases" => [ "PAYMENT TO HIDDEN SAVINGS" ],
+      "alias_named_accounts" => { "PAYMENT TO HIDDEN SAVINGS" => Transfer::NamedAccount.of(savings).to_h }
+    ))
+    leg = transfer.outflow_transaction.entry
+    transfer.reload.destroy!
+    leg.reload.split!(leg.unredact_split_names([ { name: "Transfer to another account", amount: 60 }, { name: "Other", amount: 40 } ], Set.new))
+
+    Family::DataImporter.new(@family, full_export_ndjson(source)).import!
+
+    imported = @family.accounts.find_by!(name: "Hidden Savings")
+    opened = Set[imported.id]
+    imported_leg = @family.entries.find_by!(name: "Transfer to Hidden Savings", parent_entry_id: nil)
+    imported_part = imported_leg.child_entries.find_by!(name: "Transfer to Hidden Savings")
+    imported_series = @family.recurring_transactions.sole
+
+    [ imported_leg, imported_part ].each do |entry|
+      assert_equal "Transfer to another account", entry.name_for(Set.new)
+      assert_equal "Transfer to Hidden Savings", entry.name_for(opened)
+    end
+    assert_equal "Transfer fee — Transfer to another account", imported_series.display_name(Set.new)
+    assert_equal "Transfer fee — Transfer to Hidden Savings", imported_series.display_name(opened)
+    assert_equal "PAYMENT TO HIDDEN SAVINGS", imported_series.name_as_read("PAYMENT TO HIDDEN SAVINGS", opened)
+  end
+
   private
 
     # A -100 contribution split -60/-40, its lines without labels of their own.
