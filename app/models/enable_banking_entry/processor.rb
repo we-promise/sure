@@ -195,23 +195,36 @@ class EnableBankingEntry::Processor
   def self.transaction_date(raw_transaction_data, timezone)
     data = raw_transaction_data.with_indifferent_access
     date = parse_date(data[:booking_date] || data[:value_date] || data[:transaction_date], timezone)
-    return date if data[:value_date].blank? || date <= Time.current.in_time_zone(timezone).to_date || !pending_payload?(data)
+    return date unless pending_payload?(data) && date > Time.current.in_time_zone(time_zone(timezone)).to_date
 
-    [ date, parse_date(data[:value_date], timezone) ].min
+    [ date, value_date(data, timezone) ].compact.min
   end
+
+  # nil when the bank sends none, or one that can't be read: booking_date is enough then.
+  def self.value_date(data, timezone)
+    parse_date(data[:value_date], timezone) if data[:value_date].present?
+  rescue ArgumentError, TypeError
+    nil
+  end
+
+  # A saved timezone can be one Rails doesn't know (see Family#resolved_time_zone).
+  def self.time_zone(timezone)
+    Time.find_zone(timezone) || Time.zone
+  end
+  private_class_method :time_zone
 
   def self.parse_date(date_value, timezone)
     case date_value
     when String
       if date_value.include?("T") || date_value.include?(":")
-        Time.parse(date_value).in_time_zone(timezone).to_date
+        Time.parse(date_value).in_time_zone(time_zone(timezone)).to_date
       else
         Date.parse(date_value)
       end
     when Integer, Float
-      Time.at(date_value).in_time_zone(timezone).to_date
+      Time.at(date_value).in_time_zone(time_zone(timezone)).to_date
     when Time, DateTime
-      date_value.in_time_zone(timezone).to_date
+      date_value.in_time_zone(time_zone(timezone)).to_date
     when Date
       date_value
     else
@@ -885,13 +898,13 @@ class EnableBankingEntry::Processor
     def date
       timezone = account&.family&.timezone
       date = self.class.transaction_date(data, timezone)
-      return date if data[:value_date].blank? || !pending_payload?
+      return date unless pending_payload?
 
       # Once the estimated booking_date has come, a pending entry stored under its
       # value_date stays there. Moved later, a booking dated before the estimate would
       # not match it.
-      value_date = self.class.transaction_date(data.slice(:value_date), timezone)
-      return date unless value_date < date
+      value_date = self.class.value_date(data, timezone)
+      return date unless value_date && value_date < date
 
       stored_date = account.entries.where(source: "enable_banking", external_id: external_id).pick(:date)
       stored_date == value_date ? value_date : date
