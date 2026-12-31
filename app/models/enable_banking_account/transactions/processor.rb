@@ -78,19 +78,18 @@ class EnableBankingAccount::Transactions::Processor
       #    by the amount/date heuristic. Their old external_ids are stored in
       #    extra["auto_claimed_pending_ids"] so they are not re-imported as new pending entries
       #    on subsequent syncs (the stored raw payload still contains the old pending data).
-      auto_claimed_ids = Transaction.joins(:entry)
-                                    .where(entries: { account_id: account_id })
-                                    .where("transactions.extra ? 'auto_claimed_pending_ids'")
-                                    .joins(
-                                      Arel.sql(<<~SQL.squish)
-                                        CROSS JOIN LATERAL jsonb_array_elements_text(
-                                          transactions.extra->'auto_claimed_pending_ids'
-                                        ) AS claimed_id
-                                      SQL
-                                    )
-                                    .pluck(Arel.sql("claimed_id"))
-                                    .compact
-                                    .to_set
+      auto_claims = Transaction.joins(:entry)
+                               .where(entries: { account_id: account_id })
+                               .where("transactions.extra ? 'auto_claimed_pending_ids'")
+                               .joins(
+                                 Arel.sql(<<~SQL.squish)
+                                   CROSS JOIN LATERAL jsonb_array_elements_text(
+                                     transactions.extra->'auto_claimed_pending_ids'
+                                   ) AS claimed_id
+                                 SQL
+                               )
+                               .pluck(Arel.sql("claimed_id"), :provider_entry_reference)
+      auto_claimed_ids = auto_claims.to_set(&:first)
 
       # 3. Superseded: rows whose synthesised external_id was claimed by the same
       #    movement arriving later with an identifier the ASPSP had not yet
@@ -110,9 +109,15 @@ class EnableBankingAccount::Transactions::Processor
                                   .compact
                                   .to_set
 
+      # Amount and date can match a booking to another charge's pending entry. If that
+      # charge then books under its own id, it is a charge of its own (#7000), unless the
+      # claiming row named the pending entry by its entry_reference.
+      linked_ids = auto_claims.filter_map { |id, reference| id if reference && id == "enable_banking_#{reference}" }
+      own_id_bookings = auto_claimed_ids - linked_ids - manually_merged_ids - superseded_ids
+
       manually_merged_ids | auto_claimed_ids | superseded_ids
     else
-      Set.new
+      own_id_bookings = Set.new
     end
 
     pending_external_ids = open_pending_external_ids
@@ -121,7 +126,8 @@ class EnableBankingAccount::Transactions::Processor
       begin
         ext_id = external_ids[index]
 
-        if ext_id && excluded_ids.include?(ext_id)
+        if ext_id && excluded_ids.include?(ext_id) &&
+           (!own_id_bookings.include?(ext_id) || EnableBankingEntry::Processor.pending_payload?(transaction_data))
           Rails.logger.info("EnableBankingAccount::Transactions::Processor - Skipping re-import of manually merged pending transaction: #{ext_id}")
           skipped_count += 1
           next

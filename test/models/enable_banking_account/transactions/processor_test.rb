@@ -35,6 +35,20 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     }
   end
 
+  def raw_booked_transaction(transaction_id:)
+    raw_pending_transaction(transaction_id: transaction_id).except(:_pending).merge(status: "BOOK", booking_date: 1.day.ago.to_date.to_s)
+  end
+
+  def process_payload(rows)
+    @enable_banking_account.update!(raw_transactions_payload: rows)
+    result = EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process
+    assert_equal 0, result[:failed], result[:errors].inspect
+  end
+
+  def enable_banking_external_ids
+    @account.entries.where(source: "enable_banking").order(:external_id).pluck(:external_id)
+  end
+
   # Same movement before and after the ASPSP assigns it an entry_reference. The
   # stored payload is never pruned, so both rows reach the processor in one batch.
   def raw_identifierless_transaction(amount: "31.00")
@@ -418,6 +432,42 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
 
     assert_equal true, result[:success]
     assert_equal 0, result[:total]
+  end
+
+  test "imports a charge that books under its own id after another charge claimed its pending entry" do
+    cafe = raw_pending_transaction(transaction_id: "CAFE")
+    bakery = raw_booked_transaction(transaction_id: "BAKERY")
+
+    process_payload([ cafe ])
+    process_payload([ cafe, bakery ])
+    assert_equal [ "enable_banking_BAKERY" ], enable_banking_external_ids
+
+    2.times { process_payload([ bakery, raw_booked_transaction(transaction_id: "CAFE") ]) }
+
+    assert_equal [ "enable_banking_BAKERY", "enable_banking_CAFE" ], enable_banking_external_ids
+  end
+
+  test "does not import a booked row under the reference its entry was already settled by" do
+    booked = raw_booked_transaction(transaction_id: "T").merge(entry_reference: "REF")
+
+    process_payload([ raw_pending_transaction(transaction_id: nil).merge(entry_reference: "REF") ])
+    process_payload([ booked ])
+    process_payload([ booked, booked.merge(transaction_id: nil, remittance_information: [ "Card purchase" ]) ])
+
+    assert_equal [ "enable_banking_T" ], enable_banking_external_ids
+  end
+
+  test "does not import a booked row whose pending entry the user merged" do
+    posted = create_transaction(account: @account, name: "Coffee Shop", date: 1.day.ago.to_date, amount: 25,
+      currency: "EUR", external_id: "enable_banking_POSTED", source: "enable_banking")
+    posted.transaction.update!(extra: {
+      "auto_claimed_pending_ids" => [ "enable_banking_CAFE" ],
+      "manual_merge" => [ { "merged_from_external_id" => "enable_banking_CAFE", "source" => "enable_banking" } ]
+    })
+
+    process_payload([ raw_booked_transaction(transaction_id: "CAFE") ])
+
+    assert_equal [ "enable_banking_POSTED" ], enable_banking_external_ids
   end
 
   test "reports excluded transactions as skipped, not imported or failed" do
