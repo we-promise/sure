@@ -98,6 +98,20 @@ de:
       card_note_html: Die Karte „Erträge“ im Überblick zeigt %{amount}. Sie lässt ausgeschlossene Buchungen und geschlossene Konten weg, zählt die Geldkonten hinter deinen Brokern mit und kann den Wechselkurs eines anderen Tages verwenden.
       cash_received: Bar erhalten
       chart_label: Dividenden und Zinsen
+      expected:
+        around: Um den %{date}
+        basis:
+          annual: Aus %{payments} jährlichen Zahlungen
+          half_yearly: Aus %{payments} halbjährlichen Zahlungen
+          monthly: Aus %{payments} monatlichen Zahlungen
+          quarterly: Aus %{payments} vierteljährlichen Zahlungen
+        columns:
+          expected: Nächste Zahlung
+          last_payment: Zuletzt gezahlt
+        explainer: Aus den bisherigen Zahlungsterminen deiner Bestände abgeleitet. Niemand hat diese Zahlungen angekündigt, und die Beträge können abweichen.
+        inferred: Abgeleitet
+        late: Um den %{date}, noch nicht erfasst
+        title: Erwartete Zahlungen
       fee_ratio: "%{ratio} des durchschnittlichen Werts"
       fee_ratio_hint: Im Zeitraum angefallene Gebühren als Anteil am durchschnittlichen Wert in diesem Zeitraum. Nicht auf ein Jahr hochgerechnet.
       fees: Gebühren in diesem Zeitraum

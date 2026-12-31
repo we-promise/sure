@@ -89,7 +89,7 @@ class BillsController < ApplicationController
     # work, so the strip lives on this page as well as in Settings.
     # Loaded once: the view asks any?/none? and the partial counts and
     # iterates, which would otherwise be separate queries.
-    @suggested_series = accessible_suggested_series.includes(merchant: { logo_attachment: :blob }).order(next_expected_date: :asc).load
+    @suggested_series = accessible_suggested_series.includes(:recurrence_rules, merchant: { logo_attachment: :blob }).order(next_expected_date: :asc).load
     @has_transaction_history = Current.family.entries.where(entryable_type: "Transaction").exists?
     @suggested_allocations = suggested_allocations(open_occurrences + @paid_this_month)
     # A row waiting on a match decision offers Review rather than Find.

@@ -13,6 +13,9 @@ zh-TW:
       name_placeholder: 商家名稱
       website_placeholder: 網站（例如 starbucks.com）
       website_hint: 輸入商家的網站，就會自動顯示標誌
+      logo_label: 標誌
+      logo_hint: 會取代網站標誌。支援 JPEG、PNG 或 WebP，最大 %{max_megabytes}MB。
+      remove_logo_label: 移除已上傳的標誌
     index:
       empty: 尚無商家
       new: 新增商家
@@ -80,3 +83,12 @@ zh-TW:
     update:
       success: 商家資訊已成功更新
       converted_success: 商家轉換並更新成功
+  merchants:
+    show:
+      average_transaction: 平均每筆交易
+      edit: 編輯商家
+      first_transaction: 第一筆交易
+      last_transaction: 最近一筆交易
+      summary: 摘要
+      total_spending: 總支出
+      total_transactions: 交易總筆數
