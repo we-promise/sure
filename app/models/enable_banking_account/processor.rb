@@ -263,7 +263,7 @@ class EnableBankingAccount::Processor
     def manual_locks_current?(card)
       return false if card.updated_at.nil?
 
-      lock_times = (card.locked_attributes || {}).values.filter_map { |value| parse_manual_lock_time(value) }
+      lock_times = (card.locked_attributes || {}).except("legacy_available_credit_unconfirmed").values.filter_map { |value| parse_manual_lock_time(value) }
       lock_times.any? { |locked_at| locked_at <= card.updated_at && locked_at >= card.updated_at - 1.second }
     end
 
