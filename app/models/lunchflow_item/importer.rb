@@ -370,11 +370,10 @@ class LunchflowItem::Importer
               end
             end
 
-            # Keep any stored rows the current response no longer returned — a normal
-            # sync never prunes the snapshot (unchanged prior behaviour).
-            leftover = existing_pool.values.flatten(1)
-            leftover = leftover.reject(&pending_or_hold) unless include_pending
-            merged_snapshot = merged + leftover
+            # Keep the posted rows the current response no longer returned. A pending one
+            # has booked, maybe under a new id, or was canceled; processing it again would
+            # add it as a second transaction.
+            merged_snapshot = merged + existing_pool.values.flatten(1).reject(&pending_or_hold)
 
             if new_count > 0 || updated_count > 0 || merged_snapshot.size != existing_transactions.size
               Rails.logger.info "LunchflowItem::Importer - Storing #{new_count} new and #{updated_count} updated transactions (#{existing_transactions.count} existing) for account #{lunchflow_account.account_id}"

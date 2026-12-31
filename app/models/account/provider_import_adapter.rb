@@ -10,8 +10,8 @@ class Account::ProviderImportAdapter
   # @param account [Account] the account every import through this adapter lands on
   # @param pending_external_ids [Array<String>] External ids the provider still lists as
   #   pending. A vest's part linked to one goes to another charge of that amount only if
-  #   it has the same name and notes, as its booked copy may come under a new id. Leave
-  #   out an id that may stay listed after that.
+  #   it has the same name and notes, as its booked copy may come under a new id. Pass the
+  #   ids in the provider's last response, not ones kept from an earlier one.
   # @param booked_external_ids [Array<String>] External ids the provider lists as booked.
   #   A vest's part linked to one never goes to another charge.
   def initialize(account, pending_external_ids: [], booked_external_ids: [])
