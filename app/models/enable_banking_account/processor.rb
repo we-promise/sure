@@ -148,9 +148,11 @@ class EnableBankingAccount::Processor
           # Reload the card under its row lock before enriching: a manual edit
           # committed since the card was loaded must stay authoritative for
           # the fields it locked, while unlocked fields still enrich.
-          account.accountable.with_lock do
-            account.accountable.enrich_attributes(attributes, source: "enable_banking")
+          card = account.accountable
+          card.with_lock do
+            card.enrich_attributes(attributes, source: "enable_banking")
           end
+          raise ActiveRecord::RecordInvalid.new(card) if card.errors.any?
         end
 
         if skip_balance_update

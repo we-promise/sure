@@ -12,7 +12,7 @@ class DS::ProgressBar < DesignSystemComponent
     success: "var(--color-success)",
     warning: "var(--color-warning)",
     destructive: "var(--color-destructive)",
-    neutral: "var(--color-gray-400)"
+    neutral: "var(--utility-bg-subdued)"
   }.freeze
 
   attr_reader :tone, :label, :role, :opts

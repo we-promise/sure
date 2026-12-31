@@ -577,15 +577,17 @@ class EnableBankingItem::Importer
       end
 
       holds = eligible_amounts.select(&:positive?)
-      return BigDecimal("0") if holds.empty?
 
-      # A hold that settles or is released between the pending fetch and the
-      # balance fetch makes the pending snapshot stale: the booked balance can
-      # already include a settled hold, or the available balance can already
-      # reflect a released hold. Only add holds back when both balance
-      # observations show no change after the pending snapshot.
+      # A hold that settles, is released, or arrives between the pending fetch
+      # and the balance fetch makes the pending snapshot stale: the booked
+      # balance can already include a settled hold, the available balance can
+      # already reflect a released hold, or an empty snapshot can miss a new
+      # hold. Only add holds back when both balance observations show no change
+      # after the pending snapshot.
       return nil unless pending_observation_consistent?(enable_banking_account, booked_balance)
       return nil unless pending_observation_consistent?(enable_banking_account, balance)
+
+      return BigDecimal("0") if holds.empty?
 
       holds.sum(BigDecimal("0"))
     end

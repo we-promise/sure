@@ -206,6 +206,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     account = link_account(CreditCard.create!(credit_limit: 10_000))
     @importer.stubs(:include_pending?).returns(true)
     @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
@@ -219,7 +220,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
           balance_type: "ITAV",
           balance_amount: { amount: "6500.00", currency: "EUR" },
           credit_debit_indicator: "CRDT",
-          reference_date: reference_date
+          reference_date: reference_date,
+          last_change_date_time: 1.hour.ago.iso8601
         }
       ]
     )
@@ -233,6 +235,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     account = link_account(CreditCard.create!(credit_limit: 8_000))
     @importer.stubs(:include_pending?).returns(true)
     @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
@@ -240,13 +243,15 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
           balance_type: "ITBD",
           balance_amount: { amount: "3000.00", currency: "EUR" },
           credit_debit_indicator: "DBIT",
-          reference_date: reference_date
+          reference_date: reference_date,
+          last_change_date_time: 1.hour.ago.iso8601
         },
         {
           balance_type: "ITAV",
           balance_amount: { amount: "6500.00", currency: "EUR" },
           credit_debit_indicator: "CRDT",
-          reference_date: reference_date
+          reference_date: reference_date,
+          last_change_date_time: 1.hour.ago.iso8601
         }
       ]
     )
@@ -584,6 +589,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     @importer.stubs(:include_pending?).returns(true)
     @importer.stubs(:pending_set_incomplete).returns(Set.new([ @enable_banking_account.id ]))
     @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     balances = [
       {
@@ -645,13 +651,15 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         }
       ]
     )
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     balances = [
       {
         balance_type: "ITBD",
         balance_amount: { amount: "3000.00", currency: "EUR" },
         credit_debit_indicator: "DBIT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       },
       {
         balance_type: "ITAV",
@@ -707,13 +715,15 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         }
       ]
     )
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     balances = [
       {
         balance_type: "ITBD",
         balance_amount: { amount: "3000.00", currency: "EUR" },
         credit_debit_indicator: "DBIT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       },
       {
         balance_type: "ITAV",
@@ -737,13 +747,15 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         }
       ]
     )
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     balances = [
       {
         balance_type: "ITBD",
         balance_amount: { amount: "3000.00", currency: "EUR" },
         credit_debit_indicator: "DBIT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       },
       {
         balance_type: "ITAV",
@@ -806,6 +818,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     link_account(CreditCard.create!)
     @importer.stubs(:include_pending?).returns(true)
     @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     balances = [
       {
@@ -837,6 +850,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     link_account(CreditCard.create!)
     @importer.stubs(:include_pending?).returns(true)
     @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     balances = [
       {
@@ -889,6 +903,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     link_account(CreditCard.create!)
     @importer.stubs(:include_pending?).returns(true)
     @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     balances = [
       {
@@ -908,7 +923,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         balance_type: "ITAV",
         balance_amount: { amount: "7000.00", currency: "EUR" },
         credit_debit_indicator: "CRDT",
-        reference_date: reference_date
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
       }
     ]
 
@@ -1215,7 +1231,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
           balance_type: "ITAV",
           reference_date: "2026-11-27",
           balance_amount: { amount: "900.00", currency: "EUR" },
-          credit_debit_indicator: "CRDT"
+          credit_debit_indicator: "CRDT",
+          last_change_date_time: 1.hour.ago.iso8601
         },
         {
           balance_type: "ITBD",
@@ -1239,7 +1256,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
           balance_type: "ITAV",
           reference_date: "2026-11-27",
           balance_amount: { amount: "6000.00", currency: "EUR" },
-          credit_debit_indicator: "CRDT"
+          credit_debit_indicator: "CRDT",
+          last_change_date_time: 1.hour.ago.iso8601
         },
         {
           balance_type: "OPBD",
@@ -1264,7 +1282,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
           balance_type: "ITAV",
           reference_date: "2026-11-27",
           balance_amount: { amount: "900.00", currency: "EUR" },
-          credit_debit_indicator: "CRDT"
+          credit_debit_indicator: "CRDT",
+          last_change_date_time: 1.hour.ago.iso8601
         }
       ]
     )
@@ -1283,7 +1302,8 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
           balance_type: "ITAV",
           reference_date: "2026-11-27",
           balance_amount: { amount: "900.00", currency: "EUR" },
-          credit_debit_indicator: "CRDT"
+          credit_debit_indicator: "CRDT",
+          last_change_date_time: 1.hour.ago.iso8601
         },
         {
           balance_type: "XPCD",

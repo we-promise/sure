@@ -30,6 +30,6 @@ class DS::ProgressBarTest < ViewComponent::TestCase
   end
 
   test "unknown tones fall back to neutral" do
-    assert_equal "var(--color-gray-400)", DS::ProgressBar.new(percent: 1, tone: :bogus).fill_color
+    assert_equal "var(--utility-bg-subdued)", DS::ProgressBar.new(percent: 1, tone: :bogus).fill_color
   end
 end

@@ -792,15 +792,15 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_selector "[role='progressbar']"
     fill = page.find("[data-testid='credit-limit'] [data-testid='progress-bar-fill']")
     assert_match(/width:\s*6\.00547%/, fill[:style])
-    assert_includes fill[:style], "background-color: var(--color-gray-400)"
+    assert_includes fill[:style], "background-color: var(--utility-bg-subdued)"
     assert_selector "[role='meter'].h-1\\.5.w-full.rounded-full.bg-surface-inset"
     assert_selector "[data-testid='credit-limit'].w-full.sm\\:w-90.sm\\:max-w-full"
     assert_text "6% of ₹1,00,000.00 limit used"
-    assert_includes page.text.squish, "₹93,994.53 available"
+    assert_includes page.text.squish, "₹93,994.53 unused before holds"
     assert_selector "[data-testid='credit-limit'] div.flex-wrap.items-center.justify-between"
     dots = page.all("[data-testid='credit-limit'] span[aria-hidden='true']")
     assert_equal 2, dots.size
-    assert_includes dots[0][:style], "background-color: var(--color-gray-400)"
+    assert_includes dots[0][:style], "background-color: var(--utility-bg-subdued)"
     assert_includes dots[1][:style], "background-color: var(--color-surface-inset)"
   end
 
@@ -808,7 +808,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     render_credit_limit(limit: 100_000, used: 50)
 
     assert_text "<1% of ₹1,00,000.00 limit used"
-    assert_includes page.text.squish, "₹99,950.00 available"
+    assert_includes page.text.squish, "₹99,950.00 unused before holds"
     assert_equal "0", page.find("[role='meter']")[:"aria-valuenow"]
     assert_match(/width:\s*0\.05%/, page.find("[data-testid='progress-bar-fill']")[:style])
   end
@@ -817,7 +817,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     render_credit_limit(limit: 100_000, used: 80_000)
 
     assert_text "80% of ₹1,00,000.00 limit used"
-    assert_includes page.text.squish, "₹20,000.00 available"
+    assert_includes page.text.squish, "₹20,000.00 unused before holds"
     assert_includes page.find("[data-testid='progress-bar-fill']")[:style], "background-color: var(--color-warning)"
     dots = page.all("[data-testid='credit-limit'] span[aria-hidden='true']")
     assert_equal 2, dots.size
@@ -828,13 +828,13 @@ class UI::Account::ChartTest < ViewComponent::TestCase
   test "credit card floors a share to one decimal and keeps exactly 100 percent at the limit" do
     render_credit_limit(limit: 100_000, used: 99_600)
     assert_text "99.6% of ₹1,00,000.00 limit used"
-    assert_includes page.text.squish, "₹400.00 available"
+    assert_includes page.text.squish, "₹400.00 unused before holds"
     assert_equal "99", page.find("[role='meter']")[:"aria-valuenow"]
     assert_match(/width:\s*99\.6%/, page.find("[data-testid='progress-bar-fill']")[:style])
 
     render_credit_limit(limit: 100_000, used: 100_000)
     assert_text "100% of ₹1,00,000.00 limit used"
-    assert_includes page.text.squish, "₹0.00 available"
+    assert_includes page.text.squish, "₹0.00 unused before holds"
     assert_equal "100", page.find("[role='meter']")[:"aria-valuenow"]
     assert_match(/width:\s*100%/, page.find("[data-testid='progress-bar-fill']")[:style])
     assert_no_text "over limit"
@@ -844,7 +844,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     render_credit_limit(limit: 100_000, used: 2_970)
 
     assert_text "2.9% of ₹1,00,000.00 limit used"
-    assert_includes page.text.squish, "₹97,030.00 available"
+    assert_includes page.text.squish, "₹97,030.00 unused before holds"
   end
 
   test "credit card shows the true over-limit share and fills the bar at 100.01 percent" do
@@ -883,7 +883,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_match(/width:\s*100%/, page.find("[data-testid='progress-bar-fill']")[:style])
     assert_text "120% of ₹1,00,000.00 limit used"
     assert_includes page.text.squish, "₹20,000.00 over limit"
-    assert_no_text "₹0.00 available"
+    assert_no_text "₹0.00 unused before holds"
   end
 
   test "credit card shows available credit above the limit when overpaid" do
@@ -893,7 +893,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_equal "0", meter[:"aria-valuenow"]
     assert_no_selector "[data-testid='progress-bar-fill']"
     assert_no_text "over limit"
-    assert_includes page.text.squish, "₹1,02,000.00 available"
+    assert_includes page.text.squish, "₹1,02,000.00 unused before holds"
   end
 
   test "credit card omits the limit group when no positive limit is known" do
