@@ -1281,12 +1281,16 @@ class EnableBankingItem::Importer
           # balance fetched later can prove the holds are from the same
           # observation (see pending_observation_consistent?).
           pending_observation_at_by_account[enable_banking_account.id] ||= Time.current
-          pending_transactions, _pending_truncated = fetch_paginated_transactions(
+          pending_transactions, pending_truncated = fetch_paginated_transactions(
             enable_banking_account,
             start_date: start_date || 30.days.ago.to_date,
             transaction_status: "PDNG",
             psu_headers: enable_banking_item.build_psu_headers
           )
+          if pending_truncated
+            pending_set_incomplete << enable_banking_account.id
+            Rails.logger.warn "EnableBankingItem::Importer - PDNG transaction fetch for account #{enable_banking_account.uid} was truncated; the pending set may be incomplete"
+          end
         rescue Provider::EnableBanking::EnableBankingError => e
           raise unless [ :validation_error, :bad_request ].include?(e.error_type)
           # The pending set is unknown, so the balance's pending total is too

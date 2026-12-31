@@ -149,9 +149,8 @@ class EnableBankingAccount::Processor
           # committed since the card was loaded must stay authoritative for
           # the fields it locked, while unlocked fields still enrich.
           card = account.accountable
-          card.with_lock do
-            card.enrich_attributes(attributes, source: "enable_banking")
-          end
+          card.lock!
+          card.enrich_attributes(attributes, source: "enable_banking")
           raise ActiveRecord::RecordInvalid.new(card) if card.errors.any?
         end
 
@@ -170,15 +169,13 @@ class EnableBankingAccount::Processor
     # Returns [balance, available_credit, skip_balance_update].
     def interpret_credit_card_balance(account, reported_balance)
       if enable_banking_account.treat_balance_as_available_credit?
-        # In this mode the accountable's available_credit field holds the credit
-        # limit: the API-provided one, or a user-entered value when the API
-        # omits it. Writing the limit back (never the reported balance) keeps
-        # the field stable across syncs so a manual limit is never clobbered.
-        # The debt is derived from any positive limit, even one too large to
-        # store on the card; the range check applies only to the write below.
+        # In this mode the API reports remaining credit as the balance. Debt is
+        # derived from a known limit. The limit lives in credit_limit (or the
+        # API-provided limit); available_credit stores remaining credit in the
+        # default mode and must not be treated as a limit after a mode switch.
         provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
         credit_limit = provider_limit ||
-                       positive_credit_limit(account.accountable&.available_credit)
+                       positive_credit_limit(account.accountable&.credit_limit)
 
         unless account.accountable.present?
           capture_debug_log("CreditCard accountable missing for account", account)
@@ -198,7 +195,7 @@ class EnableBankingAccount::Processor
 
           [ outstanding_debt, writable_limit, false ]
         else
-          # No credit limit from the API or the card's available credit field.
+          # No credit limit from the API or the card's credit_limit field.
           # The reported balance is available credit, so the outstanding debt is
           # unknown. Keep the existing account balance instead of recording
           # available credit as debt.
@@ -209,8 +206,14 @@ class EnableBankingAccount::Processor
       else
         # Default behavior: API returns outstanding debt
         provider_credit_limit = positive_credit_limit(enable_banking_account.credit_limit)
+        stored_limit = positive_credit_limit(account.accountable&.credit_limit)
         available_credit = if provider_credit_limit
           remaining = [ provider_credit_limit - reported_balance, 0 ].max
+          remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : account.accountable&.available_credit
+        elsif stored_limit
+          # A stored credit limit (for example one entered while in
+          # available-credit mode) still lets us derive remaining credit.
+          remaining = [ stored_limit - reported_balance, 0 ].max
           remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : account.accountable&.available_credit
         else
           # In this mode available_credit is the actual remaining credit, not a
