@@ -122,6 +122,11 @@ class RedbarkAccount::Processor
     end
 
     def update_account_balance(account)
+      # No balance was read for a closed account, and writing the stored one as
+      # today's would undo a correction the user made. Its stored transactions
+      # are still processed: an earlier sync may have stopped before them.
+      return if redbark_account.unavailable_upstream?
+
       balance = redbark_account.current_balance
 
       # A nil current_balance means no balances fetch has succeeded for this

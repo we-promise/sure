@@ -14,6 +14,7 @@ pl:
     destroy:
       success: Połączenie Redbark zostało usunięte
     errors:
+      accounts_not_recognised: "Redbark nie zwrócił żadnego z kont, które to połączenie już ma, więc nic nie zostało zmienione. Jeśli wymieniono wszystkie banki w Redbark, usuń to połączenie i dodaj je ponownie."
       provider_not_configured: Dostawca Redbark nie jest skonfigurowany
     index:
       title: Połączenia Redbark

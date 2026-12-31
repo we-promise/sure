@@ -29,14 +29,19 @@ module Api
           return
         end
 
+        if params[:invite_code].present? && invite_code_param.nil?
+          render json: { error: "Invalid invite code" }, status: :forbidden
+          return
+        end
+
         # Check if invite code is required
-        if invite_code_required? && params[:invite_code].blank?
+        if invite_code_required? && invite_code_param.blank?
           render json: { error: "Invite code is required" }, status: :forbidden
           return
         end
 
         # Validate invite code if provided
-        if params[:invite_code].present? && !InviteCode.exists?(token: params[:invite_code]&.downcase)
+        if invite_code_param.present? && !InviteCode.exists?(token: invite_code_param.downcase)
           render json: { error: "Invalid invite code" }, status: :forbidden
           return
         end
@@ -68,7 +73,7 @@ module Api
               render json: { errors: user.errors.full_messages }, status: :unprocessable_entity
               raise ActiveRecord::Rollback
             end
-            InviteCode.claim!(params[:invite_code]) if params[:invite_code].present?
+            InviteCode.claim!(invite_code_param) if invite_code_param.present?
             device = MobileDevice.upsert_device!(user, device_params)
             token_response = device.issue_token!
           end
@@ -442,6 +447,11 @@ module Api
 
         def user_signup_params
           params.require(:user).permit(:email, :password, :first_name, :last_name)
+        end
+
+        def invite_code_param
+          code = params[:invite_code]
+          code if code.is_a?(String)
         end
 
         def valid_device_info?
