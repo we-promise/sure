@@ -30,7 +30,7 @@ class EquityGrantImportsControllerTest < ActionDispatch::IntegrationTest
   test "a file that can't be read keeps the form open and says why" do
     upload "a;b\n1;2\n", ticker: "ACME"
     assert_response :unprocessable_entity
-    assert_match "needs at least a vest_date and a units column", response.body
+    assert_match "needs at least the columns grant_id, vest_date and units", response.body
     assert_select "input[name=ticker][value=ACME]"
 
     post account_equity_grant_imports_url(@account)
