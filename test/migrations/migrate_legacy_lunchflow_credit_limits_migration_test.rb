@@ -4,8 +4,6 @@ require "test_helper"
 require Rails.root.join("db/migrate/20261231120000_migrate_legacy_lunchflow_credit_limits")
 
 class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
-  LOCKED_AT = "2026-12-01T00:00:00.000Z"
-
   setup do
     @family = families(:dylan_family)
     @user = users(:family_admin)
@@ -33,7 +31,7 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     card, account = credit_card(
       available_credit: 10_000,
       credit_limit: 8_000,
-      locked_attributes: { "credit_limit" => LOCKED_AT }
+      locked_attributes: { "credit_limit" => Time.current.iso8601 }
     )
     lunchflow_account(account, treat_balance_as_available_credit: true)
 
@@ -57,7 +55,7 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     card, account = credit_card(
       available_credit: 10_000,
       credit_limit: 8_000,
-      locked_attributes: manual_available_lock.merge("credit_limit" => LOCKED_AT)
+      locked_attributes: manual_available_lock.merge("credit_limit" => Time.current.iso8601)
     )
     enable_banking_account(account, treat_balance_as_available_credit: true)
 
@@ -113,9 +111,22 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     assert_equal 7_000, card.reload.credit_limit
   end
 
+  test "leaves an Enable Banking value with a stale manual lock unchanged" do
+    card, account = credit_card(
+      available_credit: 7_000,
+      locked_attributes: { "available_credit" => 1.hour.ago.iso8601 }
+    )
+    enable_banking_account(account, treat_balance_as_available_credit: true)
+
+    run_migration
+
+    assert_nil card.reload.credit_limit
+    assert_not card.locked?(:credit_limit)
+  end
+
   private
     def manual_available_lock
-      { "available_credit" => LOCKED_AT }
+      { "available_credit" => Time.current.iso8601 }
     end
 
     def credit_card(available_credit:, credit_limit: nil, locked_attributes: {})

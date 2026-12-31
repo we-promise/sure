@@ -44,6 +44,7 @@ class MigrateLegacyLunchflowCreditLimits < ActiveRecord::Migration[8.1]
       WHERE available_credit IS NOT NULL
         AND available_credit > 0
         AND COALESCE(locked_attributes, '{}'::jsonb) ? 'available_credit'
+        AND (COALESCE(locked_attributes, '{}'::jsonb)->>'available_credit')::timestamptz >= updated_at - interval '1 second'
         AND NOT EXISTS (
           SELECT 1 FROM data_enrichments
           WHERE data_enrichments.enrichable_type = 'CreditCard'

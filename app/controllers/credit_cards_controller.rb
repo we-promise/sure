@@ -37,18 +37,24 @@ class CreditCardsController < ApplicationController
 
   private
     def update_enable_banking_settings
+      provider_account = @account.provider_account_for("EnableBankingAccount")
+      return unless provider_account.present?
+
       eb_params = params.permit(account: { enable_banking: [ :treat_balance_as_available_credit ] })
         .dig(:account, :enable_banking)
-      return if eb_params.blank?
-
-      update_provider_setting(
-        provider_type: "EnableBankingAccount",
-        attribute: :treat_balance_as_available_credit,
-        value: ActiveModel::Type::Boolean.new.cast(eb_params[:treat_balance_as_available_credit])
-      ) do |provider_account|
-        # Re-sync so the balance is reinterpreted right away instead of on the next scheduled sync
-        provider_account.enable_banking_item.sync_later
+      if eb_params&.key?(:treat_balance_as_available_credit)
+        provider_account.update!(
+          treat_balance_as_available_credit: ActiveModel::Type::Boolean.new.cast(eb_params[:treat_balance_as_available_credit])
+        )
       end
+
+      flag_changed = provider_account.saved_change_to_treat_balance_as_available_credit?
+      limit_changed = provider_account.treat_balance_as_available_credit? && (
+        @account.accountable.reload.credit_limit != @credit_limit_before ||
+        @account.accountable.available_credit != @available_credit_before
+      )
+      # Re-sync so the balance is reinterpreted right away instead of on the next scheduled sync
+      provider_account.enable_banking_item.sync_later if flag_changed || limit_changed
     end
 
     # In available-credit mode the debt is read from the card's limit (its

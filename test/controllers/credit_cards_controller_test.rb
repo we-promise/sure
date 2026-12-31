@@ -539,6 +539,21 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_not lunchflow_account.reload.treat_balance_as_available_credit?
   end
 
+  test "resyncs enable banking when the card limit changes in available credit mode" do
+    enable_banking_account = create_linked_enable_banking_account
+    enable_banking_account.update!(treat_balance_as_available_credit: true)
+
+    assert_enqueued_jobs 1, only: SyncJob do
+      patch credit_card_path(@account), params: {
+        account: { name: @account.name, accountable_type: "CreditCard",
+                   accountable_attributes: { id: @account.accountable.id, credit_limit: 7500 } }
+      }
+    end
+
+    assert_redirected_to @account
+    assert enable_banking_account.reload.treat_balance_as_available_credit?, "a form without the flag keeps it"
+  end
+
   test "resyncs lunch flow when the card limit changes in available credit mode" do
     lunchflow_account = create_linked_lunchflow_account
     lunchflow_account.update!(treat_balance_as_available_credit: true)

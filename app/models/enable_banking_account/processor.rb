@@ -181,12 +181,11 @@ class EnableBankingAccount::Processor
         # API-provided limit); available_credit stores remaining credit in the
         # default mode and must not be treated as a limit after a mode switch.
         provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
-        credit_limit = provider_limit || positive_credit_limit(card&.credit_limit)
         # Cards set up before the credit-limit field existed kept their total in
         # available_credit. Only a manual total with no provider enrichment
         # history is safe to read; provider-written available_credit is
         # remaining credit from debt mode, so those values stay ambiguous.
-        credit_limit ||= legacy_available_credit_limit(card)
+        credit_limit = provider_limit || legacy_available_credit_limit(card) || positive_credit_limit(card&.credit_limit)
 
         unless card.present?
           capture_debug_log("CreditCard accountable missing for account", account)
@@ -242,15 +241,37 @@ class EnableBankingAccount::Processor
     # mode (or was already promoted to credit_limit), so it must not be
     # promoted.
     def legacy_available_credit_limit(card)
-      return nil if card.nil? || card.credit_limit.present?
-      # Old provider writes lacked enrichment history too, so only a manual
-      # edit lock proves the value is a user-entered total rather than
-      # remaining credit from debt mode.
-      return nil unless card.locked?(:available_credit)
+      return nil if card.nil?
+
+      available = positive_credit_limit(card.available_credit)
+      return nil unless available
+
+      available_locked_at = fresh_manual_lock_time(card, :available_credit)
+      return nil unless available_locked_at
       return nil if card.data_enrichments.where(attribute_name: "credit_limit").exists?
       return nil if card.data_enrichments.where(attribute_name: "available_credit").exists?
 
-      positive_credit_limit(card.available_credit)
+      # A newer explicit Credit limit edit wins. An older display limit must
+      # not silently replace the legacy available-credit basis.
+      credit_locked_at = fresh_manual_lock_time(card, :credit_limit)
+      return nil if credit_locked_at && credit_locked_at > available_locked_at
+
+      available
+    end
+
+    # The lock must be as new as the row: older provider writes could overwrite
+    # a locked value without clearing its lock.
+    def fresh_manual_lock_time(card, attribute)
+      value = card.locked_attributes&.dig(attribute.to_s)
+      return nil if value.blank?
+
+      locked_at = value.respond_to?(:to_time) ? value.to_time : Time.zone.parse(value.to_s)
+      return nil if locked_at.nil? || card.updated_at.nil?
+      return nil if locked_at < card.updated_at - 1.second
+
+      locked_at
+    rescue ArgumentError, TypeError
+      nil
     end
 
     # Credit limits must be positive. Non-positive provider or manual values
