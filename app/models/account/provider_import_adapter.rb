@@ -9,6 +9,22 @@ class Account::ProviderImportAdapter
     @skipped_entries = []
   end
 
+  # External ids of pending rows that already became a booked entry under another id,
+  # matched by import_transaction or merged by the user. A stored payload can keep
+  # such a row, and importing it again would count the transaction twice.
+  # @return [Set<String>]
+  def settled_pending_external_ids
+    transactions = Transaction.joins(:entry).where(entries: { account_id: account.id })
+    claimed = transactions.where("transactions.extra ? 'auto_claimed_pending_ids'")
+                          .pluck(Arel.sql("transactions.extra -> 'auto_claimed_pending_ids'"))
+    # Older merges are stored as one Hash instead of an Array of them.
+    merged = transactions.where("transactions.extra ? 'manual_merge'")
+                         .pluck(Arel.sql("transactions.extra -> 'manual_merge'"))
+                         .flat_map { |merge| Array.wrap(merge) }
+
+    (claimed.flatten + merged.pluck("merged_from_external_id")).compact.to_set
+  end
+
   # Resets skipped entries tracking (call at start of new sync batch)
   def reset_skipped_entries!
     @skipped_entries = []
