@@ -5238,7 +5238,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     Setting.stubs(:twelve_data_api_key).returns("key")
 
     { [ "twelve_data", false, nil ] => [ "twelve_data", false, nil ],
-      [ "tiingo", false, nil ] => [ nil, false, nil ],
+      [ "tiingo", false, nil ] => [ "tiingo", true, "provider_disabled" ],
       [ "tiingo", true, "health_check_failed" ] => [ "tiingo", true, "health_check_failed" ],
       [ nil, true, "resolution_pending" ] => [ nil, true, "resolution_pending" ],
       [ nil, true, "provider_disabled" ] => [ nil, true, nil ],
@@ -5254,7 +5254,30 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
-  test "a grant's security whose provider has no key here is priced by the one that stands in" do
+  test "a listing whose provider is off here isn't priced by another, whichever record restores it" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(ticker: "119551", exchange_operating_mic: "XBOM", price_provider: "mfapi")
+    source_account.entries.create!(name: "Buy", date: Date.current, amount: 100, currency: "USD", entryable: Trade.new(security: grant.security, qty: 1, price: 100, currency: "USD"))
+    source_account.holdings.create!(security: grant.security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    source_account.family.destroy!
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+    Setting.stubs(:twelve_data_api_key).returns("key")
+
+    %w[Trade Holding EquityGrant].each do |type|
+      Security.where(ticker: "119551").destroy_all
+      family = Family.create!(name: "Restored", currency: "USD")
+      Family::DataImporter.new(family, records.select { |record| [ "Account", type ].include?(record["type"]) }.map(&:to_json).join("\n")).import!
+
+      security = Security.find_by!(ticker: "119551")
+      assert_equal [ "mfapi", true, "provider_disabled" ], [ security.price_provider, security.offline, security.offline_reason ], type
+      assert_nil security.price_data_provider, type
+      assert_equal :provider_unavailable, security.provider_status, type
+      family.destroy!
+    end
+  end
+
+  test "a grant's security whose provider has no key here keeps it, and isn't priced by another" do
     source_account, grant = stock_plan_grant
     grant.security.update!(price_provider: "twelve_data")
     ndjson = full_export_ndjson(source_account.family)
@@ -5267,8 +5290,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       Family::DataImporter.new(@family, ndjson).import!
 
       security = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole.security
-      assert_nil security.price_provider
-      assert_kind_of Provider::YahooFinance, security.price_data_provider
+      assert_equal [ "twelve_data", false, nil ], [ security.price_provider, security.offline, security.offline_reason ]
+      assert_nil security.price_data_provider
     end
   end
 
@@ -5323,6 +5346,33 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     lines.each { |line| Family::DataImporter.new(@family, line, import_session: session).import! }
 
     assert_equal 2, @family.accounts.find_by!(name: "Stock plan").equity_grants.sole.vests.count
+  end
+
+  test "a skipped grant changes nothing on its listing, and the next one restores it" do
+    source_account, grant = stock_plan_grant
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    account = records.find { |record| record["type"] == "Account" && record["data"]["name"] == "Stock plan" }
+    good = records.find { |record| record["type"] == "EquityGrant" }
+    skipped = good.deep_dup
+    skipped["data"].merge!("id" => "skipped", "grant_identifier" => "SKIPPED", "vests" => [ { "vest_date" => "2027-01-01", "units" => 0 } ])
+    skipped["data"]["security"].merge!("offline" => true, "name" => "Skipped", "website_url" => "https://skipped.example")
+    source_account.family.destroy!
+
+    [ false, true ].product([ [ skipped, good ], [ good, skipped ] ]).each do |stored, grants|
+      Security.where(ticker: "GRNT").destroy_all
+      Security.create!(ticker: "GRNT", exchange_operating_mic: "XNAS") if stored
+      family = Family.create!(name: "Restored", currency: "USD")
+      result = Family::DataImporter.new(family, [ account, *grants ].map(&:to_json).join("\n")).import!
+
+      assert_equal [ 1, 1 ], result[:summary]["equity_grants"].values_at("created", "skipped")
+      security = family.accounts.sole.equity_grants.sole.security
+      assert_equal [ false, good["data"]["security"]["name"], good["data"]["security"]["website_url"] ], [ security.offline, security.name, security.website_url ], [ stored, grants.first == good ].inspect
+      family.destroy!
+    end
+
+    Security.where(ticker: "GRNT").destroy_all
+    Family::DataImporter.new(@family, [ account, skipped ].map(&:to_json).join("\n")).import!
+    assert_not Security.exists?(ticker: "GRNT")
   end
 
   test "a grant with an unusable value is skipped whole and the others still import" do

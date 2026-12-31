@@ -1658,11 +1658,10 @@ class Family::DataImporter
         end
 
         begin
-          # The listing the grant was priced from. A grant exported before one
-          # was found has none, and looks its ticker up again.
-          security = data["security"].presence && find_or_create_grant_security(data["security"])
-
           EquityGrant.transaction(requires_new: true) do
+            # The listing the grant was priced from. A grant exported before one
+            # was found has none, and looks its ticker up again.
+            security = data["security"].presence && find_or_create_grant_security(data["security"])
             grant.assign_attributes(data.slice(*EQUITY_GRANT_ATTRIBUTES))
             grant.security = security if security
             grant.save!
@@ -1674,6 +1673,10 @@ class Family::DataImporter
         rescue ActiveRecord::RecordInvalid => e
           field = e.record.errors.attribute_names.first
           invalid_record!("EquityGrant", field.to_s, e.record.try(field))
+          # What the grant changed on its listing is undone as well, so the next
+          # record reads the listing again.
+          @security_cache.clear
+          @id_mappings[:securities].delete(data["security"]["id"]) if data["security"].present?
           next
         end
 
@@ -2274,20 +2277,21 @@ class Family::DataImporter
       security.save! if security.new_record? || security.changed?
     end
 
-    # The provider the prices came from, and why they stopped. A listing whose
-    # provider is off here keeps both only if it was offline already: turning the
-    # provider on brings its prices back. One that's online keeps a provider that
-    # works here, with a key if it needs one, and is left to the others without it.
+    # The provider the prices came from, and why they stopped. The provider is kept
+    # even if it can't be used here: the ticker can be its own code, such as an
+    # MFAPI scheme, which another provider would price as something else. One that
+    # is off takes the listing offline, as turning it off in the settings does,
+    # and turning it on brings the prices back.
     def restore_price_source(security, attributes)
       provider = attributes[:price_provider].presence_in(Security.valid_price_providers)
       reason = attributes[:offline_reason].presence_in(OFFLINE_REASONS) if security.offline?
-      if reason == "provider_disabled"
-        security.offline = Setting.enabled_securities_providers.exclude?(provider)
-        reason = nil unless security.offline? && provider
+      if !security.offline? || reason == "provider_disabled"
+        reason = ("provider_disabled" if provider && Setting.enabled_securities_providers.exclude?(provider))
+        security.offline = reason.present? if provider
       end
 
       security.offline_reason = reason
-      security.price_provider = provider if security.offline? || Security.provider_for(provider)
+      security.price_provider = provider
     end
 
     def assign_if_blank(record, attribute, value)
