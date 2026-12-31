@@ -41,6 +41,17 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
     assert_equal({ "akahu_tax" => @vest.id, "akahu_withdrawal" => nil }, links)
   end
 
+  test "Akahu: a withdrawal that reads the same as a tax booked under its pending id keeps its own entry" do
+    rows = [ akahu_row("withdrawal", description: "tax"), akahu_row("tax") ]
+    [ rows, rows.reverse ].each do |order|
+      sync_akahu(akahu_row("tax").merge(_pending: true))
+      2.times { sync_akahu(*order) }
+
+      assert_equal({ "akahu_tax" => @vest.id, "akahu_withdrawal" => nil }, links)
+      @account.entries.find_by!(external_id: "akahu_withdrawal").destroy!
+    end
+  end
+
   test "Akahu: a tax booked under its own id with other text still replaces its pending copy" do
     sync_akahu(akahu_row("tax").except(:_id).merge(_pending: true))
     sync_akahu(akahu_row("booked", description: "Tax withheld"))
@@ -65,6 +76,21 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
     2.times { sync_lunchflow(lunchflow_row("withdrawal"), lunchflow_row("tax")) }
 
     assert_equal({ "lunchflow_tax" => @vest.id, "lunchflow_withdrawal" => nil }, links)
+  end
+
+  test "Lunchflow: a withdrawal at the same merchant as a tax booked under its pending id keeps its own entry" do
+    rows = [ lunchflow_row("withdrawal", merchant: "Broker").merge(description: "Cash out"), lunchflow_row("tax", merchant: "Broker") ]
+    [ rows, rows.reverse ].each do |order|
+      sync_lunchflow(lunchflow_row("tax", merchant: "Broker", isPending: true))
+      2.times { sync_lunchflow(*order) }
+
+      assert_equal({ "lunchflow_tax" => @vest.id, "lunchflow_withdrawal" => nil }, links)
+      @account.entries.find_by!(external_id: "lunchflow_withdrawal").destroy!
+    end
+
+    sync_lunchflow(lunchflow_row("tax", merchant: "Broker", isPending: true))
+    sync_lunchflow(*rows)
+    assert_deleting_the_vest_leaves "lunchflow_withdrawal"
   end
 
   test "Lunchflow: a tax pending without an id is still found when it books with one, under other text" do
