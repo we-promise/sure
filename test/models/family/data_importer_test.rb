@@ -2340,6 +2340,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
       vest = family.entries.find_by!(entryable_type: "Trade")
       assert_equal Trade::VEST_LABEL, vest.trade.investment_activity_label
+      assert_equal Trade.build_name("vest", 70, vest.trade.security.ticker), vest.name
       assert_equal 30, vest.trade.units_withheld
       income, taxes = Trade::VestForm.parts_of(vest)
       assert_equal(-1000, income.amount)
