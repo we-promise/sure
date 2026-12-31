@@ -27,6 +27,11 @@ class SimplefinAccount::Transactions::Processor
 
     # Use a shared adapter to accumulate skipped entries across all transactions
     adapter = Account::ProviderImportAdapter.new(acct, **listed_external_ids) if acct
+    if adapter
+      transactions = adapter.vest_copies_first(transactions) do |row|
+        SimplefinEntry::Processor.new(row, simplefin_account: simplefin_account).name_and_notes if row.is_a?(Hash)
+      end
+    end
 
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.

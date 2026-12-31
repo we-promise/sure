@@ -25,8 +25,14 @@ class LunchflowAccount::Transactions::Processor
     seen_content_hashes = Hash.new(0)
     account = lunchflow_account.current_account
     adapter = Account::ProviderImportAdapter.new(account, **listed_external_ids) if account
+    rows = lunchflow_account.raw_transactions_payload.each_with_index.to_a
+    if adapter
+      rows = adapter.vest_copies_first(rows) do |row, _index|
+        LunchflowEntry::Processor.new(row, lunchflow_account: lunchflow_account).name_and_notes if row.is_a?(Hash)
+      end
+    end
 
-    lunchflow_account.raw_transactions_payload.each_with_index do |transaction_data, index|
+    rows.each do |transaction_data, index|
       begin
         result = LunchflowEntry::Processor.new(
           transaction_data,

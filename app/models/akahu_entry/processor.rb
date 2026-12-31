@@ -67,6 +67,11 @@ class AkahuEntry::Processor
     raise StandardError.new("Unexpected error importing transaction: #{e.message}")
   end
 
+  # What the transaction is imported with, to tell apart charges of the same amount.
+  def name_and_notes
+    [ name, notes ]
+  end
+
   private
 
     attr_reader :akahu_transaction, :akahu_account

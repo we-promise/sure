@@ -46,6 +46,11 @@ class SimplefinEntry::Processor
     )
   end
 
+  # What the transaction is imported with, to tell apart charges of the same amount.
+  def name_and_notes
+    [ name, notes ]
+  end
+
   private
     attr_reader :simplefin_transaction, :simplefin_account
 

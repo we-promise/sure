@@ -26,6 +26,22 @@ class Account::ProviderImportAdapter
     @skipped_entries = []
   end
 
+  # A sync's rows, with those that read the same as the pending copy of a vest's income
+  # or tax first. That copy's booked version can come under a new id, and imported first
+  # it is linked to the vest before another charge of that amount can be.
+  #
+  # @param rows [Array] rows from the provider, in the order it sent them
+  # @yield [row] the name and notes the row is imported with
+  # @return [Array] the same rows, otherwise in the same order
+  def vest_copies_first(rows)
+    copies = Transaction.where(id: account.entries.where(entryable_type: "Transaction").where.not(vest_entry_id: nil).select(:entryable_id))
+      .where("transactions.extra ? :key", key: VEST_COPY_PENDING_KEY)
+      .map { |transaction| transaction.extra[VEST_COPY_PENDING_KEY].values_at("name", "notes") }
+    return rows if copies.empty?
+
+    rows.partition { |row| copies.include?(yield(row)) }.flatten(1)
+  end
+
   # Imports a transaction from a provider
   #
   # @param external_id [String] Unique identifier from the provider (e.g., "plaid_12345", "simplefin_abc")

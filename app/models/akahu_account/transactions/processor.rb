@@ -19,8 +19,14 @@ class AkahuAccount::Transactions::Processor
     current_pending_external_ids = pending_external_ids
     account = akahu_account.current_account
     adapter = Account::ProviderImportAdapter.new(account, pending_external_ids: current_pending_external_ids, booked_external_ids: booked_external_ids) if account
+    rows = akahu_account.raw_transactions_payload.each_with_index.to_a
+    if adapter
+      rows = adapter.vest_copies_first(rows) do |row, _index|
+        AkahuEntry::Processor.new(row, akahu_account: akahu_account).name_and_notes if row.is_a?(Hash)
+      end
+    end
 
-    akahu_account.raw_transactions_payload.each_with_index do |transaction_data, index|
+    rows.each do |transaction_data, index|
       result = AkahuEntry::Processor.new(
         transaction_data,
         akahu_account: akahu_account,
