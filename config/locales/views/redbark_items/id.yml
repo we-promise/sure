@@ -16,6 +16,7 @@ id:
         one: "%{count} institusi"
         other: "%{count} institusi"
     errors:
+      accounts_not_recognised: "Redbark tidak mengembalikan satu pun akun yang sudah dimiliki koneksi ini, jadi tidak ada yang diubah. Jika Anda mengganti semua bank di Redbark, hapus koneksi ini lalu tambahkan lagi."
       provider_not_configured: "Penyedia Redbark belum dikonfigurasi"
 
     # Syncer status messages
