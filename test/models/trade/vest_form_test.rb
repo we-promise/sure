@@ -824,6 +824,23 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ "USD" ], [ form.entry.reload, *form.entry.vest_parts ].map(&:currency).uniq
   end
 
+  test "a vest of a listing the search misses leaves the same ticker elsewhere alone" do
+    Setting.stubs(:enabled_securities_providers).returns([ "yahoo_finance", "twelve_data" ])
+    us = Security.create!(ticker: "ZBHP", exchange_operating_mic: "XNYS", country_code: "US", price_provider: "yahoo_finance")
+    held = @account.holdings.create!(security: us, date: Date.current, qty: 5, price: 10, amount: 50, currency: "USD")
+    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(stub(class: Provider::TwelveData)) || true }.returns([
+      Security.new(ticker: "ZBHP", exchange_operating_mic: "XNYS", country_code: "US", price_provider: "yahoo_finance")
+    ])
+
+    form = vest_form(ticker: "ZBHP|XASX|twelve_data", manual_ticker: nil, vested_qty: 10, units_withheld: 0, price: 10)
+
+    assert form.save, form.errors.full_messages.to_sentence
+    assert_equal [ "ZBHP", "XASX" ], [ form.entry.trade.security.ticker, form.entry.trade.security.exchange_operating_mic ]
+    assert_equal "yahoo_finance", us.reload.price_provider
+    assert_equal 5, held.reload.qty
+    assert_empty us.trades
+  end
+
   test "a number that isn't finite is refused as not a number" do
     %w[Infinity -Infinity NaN].product(%i[vested_qty units_withheld price]).each do |value, field|
       form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, field => value)

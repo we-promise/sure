@@ -1,18 +1,20 @@
 class Security::Resolver
   # The security a trade form names: a provider match picked from the ticker
-  # combobox, or an offline ticker typed in. nil when neither is given.
+  # combobox, or an offline ticker typed in. nil when neither is given. One
+  # named with its exchange is that listing, never a similar one.
   def self.from_form(ticker:, manual_ticker:)
     parsed = ticker.present? ? Security.parse_combobox_id(ticker) : { ticker: manual_ticker }
     return nil if parsed[:ticker].blank?
 
-    new(parsed[:ticker], exchange_operating_mic: parsed[:exchange_operating_mic], price_provider: parsed[:price_provider]).resolve
+    new(parsed[:ticker], exchange_operating_mic: parsed[:exchange_operating_mic], price_provider: parsed[:price_provider], exact_listing: parsed[:exchange_operating_mic].present?).resolve
   end
 
-  def initialize(symbol, exchange_operating_mic: nil, country_code: nil, price_provider: nil)
+  def initialize(symbol, exchange_operating_mic: nil, country_code: nil, price_provider: nil, exact_listing: false)
     @symbol = validate_symbol!(symbol)
     @exchange_operating_mic = Security.canonical_exchange_operating_mic(exchange_operating_mic)
     @country_code = country_code
     @price_provider = validated_price_provider(price_provider)
+    @exact_listing = exact_listing
   end
 
   # Attempts several paths to resolve a security:
@@ -32,14 +34,14 @@ class Security::Resolver
 
   # True when at least one enabled provider's search request errored/timed
   # out rather than answering with zero results. Only meaningful after
-  # provider_search_result has run (close_match_from_provider always calls
-  # it before resolve reaches the offline_security fallback).
+  # provider_search_result has run (resolve always runs it before it reaches
+  # the offline_security fallback).
   def provider_search_technical_failure?
     provider_search_technical_failure_keys.any?
   end
 
   private
-    attr_reader :symbol, :exchange_operating_mic, :country_code, :price_provider
+    attr_reader :symbol, :exchange_operating_mic, :country_code, :price_provider, :exact_listing
 
     def validate_symbol!(symbol)
       raise ArgumentError, "Symbol is required and cannot be blank" if symbol.blank?
@@ -185,6 +187,8 @@ class Security::Resolver
     end
 
     def close_match_from_provider
+      return nil if exact_listing
+
       filtered_candidates = provider_search_result
 
       # If a country code is specified, we MUST find a match with the same code
