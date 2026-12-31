@@ -6,7 +6,13 @@ zh-TW:
         delete: 刪除分類
         edit: 編輯分類
       show:
-        clear: 清空分類
+        assign_error: 已建立分類，但無法套用。請再次選擇「建立」重試。
+        back: 返回
+        choose_parent: 將「%{name}」建立在以下分類之下：
+        clear: 改為未分類
+        create: 建立「%{name}」
+        create_as_subcategory: 新增為子分類...
+        create_error: 無法建立該分類，請再試一次。
         no_categories: 找不到分類
         recent: 最近使用
         search_placeholder: 搜尋分類

@@ -25,6 +25,7 @@ zh-CN:
       type_dividend: 分红
       type_interest: 利息
       dividend_requires_security: 分红需要证券
+      security_required: 必须指定证券（代码）
       trade_requires_security: 买入和卖出交易必须指定证券（代码）
     header:
       buy: 买入
@@ -67,6 +68,9 @@ zh-CN:
       note_label: 备注
       note_placeholder: 在此添加其他备注...
       quantity_label: 数量
+      lot_label: 卖出所属批次
+      lot_oldest_first: 最早批次优先
+      lot_option: "%{date} · %{qty}，价格 %{price}"
       sell: 卖出
       settings: 设置
       type_label: 类型

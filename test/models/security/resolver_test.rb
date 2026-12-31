@@ -2,6 +2,9 @@ require "test_helper"
 require "ostruct"
 
 class Security::ResolverTest < ActiveSupport::TestCase
+  include ProviderTestHelper
+  include ActiveJob::TestHelper
+
   test "resolves DB security" do
     # Given an existing security in the DB that exactly matches the lookup params
     db_security = Security.create!(ticker: "TSLA", exchange_operating_mic: "XNAS", country_code: "US")
@@ -108,6 +111,34 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "eodhd", resolved.price_provider
   end
 
+  test "an automatic lookup keeps a stored security's price provider, and a user's pick replaces it" do
+    stored = Security.create!(ticker: "BRK-B", exchange_operating_mic: "XNYS", country_code: "US", price_provider: "yahoo_finance", first_provider_price_on: Date.new(2020, 1, 2))
+    match = Security.new(ticker: "BRK-B", exchange_operating_mic: "XNYS", country_code: "US", price_provider: "twelve_data")
+    Security.stubs(:search_provider).returns([ match ])
+
+    # Also while the stored one is turned off.
+    [ %w[yahoo_finance twelve_data], %w[twelve_data] ].each do |enabled|
+      Setting.stubs(:enabled_securities_providers).returns(enabled)
+
+      assert_equal stored, Security::Resolver.new("BRK.B").resolve
+      assert_equal [ "yahoo_finance", Date.new(2020, 1, 2) ], stored.reload.values_at(:price_provider, :first_provider_price_on)
+    end
+
+    Security::Resolver.new("BRK.B", price_provider: "twelve_data").resolve
+    assert_equal "twelve_data", stored.reload.price_provider
+  end
+
+  test "an automatic lookup gives a security without a price provider the match's" do
+    stored = Security.create!(ticker: "BRK-B", exchange_operating_mic: "XNYS", country_code: "US")
+    matches = %w[BRK-B NEWCO].map { |ticker| Security.new(ticker: ticker, exchange_operating_mic: "XNYS", country_code: "US", price_provider: "twelve_data") }
+
+    [ "BRK.B", "NEW.CO" ].zip(matches) do |symbol, match|
+      Security.stubs(:search_provider).returns([ match ])
+      assert_equal "twelve_data", Security::Resolver.new(symbol).resolve.price_provider
+    end
+    assert_equal "twelve_data", stored.reload.price_provider
+  end
+
   test "rejects unknown price_provider" do
     db_security = Security.create!(ticker: "AAPL2", exchange_operating_mic: "XNAS", country_code: "US")
 
@@ -156,6 +187,26 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "BTCUSD",         resolved.ticker
     assert_equal "BNCX",           resolved.exchange_operating_mic
     assert_equal "binance_public", resolved.price_provider
+  end
+
+  # A result with no country (crypto, or a provider that leaves it out) says
+  # nothing about where the row is listed, so the row keeps its own.
+  test "a provider match with no country keeps the row's trusted country" do
+    existing = Security.create!(ticker: "NOCTRY", exchange_operating_mic: "XNAS", country_code: "US")
+    assert_equal "north_america", existing.region
+    match = Security.new(ticker: "NOCTRY", exchange_operating_mic: "XNAS", country_code: nil)
+
+    Security.expects(:search_provider)
+            .with("NOCTRY", exchange_operating_mic: "XNAS", country_code: "GB", technical_failure: anything)
+            .returns([ match ])
+
+    resolved = Security::Resolver.new("NOCTRY", exchange_operating_mic: "XNAS", country_code: "GB").resolve
+
+    assert_equal existing, resolved
+    resolved.reload
+    assert_equal "US", resolved.country_code
+    assert_nil resolved.country_source
+    assert_equal "north_america", resolved.region
   end
 
   test "resolved provider match copies name but not logo_url from the search result" do
@@ -318,6 +369,19 @@ class Security::ResolverTest < ActiveSupport::TestCase
     resolved.reload
     assert resolved.offline?
     assert_equal "health_check_failed", resolved.offline_reason
+  end
+
+  test "a search that fails or finds nothing leaves a listing online that is stored under another country" do
+    Setting.stubs(:enabled_securities_providers).returns([ "yahoo_finance" ])
+    listing = Security.create!(ticker: "XMAW5", exchange_operating_mic: "XNAS", country_code: "US", country_source: "provider")
+
+    [ ->(failure) { failure.call(stub(class: Provider::YahooFinance)) }, ->(_failure) { } ].each do |answer|
+      Security.stubs(:search_provider).with { |_symbol, technical_failure:, **| answer.call(technical_failure) || true }.returns([])
+
+      assert_equal listing, Security::Resolver.new("XMAW5", exchange_operating_mic: "XNAS", country_code: "GB", price_provider: "yahoo_finance").resolve
+      assert_equal "yahoo_finance", listing.reload.price_provider
+      assert_equal [ false, nil, "US" ], listing.reload.then { |row| [ row.offline, row.offline_reason, row.country_code ] }
+    end
   end
 
   test "bypasses the DB fast path and retries the provider for a resolution_pending security" do
@@ -484,4 +548,200 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal canonical.id, resolved.id
     assert_equal "GER", legacy.reload.exchange_operating_mic
   end
+
+  test "upgrades a legacy NEO row when Yahoo now reports NEOE instead of creating a duplicate" do
+    legacy = Security.create!(ticker: "CHE-UN.NE", exchange_operating_mic: "NEOE", country_code: "CA")
+    legacy.update_columns(exchange_operating_mic: "NEO")
+
+    Security.expects(:search_provider).never
+
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("CHE-UN.NE", exchange_operating_mic: "NEOE", country_code: "CA").resolve
+
+      assert_equal legacy.id, resolved.id
+      assert_equal "NEOE", resolved.reload.exchange_operating_mic
+    end
+  end
+
+  test "a security resolved under the keyless fallback switches to Twelve Data once a key is added" do
+    yahoo = mock("yahoo_finance")
+    yahoo.stubs(:class).returns(Provider::YahooFinance)
+    yahoo.stubs(:search_securities).returns(provider_success_response([
+      Provider::SecurityConcept::Security.new(
+        symbol: "ZZYF", name: "Fallback Co", logo_url: nil,
+        exchange_operating_mic: "XNAS", country_code: "US", currency: "USD"
+      )
+    ]))
+    Provider::Registry.stubs(:yahoo_finance).returns(yahoo)
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+    Setting.stubs(:twelve_data_api_key).returns(nil)
+
+    resolved = with_env_overrides("TWELVE_DATA_API_KEY" => nil) do
+      Security::Resolver.new("ZZYF", exchange_operating_mic: "XNAS", country_code: "US").resolve.tap do |security|
+        assert_equal yahoo, security.price_data_provider
+      end
+    end
+
+    resolved.reload
+    assert_nil resolved.price_provider
+    assert_not resolved.offline?, "the resolver must have saved Yahoo's match, not an offline placeholder"
+    assert_equal "Fallback Co", resolved.name
+
+    with_env_overrides("TWELVE_DATA_API_KEY" => "test-key") do
+      assert_instance_of Provider::TwelveData, resolved.price_data_provider
+    end
+  end
+
+  test "a successful search settles a resolution_pending placeholder in place" do
+    placeholder = Security.create!(ticker: "PNDX", offline: true, offline_reason: "resolution_pending")
+    stub_listed_search("PNDX")
+
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("PNDX").resolve
+
+      assert_equal placeholder, resolved
+      resolved.reload
+      assert_equal "XNAS", resolved.exchange_operating_mic
+      assert_equal "US", resolved.country_code
+      assert_equal "Pending Co", resolved.name
+      refute resolved.offline?
+      assert_nil resolved.offline_reason
+    end
+  end
+
+  test "a ticker resolved through a failed, a successful and a failed search stays one security" do
+    failing = mock("failing_provider")
+    failing.stubs(:class).returns(Provider::YahooFinance)
+    failing.stubs(:search_securities).raises(StandardError, "rate limited")
+    Security.stubs(:providers).returns([ failing ])
+    Security.stubs(:enabled_securities_providers).returns([ "yahoo_finance" ])
+
+    placeholder = Security::Resolver.new("PNDU").resolve
+    assert_equal "resolution_pending", placeholder.offline_reason
+
+    Security.unstub(:providers)
+    stub_listed_search("PNDU")
+    assert_equal placeholder, Security::Resolver.new("PNDU").resolve
+
+    Security.unstub(:search_provider)
+    Security.stubs(:providers).returns([ failing ])
+    assert_equal placeholder, Security::Resolver.new("PNDU").resolve
+    assert_equal 1, Security.where(ticker: "PNDU").count
+  end
+
+  test "a successful search returns the listed security and settles the placeholder after commit" do
+    placeholder = Security.create!(ticker: "PNDY", offline: true, offline_reason: "resolution_pending")
+    listed = Security.create!(ticker: "PNDY", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    holding = accounts(:investment).holdings.create!(security: placeholder, date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD")
+    stub_listed_search("PNDY")
+
+    assert_enqueued_with(job: SecurityPlaceholderSettlementJob, args: [ placeholder.id, listed.id ]) do
+      assert_equal listed, Security::Resolver.new("PNDY").resolve
+    end
+    assert Security.exists?(placeholder.id), "Records built in memory against the placeholder must still be insertable"
+
+    Account.any_instance.expects(:sync_later).once
+    perform_enqueued_jobs(only: SecurityPlaceholderSettlementJob)
+
+    assert_not Security.exists?(placeholder.id)
+    assert_equal listed.id, holding.reload.security_id
+  end
+
+  test "a settlement that could not be queued is queued again by the next lookup" do
+    placeholder = Security.create!(ticker: "PNDQ", offline: true, offline_reason: "resolution_pending")
+    listed = Security.create!(ticker: "PNDQ", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    stub_listed_search("PNDQ")
+
+    SecurityPlaceholderSettlementJob.queue_adapter.stubs(:enqueue).raises(StandardError, "queue unavailable")
+    assert_equal listed, Security::Resolver.new("PNDQ").resolve
+    SecurityPlaceholderSettlementJob.queue_adapter.unstub(:enqueue)
+
+    assert_enqueued_with(job: SecurityPlaceholderSettlementJob, args: [ placeholder.id, listed.id ]) do
+      assert_equal listed, Security::Resolver.new("PNDQ").resolve
+    end
+  end
+
+  test "keeps the exact ticker held back for a placeholder when the search offers only other tickers" do
+    listed = Security.create!(ticker: "PNDR", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    Security.create!(ticker: "PNDR", offline: true, offline_reason: "resolution_pending")
+    stub_listed_search("PNDR", match_ticker: "PNDRX")
+
+    assert_no_difference "Security.count" do
+      assert_equal listed, Security::Resolver.new("PNDR").resolve
+    end
+  end
+
+  test "retries the provider for a ticker with a placeholder even when the listed row sorts first" do
+    listed = Security.create!(id: "00000000-0000-4000-8000-000000000001", ticker: "PNDZ", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    placeholder = Security.create!(id: "ffffffff-ffff-4fff-bfff-ffffffffffff", ticker: "PNDZ", offline: true, offline_reason: "resolution_pending")
+    stub_listed_search("PNDZ")
+
+    assert_enqueued_with(job: SecurityPlaceholderSettlementJob, args: [ placeholder.id, listed.id ]) do
+      assert_equal listed, Security::Resolver.new("PNDZ").resolve
+    end
+  end
+
+  test "falls back to the listed row when the retry for a placeholder fails" do
+    listed = Security.create!(ticker: "PNDT", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    placeholder = Security.create!(ticker: "PNDT", offline: true, offline_reason: "resolution_pending")
+
+    failing = mock("failing_provider")
+    failing.stubs(:class).returns(Provider::YahooFinance)
+    failing.expects(:search_securities).raises(StandardError, "rate limited")
+    Security.stubs(:providers).returns([ failing ])
+    Security.stubs(:enabled_securities_providers).returns([ "yahoo_finance" ])
+
+    assert_equal listed, Security::Resolver.new("PNDT").resolve
+
+    refute listed.reload.offline?
+    assert_nil listed.offline_reason
+    assert_equal "resolution_pending", placeholder.reload.offline_reason
+  end
+
+  test "a lookup for an explicit exchange leaves the placeholder for exchange-less lookups to settle" do
+    placeholder = Security.create!(ticker: "PNDS", offline: true, offline_reason: "resolution_pending")
+    stub_listed_search("PNDS")
+
+    resolved = Security::Resolver.new("PNDS", exchange_operating_mic: "XNAS").resolve
+
+    assert_not_equal placeholder, resolved
+    assert_equal "XNAS", resolved.exchange_operating_mic
+    placeholder.reload
+    assert_nil placeholder.exchange_operating_mic
+    assert_equal "resolution_pending", placeholder.offline_reason
+  end
+
+  test "leaves a confirmed no-match blank-MIC security alone when a search later lists the ticker" do
+    unlisted = Security.create!(ticker: "PNDW", offline: true)
+    stub_listed_search("PNDW")
+
+    assert_difference "Security.count", 1 do
+      resolved = Security::Resolver.new("PNDW", exchange_operating_mic: "XNAS").resolve
+
+      assert_not_equal unlisted, resolved
+      assert_equal "XNAS", resolved.exchange_operating_mic
+    end
+    assert unlisted.reload.offline?
+  end
+
+  test "does not settle a placeholder for a different ticker than the search matched" do
+    placeholder = Security.create!(ticker: "PNDV", offline: true, offline_reason: "resolution_pending")
+    stub_listed_search("PNDV", match_ticker: "PNDVX")
+
+    resolved = Security::Resolver.new("PNDV").resolve
+
+    assert_equal "PNDVX", resolved.ticker
+    placeholder.reload
+    assert_nil placeholder.exchange_operating_mic
+    assert_equal "resolution_pending", placeholder.offline_reason
+  end
+
+  private
+    def stub_listed_search(symbol, match_ticker: symbol)
+      provider = mock("listed_provider")
+      Security.stubs(:provider_for).with("yahoo_finance").returns(provider)
+      Security.stubs(:search_provider).with { |query, **| query == symbol }.returns([
+        Security.new(ticker: match_ticker, name: "Pending Co", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+      ])
+    end
 end

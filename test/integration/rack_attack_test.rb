@@ -35,6 +35,7 @@ class RackAttackTest < ActionDispatch::IntegrationTest
     %w[
       logins/ip logins/email
       mfa/verify/ip mfa/verify/user
+      mfa/manage/ip mfa/manage/user
       password_resets/ip password_resets/email
       oidc_account_link/ip oidc_account_link/email
       api_login/ip api_login/email
@@ -80,6 +81,113 @@ class RackAttackTest < ActionDispatch::IntegrationTest
 
     no_session_request = throttle_request("/mfa/verify", method: "POST")
     assert_nil user_block.call(no_session_request)
+  end
+
+  test "MFA management counts only signed-in enrollment and disable submissions" do
+    ip = Rack::Attack.throttles.fetch("mfa/manage/ip").block
+    user = Rack::Attack.throttles.fetch("mfa/manage/user").block
+    account = users(:family_admin)
+    session_id = account.sessions.create!.id
+
+    { "POST" => "/mfa.json", "DELETE" => "/mfa/disable.html" }.each do |method, path|
+      request = throttle_request(path, method: method, session_cookie: session_id)
+      assert_equal "203.0.113.5", ip.call(request)
+      assert_equal "user:#{account.id}", user.call(request)
+
+      anonymous = throttle_request(path, method: method)
+      assert_nil ip.call(anonymous)
+      assert_nil user.call(anonymous)
+    end
+
+    [ [ "GET", "/mfa/new" ], [ "POST", "/mfa/verify" ], [ "POST", "/mfa/disable" ] ].each do |method, path|
+      request = throttle_request(path, method: method, session_cookie: session_id)
+      assert_nil ip.call(request)
+      assert_nil user.call(request)
+    end
+
+    travel Session::INACTIVITY_TIMEOUT + 1.minute
+    expired = throttle_request("/mfa", method: "POST", session_cookie: session_id)
+    assert_nil ip.call(expired)
+    assert_nil user.call(expired)
+  end
+
+  test "MFA changes share a user limit across sessions and IPs, including the disable form" do
+    user = users(:family_member)
+    sign_in user
+    other = open_session
+    other.post sessions_path, params: { email: user.email, password: user_password_test }
+    travel_to Time.current.change(sec: 20)
+
+    with_rack_attack_enabled do
+      5.times do
+        post mfa_path, params: { password: "wrong" }, env: { "REMOTE_ADDR" => "198.51.100.1" }
+        assert_redirected_to new_mfa_path
+        other.delete disable_mfa_path, params: { password: "wrong" }, env: { "REMOTE_ADDR" => "198.51.100.2" }
+        assert_equal 302, other.response.status
+      end
+
+      # The MFA password limit lasts longer than the 40 seconds left in this minute.
+      post disable_mfa_path, params: { _method: "delete", password: user_password_test }
+      assert_response :too_many_requests
+      assert_equal "text/html", response.media_type
+      assert_select "[role=alert] p", text: I18n.t("mfa.rate_limited", wait: "15 minutes")
+      assert_select "[role=alert] a[href=?]", settings_security_path
+      assert_equal "900", response.headers["Retry-After"]
+
+      post mfa_path, params: { password: user_password_test }, as: :json, headers: { "Accept" => "" }
+      assert_response :too_many_requests
+      assert_equal "application/json", response.media_type
+      assert_equal({ "error" => "Rate limit exceeded. Try again later." }, response.parsed_body)
+      assert_equal "900", response.headers["Retry-After"]
+
+      delete disable_mfa_path(format: :json), params: { password: user_password_test }
+      assert_response :too_many_requests
+      assert_equal "application/json", response.media_type
+      assert_equal "900", response.headers["Retry-After"]
+
+      # Near expiry, the minute limit can outlast the MFA password limit.
+      travel 14.minutes + 50.seconds
+      10.times do
+        post mfa_path, params: { password: user_password_test }, as: :json
+        assert_response :too_many_requests
+        assert_equal "10", response.headers["Retry-After"]
+      end
+
+      post mfa_path, params: { password: user_password_test }
+      assert_response :too_many_requests
+      assert_select "[role=alert] p", text: I18n.t("mfa.rate_limited", wait: "50 seconds")
+      assert_equal "50", response.headers["Retry-After"]
+    end
+  end
+
+  test "MFA changes share an IP limit across users" do
+    sign_in users(:family_admin)
+    other = open_session
+    other.post sessions_path, params: { email: users(:family_member).email, password: user_password_test }
+    travel_to Time.current.change(sec: 45)
+
+    with_rack_attack_enabled do
+      10.times do
+        delete disable_mfa_path, params: { password: "wrong" }
+        assert_redirected_to settings_security_path
+      end
+
+      other.post "#{mfa_path}/", params: { password: "wrong" }, headers: { "Accept-Language" => "es" }
+      assert_equal 429, other.response.status
+      assert_equal "text/html", other.response.media_type
+      assert_equal "15", other.response.headers["Retry-After"]
+      other.assert_select "[role=alert] p", text: I18n.t!("mfa.rate_limited", wait: "15 segundos", locale: :es, fallback: false)
+      other.assert_select "[role=alert] a[href=?]", new_mfa_path
+
+      other.delete "#{disable_mfa_path}/", params: { password: "wrong" }
+      assert_equal 429, other.response.status
+      assert_equal "15", other.response.headers["Retry-After"]
+
+      other.post mfa_path, params: { password: "wrong" }, as: :json
+      assert_equal 429, other.response.status
+      assert_equal "application/json", other.response.media_type
+      assert_equal "15", other.response.headers["Retry-After"]
+    end
   end
 
   test "api login and sso-link throttles match their own paths only" do
@@ -194,6 +302,19 @@ class RackAttackTest < ActionDispatch::IntegrationTest
     request = throttle_request("/password", method: "PATCH", session_cookie: support_session.id)
     assert_equal "user:#{users(:sure_support_staff).id}", user_block.call(request),
       "once the impersonation ends the session owner is the user again"
+  end
+
+  test "password and MFA throttles use the session owner when the impersonated user becomes inactive" do
+    impersonation = impersonation_sessions(:in_progress)
+    owner = impersonation.impersonator
+    support_session = owner.sessions.create!(active_impersonator_session: impersonation)
+    impersonation.impersonated.update_column(:active, false)
+
+    password_request = throttle_request("/password", method: "PATCH", session_cookie: support_session.id)
+    mfa_request = throttle_request("/mfa", method: "POST", session_cookie: support_session.id)
+
+    assert_equal "user:#{owner.id}", Rack::Attack.throttles.fetch("password_change/user").block.call(password_request)
+    assert_equal "user:#{owner.id}", Rack::Attack.throttles.fetch("mfa/manage/user").block.call(mfa_request)
   end
 
   test "password change throttle blocks a signed-in session that rotates ips" do

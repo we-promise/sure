@@ -3,10 +3,14 @@ module BillsHelper
   # disclosure. A month-long window holds dozens; five keeps the strip a strip.
   PAYCHECK_BRIDGE_VISIBLE_ITEMS = 5
 
-  # A bill's next due date reads "Oct 5" when it falls this year and gains the
-  # year otherwise, so an every-2-years bill never shows "Sep 1" for a date
-  # that is years out. Same rule as Period#label. Payment dates are historical
-  # and always carry the year instead.
+  # A date the bill is counting towards or from (a due date, the next due
+  # date, a trial end, a renewal) reads "Oct 5" when it falls this year and
+  # gains the year otherwise, so an every-2-years bill never shows "Sep 1" for
+  # a date that is years out. Same rule as Period#label. occurrence_due_label
+  # sends past cycles through here too (settled, overdue, due since), which
+  # stays unambiguous: a date read without a year is this year's. A recorded
+  # event (a payment, a cancellation) always carries the year instead, with
+  # :short_with_year.
   def bills_upcoming_date(date)
     l(date, format: date.year == Date.current.year ? :short : :short_with_year)
   end
@@ -43,7 +47,7 @@ module BillsHelper
   # chat's own check, since chat doesn't go through the router. Smart-fill and
   # smart-configure ask the router for `bill_setup` (ai_feature_available?).
   def bills_ai_chat_available?
-    Current.user&.ai_enabled? && Provider::Registry.preferred_llm_provider.present?
+    Current.user&.ai_enabled? && Assistant.builtin_provider.present?
   end
 
   # Pay-period markers keyed by the id of the FIRST occurrence inside each
@@ -99,7 +103,9 @@ module BillsHelper
   def bills_matcher_hints(series)
     {
       aliases: Array(series.matcher_hints["name_aliases"]).compact_blank,
-      learned_pct: series.matcher_hints["learned_tolerance_pct"].to_f,
+      learned_pct: series.learned_amount_tolerance_pct.to_f,
+      reference: series.matcher_hints["bank_reference"].presence,
+      reference_only: series.matcher_hints["bank_reference"].present? && series.matcher_hints["reference_only"] == true,
       detected_name: series.merchant_id.blank? ? series.matcher_hints["detected_name"].presence : nil
     }
   end
@@ -128,9 +134,9 @@ module BillsHelper
   def entry_bill_allocations(entry)
     return [] unless preview_features_enabled?
 
-    entry.recurring_allocations
-         .includes(recurring_occurrence: :recurring_transaction)
-         .reject { |allocation| allocation.recurring_occurrence.nil? }
+    RecurringTransaction::Allocator.active_allocations(entry.recurring_allocations)
+                                   .includes(recurring_occurrence: :recurring_transaction)
+                                   .to_a
   end
 
   # The paycheck split into `[key, percent]` pairs; the caller owns the colours.
@@ -251,24 +257,6 @@ module BillsHelper
     t("bills.paycheck.income_detected")
   end
 
-  # Leads with the relative distance, which is what tells you whether to act, and
-  # keeps the absolute date alongside it for anything further out than a few days.
-  #
-  # Relative wording is also the safer default: the app runs in UTC while users do
-  # not, so a bare calendar date can read as off-by-one for part of every day.
-  def bills_due_label(bill)
-    days = (bill.next_due_date - Date.current).to_i
-    date = l(bill.next_due_date, format: :short)
-
-    if days.negative?
-      t("bills.due_label.overdue", count: days.abs, date: date)
-    elsif days.zero?
-      t("bills.due_label.today")
-    else
-      t("bills.due_label.upcoming", count: days, date: date)
-    end
-  end
-
   # Which account the charge lands on. Worth showing only when it tells the rows
   # apart: on a single-account family it repeated the same name down every line,
   # which is nineteen copies of a fact carrying no information. The bill's
@@ -297,7 +285,12 @@ module BillsHelper
              .distinct.count(:account_id) > 1
   end
 
-  # The occurrence-level twin of bills_due_label: relative-first, snooze-aware.
+  # Relative-first and snooze-aware: an upcoming or overdue cycle leads with how
+  # far away it is, which is what tells you whether to act, and keeps the
+  # absolute date alongside it.
+  #
+  # Relative wording is also the safer default: the app runs in UTC while users do
+  # not, so a bare calendar date can read as off-by-one for part of every day.
   def occurrence_due_label(occurrence)
     due = occurrence.effective_due_on
     days = (due - Date.current).to_i
@@ -459,6 +452,7 @@ module BillsHelper
     reasons << t("bills.match.same_merchant") if signals[:merchant]
     reasons << t("bills.match.name_matches") if signals[:name]
     reasons << t("bills.match.same_transfer") if signals[:transfer]
+    reasons << t("bills.match.reference", reference: signals[:reference]) if signals[:reference].is_a?(String)
 
     # Guarded: the review queue can hold an allocation whose entry has been
     # nullified out from under it, so neither figure is guaranteed.

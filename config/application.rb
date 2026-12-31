@@ -1,6 +1,7 @@
 require_relative "boot"
 
 require "rails/all"
+require_relative "../lib/interface_locales"
 
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
@@ -31,8 +32,33 @@ module Sure
     # Explicit source of truth for the session cookie name (also used by Codespaces).
     config.session_store :cookie_store, key: SESSION_COOKIE_KEY
 
+    # Pages are server-rendered HTML that compresses ~15x, and the Docker image
+    # serves Puma directly, so without this every page crossed the network
+    # uncompressed unless a reverse proxy happened to compress it. A proxy that
+    # does compress leaves an already-encoded response alone. Not in
+    # development, where rack-mini-profiler has to inject into the HTML.
+    #
+    # After Rack::Sendfile, which every stack has: ActionDispatch::Static is
+    # absent when public_file_server is disabled. Text only (PDFs and images are
+    # already compressed), and never a 206, whose Content-Range counts bytes of
+    # the uncompressed file.
+    unless Rails.env.development?
+      config.middleware.insert_after Rack::Sendfile, Rack::Deflater,
+        include: %w[text/html text/vnd.turbo-stream.html text/css text/plain text/csv text/javascript
+                    application/javascript application/json application/xml image/svg+xml],
+        if: ->(_env, status, _headers, _body) { status != 206 }
+    end
+
     # TODO: This is here for incremental adoption of localization.  This can be removed when all translations are implemented.
     config.i18n.fallbacks = true
+
+    config.x.interface_locales = InterfaceLocales.parse(ENV["SURE_LOCALES"]) do |ignored|
+      warn "SURE_LOCALES ignored unsupported language codes: #{ignored.map(&:inspect).join(", ")}"
+    end
+    if config.x.interface_locales
+      config.paths.add "config/locales", glob: "**/*.{rb,yml}",
+        exclude: InterfaceLocales.excluded_files(root.join("config/locales"), config.x.interface_locales)
+    end
 
     # Exact opt-in: version metadata is authenticated by default.
     config.public_version_endpoint = ENV["PUBLIC_VERSION_ENDPOINT"] == "true"
@@ -85,5 +111,11 @@ module Sure
     # Ahead of Rack::MethodOverride, the first middleware that reads a body.
     require_relative "../app/middleware/financekit_body_limit"
     config.middleware.insert_before Rack::MethodOverride, FinancekitBodyLimit
+
+    # Far-future caching for digest-stamped assets only. Outside
+    # ActionDispatch::Static, which is absent when public_file_server is
+    # disabled, and ahead of Rack::Sendfile, which every stack has.
+    require_relative "../app/middleware/asset_cache_control"
+    config.middleware.insert_before Rack::Sendfile, AssetCacheControl
   end
 end

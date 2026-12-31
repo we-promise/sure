@@ -28,6 +28,13 @@ Account::ProviderImportAdapter#import_transaction
 Account::ReconciliationManager#reconcile
   → GoalPledge::Reconciler.new(prepared_valuation).run  (manual_save path)
 
+In-app transfer deposits (transfer-kind path, after the caller's transaction
+commits, via GoalPledge::Reconciler.run_after_commit):
+Transfer::Creator#create                           → inflow leg
+TransferMatchesController#create                   → inflow leg
+Rule::ActionExecutor::SetAsTransferOrPayment       → inflow leg (goal-linked accounts only)
+Trade::CreateForm (unlinked cash deposit)          → the deposit entry
+
 SweepExpiredGoalPledgesJob (cron, every 15 minutes)
   → GoalPledge.open_and_expired_now.find_each(&:expire!)
 ```
@@ -38,7 +45,7 @@ Model layer:
 
 - `app/models/goal.rb` — balance, pace, status, projection, color map.
 - `app/models/goal_pledge.rb` — pledge, match policy, lifecycle.
-- `app/models/goal_pledge/reconciler.rb` — entry-to-pledge resolver, called from the import adapters.
+- `app/models/goal_pledge/reconciler.rb` — entry-to-pledge resolver, called from the import adapters and, through `run_after_commit`, from in-app transfer deposits.
 - `app/models/account.rb` — `#manual?` instance method (mirrors the `Account.manual` scope) drives pledge kind detection.
 - `app/models/family.rb` — `#savings_inflow_velocity` powers the KPI strip.
 
@@ -95,15 +102,34 @@ icon, optional notes, currency, and an AASM `state` (`active` / `paused` /
 `completed` / `archived`). It links cash, investment and crypto accounts via the
 join table `goal_accounts`.
 
-The goal's *progress* is its allocated share of linked accounts, converted to
-its currency at request time. `Goal#current_balance` preserves native account
-allocations and shared-pool limits before conversion. Investment- and
-crypto-backed goals default to contribution progress, excluding cumulative
-market gains from their backing; `market_value_money` separately shows the
-current market value. Market gains come from `balances.net_market_flows`,
-which is derived from holdings, so an account synced as a bare balance with
-no holdings (common for crypto wallets) has none: its contribution progress
-equals its balance and price moves still show up.
+The goal's *progress* is computed live from its linked accounts. There is
+no ledger of contributions. `Goal#current_balance` sums, over the linked
+accounts, this goal's share of each one: its earmark
+(`goal_accounts.allocated_amount`, scaled down pro rata when the earmarks
+on an account exceed its figure), or for an unallocated link the remainder
+after other goals' earmarks (`Goal#backing_share_for`). The share is taken
+in the account's native currency, preserving shared-pool limits, and then
+converted to the goal's currency at request time.
+
+`progress_basis` says what each account's figure counts before that share
+is taken, and the user chooses it on the form: `balance` (the default) is
+the account's balance, what it is worth today; `contributions` is the
+balance minus the account's cumulative market gain or loss (the sum of
+its signed `balances.net_market_flows`, so a loss adds back), floored at
+zero. Nothing re-bases a goal on save or when an account is linked, so an
+explicit choice is kept (#3964).
+`market_value_money` separately shows the backing's current market value,
+whatever the basis.
+
+A goal that has completed reports `completed_amount`, frozen on the basis
+it had when it closed, instead of the live figure; its basis is locked
+until it is reopened or restored. An archived goal that never completed has no
+snapshot and keeps the live calculation.
+
+Market gains come from `balances.net_market_flows`, which is derived from
+holdings, so an account synced as a bare balance with no holdings (common for
+crypto wallets) has none: its contribution progress equals its balance and
+price moves still show up.
 
 A `GoalPledge` is an intent: amount, account, kind, status, expires_at.
 The status enum is `open` / `matched` / `cancelled` / `expired`. The kind
@@ -212,7 +238,27 @@ query per goal. That method reads the linked account ids once
 clamped at zero. Calendar-month math is wrong here — it produces a cliff
 in the last 30 days where the required monthly rate spikes.
 
-`Goal#catch_up_delta_money` returns `max(0, monthly_target - pace -
+A goal may carry an `expected_annual_return` (a fraction, -0.5 to 0.5; blank
+assumes none). With one, the balance compounds monthly at the rate / 12, over
+the same 30-day months (without one, the projection stays a straight line over
+30.44-day months, as the chart draws it):
+`projection_end_amount`, the required monthly, the on-track date and the
+chart's projection, required line and hover all read it. `required_monthly` is
+the solved amount, negative when growth alone would overshoot; status and the
+catch-up compare the pace with it. `monthly_target_amount` floors it at zero,
+and every figure shown as "required" uses that; the projection panel states the
+gap beside it from the catch-up. Blank or 0% keeps the
+linear figures. `return_assumed?` decides where a return applies: a target
+date, not a reserve, and the balance basis (on the contributions basis growth
+is not progress). Where it applies, a balance-measured pace leaves market
+movement out so growth is not counted twice. A return is refused when a
+linked account is measured from its balance updates with no market flows to
+take out (`balance_trend_includes_growth?`): its trend already holds its
+growth. It is checked only where the return applies, and only when a save
+changes the return, the target date, the basis or the links, so a goal whose
+account has since become balance-measured can still be consumed or renamed.
+
+`Goal#catch_up_delta_money` returns `max(0, required_monthly - pace -
 sum_of_open_pledges)`. The show-page catch-up alert hides when this is
 zero; the pledge CTA inside the alert pre-fills with this delta, so
 accepting it once funds the gap rather than stacking the full required

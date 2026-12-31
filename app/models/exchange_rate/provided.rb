@@ -2,14 +2,43 @@ module ExchangeRate::Provided
   extend ActiveSupport::Concern
 
   class_methods do
-    def provider
-      provider = ENV["EXCHANGE_RATE_PROVIDER"].presence || Setting.exchange_rate_provider
-      registry = Provider::Registry.for_concept(:exchange_rates)
-      registry.get_provider(provider.to_sym)
+    def provider(name = provider_name)
+      Provider::Registry.for_concept(:exchange_rates).get_provider(name.to_sym)
     end
+
+    # Like provider, but nil instead of an error when an unknown one is set
+    def configured_provider
+      provider
+    rescue Provider::Registry::Error
+      nil
+    end
+
+    # Name of the backend `provider` uses. The default, Twelve Data, needs an API key;
+    # without one, use keyless Frankfurter rather than no provider, which would import
+    # no rates at all. Pair metadata and sync diagnostics key on this name, so
+    # adding or removing the key is detected like any other provider change.
+    def provider_name
+      configured = configured_provider_name
+      Provider::Registry.for_concept(:exchange_rates).get_provider(configured.to_sym) ? configured : "frankfurter"
+    end
+
+    def configured_provider_name
+      Setting.exchange_rate_provider_from_env || Setting.exchange_rate_provider.presence || Setting::DEFAULT_EXCHANGE_RATE_PROVIDER
+    end
+
+    def fallback_provider?
+      provider_name != configured_provider_name
+    end
+
+    FALLBACK_DOWN_KEY = "exchange_rate:fallback_frankfurter_down"
 
     # Maximum number of days to look back for a cached rate before calling the provider.
     NEAREST_RATE_LOOKBACK_DAYS = 5
+
+    # How old a stored rate a page takes while a newer one is queued. A provider
+    # can answer with a quote older than the days above (Yahoo searches ten
+    # back), and the page would otherwise never read it.
+    DEFERRED_RATE_LOOKBACK_DAYS = 10
 
     # The rate #rate_sql would use, without the provider: the stored rate on
     # or before the date, however old, else the earliest stored one after it.
@@ -38,13 +67,38 @@ module ExchangeRate::Provided
                   .first
       return nearest if nearest.present?
 
-      return nil unless provider.present? # No provider configured (some self-hosted apps)
+      if Current.defer_exchange_rates
+        # A page converts on a past date only for a goal's pace. The account's
+        # sync imports those rates, and its balances left out what had none.
+        return nil if date != Date.current
 
-      response = provider.fetch_exchange_rate(from: from, to: to, date: date)
+        FetchExchangeRateJob.enqueue(from: from, to: to, date: date)
+        return usable_rates.where(from_currency: from, to_currency: to, date: (date - DEFERRED_RATE_LOOKBACK_DAYS)..date).order(date: :desc).first
+      end
 
-      return nil unless response.success? # Provider error
+      fx_provider = provider
+      return nil unless fx_provider.present? # No provider configured (some self-hosted apps)
 
-      rate = response.data
+      # Keyless fallback on a signed-in request (e.g. reports): one short try, then skip Frankfurter for a
+      # minute after a timeout or connection error (no HTTP response), so loops can't each wait. A lookup that
+      # got a response (an HTTP error, an invalid rate) skips nothing else. Jobs keep retries.
+      fail_fast = Current.session.present? && fallback_provider?
+      return nil if fail_fast && Rails.cache.read(FALLBACK_DOWN_KEY)
+      fx_provider = Provider::Frankfurter.new(timeout: 3, max_retries: 0) if fail_fast
+
+      response = fx_provider.fetch_exchange_rate(from: from, to: to, date: date)
+      Rails.cache.write(FALLBACK_DOWN_KEY, true, expires_in: 1.minute) if fail_fast && !response.success? && response.error.failure_code == :unreachable
+      rate = if response.success?
+        ExchangeRatePair.record_direct_quote(from: from, to: to)
+        response.data
+      else
+        # The provider has no such pair, but it may still quote both USD legs.
+        ExchangeRate::UsdCross.new(fx_provider)
+          .rates(from: from, to: to, start_date: date - NEAREST_RATE_LOOKBACK_DAYS, end_date: date, error: response.error).last
+      end
+
+      return nil unless rate # Provider error, and no USD legs either
+
       return rate unless cache
 
       begin
@@ -79,6 +133,14 @@ module ExchangeRate::Provided
           Rails.logger.warn("Could not replace unusable exchange rate #{rate.from}/#{rate.to} on #{rate.date}: #{e.message}")
         end
       end
+
+      # Reached only when no usable rate was stored for the date, so this one
+      # is a rate a balance may have had to do without
+      # (ExchangeRate::BalanceRefresh).
+      ExchangeRate::BalanceRefresh.enqueue(
+        [ { from: stored.from_currency, to: stored.to_currency, date: stored.date, stored_at: stored.created_at } ],
+        source: "ExchangeRate.find_or_fetch_rate", provider: provider
+      )
       rate
     end
 
@@ -198,7 +260,9 @@ module ExchangeRate::Provided
 
     # @return [Integer] The number of exchange rates synced
     def import_provider_rates(from:, to:, start_date:, end_date:, clear_cache: false)
-      unless provider.present?
+      name = provider_name
+      exchange_rate_provider = provider(name)
+      unless exchange_rate_provider.present?
         Rails.logger.warn("No provider configured for ExchangeRate.import_provider_rates")
         return 0
       end
@@ -222,7 +286,8 @@ module ExchangeRate::Provided
 
       begin
         ExchangeRate::Importer.new(
-          exchange_rate_provider: provider,
+          exchange_rate_provider: exchange_rate_provider,
+          provider_name: name,
           from: from,
           to: to,
           start_date: start_date,

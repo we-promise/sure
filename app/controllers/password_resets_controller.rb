@@ -59,6 +59,10 @@ class PasswordResetsController < ApplicationController
         next false unless @user.update(password_params)
 
         SecurityAuditLog.log_password_changed!(user: @user, request: request)
+        # The user is signed out on this path, so every session goes
+        # (CWE-613). User#revoke_oauth_access has already revoked every OAuth
+        # token (mobile app included) as part of the update.
+        @user.sessions.destroy_all
 
         true
       end
@@ -71,7 +75,8 @@ class PasswordResetsController < ApplicationController
     end
 
     def set_user_by_token
-      @user = User.find_by_token_for(:password_reset, params[:token])
+      token = params[:token]
+      @user = User.find_by_token_for(:password_reset, token) if token.is_a?(String)
       redirect_to new_password_reset_path, alert: t("password_resets.update.invalid_token") unless @user.present?
     end
 

@@ -26,6 +26,7 @@ id:
       type_interest: Bunga
       dividend_requires_security: Efek diperlukan untuk dividen
       trade_requires_security: Efek (ticker) diperlukan untuk transaksi beli dan jual
+      security_required: "Sekuritas (ticker) wajib diisi"
     header:
       buy: Beli
       sell: Jual
@@ -70,3 +71,9 @@ id:
       sell: Jual
       settings: Pengaturan
       type_label: Jenis
+      lot_label: "Dijual dari lot"
+      lot_oldest_first: "Paling lama dahulu"
+      lot_option: "%{date} · %{qty} pada %{price}"
+    trade:
+      scheduled: "Terjadwal"
+      scheduled_tooltip: "Bertanggal di masa depan — tidak akan memengaruhi saldo Anda sampai saat itu"
