@@ -123,7 +123,9 @@ class EnableBankingAccount::Transactions::Processor
       begin
         ext_id = external_ids[index]
 
-        if ext_id && excluded_ids.include?(ext_id) && !own_booking?(transaction_data, ext_id, claims_by_id[ext_id])
+        own_booking = own_booking?(transaction_data, ext_id, claims_by_id[ext_id])
+
+        if ext_id && excluded_ids.include?(ext_id) && !own_booking
           Rails.logger.info("EnableBankingAccount::Transactions::Processor - Skipping re-import of manually merged pending transaction: #{ext_id}")
           skipped_count += 1
           next
@@ -142,7 +144,8 @@ class EnableBankingAccount::Transactions::Processor
           identifierless_external_ids: shared_identifierless_external_ids,
           excluded_external_ids: excluded_ids,
           external_id: ext_id,
-          pending_external_ids: pending_external_ids
+          pending_external_ids: pending_external_ids,
+          pending_entry_taken: own_booking
         ).process
 
         if result.nil?
