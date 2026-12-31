@@ -1,6 +1,8 @@
 require "test_helper"
 
 class PlaidItem::WebhookProcessorTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @plaid_item = plaid_items(:one)
   end
@@ -9,6 +11,15 @@ class PlaidItem::WebhookProcessorTest < ActiveSupport::TestCase
     PlaidItem.any_instance.expects(:sync_later).once
 
     process_webhook("INVESTMENTS_TRANSACTIONS", "HISTORICAL_UPDATE")
+  end
+
+  test "syncs again after a running sync once the investment transaction history is ready" do
+    active_sync = @plaid_item.syncs.create!
+    active_sync.start!
+
+    assert_enqueued_with job: PlaidFollowUpSyncJob, args: [ @plaid_item, { active_sync_id: active_sync.id } ] do
+      process_webhook("INVESTMENTS_TRANSACTIONS", "HISTORICAL_UPDATE")
+    end
   end
 
   test "does not sync the item for an unhandled webhook" do
