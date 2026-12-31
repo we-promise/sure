@@ -209,6 +209,8 @@ en:
     update:
       success: "%{type} account updated"
       logo_not_applied: The account was saved, but the chosen icon could not be downloaded. Try again or upload your own.
+    filter_groups:
+      checked_count_html: "%{checked} of %{total}"
     sidebar:
       missing_data: Missing historical data
       missing_data_description: "%{product} uses third party providers to fetch historical exchange rates, security prices, and more. This data is required to calculate accurate historical account balances."

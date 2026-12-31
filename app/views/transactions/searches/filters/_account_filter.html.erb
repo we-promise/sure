@@ -9,18 +9,31 @@
           action: "input->list-filter#filter"
         }
       ) %>
-  <div class="my-2" id="list" data-list-filter-target="list">
-    <% Current.user.accessible_accounts.alphabetically.each do |account| %>
-      <div class="filterable-item flex items-center gap-2 p-2" data-filter-name="<%= account.name %>">
-        <%= form.check_box :accounts,
+  <div class="my-2" id="list" data-list-filter-target="list" data-controller="unmatched-accounts" data-action="change->unmatched-accounts#clear">
+    <% accounts = Current.user.accessible_accounts.to_a %>
+    <% checked = transaction_filter_checked_accounts(accounts, @q) %>
+    <%# A link's accounts can match none listed here (one was deleted, say). With
+        no box to show them, they go along hidden until a box is changed, so
+        applying another filter doesn't widen the list to every account. %>
+    <% if checked.empty? %>
+      <% @q.slice(:accounts, :account_ids).each do |key, values| %>
+        <% values.each do |value| %>
+          <%= form.hidden_field key, multiple: true, value: value, id: nil, data: { unmatched_accounts_target: "field" } %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <%= render layout: "accounts/filter_groups", locals: { accounts: accounts, checked: checked } do |account| %>
+      <div class="filterable-item flex items-center gap-2 p-1.5" data-filter-name="<%= account.name %>">
+        <%= form.check_box :account_ids,
                            {
                              multiple: true,
-                             checked: @q[:accounts]&.include?(account.name),
-                             class: "checkbox checkbox--light"
+                             checked: checked.include?(account),
+                             class: "checkbox checkbox--light",
+                             data: account_filter_checkbox_data
                            },
-                           account.name,
+                           account.id,
                            nil %>
-        <%= form.label :accounts, account.name, value: account.name, class: "text-sm text-primary" %>
+        <%= form.label :account_ids, account.name, value: account.id, class: "text-sm text-primary" %>
       </div>
     <% end %>
   </div>

@@ -126,11 +126,37 @@ class MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", merchant_path(@merchant, per_page: 10), text: "Clear filters"
   end
 
-  test "filter menu carries no account_ids or active_accounts_only field, which the merchant page does not accept" do
-    get merchant_url(@merchant, q: { account_ids: [ accounts(:depository).id ], active_accounts_only: "false" })
+  test "filters by the accounts checked in the filter menu, or named in an older link" do
+    create_transaction(account: accounts(:depository), name: "Netflix checking", merchant: @merchant, amount: 10)
+    create_transaction(account: accounts(:credit_card), name: "Netflix card", merchant: @merchant, amount: 20)
+
+    [ { account_ids: [ accounts(:credit_card).id ] }, { accounts: [ accounts(:credit_card).name ] } ].each do |q|
+      get merchant_url(@merchant, q: q)
+
+      assert_response :success
+      assert_match "Netflix card", response.body
+      assert_no_match "Netflix checking", response.body
+      assert_equal [ accounts(:credit_card).id ], css_select("input[name='q[account_ids][]'][checked]").map { |input| input["value"] }
+      assert_select "#merchant-transaction-filters", text: /#{accounts(:credit_card).name}/
+    end
+  end
+
+  test "queues a missing exchange rate instead of making the page wait for the provider" do
+    accounts(:depository).update!(currency: "SEK")
+    ExchangeRate.stubs(provider: mock("rate provider"), fallback_provider?: false)
+
+    assert_enqueued_with(job: FetchExchangeRateJob, args: [ { from: "SEK", to: "USD", date: Date.current } ]) do
+      get merchant_url(@merchant)
+    end
 
     assert_response :success
-    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "details input[name='q[account_ids][]'][value=?]", accounts(:depository).id
+  end
+
+  test "filter menu carries no active_accounts_only field, which the merchant page does not accept" do
+    get merchant_url(@merchant, q: { active_accounts_only: "false" })
+
+    assert_response :success
     assert_select "input[name='q[active_accounts_only]']", count: 0
   end
 

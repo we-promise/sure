@@ -14,14 +14,72 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "preserves active filters as checked state" do
-    account = @user.accessible_accounts.alphabetically.first
+  test "checks the accounts a link names or carries by id, and submits only ids" do
+    checking, card = accounts(:depository), accounts(:credit_card)
+    {
+      { accounts: [ checking.name ] } => [ checking.id ],
+      { account_ids: [ checking.id, card.id ] } => [ checking.id, card.id ],
+      # The list is narrowed by both, so only an account in both is checked.
+      { accounts: [ checking.name ], account_ids: [ checking.id, card.id ] } => [ checking.id ]
+    }.each do |q, checked_ids|
+      get filters_transactions_url(q: q), headers: { "Turbo-Frame" => "transaction-filters" }
 
-    get filters_transactions_url(q: { accounts: [ account.name ] }),
+      assert_response :success
+      assert_equal checked_ids.sort, css_select("input[type=checkbox][name='q[account_ids][]'][checked]").map { |input| input["value"] }.sort
+      assert_select "input[type=hidden][name='q[account_ids][]'], input[name='q[accounts][]']", count: 0
+    end
+  end
+
+  test "keeps an account filter that matches no listed account, so another change does not drop it" do
+    checking, card = accounts(:depository), accounts(:credit_card)
+    [
+      { "account_ids" => [ SecureRandom.uuid ] },
+      { "accounts" => [ "Closed account" ] },
+      { "accounts" => [ checking.name ], "account_ids" => [ card.id ] }
+    ].each do |q|
+      get filters_transactions_url(q: q), headers: { "Turbo-Frame" => "transaction-filters" }
+
+      assert_response :success
+      assert_select "input[type=checkbox][name='q[account_ids][]'][checked]", count: 0
+      kept = css_select("input[type=hidden][name^='q[account']").map { |input| [ input["name"], input["value"] ] }
+      assert_equal q.flat_map { |key, values| values.map { |value| [ "q[#{key}][]", value ] } }, kept
+    end
+  end
+
+  test "tells apart two accounts with the same name" do
+    checking, card = accounts(:depository), accounts(:credit_card)
+    card.update!(name: checking.name)
+
+    get filters_transactions_url(q: { account_ids: [ card.id ] }), headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_equal [ card.id ], css_select("input[name='q[account_ids][]'][checked]").map { |input| input["value"] }
+    assert_select "summary", text: /Cash\s+0 of 2/
+    assert_select "summary", text: /Credit Cards\s+1 of 1/
+  end
+
+  test "groups the account filter by type, folded, with how many are checked" do
+    get filters_transactions_url(q: { accounts: [ accounts(:depository).name ] }),
         headers: { "Turbo-Frame" => "transaction-filters" }
 
     assert_response :success
-    assert_select "input[type=checkbox][name='q[accounts][]'][value='#{account.name}'][checked]"
+    listed = css_select("details input[name='q[account_ids][]']").map { |input| input["value"] }
+    assert_equal @user.accessible_accounts.ids.sort, listed.sort
+    assert_select "details[open]", count: 0
+    assert_select "summary", text: /Cash\s+1 of 2/
+    assert_select "summary", text: /Credit Cards\s+0 of 1/
+    assert_select "input[type=checkbox][aria-label='Cash']:not([name])"
+  end
+
+  test "queues a missing exchange rate instead of making the menu wait for the provider" do
+    accounts(:depository).update!(currency: "SEK")
+    ExchangeRate.stubs(provider: mock("rate provider"), fallback_provider?: false)
+
+    assert_enqueued_with(job: FetchExchangeRateJob, args: [ { from: "SEK", to: "USD", date: Date.current } ]) do
+      get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
+    end
+
+    assert_response :success
+    assert_select "details input[name='q[account_ids][]'][value=?]", accounts(:depository).id
   end
 
   test "groups subcategories immediately after their parent in the category filter" do
@@ -122,18 +180,6 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[merchants][]']", count: 0
   end
 
-  test "carries every account_ids filter through the menu as hidden fields" do
-    depository = accounts(:depository)
-    credit_card = accounts(:credit_card)
-
-    get filters_transactions_url(q: { account_ids: [ depository.id, credit_card.id ] }),
-        headers: { "Turbo-Frame" => "transaction-filters" }
-
-    assert_response :success
-    values = css_select("turbo-frame#transaction-filters input[type=hidden][name='q[account_ids][]']").map { |input| input["value"] }
-    assert_equal [ depository.id, credit_card.id ], values
-  end
-
   test "carries an active_accounts_only filter through the menu as a hidden field" do
     get filters_transactions_url(q: { active_accounts_only: "false" }),
         headers: { "Turbo-Frame" => "transaction-filters" }
@@ -150,11 +196,11 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#transaction-filters input[type=hidden][name='q[active_accounts_only]'][value='true']", count: 1
   end
 
-  test "adds no account_ids or active_accounts_only field when neither filter is set" do
+  test "checks no account and adds no active_accounts_only field when neither filter is set" do
     get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
 
     assert_response :success
-    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "input[name='q[account_ids][]'][checked]", count: 0
     assert_select "input[name='q[active_accounts_only]']", count: 0
   end
 

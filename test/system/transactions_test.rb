@@ -109,6 +109,7 @@ class TransactionsTest < ApplicationSystemTestCase
     find("#transaction-filters-button").click
 
     within "#transaction-filters-menu" do
+      find("summary", text: "Cash").click
       check(@transaction.account.name)
       click_button "Category"
       check(@transaction.transaction.category.name)
@@ -156,6 +157,7 @@ class TransactionsTest < ApplicationSystemTestCase
 
     within "#transaction-filters-menu" do
       click_button "Account"
+      find("summary", text: "Cash").click
       check(account.name)
 
       click_button "Date"

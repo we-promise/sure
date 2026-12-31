@@ -384,7 +384,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
       form = "form[action='#{dashboard_filter_path(key)}'][data-turbo-frame='dashboard_sections']"
       listed = css_select("#{form} input[name='checked_ids[]']").map { |input| input["value"] }
       assert_predicate listed, :any?, key
-      assert_equal listed, css_select("#{form} input[name='offered_ids']").first["value"].split(","), key
+      assert_equal listed.sort, css_select("#{form} input[name='offered_ids']").first["value"].split(",").sort, key
       assert_select "#{form} button[name='show_all']", count: 0
     end
   end
@@ -1590,6 +1590,26 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     hide("spending_trend_categories", rent.id)
     get root_path, params: { spending_month: selected_month.iso8601 }
     assert_equal [ money_text(0), money_text(7) ], spending_trend_header_totals
+  end
+
+  test "every widget's account filter groups the accounts by type, folded, with how many are shown" do
+    keys = DashboardFilter::ACCOUNT_KEYS
+    keys.each { |key| hide(key, accounts(:connected).id) }
+
+    get root_path
+    assert_response :ok
+
+    eligible = IncomeStatement.new(@family, user: @user).eligible_accounts.to_a
+    keys.each do |key|
+      form = "form[action='#{dashboard_filter_path(key)}']"
+      assert_select "#{form} details", count: eligible.map(&:accountable_type).uniq.size
+      assert_select "#{form} details[open]", count: 0
+      assert_equal eligible.map(&:id).sort, css_select("#{form} details input[name='checked_ids[]']").map { |input| input["value"] }.sort
+      assert_select "#{form} summary", text: /Cash\s+1 of 2/
+      # The group's own checkbox isn't part of what's saved.
+      assert_select "#{form} input[type='checkbox'][aria-label='Cash']:not([name]):not([checked])"
+      assert_select "#{form} input[type='checkbox'][aria-label='Credit Cards'][checked]"
+    end
   end
 
   test "dashboard outflows category filter rescales the chart without the hidden categories" do

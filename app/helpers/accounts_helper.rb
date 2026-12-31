@@ -39,6 +39,29 @@ module AccountsHelper
     excluded
   end
 
+  # Accounts for a filter's checklist, as { type => accounts }: the sidebar's
+  # groups, in its order, with the accounts inside in the order the user picked
+  # for it. Accounts the sidebar doesn't list (disabled ones) come last in
+  # their group, by name.
+  def account_filter_groups(accounts)
+    # The sidebar, drawn after, shares these totals: its key must not take in a
+    # rate stored in between.
+    sidebar_rate_dates(Current.family)
+    sidebar_positions = Current.family.balance_sheet.account_groups
+      .flat_map(&:accounts).each_with_index.to_h { |row, index| [ row.id, index ] }
+
+    accounts
+      .sort_by { |account| [ sidebar_positions[account.id] || Float::INFINITY, NameSortKey.for(account.name), account.id ] }
+      .group_by { |account| Accountable.from_type(account.accountable_type) }
+      .sort_by { |type, _| Accountable::TYPES.index(type.name) }
+      .to_h
+  end
+
+  # What an account's checkbox needs to follow its group in accounts/_filter_groups.
+  def account_filter_checkbox_data
+    { account_group_target: "account", action: "change->account-group#sync" }
+  end
+
   # Returns the account id segment from `/accounts/<id>(/...)?`, or nil.
   # Used as a cache-key component so the sidebar's active-link styling is
   # correct without busting the cache for every unrelated path change.
@@ -84,6 +107,19 @@ module AccountsHelper
     end
   end
 
+  # The totals can have been drawn while a rate was still being fetched
+  # (DefersExchangeRates). Read once a page: the phone's and the desktop's
+  # sidebars share the family's totals, so a rate stored in between must not
+  # be in the second key. The two dates are of the rates those totals read
+  # (ExchangeRate.any_stored_rates): the latest by today, or else the first after.
+  def sidebar_rate_dates(family)
+    today = ExchangeRate.connection.quote(Date.current)
+    @sidebar_rate_dates ||= ExchangeRate
+      .where(from_currency: family.accounts.select(:currency), to_currency: family.currency).where("rate > 0")
+      .group(:from_currency).order(:from_currency)
+      .pluck(:from_currency, Arel.sql("MAX(date) FILTER (WHERE date <= #{today})"), Arel.sql("MIN(date) FILTER (WHERE date > #{today})"))
+  end
+
   # Cache key for `accounts/_account_sidebar_tabs.html.erb`.
   # Kept here (not in the ERB) so the partial stays render-only.
   #
@@ -93,23 +129,13 @@ module AccountsHelper
     # Linking or unlinking a provider doesn't touch the account, but changes its sparkline versions.
     providers_version = AccountProvider.where(account_id: family.accounts.select(:id))
       .pick(Arel.sql("count(*)"), Arel.sql("max(account_providers.updated_at)"))
-    # The totals can have been drawn while a rate was still being fetched
-    # (DefersExchangeRates). Read once a page: the phone's and the desktop's
-    # sidebars share the family's totals, so a rate stored in between must not
-    # be in the second key. The two dates are of the rates those totals read
-    # (ExchangeRate.any_stored_rates): the latest by today, or else the first after.
-    today = ExchangeRate.connection.quote(Date.current)
-    @sidebar_rate_dates ||= ExchangeRate
-      .where(from_currency: family.accounts.select(:currency), to_currency: family.currency).where("rate > 0")
-      .group(:from_currency).order(:from_currency)
-      .pluck(:from_currency, Arel.sql("MAX(date) FILTER (WHERE date <= #{today})"), Arel.sql("MIN(date) FILTER (WHERE date > #{today})"))
 
     [
       family.build_cache_key("account_sidebar_tabs_v13", invalidate_on_data_updates: true),
       Current.user&.id,
       Current.account_share_version,
       providers_version,
-      @sidebar_rate_dates,
+      sidebar_rate_dates(family),
       active_tab,
       mobile,
       I18n.locale,

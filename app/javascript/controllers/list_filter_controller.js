@@ -74,6 +74,8 @@ export default class extends Controller {
       }
     });
 
+    this.#syncGroups(rawFilterValue.length > 0);
+
     if (noMatchFound && this.hasEmptyMessageTarget) {
       this.emptyMessageTarget.classList.remove("hidden");
     }
@@ -81,6 +83,36 @@ export default class extends Controller {
     this.highlightedIndex = -1;
     this.clearHighlights();
     this.updateAriaActiveDescendant();
+  }
+
+  // A list can fold its items into groups: elements marked
+  // data-list-filter-group, each with a <details>. A search opens the groups
+  // with a match and hides the others. Clearing it puts each group back the
+  // way it was before the search.
+  #syncGroups(searching) {
+    this.openBeforeSearch ||= new Map();
+
+    this.listTarget
+      .querySelectorAll("[data-list-filter-group]")
+      .forEach((group) => {
+        const details = group.querySelector("details");
+
+        if (searching) {
+          if (!this.openBeforeSearch.has(group)) {
+            this.openBeforeSearch.set(group, details.open);
+          }
+          const hasMatch = [...group.querySelectorAll(".filterable-item")].some(
+            (item) => item.style.display !== "none",
+          );
+          group.classList.toggle("hidden", !hasMatch);
+          details.open = hasMatch;
+        } else if (this.openBeforeSearch.has(group)) {
+          group.classList.remove("hidden");
+          details.open = this.openBeforeSearch.get(group);
+        }
+      });
+
+    if (!searching) this.openBeforeSearch.clear();
   }
 
   handleKeydown(event) {

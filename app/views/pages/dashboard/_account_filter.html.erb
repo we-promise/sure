@@ -7,14 +7,17 @@
       button_text: shown_ids ? t("pages.dashboard.money_flow.accounts_hidden", count: accounts.size - shown_ids.size) : t("pages.dashboard.money_flow.filter_accounts_all"),
       search_label: t("pages.dashboard.money_flow.search_accounts"),
       apply_text: t("pages.dashboard.money_flow.apply"),
-      show_all: !shown_ids.nil?
+      show_all: !shown_ids.nil?,
+      width: "w-72"
     } do %>
-  <% accounts.each do |account| %>
+  <% checked = shown_ids ? accounts.select { |account| shown_ids.include?(account.id) } : accounts.to_a %>
+  <%= render layout: "accounts/filter_groups", locals: { accounts: accounts, checked: checked } do |account| %>
     <%= render layout: "pages/dashboard/filter_popover_option", locals: {
           name: "checked_ids[]",
           value: account.id,
-          checked: shown_ids.nil? || shown_ids.include?(account.id),
-          filter_name: account.name
+          checked: checked.include?(account),
+          filter_name: account.name,
+          checkbox_data: account_filter_checkbox_data
         } do %>
       <span class="text-sm text-primary truncate"><%= account.name %></span>
     <% end %>
