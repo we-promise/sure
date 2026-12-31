@@ -26,6 +26,7 @@ id:
       type_interest: Bunga
       dividend_requires_security: Efek diperlukan untuk dividen
       trade_requires_security: Efek (ticker) diperlukan untuk transaksi beli dan jual
+      security_required: "Sekuritas (ticker) wajib diisi"
     header:
       buy: Beli
       sell: Jual

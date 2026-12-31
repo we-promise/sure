@@ -33,7 +33,10 @@ class Import::MappingsController < ApplicationController
       target_class = @mapping.mappable_class
       return nil unless target_class
 
-      @mappable ||= target_class.find_by(id: mapping_params[:mappable_id], family: Current.family)
+      targets = target_class.where(family: Current.family)
+      targets = targets.writable_by(Current.user) if target_class == Account
+
+      @mappable ||= targets.find_by(id: mapping_params[:mappable_id])
     end
 
     def create_when_empty

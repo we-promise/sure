@@ -22,7 +22,7 @@
          href: portfolio_account_filter_path(account),
          frame: frame,
          selected: item_selected,
-         data: { turbo_action: item_selected ? "replace" : "advance" }
+         data: { turbo_action: item_selected ? "replace" : "advance", turbo_prefetch: false }
        ) %>
   <% end %>
 <% end %>

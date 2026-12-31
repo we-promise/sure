@@ -1,6 +1,6 @@
 class StatComponentPreview < ViewComponent::Preview
   # @display container_classes max-w-[400px]
-  # @param size select ["lg", "xl"]
+  # @param size select ["sm", "lg", "xl"]
   # @param tone select ["primary", "success", "warning"]
   def default(size: "lg", tone: "primary")
     render DS::Stat.new(

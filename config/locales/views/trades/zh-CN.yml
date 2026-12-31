@@ -25,6 +25,7 @@ zh-CN:
       type_dividend: 分红
       type_interest: 利息
       dividend_requires_security: 分红需要证券
+      security_required: 必须指定证券（代码）
       trade_requires_security: 买入和卖出交易必须指定证券（代码）
     header:
       buy: 买入

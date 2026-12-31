@@ -1,0 +1,19 @@
+---
+id:
+  activemodel:
+    attributes:
+      portfolio/rebalance_plan:
+        cash: Dana tunai baru
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: untuk %{class_name} harus berupa angka dari 0 hingga 100
+              total: harus berjumlah 100, bukan %{total}
+              unknown_class: menyebutkan kelas aset yang tidak dikenal, %{class_name}
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              missing_rates: Tidak ada nilai tukar untuk %{currencies}, sehingga rencana ini akan melewatkan sebagian kepemilikan
+              no_targets: Tetapkan target alokasi yang berjumlah 100% terlebih dahulu
