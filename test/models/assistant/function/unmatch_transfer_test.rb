@@ -318,7 +318,7 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
                      Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member)))
 
     assert result[:unmatched], result.inspect
-    [ preview, result ].each do |response|
+    [ preview[:preview], result ].each do |response|
       assert_equal "Transfer to another account", response[:transfer][:outflow][:name]
       assert_no_match "Hidden Savings", response.to_json
     end
