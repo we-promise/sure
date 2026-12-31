@@ -318,6 +318,33 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     assert_equal 2, @account.entries.where(source: "enable_banking").count
   end
 
+  # The amounts differ, so only the bank's own reference can link the rows.
+  [ true, false ].each do |with_copy|
+    test "a pending entry the user excluded stays excluded once booked#{" through its identifierless copy" if with_copy}" do
+      pending_entry = create_transaction(
+        account:     @account,
+        name:        "Card authorisation",
+        date:        3.days.ago.to_date,
+        amount:      25,
+        currency:    "EUR",
+        external_id: "enable_banking_B",
+        source:      "enable_banking"
+      )
+      pending_entry.transaction.update!(extra: { "enable_banking" => { "pending" => true } })
+      pending_entry.update!(excluded: true)
+
+      copy = raw_identifierless_transaction(amount: "27.00")
+      identified = copy.merge(transaction_id: "T", entry_reference: "B")
+      @enable_banking_account.update!(raw_transactions_payload: [ (copy if with_copy), identified ].compact)
+
+      2.times { EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process }
+
+      entry = @account.entries.where(source: "enable_banking").sole
+      assert_equal pending_entry, entry
+      assert entry.excluded?
+    end
+  end
+
   test "an unrelated identifierless row of the same amount does not take a pending entry before its settling row" do
     pending_entry = create_transaction(
       account:     @account,
