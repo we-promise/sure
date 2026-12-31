@@ -787,6 +787,11 @@ Rails.application.routes.draw do
     end
 
     resource :sharing, only: [ :show, :update ], controller: "account_sharings"
+
+    resources :equity_grants, except: :show do
+      member { post :forfeit }
+    end
+    resources :equity_vests, only: %i[new create destroy]
   end
 
   resources :account_statements, only: %i[index show create update destroy] do
