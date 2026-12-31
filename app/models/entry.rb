@@ -15,7 +15,8 @@ class Entry < ApplicationRecord
   # stale or as the duplicate of a booking.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
-  # Set beside AUTO_EXCLUDED_PENDING_KEY, see #beside_booking?.
+  # Set beside AUTO_EXCLUDED_PENDING_KEY: true while a booking can still match the entry
+  # (see #beside_booking?), false once it is stale.
   BESIDE_BOOKING_KEY = "pending_beside_booking".freeze
 
   # Key in transactions.extra marking an exclusion the user made by hand.
@@ -283,7 +284,7 @@ class Entry < ApplicationRecord
     # Already excluded, but still open to a match until now.
     Transaction.where(id: stale.where(excluded: true).select(:entryable_id))
       .where("transactions.extra @> ?", { BESIDE_BOOKING_KEY => true }.to_json)
-      .update_all([ "extra = extra - ?::text", BESIDE_BOOKING_KEY ])
+      .update_all([ "extra = extra || ?::jsonb", { BESIDE_BOOKING_KEY => false }.to_json ])
 
     stale_entries = stale.where(excluded: false)
     count = stale_entries.count
@@ -326,6 +327,11 @@ class Entry < ApplicationRecord
   # and date, is already here and the provider lists both.
   def beside_booking?
     auto_excluded_pending? && entryable.extra[BESIDE_BOOKING_KEY] == true
+  end
+
+  # The same, whether or not the entry has since become too old to match.
+  def left_beside_booking?
+    auto_excluded_pending? && entryable.extra.key?(BESIDE_BOOKING_KEY)
   end
 
   # Excluded by hand, not by a cleanup or a rule. The `excluded` lock cannot tell:

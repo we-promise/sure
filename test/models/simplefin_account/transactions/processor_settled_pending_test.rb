@@ -124,6 +124,23 @@ class SimplefinAccount::Transactions::ProcessorSettledPendingTest < ActiveSuppor
     end
   end
 
+  test "a pending charge listed beside another booking takes the user's bill when it books" do
+    sync(row("pending", pending: true))
+    sync(row("other"))
+    bill = @account.entries.create!(name: "My bill", date: 3.days.from_now.to_date, amount: 50, currency: "USD", entryable: Transaction.new)
+    sync(row("other"), row("pending", pending: true))
+    assert_equal [ "simplefin_other" ], charges
+
+    travel_to 3.days.from_now do
+      2.times do
+        sync(row("other", days_ago: 5), row("pending", days_ago: 0))
+        assert_equal [ "simplefin_other", "simplefin_pending" ], charges
+        assert_equal "simplefin_pending", bill.reload.external_id
+        assert_equal 2, Entry.where(account: @account).count
+      end
+    end
+  end
+
   private
     def row(id, pending: false, amount: "-50.00", payee: "Store", days_ago: 2)
       day = days_ago.days.ago.beginning_of_day.to_i

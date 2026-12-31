@@ -113,6 +113,17 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "a hold left out of totals counts again once Monobank corrects the booking it matched" do
+    hold, booking = transaction(id: "tx_hold", hold: true), transaction(id: "tx_booking")
+    corrected = transaction(id: "tx_booking", amount: -7_000)
+
+    [ [ hold ], [ booking, hold ], [ booking, hold ], [ corrected, hold ], [ corrected, hold ] ].each_with_index do |rows, index|
+      @monobank_account.update!(raw_transactions_payload: rows)
+      MonobankAccount::Transactions::Processor.new(@monobank_account).process
+      assert_equal index < 3 ? 40 : 110, @account.entries.where(excluded: false).sum(:amount)
+    end
+  end
+
   # The importer stores a hold that outlived the statement window as posted under the
   # same id (MonobankItem::Importer#settle_aged_hold). Its pending entry must become a
   # posted one, not be pruned as a hold that went away.

@@ -121,6 +121,27 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
     end
   end
 
+  test "a pending row left out of totals counts again once the bank changes its booking" do
+    changes = [ { amount: 70 }, { currency: "EUR" }, { name: "Cafe" } ]
+    # The user's own edits to the booking neither hide the change nor count as one.
+    NEW_ID_SOURCES.product(changes, [ {}, { user_modified: true }, { import_locked: true } ]).each do |source, change, protection|
+      with_account(source) do
+        booking = import("hold", pending: true)
+        2.times { %w[booking hold].each { |id| import(id, pending: id == "hold") } }
+        booking.reload.update!(amount: 45, **protection) if protection.any?
+        %w[booking hold].each { |id| import(id, pending: id == "hold") }
+        assert_equal [ "booking" ], ids, "#{source} #{change} #{protection}"
+
+        2.times do
+          import("booking", **change)
+          import("hold", pending: true)
+          assert_equal %w[booking hold], ids, "#{source} #{change} #{protection}"
+        end
+        assert_equal 45, booking.reload.amount if protection.any?
+      end
+    end
+  end
+
   test "a pending row the user excluded stays as it is when the bank changes it" do
     with_account("simplefin") do
       import("hold", pending: true)
@@ -170,6 +191,36 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
 
       assert_nil bill.reload.external_id
       assert_equal [ "booking" ], ids
+    end
+  end
+
+  test "a pending row that turns out to be a charge of its own takes the bill scheduled for it" do
+    own = {
+      "books" => -> { import("hold") },
+      "books after the cleanup" => -> {
+        @account.entries.find_by!(external_id: "hold").update_columns(date: 9.days.ago.to_date)
+        Entry.auto_exclude_stale_pending(account: @account)
+        import("hold")
+      },
+      "bank changes the booking" => -> { import("booking", amount: 70) && import("hold", pending: true) },
+      "user deletes the booking" => -> { @account.entries.find_by!(external_id: "booking").destroy! && import("hold", pending: true) }
+    }
+    NEW_ID_SOURCES.product(own.to_a).each do |source, (reason, change)|
+      with_account(source) do
+        import("hold", pending: true)
+        import("booking")
+        bill = @account.entries.create!(name: "Rent", notes: "Mine", date: 3.days.from_now.to_date, amount: 50, currency: "USD", entryable: Transaction.new(category: categories(:food_and_drink)))
+        bill.lock_saved_attributes!
+        bill.lock_attr!(:name)
+        import("hold", pending: true)
+        assert_nil bill.reload.external_id
+
+        instance_exec(&change)
+        2.times { import("hold") }
+        assert_equal [ "hold", "Rent", "Mine", categories(:food_and_drink), false ],
+          [ bill.reload.external_id, bill.name, bill.notes, bill.transaction.category, bill.transaction.pending? ], "#{source} #{reason}"
+        assert_equal reason.include?("deletes") ? 1 : 2, Entry.where(account: @account).count, "#{source} #{reason}"
+      end
     end
   end
 

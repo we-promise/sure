@@ -6,6 +6,10 @@ class Account::ProviderImportAdapter
   # still pending there is a charge of its own.
   NEW_ID_ON_BOOKING_SOURCES = %w[akahu enable_banking lunchflow monobank redbark simplefin].freeze
 
+  # Holds, in a booking's extra, what the provider last sent for it, if it took over a
+  # pending entry. The entry's own values can be the user's edits.
+  CLAIMED_BY_KEY = "auto_claimed_by".freeze
+
   attr_reader :account, :skipped_entries
 
   # @param account [Account] the account every import through this adapter lands on
@@ -67,6 +71,16 @@ class Account::ProviderImportAdapter
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
 
+      # A later match is checked against what the provider says now, so keep up with its
+      # corrections, also on an entry that is protected below.
+      if entry.persisted? && !incoming_pending && entry.transaction.extra&.key?(CLAIMED_BY_KEY)
+        entry.transaction.update!(extra: entry.transaction.extra.merge(CLAIMED_BY_KEY => entry.transaction.extra[CLAIMED_BY_KEY].merge(charge)))
+      end
+
+      # A row the import itself excluded, as its booking was already here (see
+      # Entry#beside_booking?). The user has no say in it yet, so it is compared again below.
+      leftover = entry.persisted? && entry.left_beside_booking? && !entry.user_modified? && !entry.import_locked?
+
       # An automatically excluded pending (see Entry#auto_excluded_pending?) that
       # the provider now delivers as booked under the same id becomes a normal
       # entry again. Entries the user excluded are never touched. An import_locked
@@ -77,10 +91,8 @@ class Account::ProviderImportAdapter
         entry.reactivate_auto_excluded_pending!
       end
 
-      # Still listed beside its booking (see Entry#beside_booking?). The import excluded it,
-      # not the user, so it is updated like any pending entry and compared again below.
-      relisted = entry.persisted? && incoming_pending && entry.beside_booking? &&
-        !entry.user_modified? && !entry.import_locked?
+      # Still listed, so it is updated like any pending entry.
+      relisted = leftover && incoming_pending && entry.beside_booking?
       beside_booking = relisted
 
       # === PROTECTION CHECK: Skip entries that should not be overwritten ===
@@ -145,7 +157,7 @@ class Account::ProviderImportAdapter
           settled_as = entries_matched_to(ids, source: source).first
         elsif settled_as.nil? && NEW_ID_ON_BOOKING_SOURCES.include?(source)
           matches = entries_matched_to(ids, source: source).to_a
-          settled_as = matches.find { |match| match.transaction.extra.dig("auto_claimed_by", "linked") }
+          settled_as = matches.find { |match| match.transaction.extra.dig(CLAIMED_BY_KEY, "linked") }
           beside_booking = settled_as.nil? && matches.any? { |match| booking_of?(match, name: name, charge: charge) }
         end
         if settled_as && incoming_pending
@@ -159,12 +171,16 @@ class Account::ProviderImportAdapter
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
       # Note: We don't pass name here to allow matching even when provider formats names differently
-      if entry.new_record? && allow_heuristic_matching
+      #
+      # A leftover row that turns out to be a charge of its own is looked up like a new one,
+      # and its excluded entry makes way for the user's.
+      if (entry.new_record? || (leftover && !beside_booking)) && allow_heuristic_matching
         # A row beside its booking can be a leftover, which must not use up the next bill.
         scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency) unless beside_booking
         duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency) unless scheduled
         # The user typed this charge in besides the booked one, so it is a second charge.
         beside_booking = false if duplicate
+        entry.destroy! if entry.persisted? && (scheduled || duplicate)
 
         if scheduled
           # A bill or paycheck the user entered ahead of time has now been
@@ -227,8 +243,7 @@ class Account::ProviderImportAdapter
             if old_pending_external_id.present?
               existing_claims = Array.wrap(ex["auto_claimed_pending_ids"])
               ex["auto_claimed_pending_ids"] = (existing_claims + [ old_pending_external_id ]).uniq
-              # As the provider sent them: the entry's own can be the user's edits.
-              ex["auto_claimed_by"] = charge.merge("linked" => old_pending_external_id == pending_transaction_id)
+              ex[CLAIMED_BY_KEY] = charge.merge("linked" => old_pending_external_id == pending_transaction_id)
             end
             entry.transaction.extra = ex
           end
@@ -1356,10 +1371,11 @@ class Account::ProviderImportAdapter
     end
 
     # Amount and date alone can match a booking to another charge's pending row, so it
-    # takes the same payee. The amount is the one they matched on: a row the bank has
-    # changed since is another charge. Matches made before this was recorded don't count.
+    # takes the same payee. Both are compared as the provider sends them now: if it has
+    # changed either one, they are two charges. Matches made before this was recorded
+    # don't count.
     def booking_of?(entry, name:, charge:)
-      booking = entry.transaction.extra["auto_claimed_by"]
+      booking = entry.transaction.extra[CLAIMED_BY_KEY]
       return false if booking.blank? || booking.values_at("amount", "currency") != charge.values_at("amount", "currency")
       # An unidentified hold never has a payee to compare, so its match stands.
       return true if name == CardAuthorizationHold::HOLD_TRANSACTION_NAME
