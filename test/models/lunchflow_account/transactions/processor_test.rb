@@ -71,7 +71,7 @@ class LunchflowAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
         store rows
         3.times do
           process
-          assert_equal [ "lunchflow_booked" ], lunchflow_entries.pluck(:external_id)
+          assert_equal [ "lunchflow_booked" ], lunchflow_entries.where(excluded: false).pluck(:external_id)
         end
       end
     end

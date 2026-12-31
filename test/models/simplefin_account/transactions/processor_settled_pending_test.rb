@@ -40,13 +40,27 @@ class SimplefinAccount::Transactions::ProcessorSettledPendingTest < ActiveSuppor
     end
   end
 
-  test "the pending cleanup leaves another store's charge alone while one is hidden" do
+  test "the pending cleanup leaves another store's charge alone beside a settled one" do
     pending = row("pending", pending: true)
     sync(pending)
     sync(row("other"), pending)
     3.times do
       sync(row("other"), pending, row("cafe", pending: true, payee: "Cafe"))
       assert_equal %w[simplefin_cafe simplefin_other], charges
+    end
+  end
+
+  test "a repeat purchase takes its own pending row after the cleanup settled the earlier one" do
+    earlier = [ row("booked", days_ago: 3), row("pending", pending: true, days_ago: 3) ]
+    sync(earlier.last)
+    3.times { sync(*earlier) }
+    sync(*earlier, row("again", pending: true, days_ago: 1))
+    again = @account.entries.find_by!(external_id: "simplefin_again")
+
+    2.times do
+      sync(*earlier, row("booked2", days_ago: 1))
+      assert_equal %w[simplefin_booked simplefin_booked2], charges
+      assert_equal "simplefin_booked2", again.reload.external_id
     end
   end
 

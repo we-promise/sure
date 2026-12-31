@@ -92,6 +92,27 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty pending_entries
   end
 
+  test "prunes a hold left out of totals once Monobank no longer lists it, unless it is protected" do
+    hold, settled = transaction(id: "tx_hold", hold: true), transaction(id: "tx_settled")
+
+    [ nil, :user_modified, :import_locked ].each do |protection|
+      @account.entries.reload.destroy_all
+      [ [ hold ], [ settled, hold ], [ settled, hold ] ].each do |rows|
+        @monobank_account.update!(raw_transactions_payload: rows)
+        MonobankAccount::Transactions::Processor.new(@monobank_account).process
+      end
+      entry = @account.entries.find_by!(external_id: "monobank_tx_hold")
+      assert entry.beside_booking?
+      entry.update!(protection => true) if protection
+
+      @monobank_account.update!(raw_transactions_payload: [ settled ])
+      MonobankAccount::Transactions::Processor.new(@monobank_account).process
+      assert_equal protection.present?, Entry.exists?(entry.id)
+      assert_empty pending_entries
+      assert_equal [ "monobank_tx_settled" ], @account.entries.where(excluded: false).pluck(:external_id)
+    end
+  end
+
   # The importer stores a hold that outlived the statement window as posted under the
   # same id (MonobankItem::Importer#settle_aged_hold). Its pending entry must become a
   # posted one, not be pruned as a hold that went away.

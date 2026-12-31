@@ -113,7 +113,8 @@ class MonobankAccount::Transactions::Processor
     # import-locked) protect it here too, because destroying one would take its splits
     # (has_many :child_entries, dependent: :destroy) and any transfer it belongs to
     # (transfers.on_delete: :cascade) with it. Those entries just lose the pending flag,
-    # which is what the hold disappearing actually tells us.
+    # which is what the hold disappearing actually tells us. An entry the import itself
+    # excluded beside its booking (Entry#beside_booking?) isn't the user's, so it goes.
     def prune_stale_pending_entries(current_pending_external_ids)
       account = monobank_account.current_account
       return { pruned: 0, protected: 0 } unless account.present?
@@ -128,7 +129,7 @@ class MonobankAccount::Transactions::Processor
       protected_count = 0
 
       stale_pending_entries.includes(:entryable).find_each do |entry|
-        if entry.protected_from_sync?
+        if entry.user_modified? || entry.import_locked? || (entry.excluded? && !entry.beside_booking?)
           clear_pending_flag(entry)
           protected_count += 1
         else

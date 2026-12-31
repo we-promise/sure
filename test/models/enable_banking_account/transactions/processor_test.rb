@@ -377,7 +377,7 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
       assert_no_difference -> { DebugLogEntry.count } do
         2.times do
           process_rows([ booked, pending ])
-          assert_equal [ "enable_banking_TX1" ], entries.reload.pluck(:external_id)
+          assert_equal [ "enable_banking_TX1" ], entries.reload.where(excluded: false).pluck(:external_id)
         end
       end
     end

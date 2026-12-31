@@ -18,7 +18,7 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
           3.times { order.each { |id| import(id, pending: id == "hold") } }
 
           assert_equal [ "booking" ], ids, "#{source} #{order}"
-          assert_equal hold.id, Entry.where(account: @account).sole.id
+          assert_equal "booking", hold.reload.external_id
           assert_not hold.reload.transaction.pending?
         end
       end
@@ -52,52 +52,90 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
     end
   end
 
-  test "a booking doesn't take another store's pending row when it could be a hidden one's" do
-    NEW_ID_SOURCES.each do |source|
+  test "a pending row left out of totals still counts when a booking has to match only one" do
+    NEW_ID_SOURCES.product(%w[Cafe Store]).each do |source, name|
       with_account(source) do
         import("hold", pending: true)
-        import("other")
-        import("hold", pending: true)
-        cafe = import("cafe", pending: true, name: "Cafe")
+        2.times { %w[other hold].each { |id| import(id, pending: id == "hold") } }
+        third = import("third", pending: true, name: name)
         import("hold2")
 
-        assert_equal %w[cafe hold2 other], ids, source
-        assert_equal "Cafe", cafe.reload.name
-        assert cafe.transaction.pending?
+        assert_equal %w[hold2 other third], ids, "#{source} #{name}"
+        assert_equal [ "third", name, true ], [ third.reload.external_id, third.name, third.transaction.pending? ]
       end
     end
   end
 
-  test "a repeat purchase still takes its own pending row while an earlier one is hidden" do
-    # The name can hold more than the bank's description, or be the user's own.
-    [ "Store", "Shop - Store", "My lunch" ].each do |name|
-      with_account("simplefin") do
-        import("hold", pending: true)
-        2.times { %w[booking hold].each { |id| import(id, pending: id == "hold") } }
-        again = import("hold2", pending: true, name: name, description: "Store")
-        import("booking2")
-
-        assert_equal %w[booking booking2], ids
-        assert_equal "booking2", again.reload.external_id
-        assert_not again.transaction.extra.key?("pending_payee")
-      end
-    end
-  end
-
-  test "a hidden pending row no longer counts once its charge books" do
+  test "a pending row left out of totals counts again once it books" do
     # Under its own id, or a new one.
     %w[hold hold2].each do |booked|
       with_account("simplefin") do
         import("hold", pending: true)
-        import("other")
-        import("hold", pending: true)
-        cafe = import("cafe", pending: true, name: "Cafe")
+        2.times { %w[other hold].each { |id| import(id, pending: id == "hold") } }
+        hold = @account.entries.find_by!(external_id: "hold")
+        assert hold.beside_booking?
         import(booked)
-        import("cafe2", name: "Cafe Ltd")
 
-        assert_equal [ "cafe2", booked, "other" ], ids
-        assert_equal "cafe2", cafe.reload.external_id
+        assert_equal [ booked, "other" ], ids
+        assert_equal [ booked, false, false ], [ hold.reload.external_id, hold.transaction.pending?, hold.beside_booking? ]
+        assert_empty hold.transaction.extra.keys & [ Entry::AUTO_EXCLUDED_PENDING_KEY, Entry::BESIDE_BOOKING_KEY ]
       end
+    end
+  end
+
+  test "a pending row left out of totals no longer counts for a match once it is stale" do
+    with_account("simplefin") do
+      import("hold", pending: true, date: 9.days.ago.to_date)
+      2.times { %w[other hold].each { |id| import(id, pending: id == "hold", date: 9.days.ago.to_date) } }
+      cafe = import("cafe", pending: true, name: "Cafe", date: 5.days.ago.to_date)
+
+      Entry.auto_exclude_stale_pending(account: @account)
+      hold = @account.entries.find_by!(external_id: "hold")
+      assert_equal [ true, false ], [ hold.auto_excluded_pending?, hold.beside_booking? ]
+
+      import("cafe2", name: "Cafe Ltd", date: 4.days.ago.to_date)
+      assert_equal "cafe2", cafe.reload.external_id
+      assert_equal %w[cafe2 other], ids
+    end
+  end
+
+  test "a pending row the user includes again stays included" do
+    with_account("simplefin") do
+      import("hold", pending: true)
+      2.times { %w[other hold].each { |id| import(id, pending: id == "hold") } }
+      @account.entries.find_by!(external_id: "hold").update!(excluded: false)
+      2.times { %w[other hold].each { |id| import(id, pending: id == "hold") } }
+
+      assert_equal %w[hold other], ids
+    end
+  end
+
+  test "a pending row beside its booking takes the entry the user typed in for it" do
+    # It books under its own id, or a new one.
+    %w[hold hold2].each do |booked|
+      with_account("simplefin") do
+        import("hold", pending: true)
+        import("booking")
+        manual = @account.entries.create!(name: "Typed in", date: Date.current, amount: 50, currency: "USD", entryable: Transaction.new)
+        2.times { %w[booking hold].each { |id| import(id, pending: id == "hold") } }
+        assert_equal [ "hold", false ], [ manual.reload.external_id, manual.excluded? ]
+
+        import(booked)
+        assert_equal booked, manual.reload.external_id
+        assert_equal [ "booking", booked ], Entry.where(account: @account).pluck(:external_id).sort
+      end
+    end
+  end
+
+  test "a pending row beside its booking doesn't use up the next scheduled bill" do
+    with_account("simplefin") do
+      import("hold", pending: true)
+      import("booking")
+      bill = @account.entries.create!(name: "Next bill", date: 3.days.from_now.to_date, amount: 50, currency: "USD", entryable: Transaction.new)
+      import("hold", pending: true)
+
+      assert_nil bill.reload.external_id
+      assert_equal [ "booking" ], ids
     end
   end
 
@@ -139,7 +177,7 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
     with_account("simplefin") do
       import("hold", pending: true).tap { |entry| entry.update!(name: "Lunch") && entry.lock_attr!(:name) }
       2.times { %w[booking hold].each { |id| import(id, pending: id == "hold") } }
-      assert_equal [ [ "booking", "Lunch" ] ], Entry.where(account: @account).pluck(:external_id, :name)
+      assert_equal [ [ "booking", "Lunch" ] ], Entry.where(account: @account, excluded: false).pluck(:external_id, :name)
     end
 
     with_account("simplefin") do
@@ -261,5 +299,6 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
       )
     end
 
-    def ids = Entry.where(account: @account).pluck(:external_id).sort
+    # What reports count.
+    def ids = Entry.where(account: @account, excluded: false).pluck(:external_id).compact.sort
 end

@@ -63,7 +63,7 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
         process_transactions([ pending ])
         3.times do
           process_transactions(rows)
-          assert_equal [ "akahu_booked" ], @account.entries.reload.pluck(:external_id)
+          assert_equal [ "akahu_booked" ], external_ids
         end
       end
     end
@@ -81,29 +81,46 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "a booking that takes another charge's pending row leaves the others alone" do
-    charge = ->(id, name, pending) { { "_id" => id, "date" => Date.current.iso8601, "amount" => -5, "description" => name, "_pending" => pending } }
-    store = charge.("a", "Store", true)
-    cafe = charge.("c", "Cafe", true)
     category = @family.categories.create!(name: "Eating out")
 
-    # From the same store, the pending row looks settled and stays out until it books.
-    { "Fuel" => %w[akahu_a akahu_b akahu_c], "Store" => %w[akahu_b akahu_c] }.each do |name, listed|
+    # A pending row for the same store as the booking is listed too, but not counted.
+    [ [ "Fuel", "Cafe", %w[akahu_a akahu_b akahu_c] ], [ "Store", "Cafe", %w[akahu_b akahu_c] ], [ "Store", "Store", %w[akahu_b akahu_c] ] ].each do |first, third, counted|
       @account.entries.reload.destroy_all
-      booked = charge.("b", name, false)
+      store, booked, pending = charge("a", "Store", true), charge("b", first, false), charge("c", third, true)
 
       process_transactions([ store ])
-      process_transactions([ booked, store, cafe ])
-      assert_equal listed, external_ids
+      2.times { process_transactions([ booked, store, pending ]) }
+      assert_equal counted, external_ids
       entry = @account.entries.find_by!(external_id: "akahu_c")
       entry.transaction.update!(category: category)
 
       3.times do
-        process_transactions([ booked, charge.("a2", "Store", false), cafe ])
+        process_transactions([ booked, charge("a2", "Store", false), pending ])
         assert_equal %w[akahu_a2 akahu_b akahu_c], external_ids
-        assert_equal [ "akahu_c", "Cafe", category ], [ entry.reload.external_id, entry.name, entry.transaction.category ]
+        assert_equal [ "akahu_c", third, category ], [ entry.reload.external_id, entry.name, entry.transaction.category ]
         assert entry.transaction.pending?
       end
+
+      process_transactions([ booked, charge("a2", "Store", false), charge("c2", third, false) ])
+      assert_equal %w[akahu_a2 akahu_b akahu_c2], external_ids
+      assert_equal [ "akahu_c2", category ], [ entry.reload.external_id, entry.transaction.category ]
     end
+  end
+
+  test "a settled pending row stops counting once Akahu no longer lists it" do
+    booked = charge("b", "Store", false)
+    process_transactions([ charge("a", "Store", true) ])
+    2.times { process_transactions([ booked, charge("a", "Store", true) ]) }
+    assert @account.entries.find_by!(external_id: "akahu_a").excluded?
+
+    process_transactions([ booked ])
+    assert_not @account.entries.exists?(external_id: "akahu_a")
+
+    process_transactions([ booked, charge("c", "Cafe", true) ])
+    entry = @account.entries.find_by!(external_id: "akahu_c")
+    process_transactions([ booked, charge("c2", "Cafe Ltd", false) ])
+    assert_equal %w[akahu_b akahu_c2], external_ids
+    assert_equal "akahu_c2", entry.reload.external_id
   end
 
   test "logs account processing failures without raw exception message" do
@@ -211,7 +228,12 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
       AkahuAccount::Transactions::Processor.new(AkahuAccount.find(@akahu_account.id)).process
     end
 
-    def external_ids = @account.entries.reload.pluck(:external_id).sort
+    # What reports count.
+    def external_ids = @account.entries.where(excluded: false).pluck(:external_id).sort
+
+    def charge(id, name, pending)
+      { "_id" => id, "date" => Date.current.iso8601, "amount" => -5, "description" => name, "_pending" => pending }
+    end
 
     def create_pending_entry(external_id, pending)
       @account.entries.create!(
