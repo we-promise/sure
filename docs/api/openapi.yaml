@@ -11161,7 +11161,7 @@ paths:
         '200':
           description: trade deleted. Deleting a vest (investment_activity_label Vest)
             also deletes its income and tax transactions, the ones whose vest_entry_id
-            is the trade's entry_id
+            is the trade's entry_id, and its sale for taxes
           content:
             application/json:
               schema:
@@ -11181,6 +11181,12 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: trade not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: a vest's sale for taxes, which is cleared on the vest's screen
           content:
             application/json:
               schema:

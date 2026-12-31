@@ -1383,6 +1383,7 @@ class Family::DataImporter
       # would otherwise leave it with whichever came last.
       parts_listed_twice = records.flat_map { |record| Array(record.dig("data", "vest_part_transaction_ids")) }
                                   .tally.select { |_, count| count > 1 }.keys.to_set
+      vests_with_sales = records.filter_map { |record| record.dig("data", "vest_trade_id").presence }.to_set
 
       records.each do |record|
         data = record["data"]
@@ -1409,7 +1410,9 @@ class Family::DataImporter
         )
 
         entry = session_imported_entry(account, "Trade", old_id)
-        lock_vest_and_parts!(entry, account, data["vest_part_transaction_ids"]) if data.key?("vest_part_transaction_ids")
+        # Under the locks the vest form and a delete take, so neither can change
+        # the vest, its parts, or its sale for taxes between the checks below and this save.
+        lock_vest_and_parts!(entry, account, data["vest_part_transaction_ids"]) if entry&.vest || data.key?("vest_part_transaction_ids")
         trade = entry&.entryable if entry&.entryable.is_a?(Trade)
         created = trade.blank?
 
@@ -1443,31 +1446,48 @@ class Family::DataImporter
           entry.source = session_entry_source
         end
 
+        next invalid_record!("Trade", "vest_trade_id", old_id) if kept_link_no_longer_fits?(entry, data, vests_with_sales)
+
         entry.save!
         imported[old_id] = entry
         import_lot_total_cost(entry, data["lot_total_cost"], data["lot_total_cost_currency"])
         import_vest_parts(entry, data["vest_part_transaction_ids"], parts_listed_twice) if data.key?("vest_part_transaction_ids")
+        import_vest_sale(entry, data["vest_trade_id"], imported)
         @created_entry_ids << entry.id if created
         increment_summary("Trade", created ? :created : :updated)
       end
 
+      vest_sales_still_fit!(imported)
       import_lot_sources(records, imported)
     end
 
-    # Locks the vest, the parts it has, and the transactions the file lists for
-    # it, in the order deleting the vest takes them. A delete or transfer match
-    # at the same time waits, and import_vest_parts reads the parts as committed.
+    # Locks the vest the entry is or belongs to, its parts, and the transactions
+    # the file lists for it, in the order deleting or saving the vest takes them.
+    # A delete, vest save, or transfer match at the same time waits, and
+    # import_vest_parts reads the parts as committed.
     def lock_vest_and_parts!(entry, account, transaction_ids)
       listed = Array(transaction_ids).filter_map { |old_id| mapped_id(:transactions, old_id, record_type: "Trade", required: false) }
       part_ids = account.entries.where(entryable_type: "Transaction", entryable_id: listed).ids
-      Entry.lock_with_transfers!([ entry&.id, *entry&.vest_parts&.ids, *part_ids ])
+      vest = entry&.vest
+      Entry.lock_with_transfers!([ entry&.id, vest&.id, *vest&.vest_parts&.ids, *part_ids ])
       entry&.reload
+    end
+
+    # Each vest and sale for taxes the chunk replayed must still fit each
+    # other once every row has applied, whichever the file listed first.
+    def vest_sales_still_fit!(imported)
+      imported.each do |old_id, row|
+        vest = row.trade.vest? ? row : (Entry.find(row.vest_entry_id) if row.vest_entry_id)
+        sale = vest&.vest_parts&.reload&.find(&:trade?)
+        invalid_record!("Trade", "vest_trade_id", old_id) if sale && !vest_sale_for?(vest, sale)
+      end
     end
 
     # A vest's income and taxes are Transactions the export writes ahead of
     # it, in this file or an earlier chunk of the same session. Each must be
-    # in the vest's account. The list is the vest's whole set of parts, so a
-    # replay that lists fewer unlinks the rest, leaving them as transactions.
+    # in the vest's account. The list is the vest's whole set of income and
+    # taxes, so a replay that lists fewer unlinks the rest, leaving them as
+    # transactions. Its sale for taxes is linked from the sale's own record.
     def import_vest_parts(vest, transaction_ids, parts_listed_twice)
       unless vest.trade.vest?
         return if transaction_ids.blank?
@@ -1497,8 +1517,50 @@ class Family::DataImporter
         part || invalid_record!("Trade", "vest_part_transaction_ids", old_id)
       end
 
-      vest.vest_parts.where.not(id: parts.map(&:id)).update_all(vest_entry_id: nil)
+      vest.vest_parts.where(entryable_type: "Transaction").where.not(id: parts.map(&:id)).update_all(vest_entry_id: nil)
       parts.each { |part| part.update!(vest_entry: vest) }
+    end
+
+    # A sale of shares for a vest's taxes is exported after the vest, which is
+    # an acquisition on the same day, in this file or an earlier chunk.
+    def import_vest_sale(sale, vest_trade_id, imported)
+      return if vest_trade_id.blank?
+
+      vest = imported[vest_trade_id] || session_imported_entry(sale.account, "Trade", vest_trade_id)
+      vest&.lock!
+      return invalid_record!("Trade", "vest_trade_id", vest_trade_id) unless vest_sale_for?(vest, sale)
+
+      sale.update!(vest_entry: vest)
+    end
+
+    # A replayed vest and its sale for taxes have to still fit each other:
+    # enough shares, the same security and account. A link the file names is
+    # checked when the sale links; one kept from before, which the file
+    # leaves out, is checked here, before the replay is saved.
+    def kept_link_no_longer_fits?(entry, data, vests_with_sales)
+      return false unless entry.persisted?
+
+      if entry.trade.vest?
+        return false if vests_with_sales.include?(data["id"])
+
+        sale = entry.vest_parts.find(&:trade?)
+        sale.present? && !vest_sale_for?(entry, sale)
+      else
+        data["vest_trade_id"].blank? && entry.vest_entry.present? && !vest_sale_for?(entry.vest_entry, entry)
+      end
+    end
+
+    # A vest has at most one sale for taxes: a sale, not a transfer out or a
+    # vest, of its own shares, no more than it received, in its account and
+    # currency, that replays after it, so the vest's lot can be the one it
+    # sells from. Replaying the same sale still matches.
+    def vest_sale_for?(vest, sale)
+      vest&.trade&.vest? && vest != sale && vest.account_id == sale.account_id &&
+        sale.trade.qty.negative? && !sale.trade.internal_movement? && !sale.trade.vest? && sale.trade.qty.abs <= vest.trade.qty &&
+        sale.trade.security_id == vest.trade.security_id &&
+        sale.currency == vest.currency && sale.trade.currency == vest.trade.currency &&
+        ([ vest.date, vest.created_at ] <=> [ sale.date, sale.created_at ]) <= 0 &&
+        vest.vest_parts.where(entryable_type: "Trade").where.not(id: sale.id).none?
     end
 
     # The fee and exchange rate feed the cost basis and cash balance along with
@@ -1585,7 +1647,8 @@ class Family::DataImporter
     # security, in its account, that replays before it: an earlier date, or
     # the same date and entered no later. Entries are stamped in file order,
     # so a same-day lot listed after its sale is refused. A file without one
-    # clears an earlier import's choice.
+    # clears an earlier import's choice, except that a vest's sale for taxes
+    # in an account that sells by fifo names the vest, as the form does.
     def import_lot_sources(records, imported)
       unnamed = []
 
@@ -1595,12 +1658,13 @@ class Family::DataImporter
         next unless row
 
         source_id = data["lot_source_trade_id"]
-        if source_id.blank?
+        vest_lot = source_id.blank? && row.vest_entry_id && row.account.cost_basis_fifo?
+        if source_id.blank? && !vest_lot
           unnamed << row.entryable_id
           next
         end
 
-        source = imported[source_id] || session_imported_entry(row.account, "Trade", source_id)
+        source = vest_lot ? row.vest_entry : imported[source_id] || session_imported_entry(row.account, "Trade", source_id)
         if source && lot_source_for?(row, source)
           Trade.where(id: row.entryable_id).update_all(lot_source_entry_id: source.id)
         else
@@ -1613,8 +1677,10 @@ class Family::DataImporter
 
     # The rule Trade#lot_choices applies to a sale and its lot, short of the
     # account's method and of whether the lot is still open.
+    # A vest's sale for taxes is only ever from the vest's own lot.
     def lot_source_for?(sale, source)
-      sale.trade.qty.negative? && !sale.trade.internal_movement? && source.trade.qty.positive? &&
+      (sale.vest_entry_id.nil? || source.id == sale.vest_entry_id) &&
+        sale.trade.qty.negative? && !sale.trade.internal_movement? && source.trade.qty.positive? &&
         source.account_id == sale.account_id && source.trade.security_id == sale.trade.security_id &&
         ([ source.date, source.created_at ] <=> [ sale.date, sale.created_at ]) <= 0
     end

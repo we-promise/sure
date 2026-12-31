@@ -228,20 +228,20 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     federal.reload
     assert_equal "paystub 2026-11-15", federal.notes
     assert_equal 230, federal.amount
-    assert_equal [ federal.id ], Trade::VestForm.parts_of(form.entry.reload).last.map(&:id), "the State line is gone"
+    assert_equal [ federal.id ], Trade::VestForm.parts_of(form.entry.reload).second.map(&:id), "the State line is gone"
   end
 
   test "clearing one tax line keeps the entry of each line left, whatever its position" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 200 }, { name: "State", amount: 100 } ])
     form.save
-    federal, state = Trade::VestForm.parts_of(form.entry).last
+    federal, state = Trade::VestForm.parts_of(form.entry).second
     state.update!(notes: "state paystub line")
 
     reopened = Trade::VestForm.for(form.entry.reload)
     reopened.assign_attributes(tax_lines: [ { id: federal.id, name: "", amount: "" }, { id: state.id, name: "State", amount: 100 } ])
     assert reopened.save, reopened.errors.full_messages.to_sentence
 
-    assert_equal [ state.id ], Trade::VestForm.parts_of(form.entry.reload).last.map(&:id)
+    assert_equal [ state.id ], Trade::VestForm.parts_of(form.entry.reload).second.map(&:id)
     assert_equal "state paystub line", state.reload.notes
     assert_not Entry.exists?(federal.id)
   end
@@ -249,7 +249,7 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   test "a tax line's id from another vest is a new line, not that vest's entry" do
     other = vest_form(vested_qty: 10, units_withheld: 3, price: 10)
     other.save
-    others_tax = Trade::VestForm.parts_of(other.entry).last.first
+    others_tax = Trade::VestForm.parts_of(other.entry).second.first
 
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { id: others_tax.id, name: "Federal", amount: 300 } ])
     assert form.save
@@ -259,6 +259,148 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ [ "Federal", 300 ] ], saved.map { |tax| [ tax.name, tax.amount ] }
     assert_not_equal others_tax.id, saved.first.id
   end
+
+  # 100 vested at 10; 30 sold for taxes at the vest price with a 5 fee.
+  test "shares sold for taxes are a sale from the vest's lot, and their proceeds the default tax" do
+    @account.update!(cost_basis_method: "fifo")
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30, sold_fee: 5)
+
+    assert_difference -> { @account.entries.count }, 4 do
+      assert form.save, form.errors.full_messages.to_sentence
+    end
+
+    income, taxes, sale = Trade::VestForm.parts_of(form.entry)
+    assert_equal(-1000, income.amount)
+    assert_equal(-30, sale.trade.qty)
+    assert_equal 10, sale.trade.price
+    assert_equal 5, sale.trade.fee
+    assert_equal(-295, sale.amount)
+    assert_equal form.entry.id, sale.trade.lot_source_entry_id
+    assert_equal [ 295 ], taxes.map(&:amount)
+    assert_equal 0, form.cash_left
+  end
+
+  test "a sale for taxes in an average-cost account names no lot, and keeps its own price" do
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30, sold_price: 10.5)
+    form.save
+
+    sale = Trade::VestForm.parts_of(form.entry).last
+    assert_equal BigDecimal("10.5"), sale.trade.price
+    assert_nil sale.trade.lot_source_entry_id
+  end
+
+  test "reopening a vest fills in its sale, and clearing the shares sold removes it" do
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30, sold_fee: 5)
+    form.save
+
+    reopened = Trade::VestForm.for(form.entry.reload)
+    assert_equal [ 30, 10, 5 ], [ reopened.sold_qty, reopened.sold_price, reopened.sold_fee ]
+
+    reopened.assign_attributes(sold_qty: "", tax_lines: [])
+    assert_difference -> { @account.entries.count }, -2, "the sale and its default tax line" do
+      assert reopened.save, reopened.errors.full_messages.to_sentence
+    end
+  end
+
+  test "a vest's sale for taxes changes and is deleted only with the vest" do
+    @account.update!(cost_basis_method: "fifo")
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30)
+    form.save
+    sale = Trade::VestForm.parts_of(form.entry).third
+
+    assert_not sale.update(amount: 1)
+    assert_not sale.trade.update(qty: -1)
+    assert_not sale.trade.reload.update(lot_source_entry_id: nil)
+    error = assert_raises(Entry::VestPartDeletionError) { sale.reload.destroy_unless_split_part_transferred! }
+    assert_equal I18n.t("activerecord.errors.models.entry.vest_part_deletion.sale"), error.message
+    assert Entry.exists?(sale.id)
+  end
+
+  test "with a sale, the default tax still nets the vest's entries to zero as they're stored" do
+    form = vest_form(vested_qty: 7, price: BigDecimal("10.00006"), sold_qty: 3, sold_fee: BigDecimal("0.00003"))
+    assert form.save, form.errors.full_messages.to_sentence
+
+    assert_equal 0, form.entry.amount + form.entry.vest_parts.sum(:amount)
+  end
+
+  test "a sale's fee is checked against what the shares sold for, both as stored" do
+    form = vest_form(vested_qty: 100, price: BigDecimal("10.00006"), sold_qty: 1, sold_fee: BigDecimal("10.00007"))
+    assert_not form.save
+    assert_includes form.errors[:base], I18n.t("vests.form.sold_fee_exceeds_proceeds")
+
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 1, sold_fee: BigDecimal("10.00004"))
+    assert form.save, "a fee stored as 10.0000 is the whole of 10 in proceeds: #{form.errors.full_messages.to_sentence}"
+  end
+
+  test "a sale's proceeds come from its values as stored, so saving again changes nothing" do
+    form = vest_form(vested_qty: 100, price: BigDecimal("10.00006"), sold_qty: 1, sold_fee: BigDecimal("0.00004"))
+    assert form.save, form.errors.full_messages.to_sentence
+    amounts = -> { [ form.entry.reload.amount, *Trade::VestForm.parts_of(form.entry).flatten.compact.map(&:amount) ] }
+    before = amounts.call
+
+    assert Trade::VestForm.for(form.entry.reload).save
+    assert_equal before, amounts.call
+  end
+
+  test "a sale number too large to record is refused" do
+    [ { sold_qty: 1, sold_price: 1_000_000_000 }, { sold_qty: 1, sold_fee: 10**15 } ].each do |attrs|
+      form = vest_form(vested_qty: 100, price: 10, **attrs)
+      assert_not form.save, attrs.inspect
+      assert_includes form.errors[:base], I18n.t("vests.form.too_large"), attrs.inspect
+    end
+  end
+
+  test "clearing the shares sold removes the sale, whatever is left in its price and fee" do
+    form = vest_form(vested_qty: 100, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+
+    [ { sold_qty: "", sold_price: "0" }, { sold_qty: "0", sold_price: "abc", sold_fee: "-1" } ].each do |attrs|
+      # Each case starts from a vest that has a sale, so it shows the clearing removes one.
+      with_sale = Trade::VestForm.for(form.entry.reload).tap { |again| again.assign_attributes(sold_qty: 30) }
+      assert with_sale.save, with_sale.errors.full_messages.to_sentence
+      assert Trade::VestForm.parts_of(form.entry.reload).third, "#{attrs.inspect}: a sale to clear"
+
+      reopened = Trade::VestForm.for(form.entry.reload)
+      reopened.assign_attributes(attrs)
+      assert reopened.save, "#{attrs.inspect}: #{reopened.errors.full_messages.to_sentence}"
+      assert_nil Trade::VestForm.parts_of(form.entry.reload).third, attrs.inspect
+    end
+  end
+
+  test "a sale's quantity or price that rounds to zero as stored is refused, not dropped" do
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30)
+    form.save
+
+    [ { sold_qty: BigDecimal("0.0000000000000000004") }, { sold_price: BigDecimal("0.00000000001") } ].each do |attrs|
+      reopened = Trade::VestForm.for(form.entry.reload)
+      reopened.assign_attributes(attrs)
+      assert_not reopened.save, attrs.inspect
+      assert_includes reopened.errors[:base], I18n.t("vests.form.sold_too_small")
+    end
+    assert_equal(-30, Trade::VestForm.parts_of(form.entry.reload).third.trade.qty)
+  end
+
+  test "all the shares received can be sold, compared at the precision they're stored" do
+    qty = BigDecimal("1.0000000000000000006")
+    form = vest_form(vested_qty: qty, price: 10, sold_qty: qty)
+
+    assert form.save, form.errors.full_messages.to_sentence
+  end
+
+  test "a sale's fee can't be more than what the shares sold for" do
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 1, sold_fee: 20)
+
+    assert_not form.save
+    assert_includes form.errors[:base], I18n.t("vests.form.sold_fee_exceeds_proceeds")
+  end
+
+  test "a vest cannot sell more shares for taxes than it received" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, sold_qty: 71)
+
+    assert_not form.save
+    assert_includes form.errors[:base], I18n.t("vests.form.sold_exceeds_received")
+  end
+
   # 1 share vests at 10 and the plan withholds it: the pay and its tax are
   # still on the W-2, but no share reaches the account.
   test "a vest can withhold every share: its pay and tax are recorded, with no shares" do
@@ -274,7 +416,7 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     reopened = Trade::VestForm.for(vest)
     assert_equal [ 1, 1 ], [ reopened.vested_qty, reopened.units_withheld ]
     assert reopened.save, reopened.errors.full_messages.to_sentence
-    assert_equal [ 0, -10, 10 ], [ vest.reload.amount, *Trade::VestForm.parts_of(vest).flatten.map(&:amount) ]
+    assert_equal [ 0, -10, 10 ], [ vest.reload.amount, *Trade::VestForm.parts_of(vest).flatten.compact.map(&:amount) ]
   end
 
   test "a vest withholding every share, given past the places a share count keeps, records no shares below zero" do
@@ -415,7 +557,7 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   test "the transfer rule still sets up the other transactions it matches" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     form.save
-    tax = Trade::VestForm.parts_of(form.entry).last.first
+    tax = Trade::VestForm.parts_of(form.entry).second.first
     other = @account.entries.create!(name: "Withdrawal", date: Date.current, amount: 50, currency: "USD", entryable: Transaction.new)
 
     Rule::Action.new(rule: rules(:one), action_type: "set_as_transfer_or_payment", value: accounts(:depository).id)
@@ -427,7 +569,7 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   test "two tax lines can't name the same entry" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 300 } ])
     form.save
-    federal = Trade::VestForm.parts_of(form.entry).last.first
+    federal = Trade::VestForm.parts_of(form.entry).second.first
 
     reopened = Trade::VestForm.for(form.entry.reload)
     reopened.assign_attributes(tax_lines: [ { id: federal.id, name: "Federal", amount: 200 }, { id: federal.id, name: "State", amount: 100 } ])
@@ -807,6 +949,21 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal 9, holding.cost_basis
   end
 
+  test "a new vest's sale for taxes is in the currency picked for its price" do
+    @account.update!(currency: "EUR")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.9)
+    form = vest_form(vested_qty: 100, price: 10, currency: "USD", manual_ticker: "VESTONLY",
+                     sold_qty: 30, sold_price: 10.5, sold_fee: 5)
+
+    assert form.save, form.errors.full_messages.to_sentence
+
+    _income, taxes, sale = Trade::VestForm.parts_of(form.entry)
+    assert_equal [ "USD" ], [ sale, sale.trade, *taxes ].map(&:currency).uniq
+    assert_equal 10.5, sale.trade.price
+    assert_equal 5, sale.trade.fee
+    assert_equal(-310, sale.amount)
+  end
+
   test "a currency the picker doesn't offer leaves a new vest in its account's currency" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, currency: "NOPE")
 
@@ -842,8 +999,8 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   end
 
   test "a number that isn't finite is refused as not a number" do
-    %w[Infinity -Infinity NaN].product(%i[vested_qty units_withheld price]).each do |value, field|
-      form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, field => value)
+    %w[Infinity -Infinity NaN].product(%i[vested_qty units_withheld price sold_qty sold_price sold_fee]).each do |value, field|
+      form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, sold_qty: 20, sold_price: 10, sold_fee: 1, field => value)
 
       assert_no_difference -> { @account.entries.count } do
         assert_not form.save, "#{field} = #{value}"

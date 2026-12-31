@@ -78,11 +78,14 @@ export default class extends Controller {
 
     const grossPay = vested * price;
     const sharesValue = (vested - withheld) * price;
+    const proceeds = this.#saleProceeds(price);
+    // As Trade::VestForm: left empty, the one tax is the withheld shares'
+    // value plus what the shares sold for taxes brought in.
     const taxes =
       typedTaxes.length > 0
         ? typedTaxes.reduce((sum, amount) => sum + amount, 0)
-        : Math.max(withheld * price, 0);
-    const cashLeft = grossPay - taxes - sharesValue;
+        : Math.max(grossPay - sharesValue + proceeds, 0);
+    const cashLeft = grossPay - taxes - sharesValue + proceeds;
     const settled = Math.abs(cashLeft) < 0.005;
 
     this.grossPayTarget.textContent = this.#money(grossPay);
@@ -102,6 +105,17 @@ export default class extends Controller {
       .map((row) => row.querySelector("input[name$='[amount]']"))
       .filter((input) => input && input.value.trim() !== "")
       .map((input) => this.#amount(input));
+  }
+
+  // A sale's price defaults to the vest price, as on the server.
+  #saleProceeds(vestPrice) {
+    const qty = this.#number("vest[sold_qty]");
+    if (qty <= 0) return 0;
+    const priceField = this.#field("vest[sold_price]");
+    const price = priceField?.value.trim()
+      ? this.#amount(priceField)
+      : vestPrice;
+    return qty * price - this.#amount(this.#field("vest[sold_fee]"));
   }
 
   #number(name) {

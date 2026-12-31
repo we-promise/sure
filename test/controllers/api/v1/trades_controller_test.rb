@@ -289,6 +289,16 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_nil JSON.parse(response.body)["units_withheld"]
   end
 
+  test "a vest's sale for taxes can't be deleted on its own" do
+    vest = create_api_vest(sold_qty: 10)
+    sale = Trade::VestForm.parts_of(vest).third
+
+    assert_no_difference -> { Entry.count } do
+      delete "/api/v1/trades/#{sale.trade.id}", headers: api_headers(read_write_api_key)
+    end
+    assert_response :unprocessable_entity
+  end
+
   test "an update carrying only a category_id changes nothing" do
     trade = Trade.find(create_buy_trade("CATNOOP"))
     reset_update_side_effects(trade)
@@ -1104,17 +1114,16 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert response_data.key?("message")
   end
 
-  test "deleting a vest's trade deletes its income and taxes with it" do
-    form = Trade::VestForm.new(account: @investment_account, date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
-    assert form.save, form.errors.full_messages.to_sentence
-    income, taxes = Trade::VestForm.parts_of(form.entry)
-    part_ids = [ income.id, *taxes.map(&:id) ]
+  test "deleting a vest's trade deletes its income, taxes, and sale for taxes with it" do
+    vest = create_api_vest(sold_qty: 10)
+    income, taxes, sale = Trade::VestForm.parts_of(vest)
+    part_ids = [ income.id, *taxes.map(&:id), sale.id ]
 
-    get api_v1_trade_url(form.entry.trade), headers: api_headers(read_write_api_key)
-    assert_equal form.entry.id, JSON.parse(response.body)["entry_id"]
+    get api_v1_trade_url(vest.trade), headers: api_headers(read_write_api_key)
+    assert_equal vest.id, JSON.parse(response.body)["entry_id"]
 
     assert_difference "Entry.count", -(1 + part_ids.size) do
-      delete api_v1_trade_url(form.entry.trade), headers: api_headers(read_write_api_key)
+      delete api_v1_trade_url(vest.trade), headers: api_headers(read_write_api_key)
     end
 
     assert_response :success
@@ -1721,9 +1730,9 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     end
 
     # 100 vested at 10 with 30 withheld: 70 shares, 1,000 income, 300 tax.
-    def create_api_vest
+    def create_api_vest(**attrs)
       form = Trade::VestForm.new(account: @investment_account, date: Date.current, manual_ticker: "AAPL",
-                                 vested_qty: 100, units_withheld: 30, price: 10)
+                                 vested_qty: 100, units_withheld: 30, price: 10, **attrs)
       assert form.save, form.errors.full_messages.to_sentence
       form.entry
     end

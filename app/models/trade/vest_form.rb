@@ -29,7 +29,7 @@ class Trade::VestForm
   end
 
   attr_accessor :account, :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price,
-                :income_category_id
+                :income_category_id, :sold_qty, :sold_price, :sold_fee
   # A tax the form generated rather than one typed in, as a line without its
   # amount, so a reopened vest works the amount out again and keeps the rest.
   attr_accessor :generated_tax
@@ -52,11 +52,17 @@ class Trade::VestForm
   validate :withheld_within_vested
   validate :price_kept
   validate :values_fit_columns
+  validates :sold_qty, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true
+  # A sale's price and fee count only with shares sold, so clearing the shares
+  # removes the sale whatever is left in them.
+  validates :sold_fee, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true, if: :sold?
+  validates :sold_price, numericality: { greater_than: 0 }, allow_blank: true, if: :sold?
+  validate :sold_within_received
 
   # The form for a vest already recorded, filled in from its entries.
   def self.for(entry)
     trade = entry.trade
-    income, taxes = parts_of(entry)
+    income, taxes, sale = parts_of(entry)
     generated = generated_tax_of(entry, taxes)
 
     new(
@@ -69,7 +75,10 @@ class Trade::VestForm
       income_category_id: income&.entryable&.category_id,
       excluded: income&.excluded,
       tax_lines: generated ? [] : taxes.map { |tax| { id: tax.id, name: tax.name, category_id: tax.entryable.category_id, amount: tax.amount } },
-      generated_tax: generated
+      generated_tax: generated,
+      sold_qty: sale&.trade&.qty&.abs,
+      sold_price: sale&.trade&.price,
+      sold_fee: sale&.trade&.fee
     )
   end
 
@@ -83,12 +92,12 @@ class Trade::VestForm
     TaxLine.new(id: tax.id, name: tax.name, category_id: tax.entryable.category_id)
   end
 
-  # The vest's income entry and its tax entries, oldest first, told apart by
-  # their labels.
+  # The vest's income entry, its tax entries (oldest first, told apart by
+  # their labels), and its sale of shares for taxes, if any.
   def self.parts_of(entry)
-    parts = entry.vest_parts.includes(:entryable).order(:created_at).select(&:transaction?)
-    labelled = ->(label) { parts.select { |part| part.entryable.investment_activity_label == label } }
-    [ labelled.(INCOME_LABEL).first, labelled.(TAX_LABEL) ]
+    parts = entry.vest_parts.includes(:entryable).order(:created_at).to_a
+    labelled = ->(label) { parts.select { |part| part.transaction? && part.entryable.investment_activity_label == label } }
+    [ labelled.(INCOME_LABEL).first, labelled.(TAX_LABEL), parts.find(&:trade?) ]
   end
 
   # Changes whenever a value the form shows does, in the vest or any part of
@@ -177,8 +186,8 @@ class Trade::VestForm
     entered = tax_lines.select(&:amount)
     return taking_over_generated(entered) if entered.any?
 
-    withheld_value = stored(gross_pay) - stored(shares_value)
-    withheld_value.positive? ? [ (generated_tax || TaxLine.new).with(amount: withheld_value) ] : []
+    default = stored(gross_pay) - stored(shares_value) + sale_proceeds
+    default.positive? ? [ (generated_tax || TaxLine.new).with(amount: default) ] : []
   end
 
   # Each tax as its entry keeps it, as they round one by one when saved.
@@ -188,7 +197,21 @@ class Trade::VestForm
 
   # Pay left in the account as cash once the shares and taxes are taken out.
   def cash_left
-    stored(gross_pay) - taxes_total - stored(shares_value)
+    stored(gross_pay) - taxes_total - stored(shares_value) + sale_proceeds
+  end
+
+  def sold?
+    sale_qty.positive?
+  end
+
+  # What the shares sold for taxes brought in, after the sale's fee, from the
+  # quantity, price, and fee as the sale's trade keeps them.
+  def sale_proceeds
+    sold? ? stored(sale_qty * sale_price - sale_fee) : 0
+  end
+
+  def sale_price
+    in_trade(:price, sold_price.presence&.to_d || vest_price)
   end
 
   # The tax lines to show: those entered, or one blank line to fill in. The
@@ -214,7 +237,7 @@ class Trade::VestForm
           raise ActiveRecord::Rollback
         end
       end
-      income, old_taxes = entry ? self.class.parts_of(entry) : [ nil, [] ]
+      income, old_taxes, sale = entry ? self.class.parts_of(entry) : [ nil, [], nil ]
       # Read under the lock, so a save that waited takes over the tax the
       # first save generated instead of replacing it, or the tax this form
       # showed as generated, which that save may have typed over since.
@@ -244,6 +267,12 @@ class Trade::VestForm
       (old_taxes - parts).each do |removed|
         removed.vest_write = true
         removed.destroy!
+      end
+      if sold?
+        parts << write_sale(vest, sale)
+      elsif sale
+        sale.vest_write = true
+        sale.destroy!
       end
 
       [ vest, *parts ].each do |saved|
@@ -280,6 +309,19 @@ class Trade::VestForm
     # when saved, still net to zero.
     def stored(amount)
       amount.round(Entry.columns_hash["amount"].scale)
+    end
+
+    # The sale of shares for taxes, from the vest's own lot where the account
+    # sells by fifo (under average every lot is relieved pro rata).
+    def write_sale(vest, sale)
+      sale ||= vest.vest_parts.build(entryable: Trade.new(security: vest.trade.security))
+      sale.vest_write = true
+      sale.assign_attributes(account: account, date: date, name: Trade.build_name("sell", sale_qty, vest.trade.security.ticker),
+                             amount: -sale_proceeds, currency: currency)
+      sale.trade.assign_attributes(qty: -sale_qty, price: sale_price, fee: sale_fee, currency: currency,
+                                   investment_activity_label: "Sell", lot_source_entry_id: (vest.id if account.cost_basis_fifo?))
+      sale.save!
+      sale
     end
 
     # Updates an income or tax entry in place, or adds it when there is none.
@@ -327,6 +369,25 @@ class Trade::VestForm
       errors.add(:base, I18n.t("vests.form.security_required"))
     end
 
+    def sold_within_received
+      # A quantity or price above zero that rounds to zero would drop the sale
+      # or sell for nothing.
+      return errors.add(:base, I18n.t("vests.form.sold_too_small")) if sold_qty.to_d.positive? && !sold?
+      return unless sold?
+      return errors.add(:base, I18n.t("vests.form.sold_too_small")) if sold_price.to_d.positive? && sale_price.zero?
+
+      errors.add(:base, I18n.t("vests.form.sold_exceeds_received")) if sale_qty > received_qty
+      errors.add(:base, I18n.t("vests.form.sold_fee_exceeds_proceeds")) if sale_fee > sale_qty * sale_price
+    end
+
+    def sale_qty
+      in_trade(:qty, sold_qty.to_d)
+    end
+
+    def sale_fee
+      in_trade(:fee, sold_fee.to_d)
+    end
+
     # A vest can withhold every share: its trade then has no shares, as a
     # dividend's has none, and adds no lot, while the pay and its taxes are
     # recorded as for any vest. One with no shares and no pay records nothing.
@@ -353,11 +414,12 @@ class Trade::VestForm
     end
 
     def stored_trade_values
-      [ [ :qty, received_qty ], [ :units_withheld, withheld_qty ], [ :price, vest_price ] ]
+      sale = sold? ? [ [ :qty, sale_qty ], [ :price, sale_price ], [ :fee, sale_fee ] ] : []
+      [ [ :qty, received_qty ], [ :units_withheld, withheld_qty ], [ :price, vest_price ], *sale ]
     end
 
     def stored_amounts
-      [ shares_value, gross_pay, *taxes.map(&:amount) ]
+      [ shares_value, gross_pay, sale_proceeds, *taxes.map(&:amount) ]
     end
 
     def fits?(model, column, value)
