@@ -99,6 +99,40 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
     end
   end
 
+  test "a pending row left out of totals counts again once the bank changes it" do
+    changes = [ { amount: 70 }, { currency: "EUR" }, { name: "Cafe" } ]
+    # Changed the first time it is listed again, or later.
+    NEW_ID_SOURCES.product(changes, [ 0, 2 ]).each do |source, change, syncs|
+      with_account(source) do
+        import("hold", pending: true)
+        import("booking")
+        syncs.times { %w[booking hold].each { |id| import(id, pending: id == "hold") } }
+
+        2.times do
+          import("booking")
+          import("hold", pending: true, **change)
+          hold = @account.entries.find_by!(external_id: "hold")
+          assert_equal %w[booking hold], ids, "#{source} #{change} #{syncs}"
+          assert_equal change.values.first, hold.public_send(change.keys.first)
+          assert hold.transaction.pending?
+          assert_empty hold.transaction.extra.keys & [ Entry::AUTO_EXCLUDED_PENDING_KEY, Entry::BESIDE_BOOKING_KEY ]
+        end
+      end
+    end
+  end
+
+  test "a pending row the user excluded stays as it is when the bank changes it" do
+    with_account("simplefin") do
+      import("hold", pending: true)
+      2.times { %w[booking hold].each { |id| import(id, pending: id == "hold") } }
+      hold = @account.entries.find_by!(external_id: "hold")
+      hold.update!(excluded: true)
+      import("hold", pending: true, amount: 70)
+
+      assert_equal [ true, 50 ], [ hold.reload.excluded?, hold.amount ]
+    end
+  end
+
   test "a pending row the user includes again stays included" do
     with_account("simplefin") do
       import("hold", pending: true)
@@ -292,9 +326,9 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
     end
 
     # A new adapter each time, as most syncs make one per row.
-    def import(id, pending: false, amount: 50, name: "Store", description: name, **options)
+    def import(id, pending: false, amount: 50, currency: "USD", name: "Store", description: name, **options)
       Account::ProviderImportAdapter.new(@account).import_transaction(
-        external_id: id, amount: amount, currency: "USD", date: Date.current, name: name, description: description, source: @source,
+        external_id: id, amount: amount, currency: currency, date: Date.current, name: name, description: description, source: @source,
         extra: { @source => { "pending" => pending } }, **options
       )
     end

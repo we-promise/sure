@@ -107,6 +107,29 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "a pending row whose amount changes counts as its own charge and leaves another charge's entry alone" do
+    category = @family.categories.create!(name: "Eating out")
+    store, booked, cafe = charge("a", "Store", true), charge("b", "Store", false), charge("c", "Cafe", true)
+    revised = store.merge("amount" => -7)
+
+    # Changed the first time it is listed again, or later.
+    [ 0, 2 ].each do |syncs|
+      @account.entries.reload.destroy_all
+      process_transactions([ store ])
+      process_transactions([ booked ])
+      syncs.times { process_transactions([ booked, store ]) }
+      process_transactions([ booked, revised, cafe ])
+      entry = @account.entries.find_by!(external_id: "akahu_c")
+      entry.transaction.update!(category: category)
+
+      3.times do
+        process_transactions([ booked, revised, charge("c2", "Cafe Ltd", false) ])
+        assert_equal({ "akahu_a" => 7, "akahu_b" => 5, "akahu_c2" => 5 }, @account.entries.where(excluded: false).pluck(:external_id, :amount).to_h)
+        assert_equal [ "akahu_c2", category ], [ entry.reload.external_id, entry.transaction.category ]
+      end
+    end
+  end
+
   test "a settled pending row stops counting once Akahu no longer lists it" do
     booked = charge("b", "Store", false)
     process_transactions([ charge("a", "Store", true) ])
