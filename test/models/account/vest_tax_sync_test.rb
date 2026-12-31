@@ -56,6 +56,21 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
       2.times { sync(provider, row("withdrawal"), row("tax_booked")) }
       assert_equal({ id(provider, "withdrawal") => @vest.id, id(provider, "tax_booked") => nil }, charges)
     end
+
+    [ %w[withdrawal tax], %w[tax withdrawal] ].each do |first, second|
+      test "#{provider}: deleting a vest leaves both charges after the next sync when the #{first} booked first" do
+        record_vest
+        2.times { sync(provider, row(first), row("tax_pending", pending: true)) }
+        2.times { sync(provider, row(first), row(second)) }
+        assert_equal({ id(provider, first) => @vest.id, id(provider, second) => nil }, charges)
+
+        # The bank no longer lists either; the rows stored from it are imported again.
+        # A stored pending row can come back too, as after deleting any synced charge.
+        @vest.reload.destroy!
+        2.times { sync(provider) }
+        assert_equal({ id(provider, first) => nil, id(provider, second) => nil }, charges.except(id(provider, "tax_pending")))
+      end
+    end
   end
 
   %i[lunchflow simplefin].each do |provider|
@@ -109,9 +124,11 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
     def sync_akahu(rows)
       @akahu ||= link(AkahuAccount.create!(name: "Brokerage", account_id: "acc_vest", currency: "USD",
         akahu_item: AkahuItem.create!(family: @family, name: "Akahu", app_token: "app", user_token: "user")))
-      @akahu.update!(raw_transactions_payload: rows.map { |row|
+      pending, posted = rows.map { |row|
         { _id: (row[:name] unless row[:pending]), date: row[:date].iso8601, amount: -300, description: row[:name], _pending: row[:pending] }.compact
-      })
+      }.partition { |row| row[:_pending] }
+      AkahuItem::Importer.new(@akahu.akahu_item, akahu_provider: mock)
+        .send(:store_transactions, @akahu.reload, posted_transactions: posted, pending_transactions: pending, replace_pending: true)
       assert_empty AkahuAccount::Transactions::Processor.new(AkahuAccount.find(@akahu.id)).process[:errors]
     end
 
