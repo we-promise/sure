@@ -109,6 +109,11 @@ id:
           incomplete: "Kontribusi bersih mungkin tidak lengkap: setoran atau penarikan tidak dapat dinilai."
           label: "Kontribusi bersih"
           legend: "Seri grafik"
+        credit_card:
+          balance: "Saldo"
+          credit_limit: "Limit kredit"
+          legend: "Seri grafik"
+          near_limit: "%{share} atau lebih dari limit"
       activity_date:
         balance_tooltip: "Saldo akhir hari, setelah seluruh transaksi dan penyesuaian"
         no_balance_data: "Tidak ada data saldo untuk tanggal ini"
@@ -176,6 +181,7 @@ id:
       rate_limited: "Terakhir mengalami pembatasan laju: %{time_ago}"
       recently: baru-baru ini
       errors: "Kesalahan: %{count}"
+      sync_failed: Sinkronisasi terakhir gagal
       pending_reconciled:
         one: "%{count} transaksi tertunda duplikat telah direkonsiliasi"
         other: "%{count} transaksi tertunda duplikat telah direkonsiliasi"

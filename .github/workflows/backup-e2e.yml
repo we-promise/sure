@@ -39,7 +39,10 @@ jobs:
           persist-credentials: false
 
       - name: shellcheck
-        run: shellcheck -s sh --severity=warning bin/sure-backup bin/db-version-check.sh test/shell/sure_backup_e2e.sh
+        run: shellcheck -s sh --severity=warning bin/sure-backup bin/db-version-check.sh test/shell/sure_backup_e2e.sh test/shell/sure_backup_preflight.sh
+
+      - name: Preflight regression tests (no Docker)
+        run: sh test/shell/sure_backup_preflight.sh
 
       - name: Compose examples are valid
         run: |

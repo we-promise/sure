@@ -15,6 +15,11 @@ module Api
         with: :render_invalid_sso_linking_code
 
       def signup
+        unless AuthConfig.local_signup_enabled?
+          render json: { error: "Local account creation is disabled. Please use SSO." }, status: :forbidden
+          return
+        end
+
         # RegistrationsController refuses to register a user while the instance
         # is closed. That gate is declared `if: :self_hosted?`, but
         # onboarding_state only ever reaches "closed" on a self-hosted
@@ -33,15 +38,6 @@ module Api
         # Validate invite code if provided
         if params[:invite_code].present? && !InviteCode.exists?(token: params[:invite_code]&.downcase)
           render json: { error: "Invalid invite code" }, status: :forbidden
-          return
-        end
-
-        # Validate password
-        # user_signup_params requires the `user` key; a missing payload raises
-        # ParameterMissing, which BaseController renders as a 400.
-        password_errors = validate_password(user_signup_params[:password])
-        if password_errors.any?
-          render json: { errors: password_errors }, status: :unprocessable_entity
           return
         end
 
@@ -159,18 +155,8 @@ module Api
       # way as the web sign-in page.
       def sso_providers
         providers = AuthConfig.sso_providers.map do |provider|
-          name = provider[:name].to_s
-          strategy = provider[:strategy].to_s
-          id = provider[:id].to_s
-          default_label = if id == "google" || strategy == "google_oauth2"
-            I18n.t("sessions.new.google_auth_connect")
-          elsif id.present?
-            I18n.t("sessions.new.#{id}", default: name.titleize)
-          else
-            name.titleize
-          end
-
-          { name: name, strategy: strategy, label: provider[:label].presence || default_label }
+          display = AuthConfig.sso_provider_display(provider)
+          { name: display[:name], strategy: provider[:strategy].to_s, label: display[:label] }
         end
 
         render json: { providers: providers }
@@ -409,7 +395,7 @@ module Api
         new_token = begin
           user&.with_active_lock! do
             access_token.with_lock do
-              next false if access_token.revoked?
+              next false if access_token.revoked? || Oauth::LegacyMcpScope.expired_refresh?(access_token)
 
               token = Doorkeeper::AccessToken.create!( # pipelock:ignore Credential in URL
                 application: access_token.application,
@@ -456,22 +442,6 @@ module Api
 
         def user_signup_params
           params.require(:user).permit(:email, :password, :first_name, :last_name)
-        end
-
-        def validate_password(password)
-          errors = []
-
-          if password.blank?
-            errors << "Password can't be blank"
-            return errors
-          end
-
-          errors << "Password must be at least 8 characters" if password.length < 8
-          errors << "Password must include both uppercase and lowercase letters" unless password.match?(/[A-Z]/) && password.match?(/[a-z]/)
-          errors << "Password must include at least one number" unless password.match?(/\d/)
-          errors << "Password must include at least one special character" unless password.match?(/[!@#$%^&*(),.?":{}|<>]/)
-
-          errors
         end
 
         def valid_device_info?

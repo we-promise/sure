@@ -80,7 +80,7 @@ gem "faraday"
 gem "faraday-retry"
 gem "faraday-multipart"
 gem "inline_svg"
-gem "octokit"
+gem "octokit", require: false
 gem "pagy"
 gem "rails-i18n"
 gem "rails-settings-cached"
@@ -88,8 +88,8 @@ gem "tzinfo-data", platforms: %i[mswin mswin64 mingw x64_mingw jruby]
 gem "csv"
 gem "rchardet" # Character encoding detection
 gem "redcarpet"
-gem "stripe"
-gem "plaid"
+gem "stripe", require: false
+gem "plaid", require: false
 gem "httparty"
 gem "rotp", "~> 6.3"
 gem "rqrcode", "~> 3.0"
@@ -97,7 +97,7 @@ gem "webauthn", "~> 3.4"
 gem "websocket-driver", "~> 0.9"
 gem "activerecord-import"
 gem "rubyzip", "~> 3.4"
-gem "pdf-reader", "~> 2.12"
+gem "pdf-reader", "~> 2.17", require: false
 
 # OpenID Connect, OAuth & SAML authentication
 gem "omniauth", "~> 2.2"
@@ -112,8 +112,8 @@ gem "aasm"
 gem "after_commit_everywhere", "~> 1.0"
 
 # AI
-gem "ruby-openai"
-gem "anthropic", "~> 1.0"
+gem "ruby-openai", require: false
+gem "anthropic", "~> 1.0", require: false
 # AI transports (app/models/ai/transport). RubyLLM's API changes between minor releases, so
 # Gemfile.lock holds the version the AI tests run against; a contract test checks the API Sure uses.
 gem "ruby_llm", "~> 2.2", ">= 2.2.3"

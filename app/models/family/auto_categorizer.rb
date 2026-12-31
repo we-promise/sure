@@ -38,7 +38,7 @@ class Family::AutoCategorizer
 
   def apply_ai(result)
     decisions = result.value[:categorizations]
-    modified_count = 0
+    modified_ids = []
     categorized_transaction_ids = []
     withheld = []
 
@@ -63,10 +63,10 @@ class Family::AutoCategorizer
         categorized_transaction_ids << transaction.id
         was_modified = transaction.enrich_attribute(:category_id, category_id, source: "ai")
         transaction.lock_attr!(:category_id)
-        modified_count += 1 if was_modified
+        modified_ids << transaction.id if was_modified
       end
 
-      report_batch(result, modified: modified_count)
+      report_batch(result, modified_ids:)
     end
 
     DebugLogEntry.capture(
@@ -77,13 +77,13 @@ class Family::AutoCategorizer
         categorized_transaction_ids:,
         cached_transaction_ids: @cached_ids,
         blocked_transaction_ids: @blocked_ids,
-        modified_count:,
+        modified_count: modified_ids.size,
         confidence_threshold: family.effective_categorization_confidence_threshold,
         withheld_low_confidence: withheld
       }.compact
     )
 
-    modified_count
+    modified_ids.size
   end
 
   # A shadow run's generation: these transactions as they are now. The primary's answer is

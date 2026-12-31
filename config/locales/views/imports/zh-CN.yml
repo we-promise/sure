@@ -35,6 +35,10 @@ zh-CN:
         unknown_account_type_description:
           one: "此 QIF 文件包含 %{product_name} 无法识别的账户类型 %{types}。其交易将按银行账户导入。"
           other: "此 QIF 文件包含 %{product_name} 无法识别的账户类型 %{types}。它们的交易将按银行账户导入。"
+        skipped_future_entries_title:
+          one: 已跳过 1 条日期晚于今天的记录
+          other: "已跳过 %{count} 条日期晚于今天的记录"
+        skipped_future_entries_description: "%{product_name} 无法导入未来日期的记录，例如计划账单或股票归属。如需日后添加，请在这些日期过后再单独导出导入。"
         submit: 继续审核
     cleans:
       show:
@@ -562,7 +566,7 @@ zh-CN:
       duplicate_pdf_unavailable: 暂时无法检查重复 PDF。
       document_too_large: 文档过大，最大允许 %{max_size}。
       invalid_document_file_type: 文档文件类型无效。
-      document_uploaded: 文档已成功上传。
+      document_uploaded: 已上传；索引完成后即可搜索。
       document_upload_failed: 文档上传失败。
       invalid_ndjson_file_type: NDJSON 文件类型无效。
       document_provider_not_configured: 文档处理提供商尚未配置。

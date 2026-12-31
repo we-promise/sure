@@ -63,20 +63,21 @@ To stay compliant and avoid trademark issues:
 
 With data-heavy apps, inevitably, there are performance issues. We've set up a public dashboard showing the problematic requests seen on the demo site, along with the stacktraces to help debug them.
 
-[https://www.skylight.io/app/applications/s6PEZSKwcklL/recent/6h/endpoints](https://oss.skylight.io/app/applications/s6PEZSKwcklL/recent/6h/endpoints)
+[https://oss.skylight.io/app/applications/F83VKBPfaAlS/recent/6h/endpoints](https://oss.skylight.io/app/applications/F83VKBPfaAlS/recent/6h/endpoints)
 
 Any contributions that help improve performance are very much welcome.
 
 ## Local Development Setup
 
 **If you are trying to _self-host_ the app, [read this guide to get started](docs/hosting/docker.md).**
+Download the compose files from the [latest release](https://github.com/we-promise/sure/releases/latest), as the guide does. The `compose.example*.yml` files on `main` follow development and can need a newer image than the `stable` one.
 
 The instructions below are for developers to get started with contributing to the app.
 
 ### Requirements
 
 - See `.ruby-version` file for required Ruby version
-- PostgreSQL >9.3 (latest stable version recommended)
+- PostgreSQL 12 or later (latest stable version recommended)
 - Redis > 5.4 (latest stable version recommended)
 
 ### Getting Started
