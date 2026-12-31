@@ -8,13 +8,16 @@ class Account::ProviderImportAdapter
   attr_reader :account, :skipped_entries
 
   # @param account [Account] the account every import through this adapter lands on
-  # @param listed_external_ids [Array<String>] External ids the provider still lists. A
-  #   vest's part linked to one waits for its own booking instead of going to another
-  #   charge of that amount. Leave out an id whose booked copy may come under another
-  #   id while the old row is still listed.
-  def initialize(account, listed_external_ids: [])
+  # @param pending_external_ids [Array<String>] External ids the provider still lists as
+  #   pending. A vest's part linked to one goes to another charge of that amount only if
+  #   it has the same name, as its booked copy may come under a new id. Leave out an id
+  #   that may stay listed after that.
+  # @param booked_external_ids [Array<String>] External ids the provider lists as booked.
+  #   A vest's part linked to one never goes to another charge.
+  def initialize(account, pending_external_ids: [], booked_external_ids: [])
     @account = account
-    @listed_external_ids = listed_external_ids
+    @pending_external_ids = pending_external_ids
+    @booked_external_ids = booked_external_ids
     @skipped_entries = []
   end
 
@@ -947,8 +950,9 @@ class Account::ProviderImportAdapter
       .where(excluded: false)
     window = (date - date_window.days)..date # Pending must be ON or BEFORE posted date
     vest_parts = rows.where("transactions.extra -> ? ->> 'date' BETWEEN ? AND ?", VEST_COPY_PENDING_KEY, window.begin.iso8601, window.end.iso8601)
+                     .where.not(external_id: @booked_external_ids)
     candidates = rows.where(date: window).where(Transaction.pending_sql("transactions"))
-      .or(vest_parts.where.not(external_id: @listed_external_ids))
+      .or(vest_parts.where.not(external_id: @pending_external_ids))
       .or(vest_parts.where("transactions.extra -> ? ->> 'name' = ?", VEST_COPY_PENDING_KEY, name))
       .limit(2)
       .to_a

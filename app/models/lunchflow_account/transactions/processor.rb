@@ -24,7 +24,7 @@ class LunchflowAccount::Transactions::Processor
     # there are hundreds or thousands of transactions, we process them individually.
     seen_content_hashes = Hash.new(0)
     account = lunchflow_account.current_account
-    adapter = Account::ProviderImportAdapter.new(account, listed_external_ids: listed_external_ids) if account
+    adapter = Account::ProviderImportAdapter.new(account, **listed_external_ids) if account
 
     lunchflow_account.raw_transactions_payload.each_with_index do |transaction_data, index|
       begin
@@ -82,10 +82,10 @@ class LunchflowAccount::Transactions::Processor
     # A row without an id is left out: it stays stored after its booked copy
     # comes with one.
     def listed_external_ids
-      lunchflow_account.raw_transactions_payload.grep(Hash).filter_map do |row|
-        id = row.with_indifferent_access[:id].presence
-        "lunchflow_#{id}" if id
-      end
+      rows = lunchflow_account.raw_transactions_payload.grep(Hash).map(&:with_indifferent_access).select { |row| row[:id].present? }
+      pending, booked = rows.partition { |row| ActiveModel::Type::Boolean.new.cast(row[:isPending]) }
+        .map { |part| part.map { |row| "lunchflow_#{row[:id]}" } }
+      { pending_external_ids: pending, booked_external_ids: booked }
     end
 
     # How many earlier rows without an ID share this row's content hash.
