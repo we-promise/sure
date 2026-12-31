@@ -120,6 +120,28 @@ class EquityGrantsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[aria-label='Upcoming vests']", count: 1
   end
 
+  test "a date that doesn't exist is refused, and doesn't clear the one saved" do
+    dates = { grant_date: Date.new(2025, 3, 1), forfeited_on: Date.new(2026, 1, 31) }
+    @grant.update!(dates)
+
+    dates.each do |name, date|
+      [ "2026-02-30", "someday" ].each do |value|
+        patch equity_grant_url(@grant), params: { equity_grant: { name => value, "#{name}_was" => date.iso8601 } }
+
+        assert_response :unprocessable_entity, "#{name} #{value}"
+        assert_equal date, @grant.reload.public_send(name), "#{name} #{value}"
+      end
+
+      patch equity_grant_url(@grant), params: { equity_grant: { name => "", "#{name}_was" => date.iso8601 } }
+      assert_nil @grant.reload.public_send(name)
+    end
+
+    assert_no_difference "EquityGrant.count" do
+      post account_equity_grants_url(@account), params: { equity_grant: { ticker: "WXYZ", grant_date: "2026-02-30" } }
+    end
+    assert_response :unprocessable_entity
+  end
+
   test "saving a form opened before the grant was forfeited keeps it forfeited" do
     get edit_equity_grant_url(@grant)
     opened_with = css_select("input[type=hidden][name='equity_grant[forfeited_on_was]']").sole["value"].to_s

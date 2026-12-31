@@ -22,6 +22,13 @@ class EquityVest::Schedule
   validates :every_months, numericality: { only_integer: true, in: 1..MAX_VESTS }, if: :repeating?
   validate :ends_before_forfeiture
 
+  # For the validation. Text that isn't a number is checked as typed, as the type
+  # above cuts "12oops" to 12, and a number is checked as it will be saved.
+  def units_before_type_cast
+    typed = @attributes["units"].value_before_type_cast
+    Float(typed, exception: false) ? units : typed
+  end
+
   # As typed, for the validations: the integers above cut 2.9 to 2.
   def count_before_type_cast = @attributes["count"].value_before_type_cast
   def every_months_before_type_cast = @attributes["every_months"].value_before_type_cast

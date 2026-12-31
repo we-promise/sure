@@ -26,7 +26,7 @@ class EquityGrant < ApplicationRecord
   validates :notes, length: { maximum: 500 }
   validates :total_units, numericality: { greater_than: 0, less_than: AMOUNT_LIMIT }, allow_nil: true
   validates :strike_price, numericality: { greater_than_or_equal_to: 0, less_than: AMOUNT_LIMIT }, allow_nil: true
-  validate :account_is_an_investment
+  validate :account_is_an_investment, :dates_exist
 
   # The ticker's security is looked up when the ticker changes, in the
   # background, so rendering a grant never calls a price provider. Queued on
@@ -235,5 +235,13 @@ class EquityGrant < ApplicationRecord
 
     def account_is_an_investment
       errors.add(:account, :not_an_investment) unless account&.investment?
+    end
+
+    # One that can't be read, such as February 30, is cast to nil, which would
+    # clear the date instead.
+    def dates_exist
+      %i[grant_date forfeited_on].each do |name|
+        errors.add(name, :invalid) if self[name].nil? && read_attribute_before_type_cast(name).present?
+      end
     end
 end

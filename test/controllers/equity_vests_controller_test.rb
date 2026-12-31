@@ -73,6 +73,15 @@ class EquityVestsControllerTest < ActionDispatch::IntegrationTest
     assert_empty @grant.vests.reload
   end
 
+  test "units that aren't a number are refused, not cut to the digits they start with" do
+    [ "12oops", "1,000", "1e", "NaN" ].each do |units|
+      add_vests(vest_date: "2026-03-15", units: units, every_months: "3", count: "4")
+
+      assert_response :unprocessable_entity, units
+      assert_empty @grant.vests.reload, units
+    end
+  end
+
   test "another account's grant is refused" do
     other = Family.create!(name: "Other").accounts.create!(name: "Theirs", balance: 0, currency: "USD", accountable: Investment.new(subtype: "stock_plan"))
     theirs = other.equity_grants.create!(ticker: "ACME")
