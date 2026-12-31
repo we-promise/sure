@@ -453,6 +453,18 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     process_payload([ raw_pending_transaction(transaction_id: nil).merge(entry_reference: "REF") ])
     process_payload([ booked ])
     process_payload([ booked, booked.merge(transaction_id: nil, remittance_information: [ "Card purchase" ]) ])
+    process_payload([ booked, booked.merge(transaction_id: "REF", entry_reference: nil) ])
+
+    assert_equal [ "enable_banking_T" ], enable_banking_external_ids
+  end
+
+  test "does not import a copy without ids of a booked row that claimed the same pending charge" do
+    copy = raw_booked_transaction(transaction_id: nil)
+    booked = copy.merge(transaction_id: "T", entry_reference: "R")
+
+    process_payload([ copy.merge(_pending: true) ])
+    process_payload([ booked ])
+    process_payload([ booked, copy ])
 
     assert_equal [ "enable_banking_T" ], enable_banking_external_ids
   end
