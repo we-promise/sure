@@ -178,6 +178,10 @@ de:
           incomplete: "Nettoeinlagen sind möglicherweise unvollständig: Eine Ein- oder Auszahlung konnte nicht bewertet werden."
           label: Nettoeinlagen
           legend: Diagrammreihen
+    net_worth_pace:
+      velocity: Tempo
+      momentum: Dynamik
+      per_month: "%{amount} / Monat"
     period_picker:
       aria_label: 'Zeitraum: %{period}'
   ds:

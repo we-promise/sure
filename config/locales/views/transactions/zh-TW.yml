@@ -10,7 +10,7 @@ zh-TW:
       new:
         cancel: 取消
         category_label: 分類
-        category_prompt: 選擇一個分類
+        category_prompt: 選擇分類
         date_label: 日期
         header_title: 編輯交易
         merchant_label: 商家
@@ -45,13 +45,13 @@ zh-TW:
       category_search_placeholder: 搜尋分類
       create_category: 建立「%{name}」
       create_category_error: 無法建立分類
-      create_as_subcategory: 新增為子分類…
-      choose_parent: 將「%{name}」建立於：
+      create_as_subcategory: 新增為子分類...
+      choose_parent: 將「%{name}」建立在以下分類之下：
       back_to_categories: 返回
       date: 日期
       description: 描述
       description_placeholder: 描述此筆交易
-      description_placeholder_optional: 留空以使用類別／商家名稱，或先選擇其中一項
+      description_placeholder_optional: 留白以使用分類／商家名稱，或先選擇其中一項
       expense: 支出
       income: 收入
       merchant_label: 商家
@@ -75,10 +75,10 @@ zh-TW:
     new:
       new_transaction: 新增交易
     transaction_category:
-      set_on_outflow: 分類屬於這筆轉帳的轉出端，只能在轉出端變更
+      set_on_outflow: 這筆轉帳的分類只能在轉出的那一筆交易上變更
     show:
-      category_set_on_hidden_outflow: 這是轉帳的轉入端。其分類屬於轉出端，位於您無法存取的帳戶中，只能在那裡變更。
-      category_set_on_outflow: 這是轉帳的轉入端。其分類屬於轉出端，只能在那裡變更，這樣預算才只會計算一次。
+      category_set_on_hidden_outflow: 這是轉帳的轉入方。分類要在轉出的那一筆交易上變更，但它在您無法存取的帳戶中。
+      category_set_on_outflow: 這是轉帳的轉入方。請到轉出的那一筆交易變更分類，這樣預算才只會計算一次。
       keep_both: 不要，兩筆都保留
       loan_payment: 貸款還款
       mark_recurring: 標記為定期交易
@@ -90,7 +90,7 @@ zh-TW:
       create_rule_title: 建立規則
       applied_to_title: 這筆交易支付的帳單
       applied_to_detail: '%{amount} 用於支付 %{date} 到期的帳單'
-      applied_to_unreviewed: 待檢視
+      applied_to_unreviewed: 需要檢查
       merge_duplicate: 好，合併
       potential_duplicate_description: 這筆待處理交易可能和下面那筆已入帳的交易是同一筆。若是如此，請合併這兩筆，以免重複計算。
       potential_duplicate_title: 偵測到可能重複的交易
@@ -131,9 +131,9 @@ zh-TW:
       settings: 設定
       tags_label: 標籤
       tab_transactions: 交易紀錄
-      tab_upcoming: 即將發生
+      tab_upcoming: 即將到來
       uncategorized: （未分類）
-      additional_details: 額外詳細資訊
+      additional_details: 額外詳細資料
       payee: 收款人
       description: 描述
       memo: 備註
@@ -141,11 +141,11 @@ zh-TW:
       payment_channel: 付款管道
       transaction_code: 交易代碼
       provider_extras: 供應商額外資訊
-      plaid_payment_meta_label: 付款中繼資料 · %{name}
+      plaid_payment_meta_label: 付款附加資訊 · %{name}
       plaid_counterparty_label: 交易對手 %{index}
       provider_extra_fields:
         by_order_of: 委託人
-        confidence_level: 信賴度
+        confidence_level: 可信度
         entity_id: 實體 ID
         logo_url: Logo 網址
         name: 名稱
@@ -170,7 +170,7 @@ zh-TW:
       dividend: 股息
       reinvestment: 股息再投資
       interest: 利息
-      fee: 費用
+      fee: 手續費
       transfer: 轉帳
       contribution: 投入
       withdrawal: 提領
@@ -185,8 +185,8 @@ zh-TW:
     split_parent_row:
       split_label: 拆分
     transfer_match:
-      auto_matched: 自動配對
-      auto_matched_short: 自動
+      auto_matched: 待確認配對
+      auto_matched_short: 待確認
       auto_matched_tooltip_html: '%{date} 在 %{account} 中的 %{amount}。點一下以檢視。'
       auto_matched_tooltip_hidden: 您無權檢視的帳戶中的一筆交易。
       confirm_match: 確認配對
@@ -212,22 +212,22 @@ zh-TW:
       one_time_income_tooltip: 一次性收入（不計入平均值）
       one_time_expense_tooltip: 一次性支出（不計入平均值）
       pending: 待處理
-      pending_tooltip: 待處理交易 - 入帳後可能會有變動
-      linked_with_provider: 已與 %{provider} 連結
+      pending_tooltip: 待處理交易，入帳後可能會有變動
+      linked_with_provider: 已透過 %{provider} 連結
       activity_type_tooltip: 投資活動類型
-      possible_duplicate: 重複？
+      possible_duplicate: 可能重複
       potential_duplicate_tooltip: 這筆可能和另一筆交易重複
       review_recommended: 待檢視
-      review_recommended_tooltip: 金額差距很大 - 建議檢視一下是不是重複的交易
+      review_recommended_tooltip: 金額差距很大，建議檢視一下是不是重複的交易
       scheduled: 已排程
       scheduled_tooltip: 日期在未來，在那之前不會影響您的餘額
       split: 拆分
       split_tooltip: 這筆交易已被拆分成多筆項目
       split_child_tooltip: 屬於某筆拆分交易的一部分
-      transfer_hint: 轉帳？
+      transfer_hint: 可能是轉帳
       transfer_hint_dismiss: 不是轉帳
       transfer_hint_tooltip: 另一個帳戶中有筆相符的交易，看起來像是這筆轉帳的另一端，點一下即可配對
-      view_merchant: 檢視商家
+      view_merchant: 查看商家
     merge_duplicate:
       success: 交易合併成功
       failure: 無法合併交易
@@ -235,7 +235,7 @@ zh-TW:
       success: 已保留為各自獨立的交易
       failure: 無法忽略重複交易的提示
     reconcile:
-      success: 已標記為%{status}
+      success: 已標記為「%{status}」
       failure: 無法更新對帳狀態
       unavailable: 此家庭未啟用對帳功能
       not_manual_account: 對帳狀態僅適用於手動輸入的帳戶（未與銀行同步）
@@ -248,14 +248,14 @@ zh-TW:
         cleared_tooltip: 已在對帳單上確認，但尚未完成對帳。點一下以標記為已對帳。
         reconciled_tooltip: 此對帳單期間已完成對帳。點一下以重設為未對帳。
     pending_duplicate_merge:
-      possible_duplicate: 重複？
-      possible_duplicate_short: 重複？
+      possible_duplicate: 可能重複
+      possible_duplicate_short: 可能重複
       review_recommended: 待檢視
-      review_recommended_short: 檢視
+      review_recommended_short: 待檢視
       confirm_title: 與已入帳的交易合併（%{posted_amount}）
       reject_title: 保留為各自獨立的交易
     summary:
-      total_transactions: 交易總數
+      total_transactions: 交易總筆數
       scheduled_count:
         one: 含 %{count} 筆已排程
         other: 含 %{count} 筆已排程
@@ -265,7 +265,7 @@ zh-TW:
       outflow: 流出
     header:
       edit_categories: 編輯分類
-      edit_imports: 編輯匯入
+      edit_imports: 管理匯入
       edit_merchants: 編輯商家
       edit_tags: 編輯標籤
       import: 匯入
@@ -279,7 +279,7 @@ zh-TW:
       edit_categories: 編輯分類
       edit_tags: 編輯標籤
       edit_merchants: 編輯商家
-      edit_imports: 編輯匯入
+      edit_imports: 管理匯入
       new_transaction: 新增交易
       categorize_button:
         one: 分類交易 (1)
@@ -322,7 +322,7 @@ zh-TW:
       drag_drop_subtitle: 直接上傳交易資料
       transaction: 交易
       transactions: 交易
-    toggle_recurring_section: 切換即將到來的定期交易顯示狀態
+    toggle_recurring_section: 顯示或隱藏即將到來的定期交易
     search:
       filters:
         balance_updates: 餘額
@@ -346,19 +346,19 @@ zh-TW:
       amount_label: 金額：
       security_label: 證券
       security_prompt: 選擇一檔證券...
-      security_custom: + 自行輸入代碼
-      security_not_listed_hint: 找不到您的證券嗎？請選擇清單最下方的「自行輸入代碼」。
+      security_custom: + 自行輸入代號
+      security_not_listed_hint: 找不到您的證券嗎？請選擇清單最下方的「自行輸入代號」。
       ticker_placeholder: AAPL
-      ticker_hint: 輸入股票或 ETF 的代碼（例如 AAPL、MSFT）
-      ticker_search_placeholder: 搜尋代碼...
-      ticker_search_hint: 可用代碼或公司名稱搜尋，也可以直接輸入自訂代碼
+      ticker_hint: 輸入股票或 ETF 的代號（例如 AAPL、MSFT）
+      ticker_search_placeholder: 搜尋代號...
+      ticker_search_hint: 可用代號或公司名稱搜尋，也可以直接輸入自訂代號
       price_mismatch_title: 價格可能不符
-      price_mismatch_message: 您輸入的價格（每股 %{entered_price}）和 %{ticker} 目前的市價（%{market_price}）差距很大。如果看起來不對，可能是選錯證券了，請改用「自行輸入代碼」指定正確的那一檔。
+      price_mismatch_message: 您輸入的價格（每股 %{entered_price}）和 %{ticker} 目前的市價（%{market_price}）差距很大。如果看起來不對，可能是選錯證券了，請改用「自行輸入代號」指定正確的那一檔。
       quantity_label: 數量（股數）
-      quantity_placeholder: 例如 20
+      quantity_placeholder: 例如：20
       quantity_hint: 交易的股數
       price_label: 每股價格
-      price_placeholder: 例如 52.15
+      price_placeholder: 例如：52.15
       price_hint: 每股價格（%{currency}）
       qty_or_price_hint: 數量與價格至少填一項，另一項會依交易金額（%{amount}）自動計算。
       trade_type_label: 交易類型
@@ -373,13 +373,13 @@ zh-TW:
       errors:
         not_investment_account: 只有投資帳戶中的交易才能轉換為證券交易
         already_converted: 這筆交易已經轉換過或已被排除
-        enter_ticker: 請輸入代碼
+        enter_ticker: 請輸入代號
         security_not_found: 所選的證券已不存在，請另外選擇一檔。
         select_security: 請選擇或輸入一檔證券
         enter_qty_or_price: 請輸入數量或每股價格其中一項，另一項會依交易金額自動計算。
         invalid_qty_or_price: 數量或價格無效，請輸入有效的正數。
         conversion_failed: 轉換交易失敗：%{error}
-        unexpected_error: 轉換過程中發生非預期的錯誤：%{error}
+        unexpected_error: 轉換過程中發生未預期的錯誤：%{error}
     searches:
       filters:
         balance_updates_filter:
@@ -422,9 +422,9 @@ zh-TW:
           without: 無附件
         ai_filter:
           current: AI
-          current_description: 分類仍是自動指定的那一個（AI 或貝氏）。
+          current_description: 目前的分類是自動指定的（由 AI 或貝氏分類器）。
           history: AI 紀錄
-          history_description: 曾經自動分類，但之後分類已被變更。
+          history_description: 曾經自動分類，後來分類被改過。
         type_filter:
           expense: 支出
           income: 收入
@@ -467,7 +467,7 @@ zh-TW:
       delete_failed: 附件刪除失敗。請再試一次，或聯絡技術支援。
       upload: 上傳
       no_attachments: 還沒有任何附件
-      select_up_to: 最多選擇 %{count} 個檔案（圖片或 PDF，每個最大 %{size}MB）• 已使用 %{used}／%{count}
+      select_up_to: 最多選擇 %{count} 個檔案（圖片或 PDF，每個最大 %{size}MB）• 已使用 %{used}/%{count}
       files:
         one: 檔案 (1)
         other: 檔案 (%{count})

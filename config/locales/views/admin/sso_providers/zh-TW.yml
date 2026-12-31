@@ -46,7 +46,7 @@ zh-TW:
         success: SSO 供應商更新成功。
       destroy:
         success: SSO 供應商刪除成功。
-        confirm: 確定要刪除這個供應商嗎？這個動作無法復原。
+        confirm: 確定要刪除這個供應商嗎？此操作無法復原。
       toggle:
         success_enabled: SSO 供應商啟用成功。
         success_disabled: SSO 供應商停用成功。
@@ -62,13 +62,13 @@ zh-TW:
         strategy_google_oauth2: Google OAuth2
         strategy_github: GitHub
         name_label: 名稱
-        name_placeholder: 例如 keycloak、authentik
+        name_placeholder: 例如：keycloak、authentik
         name_help: 唯一識別碼（僅限小寫字母、數字與底線）
         label_label: 按鈕文字
-        label_placeholder: 例如「使用 Keycloak 登入」
+        label_placeholder: 例如：使用 Keycloak 登入
         label_help: 顯示給使用者看的按鈕文字
         icon_label: 圖示（選填）
-        icon_placeholder: 例如 key、shield
+        icon_placeholder: 例如：key、shield
         icon_help: 登入按鈕要用的 Lucide 圖示名稱
         enabled_label: 啟用這個供應商
         enabled_help: 啟用後，使用者就能用這個供應商登入
@@ -77,15 +77,15 @@ zh-TW:
         issuer_help: OIDC 簽發者網址（會驗證 .well-known/openid-configuration）
         client_id_label: Client ID
         client_id_placeholder: your-client-id
-        client_id_help: 從您的識別供應商取得的 OAuth Client ID
+        client_id_help: 從您的身分供應商取得的 OAuth Client ID
         client_secret_label: Client Secret
         client_secret_placeholder_new: your-client-secret
         client_secret_placeholder_existing: ••••••••
         client_secret_help: OAuth Client Secret（在資料庫中加密儲存）
-        client_secret_help_existing: 留白即維持現有的 Secret
-        redirect_uri_label: 回呼 URL (Callback URL)
+        client_secret_help_existing: 留白即保留現有的 Client Secret
+        redirect_uri_label: 回呼網址 (Callback URL)
         redirect_uri_placeholder: https://yourdomain.com/auth/openid_connect/callback
-        redirect_uri_help: 請在您的識別供應商中設定這個網址
+        redirect_uri_help: 請在您的身分供應商中設定這個網址
         saml_sp_callback_url_label: SP 回呼網址 (ACS URL)
         saml_sp_callback_url_help: 請在您的 IdP 中把這個網址設為 Assertion Consumer Service URL
         copy_button: 複製
@@ -112,7 +112,7 @@ zh-TW:
         groups_help: 以逗號分隔的 IdP 群組名稱清單。使用 * 可比對所有群組。
         advanced_title: 進階 OIDC 設定
         scopes_label: 自訂 Scope
-        scopes_help: 以空白分隔的 OIDC scope 清單。留白則使用預設值 (openid email profile)。加上 groups 可取得群組宣告。
+        scopes_help: 以空格分隔的 OIDC scope 清單。留白則使用預設值 (openid email profile)。加上 groups 可取得群組宣告。
         prompt_label: 驗證提示 (Prompt)
         prompt_default: 預設（由 IdP 決定）
         prompt_login: 強制登入（重新驗證）
@@ -123,13 +123,13 @@ zh-TW:
         test_connection: 測試連線
         saml_configuration: SAML 設定
         idp_metadata_url: IdP Metadata 網址
-        idp_metadata_url_help: 您 IdP 的 SAML metadata 網址。填入後，其他 SAML 設定會自動帶入。
-        manual_saml_config: 手動設定（沒有使用 metadata 網址時）
-        manual_saml_help: 只有在您的 IdP 沒有提供 metadata 網址時，才需要使用這些設定。
+        idp_metadata_url_help: 您 IdP 的 SAML Metadata 網址。填入後，其他 SAML 設定會自動帶入。
+        manual_saml_config: 手動設定（沒有使用 Metadata 網址時）
+        manual_saml_help: 只有在您的 IdP 沒有提供 Metadata 網址時，才需要使用這些設定。
         idp_sso_url: IdP SSO 網址
         idp_slo_url: IdP SLO 網址（選填）
         idp_certificate: IdP 憑證
-        idp_certificate_help: PEM 格式的 X.509 憑證。若沒有使用 metadata 網址則為必填。
+        idp_certificate_help: PEM 格式的 X.509 憑證。若沒有使用 Metadata 網址則為必填。
         idp_cert_fingerprint: 憑證指紋（替代方案）
         name_id_format: NameID 格式
         name_id_email: 電子郵件地址（預設）

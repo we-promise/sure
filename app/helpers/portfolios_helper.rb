@@ -32,12 +32,14 @@ module PortfoliosHelper
   end
 
   # A sortable holdings column's header: a link to its next sort, with the
-  # direction's chevron on the active column.
+  # direction's chevron on the active column. Not loaded on hover, because it
+  # recomputes the whole page.
   def holdings_sort_header(label, key, active_sort:, active_dir:)
     active = active_sort == key
 
     link_to holdings_sort_link(key, active_sort: active_sort, active_dir: active_dir),
-            class: class_names("inline-flex items-center gap-1 hover:text-primary focus-ring rounded", "text-primary" => active) do
+            class: class_names("inline-flex items-center gap-1 hover:text-primary focus-ring rounded", "text-primary" => active),
+            data: { turbo_prefetch: false } do
       safe_join([ label, (icon(active_dir == "asc" ? "chevron-up" : "chevron-down", size: "xs") if active) ].compact)
     end
   end
