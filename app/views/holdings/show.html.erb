@@ -229,20 +229,18 @@
             </div>
           <% end %>
           <% if @can_switch_price_provider %>
-            <div class="flex items-center justify-between gap-2 p-3 border-b border-tertiary">
-              <div class="text-sm space-y-1">
-                <h4 class="text-primary"><%= t(".price_provider_label") %></h4>
-                <p class="text-secondary">
-                  <%= @price_provider_key ? t(".price_provider_description", provider: price_provider_name(@price_provider_key)) : t(".price_provider_none") %>
-                </p>
-              </div>
+            <%= render DS::SettingRow.new(
+                  label: t(".price_provider_label"),
+                  hint: @price_provider_key ? t(".price_provider_description", provider: price_provider_name(@price_provider_key)) : t(".price_provider_none"),
+                  class: "p-3 border-b border-tertiary"
+                ) do %>
               <%= render DS::Link.new(
                     text: t(".change_price_provider"),
                     variant: :secondary,
                     href: edit_holding_price_provider_path(@holding),
                     frame: :modal
                   ) %>
-            </div>
+            <% end %>
           <% end %>
           <% unless @holding.security.offline? %>
             <div id="<%= dom_id(@holding, :market_data_section) %>" class="flex items-center justify-between gap-2 p-3 border-b border-tertiary">
