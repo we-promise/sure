@@ -90,6 +90,47 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     assert_equal 3_000, account.reload.cash_balance
   end
 
+  test "defers an unlocked legacy Enable Banking total and keeps debt across bank limit omission" do
+    card, account = credit_card(available_credit: 10_000, credit_limit: 8_000)
+    provider = enable_banking_account(account, treat_balance_as_available_credit: true, credit_limit: 10_000)
+    provider.update!(current_balance: 7_000)
+
+    run_lock_migration
+    run_migration
+
+    assert_equal 8_000, card.reload.credit_limit
+    assert card.locked_attributes.key?("legacy_available_credit_unconfirmed")
+    assert_not card.locked?(:credit_limit)
+
+    EnableBankingAccount::Processor.new(provider).process
+    assert_equal 3_000, account.reload.cash_balance
+
+    provider.update!(credit_limit: nil, current_balance: 7_000)
+    EnableBankingAccount::Processor.new(provider).process
+
+    assert_equal 3_000, account.reload.cash_balance
+  end
+
+  test "does not backfill a stale available credit lock after a debt-mode write" do
+    card, account = credit_card(
+      available_credit: 7_000,
+      credit_limit: 10_000,
+      locked_attributes: { "available_credit" => 1.day.ago.iso8601 }
+    )
+    provider = enable_banking_account(account, treat_balance_as_available_credit: true, credit_limit: nil)
+    provider.update!(current_balance: 7_000)
+
+    run_lock_migration
+    run_migration
+
+    assert_equal 10_000, card.reload.credit_limit
+    assert card.locked_attributes.key?("legacy_available_credit_unconfirmed")
+    assert_not card.locked?(:credit_limit)
+
+    EnableBankingAccount::Processor.new(provider).process
+    assert_equal 3_000, account.reload.cash_balance
+  end
+
   test "leaves a debt-mode Lunch Flow card unchanged" do
     card, account = credit_card(available_credit: 7_000, locked_attributes: manual_available_lock)
     lunchflow_account(account, treat_balance_as_available_credit: false)
@@ -165,6 +206,7 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
         owner: @user,
         name: "Card #{SecureRandom.hex(3)}",
         balance: 3_000,
+        cash_balance: 3_000,
         currency: "USD",
         accountable_type: "CreditCard",
         accountable: card

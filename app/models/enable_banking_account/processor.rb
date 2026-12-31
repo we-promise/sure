@@ -181,11 +181,7 @@ class EnableBankingAccount::Processor
         # API-provided limit); available_credit stores remaining credit in the
         # default mode and must not be treated as a limit after a mode switch.
         provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
-        # Cards set up before the credit-limit field existed kept their total in
-        # available_credit. Only a manual total with no provider enrichment
-        # history is safe to read; provider-written available_credit is
-        # remaining credit from debt mode, so those values stay ambiguous.
-        credit_limit = provider_limit || legacy_available_credit_limit(card) || positive_credit_limit(card&.credit_limit)
+        credit_limit = provider_limit || trusted_credit_limit(card)
 
         unless card.present?
           capture_debug_log("CreditCard accountable missing for account", account)
@@ -240,27 +236,23 @@ class EnableBankingAccount::Processor
     # a provider-written available_credit is remaining credit from the default
     # mode (or was already promoted to credit_limit), so it must not be
     # promoted.
-    def legacy_available_credit_limit(card)
-      return nil if card.nil?
+    def trusted_credit_limit(card)
+      limit = positive_credit_limit(card&.credit_limit)
+      return nil unless limit
+      return limit unless legacy_available_credit_unconfirmed?(card)
+      return limit if card.data_enrichments.where(attribute_name: "credit_limit").exists?
+      return limit if fresh_manual_lock_time(card, :credit_limit)
 
-      available = positive_credit_limit(card.available_credit)
-      return nil unless available
-
-      available_locked_at = fresh_manual_lock_time(card, :available_credit)
-      return nil unless available_locked_at
-      return nil if card.data_enrichments.where(attribute_name: "credit_limit").exists?
-      return nil if card.data_enrichments.where(attribute_name: "available_credit").exists?
-
-      # A current locked Credit limit is either migrated legacy total or a
-      # post-upgrade explicit edit; it wins over a new Available credit edit.
-      return nil if fresh_manual_lock_time(card, :credit_limit)
-
-      available
+      nil
     end
 
-    # The lock must be as new as the row's last update: older provider writes
-    # could overwrite a locked field without clearing its lock. Manual edits
-    # lock every saved field together, so at least one lock sits at updated_at.
+    def legacy_available_credit_unconfirmed?(card)
+      card.locked_attributes&.key?("legacy_available_credit_unconfirmed") == true
+    end
+
+    # The lock must match the row's last manual save: manual edits lock every
+    # saved field together, so at least one lock sits at updated_at. Older
+    # provider writes could overwrite a locked field without clearing its lock.
     def fresh_manual_lock_time(card, attribute)
       return nil unless card.locked?(attribute)
       return nil unless manual_locks_current?(card)
@@ -272,7 +264,7 @@ class EnableBankingAccount::Processor
       return false if card.updated_at.nil?
 
       lock_times = (card.locked_attributes || {}).values.filter_map { |value| parse_manual_lock_time(value) }
-      lock_times.any? && lock_times.max >= card.updated_at - 1.second
+      lock_times.any? { |locked_at| locked_at <= card.updated_at && locked_at >= card.updated_at - 1.second }
     end
 
     def parse_manual_lock_time(value)

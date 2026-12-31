@@ -21,10 +21,9 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     AccountProvider.create!(account: @account, provider: @enable_banking_account)
   end
 
-  test "available credit mode uses a confirmed legacy manual total kept in available_credit" do
+  test "available credit mode does not promote an unmigrated available credit value" do
     cc_account = accounts(:credit_card)
-    # Cards set up before the credit_limit field existed kept the total here,
-    # with a manual edit lock and no provider enrichment history.
+    cc_account.update!(balance: 3_000, cash_balance: 3_000)
     cc_account.accountable.update!(
       available_credit: 10_000.00,
       credit_limit: nil,
@@ -39,23 +38,20 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     )
     EnableBankingAccount::Processor.new(@enable_banking_account).process
 
-    # 10,000 total less 7,000 remaining is 3,000 owed.
     assert_equal 3_000.0, cc_account.reload.cash_balance
-    assert_equal 10_000.0, cc_account.accountable.reload.credit_limit
-
-    @enable_banking_account.update!(current_balance: 6_000.00)
-    EnableBankingAccount::Processor.new(@enable_banking_account).process
-
-    # The first sync after upgrade follows the remaining credit down.
-    assert_equal 4_000.0, cc_account.reload.cash_balance
+    assert_nil cc_account.accountable.reload.credit_limit
   end
 
-  test "available credit mode preserves a legacy manual total over a display limit" do
+  test "available credit mode defers a display limit when legacy available credit is unconfirmed" do
     cc_account = accounts(:credit_card)
+    cc_account.update!(balance: 3_000, cash_balance: 3_000)
     cc_account.accountable.update!(
       available_credit: 10_000.00,
       credit_limit: 8_000.00,
-      locked_attributes: { "available_credit" => Time.current.iso8601 }
+      locked_attributes: {
+        "available_credit" => Time.current.iso8601,
+        "legacy_available_credit_unconfirmed" => Time.current.iso8601
+      }
     )
     relink_provider_to(cc_account)
 
@@ -69,6 +65,28 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
 
     # Old basis was 10,000 total less 7,000 remaining = 3,000 owed, not 1,000.
     assert_equal 3_000.0, cc_account.reload.cash_balance
+  end
+
+  test "available credit mode does not promote a new available credit edit as a legacy total" do
+    cc_account = accounts(:credit_card)
+    cc_account.update!(balance: 3_000, cash_balance: 3_000)
+    cc_account.accountable.update!(
+      available_credit: 7_000.00,
+      credit_limit: nil,
+      locked_attributes: { "available_credit" => Time.current.iso8601 }
+    )
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 7_000.00,
+      credit_limit: nil,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal 3_000.0, cc_account.reload.cash_balance
+    assert_nil cc_account.accountable.reload.credit_limit
   end
 
   test "available credit mode ignores a stale manual lock overwritten by a provider write" do
