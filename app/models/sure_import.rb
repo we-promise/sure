@@ -189,6 +189,7 @@ class SureImport < Import
     raise MaxRowCountExceededError if row_count_exceeded?
 
     validate_sure_preflight!
+    require_publisher_access!
 
     import!
 

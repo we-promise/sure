@@ -237,6 +237,23 @@ class Api::V1::ImportSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "import_session_conflict", JSON.parse(response.body)["error"]
   end
 
+  test "rejects resuming a session whose accounts belong to someone else" do
+    session = @family.import_sessions.create!(status: :failed)
+    session.attach_chunk!(sequence: 1, content: { type: "Tag", data: { id: "tag-1", name: "Weekly" } }.to_json,
+      filename: "chunk.ndjson", content_type: "application/x-ndjson")
+    account = accounts(:depository)
+    account.update!(owner: users(:family_member))
+    session.source_mappings.create!(family: @family, source_type: "Account", source_id: "acct-1", target: account)
+
+    assert_no_enqueued_jobs(only: ImportSessionJob) do
+      post publish_api_v1_import_session_url(session), headers: api_headers(@api_key)
+    end
+
+    assert_response :conflict
+    assert_equal "import_session_conflict", JSON.parse(response.body)["error"]
+    assert session.reload.failed?
+  end
+
   test "returns stable error when publish cannot enqueue" do
     session = build_import_session
     session.attach_chunk!(
@@ -252,7 +269,7 @@ class Api::V1::ImportSessionsControllerTest < ActionDispatch::IntegrationTest
       content_type: "application/x-ndjson"
     )
 
-    ImportSessionJob.stub(:perform_later, ->(_import_session) { raise StandardError, "redis://secret.local/0" }) do
+    ImportSessionJob.stub(:perform_later, ->(*) { raise StandardError, "redis://secret.local/0" }) do
       post publish_api_v1_import_session_url(session), headers: api_headers(@api_key)
     end
 

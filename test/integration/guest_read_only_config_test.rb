@@ -123,7 +123,7 @@ class GuestReadOnlyConfigTest < ActionDispatch::IntegrationTest
     )
     Import.any_instance.expects(:revert_later).never
 
-    put revert_import_path(import), as: :turbo_stream
+    put revert_import_path(import), as: :json
 
     assert_response :forbidden
   end

@@ -25,6 +25,15 @@ class Provider::QuestradeTest < ActiveSupport::TestCase
 
     assert_equal "rotated-456", provider.refresh_token, "rotated token should be surfaced for persistence"
   end
+
+  test "a redirected token exchange does not ask the user to re-authorize" do
+    Provider::Questrade.expects(:post).returns(OpenStruct.new(code: 307, body: ""))
+
+    error = assert_raises(Provider::Questrade::Error) { Provider::Questrade.new(refresh_token: "rt").send(:authenticate!) }
+
+    assert_not_kind_of Provider::Questrade::AuthenticationError, error
+  end
+
   # Security/correctness: the single-use token exchange must be serialized and
   # must spend the freshest persisted token (see provided.rb#synchronize_exchange).
   test "authenticate! spends the freshest token inside synchronize_exchange" do

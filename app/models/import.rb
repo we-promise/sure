@@ -174,6 +174,13 @@ class Import < ApplicationRecord
   validate :rows_to_skip_within_file_bounds
 
   has_many :rows, dependent: :destroy
+  # Who published the import, or asked to undo it, for the job that does so. Not saved.
+  attr_accessor :publisher_id
+  # What match_accounts_by_name found when the import was published, for the job.
+  # Encrypted, because it has account names in it and a failed job's arguments
+  # are logged. Not saved.
+  attr_accessor :encrypted_account_matches
+
   has_many :mappings, dependent: :destroy
   has_many :accounts, dependent: :destroy
   has_many :entries, dependent: :destroy
@@ -326,10 +333,11 @@ class Import < ApplicationRecord
   # not match it, and a failing enqueue must not release a newer attempt's claim.
   def publish_later(user:)
     token = SecureRandom.uuid
-    previous = claim_for_publish!(user, token)
+    previous, account_matches = claim_for_publish!(user, token)
 
     enqueued = begin
-      ImportJob.perform_later(self, publish_token: token)
+      account_matches &&= account_match_encryptor.encrypt_and_sign(account_matches)
+      ImportJob.perform_later(self, publish_token: token, publisher_id: user&.id, account_matches:)
     rescue StandardError => e
       release_publish_claim!(previous, token)
       raise EnqueueFailedError, e.message
@@ -345,7 +353,8 @@ class Import < ApplicationRecord
   # the publish lock wizard edits hold and the row lock a statement's
   # account change (PdfImport#assign_account!) and a reread take, so a
   # second publish finds it claimed and no edit writes after the claim.
-  # Returns the status and publisher it replaced, as read under the lock.
+  # Returns the status and publisher it replaced, as read under the lock, and
+  # what #match_accounts_by_name found for the job.
   def claim_for_publish!(user, token)
     with_publish_lock do
       prepare_publish_claim!
@@ -392,9 +401,10 @@ class Import < ApplicationRecord
       refusal = user && publish_refusal_for(user)
       raise PublishNotAllowedError.new(refusal) if refusal
 
+      account_matches = match_accounts_by_name(user)
       previous = { status: status, published_by_id: published_by_id }
       update!(status: :importing, published_by: user, reread_token: token, claim: "publish")
-      previous
+      [ previous, account_matches ]
     end
   end
 
@@ -420,6 +430,19 @@ class Import < ApplicationRecord
   # chunk changes only through its session (ImportSession#attach_chunk!).
   def changeable?
     (pending? || failed?) && import_session_id.nil?
+  end
+
+  # The IDs of the accounts the file's account names match, by name, for an
+  # import that matches them without saved mappings. The job is given them, so a
+  # share or name that changes while it waits can't send rows somewhere else.
+  # Subclasses that do this override it.
+  def match_accounts_by_name(user)
+    nil
+  end
+
+  # The same IDs in the job, by account name. Empty outside it.
+  def matched_account_ids
+    @matched_account_ids ||= encrypted_account_matches ? account_match_encryptor.decrypt_and_verify(encrypted_account_matches) : {}
   end
 
   # Whether publishing would change existing records even when the dry run
@@ -486,7 +509,10 @@ class Import < ApplicationRecord
     raise MaxRowCountExceededError if row_count_exceeded?
     raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
 
-    import!
+    transaction do
+      require_publisher_access!
+      import!
+    end
 
     family.sync_later
     EntryScheduledSyncJob.schedule_for_entries(entries)
@@ -506,12 +532,12 @@ class Import < ApplicationRecord
     end
   end
 
-  def revert_later
+  def revert_later(user: Current.user)
     raise "Import is not revertable" unless revertable?
 
     update! status: :reverting
 
-    RevertImportJob.perform_later(self)
+    RevertImportJob.perform_later(self, publisher_id: user&.id)
   end
 
   def presumed_lost?
@@ -540,6 +566,7 @@ class Import < ApplicationRecord
 
   def revert
     Import.transaction do
+      require_publisher_access!
       accounts.destroy_all
       # Split parts carry the import too (Entry#split! copies it), but may
       # only be destroyed through their parent, which takes them along.
@@ -622,10 +649,11 @@ class Import < ApplicationRecord
     update_column(:rows_count, rows.count)
   end
 
-  def sync_mappings
+  # user: whose view of the family's accounts the account names are matched in.
+  def sync_mappings(user: Current.user)
     transaction do
       mapping_steps.each do |mapping_class|
-        mappables_by_key = mapping_class.mappables_by_key(self)
+        mappables_by_key = mapping_class.mappables_by_key(self, user: user)
 
         updated_mappings = mappables_by_key.map do |key, mappable|
           mapping = mappings.find_or_initialize_by(key: key, import: self, type: mapping_class.name)
@@ -638,6 +666,52 @@ class Import < ApplicationRecord
         mappings.where(type: mapping_class.name).where.not(id: updated_mappings.map(&:id)).destroy_all
       end
     end
+  end
+
+  # Owns the accounts an import creates from the names in a file, so that the
+  # publisher's next import matches them. nil, for a job queued without a
+  # publisher, leaves the default owner; a publisher who left stops the import.
+  def publisher
+    return unless publisher_id
+
+    family.users.find_by(id: publisher_id, active: true) ||
+      raise(MappingError, "The person who published this import is no longer in the family.")
+  end
+
+  # The request checked this too, but access can be taken away while the job
+  # waits. Jobs queued without a publisher were only checked by the request.
+  def require_publisher_access!
+    return unless publisher_id
+
+    user = publisher
+    if user.guest? && (family_config? || creates_categories_or_tags?)
+      raise MappingError, "Guests can't add categories or tags, or change other family settings, with an import."
+    end
+    raise MappingError, "You no longer have write access to every account in this import." unless accounts_writable_by?(user)
+  end
+
+  # The accounts a name in the file may be matched to: a match, or a refusal
+  # because of one, would tell the user that an account they can't see exists.
+  # All of the family's when no user is given.
+  def matchable_accounts(user)
+    user ? family.accounts.accessible_by(user) : family.accounts
+  end
+
+  # Narrows sync_mappings' account matches for an import that can publish
+  # without a review step. A name is kept only when it matches exactly one
+  # account the user can see. A duplicate, hidden, or unknown name is left
+  # unassigned, so all three look the same and none creates an account.
+  def match_accounts_visible_to(user)
+    account_mappings = mappings.accounts.to_a
+    visible = family.accounts.accessible_by(user).where(name: account_mappings.map(&:key)).group_by(&:name)
+
+    account_mappings.each do |mapping|
+      matches = visible.fetch(mapping.key, [])
+      mapping.mappable = matches.one? ? matches.first : nil
+      mapping.create_when_empty = false
+      mapping.save(validate: false)
+    end
+    mappings.reset
   end
 
   def mapping_steps
@@ -718,15 +792,16 @@ class Import < ApplicationRecord
     mappings.creational.where(type: %w[Import::CategoryMapping Import::TagMapping]).where.not(key: [ nil, "" ]).exists?
   end
 
-  # Whether the user may write to every pre-existing account this import
-  # targets (its own account, account mappings) or has already written into
-  # (entries). Accounts the import created itself are excluded.
+  # Whether the user may write to every account this import targets (its own
+  # account, account mappings), has already written into (entries), or created.
+  # The ones it created may be private to whoever published it.
   def accounts_writable_by?(user)
     ids = [ account_id ]
     ids += mappings.accounts.where.not(mappable_id: nil).pluck(:mappable_id)
     ids += entries.distinct.pluck(:account_id)
     ids += preexisting_target_account_ids
-    ids = ids.compact.uniq - accounts.pluck(:id)
+    ids += accounts.pluck(:id)
+    ids = ids.compact.uniq
     return true if ids.empty?
     return false if user.nil?
 
@@ -862,6 +937,11 @@ class Import < ApplicationRecord
   end
 
   private
+    def account_match_encryptor
+      key = Rails.application.key_generator.generate_key("import_account_matches", 32)
+      ActiveSupport::MessageEncryptor.new(key, serializer: JSON)
+    end
+
     def settings_from_profile(profile)
       profile.settings
     end

@@ -14,14 +14,14 @@ zh-TW:
       outgoing_fee: 轉出手續費
       incoming_fee: 轉入手續費
       date: 日期
-      destination_amount: 目標金額
-      destination_amount_display: 目標金額：%{amount}
+      destination_amount: 轉入金額
+      destination_amount_display: 轉入金額：%{amount}
       exchange_rate_display: 匯率：%{rate}
       expense: 支出
       from: 從
       income: 收入
       select_account: 選擇帳戶
-      source_amount: 來源金額
+      source_amount: 轉出金額
       submit: 建立轉帳
       to: 至
       transfer: 轉帳
@@ -32,11 +32,11 @@ zh-TW:
       delete_subtitle: 這將會移除轉帳連結，但不會刪除其對應的原始交易紀錄。
       delete_title: 確定要移除轉帳嗎？
       details: 詳情
-      investment_contribution_subtitle: 在預算與報表中將這筆轉帳計為支出。若經紀或加密貨幣帳戶只是把這筆錢換成另一種幣別，請關閉此選項。
+      investment_contribution_subtitle: 在預算與報表中將這筆轉帳計為支出。若券商或加密貨幣帳戶只是把這筆錢換成另一種幣別，請關閉此選項。
       investment_contribution_title: 投資投入
-      mark_recurring: 標記為定期
-      mark_recurring_subtitle: 在「即將發生」動態與定期交易頁面中，以定期模式追蹤這筆轉帳。
-      mark_recurring_title: 把轉帳標記為定期
+      mark_recurring: 標記為定期轉帳
+      mark_recurring_subtitle: 把這筆轉帳當成定期轉帳追蹤，顯示在「即將到來」與定期交易頁面中。
+      mark_recurring_title: 標記為定期轉帳
       note_label: 備註
       note_placeholder: 為此筆轉帳新增備註
       overview: 概覽
@@ -48,8 +48,8 @@ zh-TW:
       transaction: 交易
       total: 總計
       bank_charges: 銀行費用
-      source_fee: 來源手續費
-      destination_fee: 目標手續費
+      source_fee: 轉出手續費
+      destination_fee: 轉入手續費
       category: 分類
       uncategorized: 未分類
     update:

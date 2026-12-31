@@ -69,6 +69,40 @@ class SureImportTest < ActiveSupport::TestCase
     assert_equal 1, dry_run[:transactions]
   end
 
+  test "restored accounts belong to the publisher and follow the family's sharing default" do
+    member = users(:family_member)
+
+    { "private" => false, "shared" => true }.each do |sharing, shared|
+      @family.update!(default_account_sharing: sharing)
+      @import = @family.imports.create!(type: "SureImport")
+      attach_ndjson({ type: "Account", data: { id: "#{sharing}-1", name: "Restored #{sharing}", balance: "1000", currency: "USD", accountable_type: "Depository" } }.to_json)
+
+      @import.publish_later(user: member)
+      perform_enqueued_jobs(only: ImportJob)
+
+      assert_equal "complete", @import.reload.status, @import.error
+      account = @import.accounts.sole
+      assert_equal member, account.owner
+      assert_equal shared, users(:family_admin).accessible_accounts.exists?(account.id)
+    end
+  end
+
+  test "a queued import changes nothing once its publisher is a guest or deactivated" do
+    member = users(:family_member)
+
+    [ { role: "guest" }, { active: false } ].each do |change|
+      @import = @family.imports.create!(type: "SureImport")
+      attach_ndjson({ type: "Tag", data: { id: "tag-1", name: "Queued tag", color: "#222222" } }.to_json)
+      @import.publish_later(user: member)
+      original = member.attributes.slice("role", "active")
+      member.update_columns(change)
+
+      assert_no_difference("Tag.count") { perform_enqueued_jobs(only: ImportJob) }
+      assert @import.reload.failed?
+      member.update_columns(original)
+    end
+  end
+
   test "publishable? is false when attached file has no supported records" do
     ndjson = { type: "UnknownType", data: {} }.to_json
     attach_ndjson(ndjson)
@@ -603,7 +637,8 @@ class SureImportTest < ActiveSupport::TestCase
     end
 
     assert_equal "importing", @import.status
-    assert_equal [ @import, { publish_token: @import.reread_token } ], enqueued_jobs.last[:args].then { |args| ActiveJob::Arguments.deserialize(args) }
+    assert_equal [ @import, { publish_token: @import.reread_token, publisher_id: users(:family_admin).id, account_matches: nil } ],
+      enqueued_jobs.last[:args].then { |args| ActiveJob::Arguments.deserialize(args) }
   end
 
   test "publish_later raises custom error when preflight passes but import is not publishable" do

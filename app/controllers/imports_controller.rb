@@ -8,7 +8,6 @@ class ImportsController < ApplicationController
   before_action :require_statement_import_permission!, only: %i[update publish destroy revert apply_template cancel reread]
   before_action :require_writable_import_accounts!, only: %i[publish revert destroy reread]
   before_action :reject_guest_family_config_import!, except: %i[index new show summary]
-  before_action :require_guest_writable_created_accounts!, only: %i[revert destroy]
   before_action :reject_guest_new_categories_or_tags!, only: :publish
   # A statement import's account can move until its data lands (PdfImport#reassignable?).
   around_action :lock_changeable_import, only: %i[update apply_template], unless: -> { @import.is_a?(PdfImport) }
@@ -68,6 +67,8 @@ class ImportsController < ApplicationController
     redirect_to import_path(@import), alert: t("imports.publish_busy")
   rescue Import::InvalidRowDataError => error
     redirect_to import_clean_path(@import, view: "errors"), alert: error.message
+  rescue Import::MappingError => error
+    redirect_to import_path(@import), alert: error.message
   end
 
   # Statement imports only: what became of each extracted transaction. Without it
@@ -240,19 +241,6 @@ class ImportsController < ApplicationController
       require_non_guest! if Import::FAMILY_CONFIG_TYPES.include?(type)
     end
 
-    # Reverting or deleting an import also destroys the accounts it created,
-    # which require_writable_import_accounts! leaves out. Guests are read-only
-    # by design, so they may only do that to accounts they can write.
-    def require_guest_writable_created_accounts!
-      return unless Current.user.guest?
-
-      created_ids = @import.accounts.pluck(:id)
-      writable_ids = Current.family.accounts.writable_by(Current.user).where(id: created_ids).pluck(:id)
-      return if (created_ids - writable_ids).empty?
-
-      deny_import_change(t("accounts.not_authorized"), fallback: imports_path)
-    end
-
     # Categories and tags are family-wide configuration, so a guest's import
     # must map every category and tag to an existing one (or leave it empty).
     def reject_guest_new_categories_or_tags!
@@ -262,11 +250,11 @@ class ImportsController < ApplicationController
     end
 
     def deny_import_change(alert, fallback:)
-      respond_to do |format|
-        format.html { redirect_back_or_to fallback, alert: alert }
-        format.turbo_stream { head :forbidden }
-        format.json { head :forbidden }
-        format.any { head :forbidden }
+      # Turbo's forms accept HTML too, but list their own format first.
+      if request.format.html? || request.accepts.include?(Mime[:html])
+        redirect_back_or_to fallback, alert: alert
+      else
+        head :forbidden
       end
     end
 
@@ -284,7 +272,7 @@ class ImportsController < ApplicationController
     def require_writable_import_accounts!
       return if @import.accounts_writable_by?(Current.user)
 
-      redirect_back_or_to import_path(@import), alert: t("accounts.not_authorized")
+      deny_import_change(t("accounts.not_authorized"), fallback: import_path(@import))
     end
 
     def create_pdf_import(file)
