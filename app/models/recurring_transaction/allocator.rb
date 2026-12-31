@@ -29,6 +29,9 @@ class RecurringTransaction
     # The person rejected the entry for this series after the matcher read its
     # rejections.
     class RejectedPairError < StandardError; end
+    # A historical cycle stopped being eligible while the matcher held its
+    # candidates: the series was paused or its saved start date moved past it.
+    class UnsettleableOccurrenceError < StandardError; end
 
     # Postgres keeps single-key and two-key advisory locks in separate spaces,
     # so this cannot collide with the single-key family locks the jobs take.
@@ -113,7 +116,7 @@ class RecurringTransaction
     # categorize: true applies the bill's category to the entry. It is opt-in
     # because only the caller knows whether its user may annotate the transaction.
     def allocate!(amount: nil, entry: nil, paid_on: nil, source: nil, cap_at_remaining: false, categorize: false)
-      occurrence.with_lock do
+      with_series_and_occurrence_lock do
         with_entry_lock(entry) do
           allocated, source_amount, source_currency = resolve_amounts(amount, entry)
           guard_entry_capacity!(entry, source_amount) if entry
@@ -155,7 +158,7 @@ class RecurringTransaction
     # recorded like a dismissed suggestion, so the next match run does not link
     # it again. The matcher's own releases leave it false.
     def unallocate!(allocation, reject: false)
-      occurrence.with_lock do
+      with_series_and_occurrence_lock do
         with_entry_lock(allocation.entry) do
           record_rejection!(allocation.entry) if reject
           allocation.destroy!
@@ -164,10 +167,27 @@ class RecurringTransaction
       end
     end
 
+    # Used by matcher cleanup: only remove if the allocation is still the
+    # auto-matched row we loaded. A user may have confirmed it in the meantime.
+    def unallocate_if_auto_matched!(allocation)
+      with_series_and_occurrence_lock do
+        with_entry_lock(allocation.entry) do
+          current = RecurringAllocation.find_by(id: allocation.id)
+          return unless current&.from_auto_matched? && current.allocation_confirmed?
+          return unless current.recurring_occurrence_id == occurrence.id
+
+          current.destroy!
+          refresh_close_state!
+        end
+      end
+    end
+
     # The Matcher's write path: confirmed at the exact tier, suggested at the
     # high tier. Suggestions never move close state.
     def allocate_matched!(entry:, state:, confidence:, signals:)
-      occurrence.with_lock do
+      with_series_and_occurrence_lock do
+        raise UnsettleableOccurrenceError unless historical_occurrence_settleable?
+
         with_entry_lock(entry) do
           # The matcher reads rejections before it takes these locks; an Unlink
           # or "Not this one" committed since then takes the same entry lock,
@@ -219,7 +239,7 @@ class RecurringTransaction
     # categorize: true for a caller whose user may annotate the transaction; a
     # read-only account share links a payment without editing it.
     def confirm_suggestion!(allocation, categorize: false)
-      occurrence.with_lock do
+      with_series_and_occurrence_lock do
         with_entry_lock(allocation.entry) do
           freeze_expected_amount!
           # Only the move from suggested to confirmed makes a payment: a replayed
@@ -236,7 +256,7 @@ class RecurringTransaction
     # replaced its original (a provider reposting it): the replacement is the
     # payment now, so it takes the bill's category the original would have.
     def categorize_reattached!(allocation)
-      occurrence.with_lock do
+      with_series_and_occurrence_lock do
         # The caller's copy may predate a confirmation, so the state is read
         # again under the lock.
         allocation.reload
@@ -250,7 +270,7 @@ class RecurringTransaction
 
     # Records the (series, entry) pair so the matcher never proposes it again.
     def reject_suggestion!(allocation)
-      occurrence.with_lock do
+      with_series_and_occurrence_lock do
         with_entry_lock(allocation.entry) do
           record_rejection!(allocation.entry)
           allocation.destroy!
@@ -262,7 +282,7 @@ class RecurringTransaction
     # never auto-reopens. A backdated settlement carries its real payment date
     # into the history instead of defaulting to today.
     def mark_paid!(paid_on: nil)
-      occurrence.with_lock do
+      with_series_and_occurrence_lock do
         freeze_expected_amount!
         remaining = occurrence.remaining_amount
 
@@ -295,9 +315,34 @@ class RecurringTransaction
     end
 
     private
+      # Re-read the lifecycle and saved cutoff under the occurrence lock so a
+      # pause or start-date edit that commits while the matcher is in flight
+      # cannot settle a generated historical cycle.
+      def historical_occurrence_settleable?
+        return true unless occurrence.historical?
+
+        series = RecurringTransaction.lock.select(:id, :status, :started_on)
+                                     .find_by(id: occurrence.recurring_transaction_id)
+        return false unless series&.active?
+        return false if series.started_on.present? && occurrence.due_on < series.started_on
+
+        true
+      end
+
+      # Lock order: series then occurrence, matching import replay. This prevents
+      # deadlock when a session replay updates series then occurrence while a
+      # manual/matcher allocation locks occurrence then series.
+      def with_series_and_occurrence_lock
+        RecurringTransaction.transaction do
+          RecurringTransaction.lock.where(id: occurrence.recurring_transaction_id).pluck(:id)
+          occurrence.lock!
+          yield
+        end
+      end
+
       # Serializes every write touching this entry, whichever occurrence it
       # targets. Always taken inside the occurrence row lock, so the ordering is
-      # occurrence then entry and no pair can deadlock.
+      # occurrence then series then entry and no pair can deadlock.
       def with_entry_lock(entry)
         return yield if entry.nil?
 
@@ -500,6 +545,14 @@ class RecurringTransaction
         [ entry_total - already, 0 ].max
       end
 
+      # Don't learn name/amount hints from entries on accounts not visible to all
+      # active family members; those hints are stored on the series and would leak.
+      def entry_account_shareable_for_learning?(series, entry)
+        return false if entry.nil?
+
+        occurrence.family.accounts.accessible_by_all_active_members.where(id: entry.account_id).exists?
+      end
+
       # Two transparent things a manual attach can teach the matcher, both
       # stored in the series' user-visible matcher_hints:
       #
@@ -514,6 +567,8 @@ class RecurringTransaction
       def learn_from_manual_attach!(allocation)
         series = occurrence.recurring_transaction
         entry = allocation.entry
+        return unless entry_account_shareable_for_learning?(series, entry)
+
         hints = series.matcher_hints.deep_dup
 
         if series.merchant_id.blank? && series.name.present?

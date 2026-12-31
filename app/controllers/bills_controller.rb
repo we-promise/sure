@@ -164,7 +164,11 @@ class BillsController < ApplicationController
     # bill costs no more than its summary, and the aggregates behind the chart
     # and the per-year totals run only once it is scrolled to.
     if params[:display] == "history"
-      @history = @series.recurring_occurrences.closed.order(due_on: :desc).limit(12).includes(allocations: :entry)
+      # The last 12 cycles, including backdated open months. Historical rows
+      # are past cycles the user can still link a payment to; closed rows are
+      # the settled history this list has always shown.
+      @history = @series.recurring_occurrences.history.order(due_on: :desc).limit(12).includes(allocations: :entry)
+      preload_allocation_sums(@history)
       @upcoming = @series.schedule.occurrences_between(Date.current + 1, Date.current + 400).first(3)
       @analytics = paid_analytics
       load_deep_extras
@@ -182,6 +186,8 @@ class BillsController < ApplicationController
         @series.current_occurrence
       end
 
+    preload_allocation_sums([ @current_occurrence ].compact)
+
     # A pending suggestion is the one thing that changes what the drawer
     # should offer, so it is worth the one query.
     @drawer_suggestion = @current_occurrence&.allocations&.suggested&.first
@@ -192,7 +198,8 @@ class BillsController < ApplicationController
     # are required: a paid row with none has nothing to unlink or review.
     @latest_paid_occurrence = @series.recurring_occurrences
                                      .paid
-                                     .where(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
+                                     .where(id: visible_confirmed_allocations.select(:recurring_occurrence_id))
+                                     .includes(allocations: :entry)
                                      .order(due_on: :desc)
                                      .first
 
@@ -239,7 +246,7 @@ class BillsController < ApplicationController
     # estimate, so reading it here would report averages of estimates beside the
     # per-year totals, which are sums of real payments.
     def paid_analytics
-      paid_amounts = RecurringAllocation.confirmed
+      paid_amounts = visible_confirmed_allocations
                                         .joins(:recurring_occurrence)
                                         .where(recurring_occurrences: {
                                                  recurring_transaction_id: @series.id,
@@ -284,14 +291,50 @@ class BillsController < ApplicationController
         { year: year.to_date.year, total: Money.new(total, @series.currency), average: Money.new(total / count, @series.currency) }
       end.sort_by { |row| -row[:year] }.first(4)
 
-      last_allocation = confirmed.where.not(entry_id: nil).includes(entry: :account).order(paid_on: :desc, created_at: :desc).first
-      @last_account = last_allocation&.entry&.account
+      # Pick the latest payment before filtering its account: if the newest
+      # payment is on an account this viewer cannot read, omit the account
+      # rather than naming an older visible one as the latest.
+      last_allocation = RecurringAllocation.confirmed
+                                           .joins(:recurring_occurrence)
+                                           .where(recurring_occurrences: { recurring_transaction_id: @series.id })
+                                           .where.not(entry_id: nil)
+                                           .includes(entry: :account)
+                                           .order(paid_on: :desc, created_at: :desc)
+                                           .first
+      @last_account = last_allocation&.entry&.account if last_allocation && Current.accessible_entry?(last_allocation.entry)
     end
 
     def confirmed_allocations
-      RecurringAllocation.confirmed
+      visible_confirmed_allocations
         .joins(:recurring_occurrence)
         .where(recurring_occurrences: { recurring_transaction_id: @series.id })
+    end
+
+    # A linked entry the viewer cannot read must not leak its payment amount or
+    # date through totals and analytics. Manual payments have no entry and
+    # stay visible. If an occurrence has any hidden payment, exclude it fully
+    # to avoid leaking hidden amounts through visible remainders.
+    def visible_confirmed_allocations
+      account_ids = Current.accessible_account_ids.to_a
+      hidden_occurrence_ids = hidden_allocation_occurrence_ids(account_ids)
+
+      visible = RecurringAllocation.confirmed.left_joins(:entry)
+      visible = if account_ids.empty?
+        visible.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?)", "user_created")
+      else
+        visible.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
+      end
+      visible.where.not(recurring_occurrence_id: hidden_occurrence_ids)
+    end
+
+    def hidden_allocation_occurrence_ids(account_ids)
+      scope = RecurringAllocation.confirmed.left_joins(:entry)
+      scope = if account_ids.empty?
+        scope.where("recurring_allocations.entry_id IS NOT NULL OR recurring_allocations.source != ?", "user_created")
+      else
+        scope.where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", account_ids, "user_created")
+      end
+      scope.select(:recurring_occurrence_id)
     end
 
     # The management table: every series of every type and status, filterable
@@ -442,7 +485,7 @@ class BillsController < ApplicationController
       materialize_for_calendar(@grid_end) if @grid_end > today + 89
 
       occurrences = Current.family.recurring_occurrences
-                           .where(recurring_transaction_id: payable_series_ids)
+                           .where(recurring_transaction_id: payable_series_ids, historical: false)
                            .due_between(@grid_start, @grid_end)
                            .includes(recurring_transaction: { merchant: { logo_attachment: :blob } })
                            .to_a
@@ -465,11 +508,9 @@ class BillsController < ApplicationController
     end
 
     def ytd_paid_total
-      RecurringAllocation.confirmed
-                         .joins(:recurring_occurrence)
-                         .where(recurring_occurrences: { recurring_transaction_id: @series.id })
-                         .where("recurring_allocations.paid_on >= ?", Date.current.beginning_of_year)
-                         .sum(:allocated_amount)
+      confirmed_allocations
+        .where("recurring_allocations.paid_on >= ?", Date.current.beginning_of_year)
+        .sum(:allocated_amount)
     end
 
     # Open occurrences through the horizon plus everything closed this
@@ -491,6 +532,9 @@ class BillsController < ApplicationController
       # snoozed date, the one index lists them by.
       Current.family.recurring_occurrences
              .where(recurring_transaction_id: payable_series_ids)
+             # Backdated cycles stay out of the worklist and current-cycle
+             # figures even when they have been paid.
+             .where(historical: false)
              .where("#{RecurringOccurrence::EFFECTIVE_DUE_ON_SQL} >= ? OR status = 'scheduled'", Date.current.beginning_of_month)
              .where("due_on <= ?", Date.current + 90)
              .includes(recurring_transaction: [ { merchant: { logo_attachment: :blob } }, :recurring_price_changes, :recurrence_rules ])
@@ -498,7 +542,7 @@ class BillsController < ApplicationController
     end
 
     def preload_allocation_sums(occurrences)
-      sums = RecurringAllocation.confirmed
+      sums = visible_confirmed_allocations
                                 .where(recurring_occurrence_id: occurrences.map(&:id))
                                 .group(:recurring_occurrence_id)
                                 .sum(:allocated_amount)

@@ -272,6 +272,7 @@ class ImportSession < ApplicationRecord
     # A property and its cost tag can arrive in different chunks, so the links
     # are restored again once every tag is in.
     chunks.each { |import| import.link_property_cost_tags!(import_session: self) }
+    generate_upcoming_recurring_series!
 
     update!(status: :complete, summary: aggregate_chunk_summaries, error_details: {})
     enqueue_family_sync
@@ -289,6 +290,12 @@ class ImportSession < ApplicationRecord
   def aggregate_chunk_summaries
     imports.reload.each_with_object({}) do |import, totals|
       merge_summary!(totals, import.summary || {})
+    end
+  end
+
+  def generate_upcoming_recurring_series!
+    family.recurring_transactions.active.find_each do |series|
+      RecurringTransaction::OccurrenceGenerator.new(series).generate!
     end
   end
 

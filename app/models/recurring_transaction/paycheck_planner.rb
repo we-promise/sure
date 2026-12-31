@@ -128,7 +128,7 @@ class RecurringTransaction
       def upcoming_income_occurrences
         @upcoming_income_occurrences ||=
           family.recurring_occurrences
-                .open_status
+                .current_open
                 .joins(:recurring_transaction)
                 .where(recurring_transactions: { status: :active, bill_type: :income, manual: true })
                 .merge(RecurringTransaction.accessible_by(user))
@@ -253,7 +253,7 @@ class RecurringTransaction
         debt_accounts = Account.where(family_id: family.id, accountable_type: %w[CreditCard Loan]).select(:id)
 
         family.recurring_occurrences
-              .open_status
+              .current_open
               .joins(:recurring_transaction)
               .where(recurring_transactions: { status: :active })
               .where("recurring_transactions.amount > 0")
@@ -311,11 +311,34 @@ class RecurringTransaction
       # query each. Same grouped-sum-into-the-cache pattern the bills tools and
       # BudgetCategory#bills_reservation already use.
       def preload_confirmed_sums(occurrences)
-        sums = RecurringAllocation.confirmed
+        sums = visible_confirmed_allocations
                                   .where(recurring_occurrence_id: occurrences.map(&:id))
                                   .group(:recurring_occurrence_id)
                                   .sum(:allocated_amount)
         occurrences.each { |occurrence| occurrence.cached_confirmed_allocated = sums.fetch(occurrence.id, 0) }
+      end
+
+      def visible_confirmed_allocations
+        account_ids = Account.accessible_by(user).where(family_id: family.id).pluck(:id)
+        hidden_occurrence_ids = hidden_allocation_occurrence_ids(account_ids)
+
+        visible = RecurringAllocation.confirmed.left_joins(:entry)
+        visible = if account_ids.empty?
+          visible.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?)", "user_created")
+        else
+          visible.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
+        end
+        visible.where.not(recurring_occurrence_id: hidden_occurrence_ids)
+      end
+
+      def hidden_allocation_occurrence_ids(account_ids)
+        scope = RecurringAllocation.confirmed.left_joins(:entry)
+        scope = if account_ids.empty?
+          scope.where("recurring_allocations.entry_id IS NOT NULL OR recurring_allocations.source != ?", "user_created")
+        else
+          scope.where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", account_ids, "user_created")
+        end
+        scope.select(:recurring_occurrence_id)
       end
 
       def to_family_currency(money)

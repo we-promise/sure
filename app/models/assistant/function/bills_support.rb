@@ -113,6 +113,7 @@ module Assistant::Function::BillsSupport
       # Read once, derive locally: resolved_expected_amount is unmemoized and
       # can cost two queries per call under the `last` amount strategy.
       expected = occurrence.resolved_expected_amount
+      preload_allocation_sums([ occurrence ]) unless occurrence.instance_variable_defined?(:@cached_confirmed_allocated)
       paid = occurrence.confirmed_allocated
 
       # Nobody is paying a bill that isn't active, so its leftover reports the
@@ -124,14 +125,17 @@ module Assistant::Function::BillsSupport
         occurrence.derived_state.to_s
       end
 
+      remaining = occurrence.paid? ? 0 : [ expected - paid, 0 ].max
+      has_hidden = occurrence.has_hidden_allocations?(accessible_account_ids: accessible_account_ids.to_a)
+
       {
         due_on: occurrence.due_on.iso8601,
         effective_due_on: occurrence.effective_due_on.iso8601,
         state: state,
         expected: Money.new(expected, occurrence.currency).format,
-        paid: Money.new(paid, occurrence.currency).format,
-        remaining: Money.new([ expected - paid, 0 ].max, occurrence.currency).format,
-        partially_paid: occurrence.scheduled? && paid.positive? && paid < expected
+        paid: (Money.new(paid, occurrence.currency).format unless has_hidden),
+        remaining: (Money.new(remaining, occurrence.currency).format unless has_hidden),
+        partially_paid: (occurrence.scheduled? && paid.positive? && paid < expected unless has_hidden)
       }
     end
 
@@ -141,24 +145,70 @@ module Assistant::Function::BillsSupport
       { id: account.id, name: account.name }
     end
 
+    def accessible_entry?(entry)
+      return false if entry.nil?
+
+      accessible_account_ids.include?(entry.account_id)
+    end
+
+    def accessible_account_ids
+      @accessible_account_ids ||= Account.accessible_by(user).where(family_id: family.id).pluck(:id).to_set
+    end
+
     # One grouped SUM for the given occurrences, injected through the same
     # cache the list views use, so serialization issues no per-row queries.
     def preload_allocation_sums(occurrences)
       rows = occurrences.compact
       return if rows.empty?
 
-      sums = RecurringAllocation.confirmed
-                                .where(recurring_occurrence_id: rows.map(&:id))
+      ids = rows.map(&:id)
+      sums = visible_confirmed_allocations
+                                .where(recurring_occurrence_id: ids)
                                 .group(:recurring_occurrence_id)
                                 .sum(:allocated_amount)
 
-      rows.each { |occurrence| occurrence.cached_confirmed_allocated = sums[occurrence.id] || 0 }
+      hidden_ids = hidden_allocation_occurrence_ids(accessible_account_ids.to_a)
+                     .where(recurring_occurrence_id: ids)
+                     .pluck(:recurring_occurrence_id)
+                     .to_set
+
+      rows.each do |occurrence|
+        occurrence.cached_confirmed_allocated = sums[occurrence.id] || 0
+        occurrence.cached_has_hidden_allocations = hidden_ids.include?(occurrence.id)
+      end
+    end
+
+    # Payment-derived amounts and dates on entries the caller cannot read are
+    # withheld from tools, even when the bill itself is visible family-wide.
+    # If an occurrence has any hidden payment, exclude the whole occurrence from
+    # totals to avoid leaking hidden amounts through visible remainders.
+    def visible_confirmed_allocations
+      account_ids = accessible_account_ids.to_a
+      hidden_occurrence_ids = hidden_allocation_occurrence_ids(account_ids)
+
+      visible = RecurringAllocation.confirmed.left_joins(:entry)
+      visible = if account_ids.empty?
+        visible.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?)", "user_created")
+      else
+        visible.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
+      end
+      visible.where.not(recurring_occurrence_id: hidden_occurrence_ids)
+    end
+
+    def hidden_allocation_occurrence_ids(account_ids)
+      scope = RecurringAllocation.confirmed.left_joins(:entry)
+      scope = if account_ids.empty?
+        scope.where("recurring_allocations.entry_id IS NOT NULL OR recurring_allocations.source != ?", "user_created")
+      else
+        scope.where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", account_ids, "user_created")
+      end
+      scope.select(:recurring_occurrence_id)
     end
 
     # current_occurrence resolved from the preloaded association instead of
     # the model's per-series queries (100 series would mean 100 queries).
     def current_occurrence_from_loaded(series)
-      occurrences = series.recurring_occurrences
+      occurrences = series.recurring_occurrences.reject(&:historical?)
       occurrences.select(&:scheduled?).min_by(&:due_on) ||
         occurrences.max_by(&:due_on)
     end

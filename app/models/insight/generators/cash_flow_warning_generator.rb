@@ -163,7 +163,7 @@ class Insight::Generators::CashFlowWarningGenerator < Insight::Generator
 
     def projected_occurrences
       family.recurring_occurrences
-        .open_status
+        .current_open
         .joins(:recurring_transaction)
         .where(recurring_transactions: { status: :active, destination_account_id: nil })
         .merge(shared_recurring_transactions)
@@ -175,7 +175,7 @@ class Insight::Generators::CashFlowWarningGenerator < Insight::Generator
     # occurrence.
     def load_occurrences(scope)
       scope.includes(:recurring_transaction).to_a.tap do |occurrences|
-        RecurringOccurrence.preload_confirmed_allocated(occurrences)
+        RecurringOccurrence.preload_confirmed_allocated(occurrences, account_ids: shared_account_ids)
       end
     end
 

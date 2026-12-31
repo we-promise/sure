@@ -164,7 +164,7 @@ class Insight::Generators::BillNotCoveredGeneratorTest < ActiveSupport::TestCase
   test "only what is still owed on a partly paid bill counts" do
     rent = scheduled("Rent", 1460, 7.days.from_now)
     RecurringAllocation.create!(
-      recurring_occurrence: rent, state: :confirmed, source: :user_confirmed,
+      recurring_occurrence: rent, state: :confirmed, source: :user_created,
       allocated_amount: 500, currency: "USD", paid_on: Date.current
     )
 

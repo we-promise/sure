@@ -9,7 +9,7 @@ class Current < ActiveSupport::CurrentAttributes
 
   delegate :family, to: :user, allow_nil: true
 
-  resets { @accessible_accounts = @finance_accounts = nil }
+  resets { @accessible_accounts = @finance_accounts = @accessible_account_ids = nil }
 
   def user
     impersonated_user || session&.user
@@ -34,6 +34,17 @@ class Current < ActiveSupport::CurrentAttributes
   def accessible_entries
     return family&.entries unless user
     family.entries.joins(:account).merge(Account.accessible_by(user))
+  end
+
+  def accessible_account_ids
+    @accessible_account_ids ||= begin
+      scope = user ? user.accessible_accounts : family&.accounts
+      scope ? scope.pluck(:id).to_set : Set.new
+    end
+  end
+
+  def accessible_entry?(entry)
+    entry.present? && accessible_account_ids.include?(entry.account_id)
   end
 
   # Entries the user may annotate (notes, category, merchant, tags): owned

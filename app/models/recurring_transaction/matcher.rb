@@ -75,7 +75,10 @@ class RecurringTransaction
     end
 
     # Live mode: exact tier auto-links, high tier lands in the review queue.
+    # Historical rows are deliberately left alone; they are backdated cycles
+    # and only the backfill pass or a manual link touches them.
     def run!
+      reconcile_historical_visibility!
       reconcile_reference_allocations!
       written = apply(collect_candidates, suggest: true)
       close_reference_settled!
@@ -84,10 +87,16 @@ class RecurringTransaction
 
     # Backfill mode: only unambiguous exact-tier matches are written, as
     # confirmed history. Historical suggestions would bury the review queue.
+    # Historical rows are eligible here so a backdated bill can pick up the
+    # payments it already had.
     def run_backfill!
-      reconcile_reference_allocations!
-      written = apply(collect_candidates(include_closed_window: true), suggest: false)
-      close_reference_settled!
+      reconcile_historical_visibility!
+      reconcile_reference_allocations!(include_historical: true)
+      written = apply(
+        collect_candidates(include_closed_window: true, include_historical: true),
+        suggest: false
+      )
+      close_reference_settled!(include_historical: true)
       written
     end
 
@@ -126,7 +135,13 @@ class RecurringTransaction
           .where.not(id: RecurringAllocation.where.not(entry_id: nil).select(:entry_id))
           # A transaction the person rejected for this bill stays off it here too.
           .where.not(id: RecurringMatchRejection.where(recurring_transaction_id: series.id).select(:entry_id))
-          .then { |scope| series.account_id.present? ? scope.where(account_id: series.account_id) : scope }
+          .then do |scope|
+            if series.account_id.present?
+              scope.where(account_id: series.account_id)
+            else
+              scope.where(account_id: universally_accessible_account_ids.to_a)
+            end
+          end
           .includes(entryable: :merchant)
           .find { |entry| repair_identity?(series, entry) }
 
@@ -149,7 +164,7 @@ class RecurringTransaction
 
     def explain(occurrence, entry)
       series = occurrence.recurring_transaction
-      return nil unless identity_matches?(series, entry)
+      return nil unless identity_matches?(series, entry, require_universal: false)
       return nil unless within_window?(occurrence, entry) || matched_reference(series, entry)
 
       confidence, signals = score(occurrence, series, entry)
@@ -161,6 +176,25 @@ class RecurringTransaction
     end
 
     private
+      # A worker from before the universal account gate could auto-match a
+      # private entry to an accountless bill's historical cycle. Release those
+      # automatic links when this matcher next runs; user-made links stay.
+      def reconcile_historical_visibility!
+        RecurringAllocation.confirmed
+                           .where(source: "auto_matched")
+                           .where.not(entry_id: nil)
+                           .joins(recurring_occurrence: :recurring_transaction)
+                           .where(recurring_occurrences: { family_id: family.id, historical: true },
+                                  recurring_transactions: { account_id: nil })
+                           .includes(:entry, recurring_occurrence: :recurring_transaction)
+                           .find_each do |allocation|
+          entry = allocation.entry
+          next if entry.nil? || universally_accessible_account?(entry.account_id)
+
+          Allocator.new(allocation.recurring_occurrence).unallocate_if_auto_matched!(allocation)
+        end
+      end
+
       # A confirmed allocation the matcher wrote itself is never reconsidered as
       # a candidate, so allocations that predate a bill's reference are
       # reconciled against it here, in one pass over what the matcher wrote:
@@ -177,16 +211,18 @@ class RecurringTransaction
       # kinds of allocation can need either step, and only those are loaded: on a
       # reference-only bill, carrying a reference signal, or whose note names a
       # bill's reference. A family without a bank reference skips the scan.
-      def reconcile_reference_allocations!
+      def reconcile_reference_allocations!(include_historical: false)
         return unless reference_bills?
 
         rehomes = []
-        reconcilable_allocations.find_each do |allocation|
+        reconcilable_allocations(include_historical: include_historical).find_each do |allocation|
           series = allocation.recurring_occurrence.recurring_transaction
           entry = allocation.entry
           next unless series.active? && entry
 
           current = allocation.recurring_occurrence
+          next if !include_historical && current.historical?
+
           if contradicted_allocation?(series, entry)
             Allocator.new(current).unallocate!(allocation) if releasable_cycle?(current, series)
           elsif allocation.match_signals.to_h["reference"].present? && matched_reference(series, entry)
@@ -197,7 +233,7 @@ class RecurringTransaction
         # Oldest payment first, each against the cycles as the moves before it
         # left them, so a backlog fills in order instead of piling onto one cycle.
         rehomes.sort_by { |_, _, entry| [ entry.date, entry.id ] }.each do |allocation, series, entry|
-          rehome_reference_allocation!(allocation, series, entry)
+          rehome_reference_allocation!(allocation, series, entry, include_historical: include_historical)
         rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
           # The target cycle already holds this entry; leave the allocation where it is.
           next
@@ -214,12 +250,13 @@ class RecurringTransaction
       # note names some bill's reference (released from a bill it does not
       # belong to). The note test is a coarse SQL prefilter; the exact decision
       # stays in contradicted_allocation?.
-      def reconcilable_allocations
+      def reconcilable_allocations(include_historical: false)
         base = RecurringAllocation.confirmed
                                   .where(source: "auto_matched")
                                   .where.not(entry_id: nil)
                                   .joins(recurring_occurrence: :recurring_transaction)
                                   .where(recurring_occurrences: { family_id: family.id })
+        base = base.where(recurring_occurrences: { historical: false }) unless include_historical
 
         relevant = base.where("recurring_transactions.matcher_hints->>'reference_only' = 'true'")
                        .or(base.where("recurring_allocations.match_signals->>'reference' IS NOT NULL"))
@@ -242,11 +279,14 @@ class RecurringTransaction
         needles.map { |needle| "%#{Entry.sanitize_sql_like(needle).gsub(/\s+/, '%')}%" }
       end
 
-      def rehome_reference_allocation!(allocation, series, entry)
+      def rehome_reference_allocation!(allocation, series, entry, include_historical: false)
         current = allocation.recurring_occurrence
-        target = target_cycle(series, entry)
+        target = target_cycle(series, entry, include_historical: include_historical)
         return if target.nil? || target.id == current.id
         return unless rehome_target?(target, current, entry)
+        return if target.historical? && !current.historical?
+        return if target.historical? && series.started_on.present? && target.due_on < series.started_on
+        return if target.historical? && !series.active?
 
         move_allocation!(allocation, current, target, entry)
       end
@@ -294,8 +334,17 @@ class RecurringTransaction
       # The reference decides which bill, not which month: of a bill's cycles the
       # payment goes to the oldest open one whose window covers it, and only when
       # none does, to the nearest by due date.
-      def target_cycle(series, entry)
-        pick_cycle(series.recurring_occurrences.reload.select { |occurrence| occurrence.scheduled? || occurrence.paid? }, entry)
+      def target_cycle(series, entry, include_historical: false)
+        cycles = series.recurring_occurrences.reload.select do |occurrence|
+          next false unless occurrence.scheduled? || occurrence.paid?
+          next false unless include_historical || !occurrence.historical?
+          next false if occurrence.historical? && series.started_on.present? && occurrence.due_on < series.started_on
+          next false if occurrence.historical? && !series.active?
+
+          true
+        end
+
+        pick_cycle(cycles, entry)
       end
 
       # An open cycle a late payment can still be for: the entry is inside its
@@ -308,7 +357,11 @@ class RecurringTransaction
 
       def pick_cycle(cycles, entry)
         open_in_window = cycles.select { |occurrence| claimable_open?(occurrence, entry) }
-        return open_in_window.min_by(&:effective_due_on) if open_in_window.any?
+        if open_in_window.any?
+          non_historical = open_in_window.reject(&:historical?)
+          candidates = non_historical.any? ? non_historical : open_in_window
+          return candidates.min_by(&:effective_due_on)
+        end
 
         cycles.min_by { |occurrence| [ cycle_distance(occurrence, entry), occurrence.paid? ? 1 : 0 ] }
       end
@@ -321,11 +374,18 @@ class RecurringTransaction
       # it amounted to (Allocator#close_worthy?), but that rule only runs when an
       # allocation is written. Allocations linked before it existed, or a cycle
       # reopened since, are closed here so a rerun reconciles them.
-      def close_reference_settled!
+      def close_reference_settled!(include_historical: false)
         unsettled = RecurringAllocation.confirmed
                                        .where.not("match_signals ->> 'reference' IS NULL")
                                        .select(:recurring_occurrence_id)
-        family.recurring_occurrences.open_status.where(id: unsettled).find_each do |occurrence|
+        scope = if include_historical
+          family.recurring_occurrences.open_status
+                .joins(:recurring_transaction)
+                .where("recurring_occurrences.historical = FALSE OR recurring_transactions.status = ?", "active")
+        else
+          family.recurring_occurrences.current_open
+        end
+        scope.where(id: unsettled).find_each do |occurrence|
           Allocator.new(occurrence).refresh_close_state!
         end
       end
@@ -428,6 +488,9 @@ class RecurringTransaction
       rescue Allocator::RejectedPairError
         # Rejected (Unlink or "Not this one") while this run was underway.
         false
+      rescue Allocator::UnsettleableOccurrenceError
+        # Paused or excluded by a cutoff edit while this run was underway.
+        false
       rescue ActiveRecord::RecordNotUnique
         # Already allocated (a previous run wrote it); nothing to do.
         true
@@ -440,8 +503,9 @@ class RecurringTransaction
       # The hard filters depend on the series and the entry, not the individual
       # occurrence, so they are asked once per series rather than once per cycle
       # the bill has ever had.
-      def collect_candidates(include_closed_window: false)
-        occurrences = open_occurrences + paid_reference_occurrences(include_closed_window)
+      def collect_candidates(include_closed_window: false, include_historical: false)
+        occurrences = open_occurrences(include_historical: include_historical) +
+                      paid_reference_occurrences(include_closed_window, include_historical: include_historical)
         return [] if occurrences.empty?
 
         rejected = rejected_pairs
@@ -514,13 +578,15 @@ class RecurringTransaction
       # superseded twin of an active one and would only make every payment look
       # ambiguous. Paused and inactive series keep theirs, so a late payment
       # still reaches a paused bill's overdue leftover.
-      def open_occurrences
-        family.recurring_occurrences
-              .open_status
-              .joins(:recurring_transaction)
-              .where.not(recurring_transactions: { status: "ended" })
-              .includes(recurring_transaction: :recurrence_rules)
-              .to_a
+      def open_occurrences(include_historical: false)
+        scope = include_historical ? family.recurring_occurrences.open_status : family.recurring_occurrences.current_open
+        scope = scope.joins(:recurring_transaction)
+                     .where.not(recurring_transactions: { status: "ended" })
+        if include_historical
+          scope = scope.where("recurring_occurrences.historical = FALSE OR recurring_transactions.status = ?", "active")
+        end
+
+        scope.includes(recurring_transaction: :recurrence_rules).to_a
       end
 
       # Settled cycles of bills that carry a bank reference stay candidates for
@@ -528,13 +594,14 @@ class RecurringTransaction
       # run only sees payments from the last REFERENCE_LOOKBACK_DAYS, so a cycle
       # can only be the nearest one for them if it is at most one cadence older
       # than that; backfill takes all history.
-      def paid_reference_occurrences(include_closed_window)
+      def paid_reference_occurrences(include_closed_window, include_historical: false)
         scope = family.recurring_occurrences
                       .paid
                       .joins(:recurring_transaction)
                       .merge(RecurringTransaction.active)
                       .where.not("recurring_transactions.matcher_hints->>'bank_reference' IS NULL")
-                      .includes(recurring_transaction: :recurrence_rules)
+        scope = scope.where(historical: false) unless include_historical
+        scope = scope.includes(recurring_transaction: :recurrence_rules)
         return scope.to_a if include_closed_window
 
         scope.where("recurring_occurrences.due_on >= ?", (REFERENCE_LOOKBACK_DAYS + MAX_CYCLE_DAYS).days.ago.to_date).select do |occurrence|
@@ -577,7 +644,9 @@ class RecurringTransaction
           REFERENCE_LOOKBACK_DAYS.days.ago.to_date
         end
 
-        source_account_ids = occurrences.map(&:recurring_transaction).select(&:transfer?).map(&:account_id).uniq
+        source_account_ids = occurrences.map(&:recurring_transaction).select(&:transfer?).flat_map do |series|
+          series.account_id.present? ? series.account_id : universally_accessible_account_ids.to_a
+        end.uniq
         preload_transfer_destinations(source_account_ids, [ window_min, reference_floor ].min..[ window_max, Date.current ].max)
 
         candidates_scope = family.entries
@@ -660,9 +729,10 @@ class RecurringTransaction
 
       # The occurrence's date window, snooze-aware and clamped so adjacent
       # occurrences of one series can never both claim the same entry: each
-      # side caps at just under half the cycle length. Overdue occurrences
-      # additionally stay matchable to today -- a late payment is exactly the
-      # case the overdue workflow exists for.
+      # side caps at just under half the cycle length. The current overdue
+      # occurrence additionally stays matchable to today -- a late payment is
+      # exactly the case the overdue workflow exists for. Historical rows keep
+      # the clamped window so a backdated cycle cannot steal a current payment.
       def window_for(occurrence)
         @windows ||= {}
         @windows[occurrence.id] ||= begin
@@ -675,7 +745,9 @@ class RecurringTransaction
 
           window_start = occurrence.effective_due_on - early
           window_end = occurrence.effective_due_on + late
-          window_end = [ window_end, Date.current ].max if occurrence.derived_state == :overdue
+          if occurrence.derived_state == :overdue
+            window_end = [ window_end, Date.current ].max
+          end
 
           window_start..window_end
         end
@@ -693,11 +765,12 @@ class RecurringTransaction
         # of the other sign, or a transfer leg of an ordinary bill, is never it.
         return false if series.amount.positive? != entry.amount.positive?
         return false if !series.transfer? && entry.entryable.transfer?
+        return false if series.account_id.blank? && !universally_accessible_account?(entry.account_id)
 
         # A transfer leg's name is generic ("Transfer", a bank reference), so
         # the account pair is the identity here too, as in identity_matches?.
         return reference_only_identity?(series, entry) if reference_only?(series)
-        return transfer_destination(entry) == series.destination_account_id if series.transfer?
+        return transfer_identity?(series, entry) if series.transfer?
         return true if reference_identity?(series, entry)
 
         if series.merchant_id.present? && entry.entryable.merchant_id.present?
@@ -720,15 +793,23 @@ class RecurringTransaction
       # transfer is identified by its account pair instead: the entry must be
       # the outflow of a transfer into the series' destination account. Any
       # other series never matches a transfer leg.
-      def identity_matches?(series, entry)
+      def identity_matches?(series, entry, require_universal: true)
         return false unless entry.currency == series.currency
         return false if series.account_id.present? && entry.account_id != series.account_id
+        # An accountless series is family-wide, so it may only draw from
+        # accounts every active member can see; a hidden member's account must
+        # not leak into its history through a match. Manual suggestion views
+        # have already scoped candidates to the current user's accounts, so
+        # they opt out and keep showing the user's own accounts.
+        if require_universal && series.account_id.blank? && !universally_accessible_account?(entry.account_id)
+          return false
+        end
 
         expense_series = series.amount.positive?
         return false if expense_series != entry.amount.positive?
 
-        return reference_only_identity?(series, entry) if reference_only?(series)
-        return transfer_destination(entry) == series.destination_account_id if series.transfer?
+        return reference_only_identity?(series, entry, require_universal: require_universal) if reference_only?(series)
+        return transfer_identity?(series, entry, require_universal: require_universal) if series.transfer?
         return false if entry.entryable.transfer?
         return true if reference_identity?(series, entry)
 
@@ -762,14 +843,39 @@ class RecurringTransaction
 
       # A recurring transfer additionally keeps its account pair; for every other
       # series name and merchant are not compared at all.
-      def reference_only_identity?(series, entry)
+      def reference_only_identity?(series, entry, require_universal: true)
         if series.transfer?
-          return false unless transfer_destination(entry) == series.destination_account_id
+          return false unless transfer_identity?(series, entry, require_universal: require_universal)
         elsif entry.entryable.transfer?
           return false
         end
 
         matched_reference(series, entry).present?
+      end
+
+      # The outflow leg must pay into the series' destination. An accountless
+      # transfer has no source account to pin it to, so both legs must be
+      # visible to every active family member.
+      def transfer_identity?(series, entry, require_universal: true)
+        destination_id = transfer_destination(entry)
+        return false unless destination_id == series.destination_account_id
+        return true if series.account_id.present? || !require_universal
+
+        universally_accessible_account?(entry.account_id) &&
+          universally_accessible_account?(destination_id)
+      end
+
+      def universally_accessible_account?(account_id)
+        return false if account_id.blank?
+
+        universally_accessible_account_ids.include?(account_id)
+      end
+
+      def universally_accessible_account_ids
+        @universally_accessible_account_ids ||= Account.accessible_by_all_active_members
+                                                       .where(family_id: family.id)
+                                                       .pluck(:id)
+                                                       .to_set
       end
 
       def known_names(series)

@@ -4573,6 +4573,20 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "round-trips started_on and historical occurrence flag" do
+    records = bills_ndjson_records
+    records.find { |r| r[:type] == "RecurringTransaction" }[:data][:started_on] = "2026-05-01"
+    records.find { |r| r[:type] == "RecurringOccurrence" }[:data][:historical] = true
+
+    Family::DataImporter.new(@family, build_ndjson(records)).import!
+
+    series = @family.recurring_transactions.find_by!(name: "Rent")
+    occurrence = series.recurring_occurrences.find_by!(original_due_on: Date.new(2026, 6, 9))
+
+    assert_equal Date.new(2026, 5, 1), series.started_on
+    assert_equal true, occurrence.historical
+  end
+
   # Session imports arrive in chunks, each processed by a fresh importer. The
   # occurrence map used to live in memory, so an allocation whose occurrence
   # landed in an earlier chunk was silently skipped.

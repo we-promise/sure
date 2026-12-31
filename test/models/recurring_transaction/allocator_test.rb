@@ -898,6 +898,38 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert_nil entry.transaction.reload.category
   end
 
+  test "a paused historical series is not auto-settled" do
+    occurrence = free_occurrence
+    occurrence.update_columns(historical: true, expected_amount: 2000, status: "scheduled")
+    @rent.update!(status: "paused")
+
+    entry = entry_for(2000)
+    assert_raises RecurringTransaction::Allocator::UnsettleableOccurrenceError do
+      RecurringTransaction::Allocator.new(occurrence).allocate_matched!(
+        entry: entry, state: "confirmed", confidence: 1.0, signals: { amount: 1.0, name: 1.0 }
+      )
+    end
+
+    assert_empty occurrence.allocations.reload
+    assert_equal "scheduled", occurrence.reload.status
+  end
+
+  test "a historical cycle before started_on is not auto-settled" do
+    occurrence = free_occurrence
+    occurrence.update_columns(historical: true, expected_amount: 2000, status: "scheduled")
+    @rent.update_column(:started_on, occurrence.due_on + 1.day)
+
+    entry = entry_for(2000)
+    assert_raises RecurringTransaction::Allocator::UnsettleableOccurrenceError do
+      RecurringTransaction::Allocator.new(occurrence).allocate_matched!(
+        entry: entry, state: "confirmed", confidence: 1.0, signals: { amount: 1.0, name: 1.0 }
+      )
+    end
+
+    assert_empty occurrence.allocations.reload
+    assert_equal "scheduled", occurrence.reload.status
+  end
+
   private
 
     def foreign_entry(amount:, currency:)

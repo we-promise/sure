@@ -451,6 +451,428 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_includes recurring.errors[:base], "Either merchant or name must be present"
   end
 
+  test "creating a bill with started_on enqueues the history backfill" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Backdated", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true, started_on: 2.months.ago.to_date
+    )
+
+    assert_operator series.recurring_occurrences.count, :>, 0, "the create after_commit ran"
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id, Date.current ])
+  end
+
+  test "started_on cannot be later than the next due date" do
+    recurring = build_recurring(started_on: 2.months.from_now.to_date)
+
+    assert_not recurring.valid?
+    assert_includes recurring.errors[:started_on], "cannot be later than the next due date"
+  end
+
+  test "a persisted edit also cannot start after the next due date" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Dated", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current + 5,
+      status: "active", manual: true
+    )
+
+    series.started_on = Date.current + 10
+    assert_not series.valid?
+    assert_includes series.errors[:started_on], "cannot be later than the next due date"
+  end
+
+  test "started_on validates against the new schedule during a frequency edit" do
+    travel_to Date.new(2026, 11, 10) do
+      series = @family.recurring_transactions.create!(
+        account: @account, name: "Dated", amount: 80, currency: "USD",
+        expected_day_of_month: 5, anchor_date: Date.new(2026, 11, 5),
+        last_occurrence_date: Date.new(2026, 10, 5), next_expected_date: Date.new(2026, 11, 5),
+        status: "active", manual: true
+      )
+      series.expected_day_of_month = 25
+      series.started_on = Date.new(2026, 11, 20)
+
+      assert series.valid?, series.errors.full_messages.to_sentence
+      series.save!
+
+      # The old overdue November 5 row is kept by regeneration. A later rename
+      # must not revalidate the unchanged start date against it.
+      series.name = "Renamed"
+      assert series.valid?, series.errors.full_messages.to_sentence
+    end
+  end
+
+  test "a later status change does not revalidate an unchanged start date after a frequency edit" do
+    travel_to Date.new(2026, 11, 10) do
+      series = @family.recurring_transactions.create!(
+        account: @account, name: "Dated", amount: 80, currency: "USD",
+        expected_day_of_month: 5, anchor_date: Date.new(2026, 11, 5),
+        last_occurrence_date: Date.new(2026, 10, 5), next_expected_date: Date.new(2026, 11, 5),
+        status: "active", manual: true
+      )
+      series.expected_day_of_month = 25
+      series.started_on = Date.new(2026, 11, 20)
+      series.save!
+
+      series.status = "paused"
+      assert series.valid?, series.errors.full_messages.to_sentence
+    end
+  end
+
+  test "a failed history enqueue does not abort the start-date update" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Queued", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true
+    )
+    BackfillRecurringHistoryJob.stubs(:perform_later).raises(StandardError, "queue down")
+
+    assert_nothing_raised { series.update!(started_on: 2.months.ago.to_date) }
+  end
+
+  test "an import activation does not reconstruct history before its rules land" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Imported paused", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "paused", manual: true
+    )
+    series.update_column(:started_on, 2.months.ago.to_date)
+    series.skip_started_on_backfill = true
+    series.expects(:reconstruct_history!).never
+
+    series.update!(status: "active")
+  end
+
+  test "resuming a paused bill with a start date queues its history reconstruction" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Resumed", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "paused", manual: true
+    )
+    series.update_column(:started_on, 2.months.ago.to_date)
+
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id, Date.current ]) do
+      series.update!(status: "active")
+    end
+  end
+
+  test "resuming a paused declared bill rebuilds its history when the queue is down" do
+    past_payments("CITY WATER", 3)
+    series = declare_bill("CITY WATER", run_history: false)
+    series.update!(status: "paused")
+    perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
+    assert_equal 0, confirmed_allocations_for(series), "a paused bill gets no history"
+
+    BackfillRecurringHistoryJob.stubs(:perform_later).raises(StandardError, "queue down")
+    assert_nothing_raised { series.update!(status: "active") }
+
+    assert_equal 3, confirmed_allocations_for(series),
+      "the inline fallback rebuilds the history the pause skipped"
+  end
+
+  test "clearing started_on on an active bill keeps non-historical arrears" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Active arrears", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true, started_on: 2.months.ago.to_date
+    )
+    arrears = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 4.months.ago.to_date, due_on: 4.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: false
+    )
+    generated_history = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+
+    assert_nothing_raised { series.update!(started_on: nil) }
+
+    assert RecurringOccurrence.exists?(arrears.id), "genuine non-historical arrears must survive clearing started_on"
+    assert_not RecurringOccurrence.exists?(generated_history.id), "generated historical rows should still be trimmed"
+  end
+
+  test "stale started_on job after clear does not invent past debt" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Stale clear job", amount: 80, currency: "USD",
+      expected_day_of_month: 15, anchor_date: 6.months.ago.to_date,
+      last_occurrence_date: Date.current, next_expected_date: Date.current.next_month,
+      status: "active", manual: true, started_on: 2.months.ago.to_date
+    )
+    arrear = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 5.months.ago.to_date, due_on: 5.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: false
+    )
+
+    series.update_column(:started_on, nil)
+    BackfillRecurringHistoryJob.perform_now(series.id, Date.current, prune: false)
+
+    assert RecurringOccurrence.exists?(arrear.id), "genuine arrear must survive stale replay"
+    invented = series.recurring_occurrences.where("original_due_on < ?", series.current_cycle_start || Date.current)
+                                           .where.not(id: arrear.id)
+    assert_empty invented, "stale started_on job must not generate ordinary past debt after clear"
+  end
+
+  test "clearing the start date on a paused bill only trims history when the queue is down" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Paused rent", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "paused", manual: true, started_on: 2.months.ago.to_date
+    )
+    unpaid = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 4.months.ago.to_date, due_on: 4.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: false
+    )
+    old_history = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+
+    BackfillRecurringHistoryJob.stubs(:perform_later).raises(StandardError, "queue down")
+    assert_nothing_raised { series.update!(started_on: nil) }
+
+    assert RecurringOccurrence.exists?(unpaid.id),
+      "a non-historical unpaid cycle is prior debt, not generated history"
+    assert_not RecurringOccurrence.exists?(old_history.id),
+      "unallocated open history is still trimmed"
+  end
+
+  test "moving started_on forward releases stale auto-matched historical links" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Trimmed water", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true, started_on: 4.months.ago.to_date
+    )
+    occurrence = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true, expected_amount: 80
+    )
+    entry = @account.entries.create!(
+      date: occurrence.due_on, amount: 80, currency: "USD", name: "Trimmed water",
+      entryable: Transaction.new
+    )
+    occurrence.allocations.create!(
+      entry: entry,
+      allocated_amount: 80,
+      source_amount: 80,
+      source_currency: "USD",
+      currency: "USD",
+      paid_on: entry.date,
+      state: "confirmed",
+      source: "auto_matched",
+      match_confidence: 1.0,
+      match_signals: {}
+    )
+
+    perform_enqueued_jobs only: BackfillRecurringHistoryJob do
+      series.update!(started_on: 2.months.ago.to_date)
+    end
+
+    assert_nil RecurringAllocation.find_by(recurring_occurrence_id: occurrence.id)
+    assert_not RecurringOccurrence.exists?(occurrence.id)
+  end
+
+  test "resuming an inactive bill with a start date queues its history reconstruction" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Resumed inactive", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "inactive", manual: true
+    )
+    series.update_column(:started_on, 2.months.ago.to_date)
+
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id, Date.current ]) do
+      series.update!(status: "active")
+    end
+  end
+
+  test "clearing or negating end_after_count returns validation errors instead of raising" do
+    travel_to Date.new(2026, 11, 10) do
+      series = @family.recurring_transactions.create!(
+        account: @account, name: "Installment", amount: 80, currency: "USD",
+        bill_type: "installment", end_mode: "after_count", end_after_count: 6,
+        anchor_date: Date.new(2026, 11, 15), expected_day_of_month: 15,
+        last_occurrence_date: Date.new(2026, 10, 15), next_expected_date: Date.new(2026, 11, 15),
+        status: "active", manual: true, started_on: Date.new(2026, 11, 15)
+      )
+
+      series.end_after_count = nil
+      assert_nothing_raised { series.valid? }
+      assert series.errors.key?(:end_after_count)
+
+      series.end_after_count = -1
+      assert_nothing_raised { series.valid? }
+      assert series.errors.key?(:end_after_count)
+    end
+  end
+
+  test "started_on validates against replacement rules only during a frequency edit" do
+    travel_to Date.new(2026, 11, 10) do
+      series = @family.recurring_transactions.create!(
+        account: @account, name: "Weekly", amount: 80, currency: "USD",
+        expected_day_of_month: 9, anchor_date: Date.new(2026, 11, 9),
+        last_occurrence_date: Date.new(2026, 11, 9), next_expected_date: Date.new(2026, 11, 16),
+        status: "active", manual: true
+      )
+      series.recurrence_rules.create!(frequency: "weekly", interval: 1, weekday: 1, position: 0)
+      series.reload
+
+      RecurringTransaction::FrequencyPreset.apply(series, preset: "monthly", day_of_month: 25)
+      series.started_on = Date.new(2026, 11, 20)
+
+      assert series.valid?, series.errors.full_messages.to_sentence
+      series.save!
+    end
+  end
+
+  test "a failed history enqueue reconciles the start date in the request" do
+    past_payments("CITY WATER", 3)
+    series = @family.recurring_transactions.create!(
+      name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+      expected_day_of_month: 9, anchor_date: Date.current.next_month.change(day: 9),
+      last_occurrence_date: Date.current, next_expected_date: Date.current.next_month.change(day: 9),
+      status: "active", manual: true
+    )
+    BackfillRecurringHistoryJob.stubs(:perform_later).raises(StandardError, "queue down")
+
+    assert_nothing_raised { series.update!(started_on: 4.months.ago.to_date) }
+
+    assert_operator confirmed_allocations_for(series), :>, 0,
+      "the history runs in the request when it cannot be queued"
+  end
+
+  test "a stale next expected date does not reject a persisted start date" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Dated", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.new(2020, 1, 1),
+      status: "active", manual: true
+    )
+    series.recurring_occurrences.delete_all
+    series.started_on = 3.months.ago.to_date
+
+    assert series.valid?, series.errors.full_messages.to_sentence
+  end
+
+  test "reconstruct history reloads started_on after another edit" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Reloaded", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true
+    )
+    stale = RecurringTransaction.find(series.id)
+    series.update_column(:started_on, 2.years.ago.to_date)
+
+    assert stale.reconstruct_history!
+    assert series.recurring_occurrences.where(historical: true).exists?,
+      "the job must use the latest start date, not the one loaded before the lock"
+  end
+
+  test "started_on cannot precede an installment plan's anchor" do
+    recurring = build_recurring(
+      bill_type: "installment",
+      end_mode: "after_count",
+      end_after_count: 6,
+      anchor_date: 1.month.from_now.to_date,
+      started_on: 1.year.ago.to_date
+    )
+
+    assert_not recurring.valid?
+    assert_includes recurring.errors[:started_on], "cannot be earlier than the first occurrence of this plan"
+  end
+
+  test "current occurrence ignores historical cycles" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Rent", amount: 100, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true
+    )
+    current = series.recurring_occurrences.order(:due_on).first
+    series.recurring_occurrences.create!(
+      family: @family, original_due_on: 2.months.ago.to_date, due_on: 2.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+
+    assert_equal current, series.current_occurrence
+    assert_equal current, series.next_open_occurrence
+
+    series.recurring_occurrences.load
+    assert_equal current, series.next_open_occurrence
+  end
+
+  test "current occurrence does not fall back to an old historical cycle" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Rent", amount: 100, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true
+    )
+    series.recurring_occurrences.delete_all
+    series.recurring_occurrences.create!(
+      family: @family, original_due_on: 2.months.ago.to_date, due_on: 2.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+
+    assert_nil series.current_occurrence
+  end
+
+  test "moving started_on later removes only unallocated history" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Rent", amount: 100, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true
+    )
+    old = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 4.months.ago.to_date, due_on: 4.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+    paid = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+    paid.allocations.create!(allocated_amount: 100, currency: "USD", source: "user_created")
+
+    series.update_column(:started_on, 2.months.ago.to_date)
+    series.trim_unallocated_history_before_started_on!
+
+    assert_not RecurringOccurrence.exists?(old.id)
+    assert RecurringOccurrence.exists?(paid.id), "a recorded payment keeps its month"
+  end
+
+  test "clearing started_on removes open history but keeps recorded payments" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Rent", amount: 100, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true
+    )
+    open = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 4.months.ago.to_date, due_on: 4.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+    paid = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+    paid.allocations.create!(allocated_amount: 100, currency: "USD", source: "user_created")
+
+    series.update_column(:started_on, nil)
+    series.trim_unallocated_history_before_started_on!
+
+    assert_not RecurringOccurrence.exists?(open.id)
+    assert RecurringOccurrence.exists?(paid.id), "a recorded payment keeps its month"
+  end
+
   test "both merchant-based and name-based patterns can coexist" do
     # Skip when schema enforces NOT NULL merchant_id (branch-specific behavior)
     unless RecurringTransaction.columns_hash["merchant_id"].null

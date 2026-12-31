@@ -31,6 +31,11 @@ class RecurringOccurrence < ApplicationRecord
   validates :expected_amount, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
 
   scope :open_status, -> { where(status: :scheduled) }
+  # Historical rows are past cycles generated from a bill's started_on. They
+  # stay linkable from the bill's history, but they are never the bill's
+  # current cycle and never count as debt.
+  scope :current_open, -> { open_status.where(historical: false) }
+  scope :history, -> { where(historical: true).or(closed) }
   scope :closed, -> { where.not(status: :scheduled) }
   scope :due_between, ->(from, to) { where(due_on: from..to) }
 
@@ -38,8 +43,8 @@ class RecurringOccurrence < ApplicationRecord
   # allocation sums and their series' spending shares loaded in grouped
   # queries so remaining_spending_money on each row issues none. `series`
   # narrows the bills read, e.g. to those the whole family may see.
-  def self.open_bills_due(family, dates, series: RecurringTransaction.all)
-    occurrences = open_status
+  def self.open_bills_due(family, dates, series: RecurringTransaction.all, account_ids: nil)
+    occurrences = current_open
                     .joins(:recurring_transaction)
                     .merge(RecurringTransaction.bills)
                     .merge(series)
@@ -48,11 +53,17 @@ class RecurringOccurrence < ApplicationRecord
                     .includes(:recurring_transaction)
                     .to_a
 
-    sums = RecurringAllocation.confirmed
-                              .where(recurring_occurrence_id: occurrences.map(&:id))
-                              .group(:recurring_occurrence_id)
-                              .sum(:allocated_amount)
-    shares = spending_shares(family, occurrences.map(&:recurring_transaction_id).uniq)
+    scope = RecurringAllocation.confirmed
+    if account_ids
+      ids = account_ids.to_a
+      hidden_occurrence_ids = hidden_allocation_occurrence_ids(ids)
+      scope = visible_confirmed_allocation_scope(scope, ids)
+                   .where.not(recurring_occurrence_id: hidden_occurrence_ids)
+    end
+    sums = scope.where(recurring_occurrence_id: occurrences.map(&:id))
+                .group(:recurring_occurrence_id)
+                .sum(:allocated_amount)
+    shares = spending_shares(family, occurrences.map(&:recurring_transaction_id).uniq, account_ids: account_ids)
     occurrences.each do |occurrence|
       occurrence.cached_confirmed_allocated = sums.fetch(occurrence.id, 0)
       occurrence.spending_share = shares.fetch(occurrence.recurring_transaction_id, 1)
@@ -68,8 +79,13 @@ class RecurringOccurrence < ApplicationRecord
   # account counts only when the family counts investing as spending, as in
   # IncomeStatement::Totals) and not excluded. Series never split are absent:
   # all spending.
-  def self.spending_shares(family, series_ids)
-    latest_splits = RecurringAllocation.confirmed
+  def self.spending_shares(family, series_ids, account_ids: nil)
+    scope = RecurringAllocation.confirmed
+    if account_ids
+      scope = scope.left_joins(:entry)
+                   .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids.to_a)
+    end
+    latest_splits = scope
       .joins(:recurring_occurrence, :entry)
       .where(recurring_occurrences: { recurring_transaction_id: series_ids })
       .where(entry_id: Entry.where.not(parent_entry_id: nil).select(:parent_entry_id))
@@ -124,18 +140,58 @@ class RecurringOccurrence < ApplicationRecord
 
   # List views preload allocation sums in one grouped query and inject them
   # here, so row rendering issues no per-occurrence SUM.
-  attr_writer :cached_confirmed_allocated
+  attr_writer :cached_confirmed_allocated, :cached_has_hidden_allocations
 
-  def self.preload_confirmed_allocated(occurrences)
-    sums = RecurringAllocation.confirmed
-                              .where(recurring_occurrence_id: occurrences.map(&:id))
-                              .group(:recurring_occurrence_id)
-                              .sum(:allocated_amount)
+  def self.hidden_allocation_occurrence_ids(account_ids)
+    ids = account_ids.to_a
+    scope = RecurringAllocation.confirmed.left_joins(:entry)
+    if ids.empty?
+      scope.where("recurring_allocations.entry_id IS NOT NULL OR recurring_allocations.source != ?", "user_created")
+    else
+      scope.where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", ids, "user_created")
+    end.select(:recurring_occurrence_id)
+  end
+
+  def self.visible_confirmed_allocation_scope(scope, account_ids)
+    ids = account_ids.to_a
+    scoped = scope.left_joins(:entry)
+    if ids.empty?
+      scoped.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?)", "user_created")
+    else
+      scoped.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", ids)
+    end
+  end
+
+  def self.preload_confirmed_allocated(occurrences, account_ids: nil)
+    scope = RecurringAllocation.confirmed
+    if account_ids
+      ids = account_ids.to_a
+      hidden_occurrence_ids = hidden_allocation_occurrence_ids(ids)
+      scope = visible_confirmed_allocation_scope(scope, ids)
+                   .where.not(recurring_occurrence_id: hidden_occurrence_ids)
+    end
+    sums = scope.where(recurring_occurrence_id: occurrences.map(&:id))
+                .group(:recurring_occurrence_id)
+                .sum(:allocated_amount)
     occurrences.each { |occurrence| occurrence.cached_confirmed_allocated = sums.fetch(occurrence.id, 0) }
   end
 
   def confirmed_allocated
-    @cached_confirmed_allocated || allocations.confirmed.sum(:allocated_amount)
+    return @cached_confirmed_allocated if defined?(@cached_confirmed_allocated)
+
+    allocations.confirmed.sum(:allocated_amount)
+  end
+
+  def has_hidden_allocations?(accessible_account_ids: nil)
+    return @cached_has_hidden_allocations if defined?(@cached_has_hidden_allocations)
+
+    scope = allocations.confirmed.left_joins(:entry)
+    ids = accessible_account_ids&.to_a
+    if ids.nil? || ids.empty?
+      scope.where("recurring_allocations.entry_id IS NOT NULL OR recurring_allocations.source != ?", "user_created").exists?
+    else
+      scope.where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", ids, "user_created").exists?
+    end
   end
 
   def confirmed_allocated_money
@@ -175,6 +231,7 @@ class RecurringOccurrence < ApplicationRecord
   # window, due through the grace period, overdue after it.
   def derived_state
     return status.to_sym unless scheduled?
+    return :historical if historical?
 
     today = Date.current
 
@@ -260,8 +317,23 @@ class RecurringOccurrence < ApplicationRecord
                                         .order(due_on: :desc)
                                         .first
         if previous
-          total = previous.allocations.confirmed.sum(:allocated_amount)
-          total.positive? ? total : nil
+          account_ids = family.accounts.accessible_by_all_active_members.pluck(:id)
+          allocations = previous.allocations.confirmed.left_joins(:entry)
+          hidden_exists = if account_ids.empty?
+            allocations.where("recurring_allocations.entry_id IS NOT NULL OR recurring_allocations.source != ?", "user_created").exists?
+          else
+            allocations.where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", account_ids, "user_created").exists?
+          end
+          if hidden_exists
+            nil
+          else
+            total = if account_ids.empty?
+              allocations.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?)", "user_created").sum(:allocated_amount)
+            else
+              allocations.where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids).sum(:allocated_amount)
+            end
+            total.positive? ? total : nil
+          end
         end
       end
     end

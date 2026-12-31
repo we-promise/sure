@@ -148,6 +148,9 @@ class Family::DataImporter
       import_recurring_allocations(records["RecurringAllocation"] || [])
       import_recurring_price_changes(records["RecurringPriceChange"] || [])
       import_recurring_match_rejections(records["RecurringMatchRejection"] || [])
+      # Session imports span multiple chunks; defer generation until publish
+      # has imported every chunk so rules/occurrences are all present.
+      generate_upcoming_for_imported_recurring_series! unless @import_session.present?
       import_transfers(records["Transfer"] || [])
       import_rejected_transfers(records["RejectedTransfer"] || [])
       import_trades(records["Trade"] || [])
@@ -803,6 +806,7 @@ class Family::DataImporter
           cancelled_on: parse_import_date(data["cancelled_on"]),
           anchor_date: parse_import_date(data["anchor_date"]),
           declared_on: parse_import_date(data["declared_on"]),
+          started_on: parse_import_date(data["started_on"]),
           end_mode: imported_enum_value(data["end_mode"], RecurringTransaction.end_modes, "never"),
           end_on: parse_import_date(data["end_on"]),
           end_after_count: data["end_after_count"],
@@ -844,6 +848,18 @@ class Family::DataImporter
         @family.recurring_transactions.where(id: series_id).update_all(replaced_by_id: replacement_id)
       end
       @pending_replacements.clear
+    end
+
+    # Create callbacks skip generation during restore (restoring_from_export).
+    # Once rules/occurrences/allocations are in place, materialize upcoming
+    # cycles so imported series don't depend on a later background run.
+    def generate_upcoming_for_imported_recurring_series!
+      ids = @id_mappings[:recurring_transactions].values.compact
+      return if ids.empty?
+
+      @family.recurring_transactions.where(id: ids).active.find_each do |series|
+        RecurringTransaction::OccurrenceGenerator.new(series).generate!
+      end
     end
 
     def imported_bill_type(value)
@@ -920,6 +936,7 @@ class Family::DataImporter
           # A check constraint limits closed_source; an unknown export value
           # degrades to nil rather than aborting the import.
           closed_source: data["closed_source"].to_s.presence_in(%w[auto user]),
+          historical: boolean_import_value(data, "historical", default: false),
           notes: data["notes"]
         )
         # A check constraint ties status and closed_at together, so a closed row

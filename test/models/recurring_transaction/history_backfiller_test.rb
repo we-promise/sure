@@ -113,6 +113,98 @@ class RecurringTransaction::HistoryBackfillerTest < ActiveSupport::TestCase
     end
   end
 
+  test "family-wide backfill respects each series started_on" do
+    travel_to Date.new(2026, 11, 2) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      series.update_columns(started_on: Date.new(2026, 10, 1), matcher_hints: { "bank_reference" => "VN 4711" })
+      june = create_entry(amount: 80, date: Date.new(2026, 6, 1), name: "CITY WATER", notes: "VN 4711")
+
+      Backfiller.new(@family).run!
+
+      assert_not series.recurring_occurrences.exists?(original_due_on: Date.new(2026, 6, 1)),
+        "a cycle before started_on must not be generated"
+      assert_not RecurringAllocation.exists?(entry_id: june.id),
+        "an unallocated pre-start entry must not be linked"
+      historical = series.recurring_occurrences.where(historical: true)
+      assert historical.exists?
+      assert historical.all? { |occurrence| occurrence.due_on >= Date.new(2026, 10, 1) }
+    end
+  end
+
+  test "declared history keeps 12 past cycles and does not prune them" do
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      series.update_column(:started_on, Date.new(2024, 1, 1))
+
+      Backfiller.new(
+        @family,
+        from: series.started_on,
+        series_scope: @family.recurring_transactions.where(id: series.id),
+        keep_history: true
+      ).run!
+
+      historical = series.recurring_occurrences.where(historical: true).order(:due_on)
+      assert_equal 12, historical.count
+      assert_equal Date.new(2025, 8, 9), historical.first.due_on
+      assert_equal Date.new(2026, 7, 9), historical.last.due_on
+      assert historical.all? { |occurrence| occurrence.due_on < Date.new(2026, 8, 9) }
+      assert historical.all? { |occurrence| occurrence.expected_amount == 80 }
+      assert_not series.recurring_occurrences.exists?(historical: true, status: "paid")
+    end
+  end
+
+  test "backfilling an accountless bill never links an entry on a hidden account" do
+    travel_to Date.new(2026, 8, 10) do
+      series = @family.recurring_transactions.create!(
+        name: "Shared utility", account: nil, amount: 80, currency: "USD",
+        expected_day_of_month: 9, anchor_date: Date.new(2026, 7, 9),
+        last_occurrence_date: Date.new(2026, 7, 9), next_expected_date: Date.new(2026, 8, 9),
+        status: "active", manual: true
+      )
+      series.update_column(:started_on, Date.new(2026, 6, 1))
+      hidden = accounts(:investment).entries.create!(
+        date: Date.new(2026, 7, 9), amount: 80, currency: "USD",
+        name: "Shared utility", entryable: Transaction.new
+      )
+
+      Backfiller.new(@family).run!
+
+      assert_not RecurringAllocation.exists?(entry_id: hidden.id),
+        "an accountless bill must not confirm history from an unshared account"
+    end
+  end
+
+  test "declared history keeps the cycle before a future next due" do
+    travel_to Date.new(2026, 11, 23) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: 20)
+      series.update_column(:started_on, Date.new(2026, 8, 13))
+
+      Backfiller.new(
+        @family,
+        from: series.started_on,
+        series_scope: @family.recurring_transactions.where(id: series.id),
+        keep_history: true
+      ).run!
+
+      assert series.recurring_occurrences.exists?(due_on: Date.new(2026, 11, 13), historical: true),
+        "the last cycle before the future anchor is history, not a gap"
+    end
+  end
+
+  test "declared history is idempotent" do
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      series.update_column(:started_on, Date.new(2025, 1, 1))
+      scope = @family.recurring_transactions.where(id: series.id)
+
+      Backfiller.new(@family, from: series.started_on, series_scope: scope, keep_history: true).run!
+      state = series.recurring_occurrences.order(:due_on).pluck(:due_on, :historical, :expected_amount)
+
+      Backfiller.new(@family, from: series.started_on, series_scope: scope, keep_history: true).run!
+      assert_equal state, series.recurring_occurrences.order(:due_on).pluck(:due_on, :historical, :expected_amount)
+    end
+  end
+
   test "series_scope narrows generation and pruning to the given series" do
     travel_to Date.new(2026, 8, 10) do
       target = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
@@ -128,6 +220,102 @@ class RecurringTransaction::HistoryBackfillerTest < ActiveSupport::TestCase
       assert_operator target.recurring_occurrences.where("due_on < ?", Date.new(2026, 8, 1)).count, :>=, 1
       assert_equal 0, other.recurring_occurrences.where("due_on < ?", Date.new(2026, 8, 1)).count,
         "an unscoped series gains no backfilled history"
+    end
+  end
+
+  test "a later backfill keeps only the newest 12 unpaid historical cycles" do
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      series.update_column(:started_on, Date.new(2024, 1, 1))
+      scope = @family.recurring_transactions.where(id: series.id)
+
+      Backfiller.new(@family, from: series.started_on, series_scope: scope, keep_history: true).run!
+      assert_equal 12, series.recurring_occurrences.where(historical: true).count
+
+      travel 6.months
+      RecurringTransaction::OccurrenceGenerator.new(series).generate!
+      Backfiller.new(@family, from: series.started_on, series_scope: scope, keep_history: true).run!
+
+      historical = series.recurring_occurrences.where(historical: true).order(:due_on)
+      assert_equal 12, historical.count, "the empty history tail must not grow"
+      assert_operator historical.last.due_on, :>, Date.new(2026, 7, 9),
+        "the later backfill must have added newer cycles"
+      assert_equal historical.map(&:due_on), historical.map(&:due_on).sort
+    end
+  end
+
+  test "declared history uses the price in force on each cycle" do
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 90, day_offset: -1)
+      series.recurring_price_changes.create!(
+        effective_on: Date.new(2026, 1, 9),
+        previous_amount: 80,
+        new_amount: 90,
+        currency: "USD",
+        source: "user"
+      )
+      series.update_column(:started_on, Date.new(2025, 1, 1))
+
+      Backfiller.new(
+        @family,
+        from: series.started_on,
+        series_scope: @family.recurring_transactions.where(id: series.id),
+        keep_history: true
+      ).run!
+
+      before_change = series.recurring_occurrences.where(historical: true).find_by!(due_on: Date.new(2025, 12, 9))
+      after_change = series.recurring_occurrences.where(historical: true).find_by!(due_on: Date.new(2026, 2, 9))
+      assert_equal 80, before_change.expected_amount
+      assert_equal 90, after_change.expected_amount
+    end
+  end
+
+  test "family-wide backfill materializes the current cycle before history" do
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      series.recurring_occurrences.find_by!(historical: false, due_on: Date.new(2026, 8, 9)).destroy!
+
+      Backfiller.new(@family, months: 3).run!
+
+      current = series.recurring_occurrences.find_by(due_on: Date.new(2026, 8, 9))
+      assert_not_nil current, "the current cycle must be recreated before history generation"
+      assert_not current.historical?, "the recreated current cycle must not be stored as historical"
+      assert_equal 1, series.recurring_occurrences.where(historical: false, original_due_on: Date.new(2026, 8, 9)).count
+    end
+  end
+
+  test "family-wide backfill trims auto-matched history before started_on" do
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      excluded = series.recurring_occurrences.create!(
+        family: @family,
+        original_due_on: Date.new(2026, 6, 9),
+        due_on: Date.new(2026, 6, 9),
+        currency: "USD",
+        status: "scheduled",
+        historical: true,
+        expected_amount: 80
+      )
+      entry = create_entry(amount: 80, date: Date.new(2026, 6, 9), name: "CITY WATER")
+      # Simulate a stale auto-match from before the cutoff was saved.
+      excluded.allocations.create!(
+        entry: entry,
+        allocated_amount: 80,
+        source_amount: 80,
+        source_currency: "USD",
+        currency: "USD",
+        paid_on: entry.date,
+        state: "confirmed",
+        source: "auto_matched",
+        match_confidence: 1.0,
+        match_signals: {}
+      )
+      series.update_column(:started_on, Date.new(2026, 7, 1))
+
+      Backfiller.new(@family, months: 4).run!
+
+      assert_nil RecurringAllocation.find_by(recurring_occurrence_id: excluded.id)
+      assert_not RecurringOccurrence.exists?(excluded.id), "excluded auto-matched history must not survive family-wide reconciliation"
     end
   end
 
