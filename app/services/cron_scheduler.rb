@@ -26,7 +26,7 @@ class CronScheduler
     def sync_when_database_is_up(&on_failure)
       Thread.new do
         sleep RETRY_INTERVAL
-        Rails.application.executor.wrap { sync! }
+        Rails.application.executor.wrap { sync_until_settled! }
         Rails.logger.info("[#{name}] Schedule applied once the database was up")
       rescue *DATABASE_UNAVAILABLE
         retry
@@ -72,6 +72,22 @@ class CronScheduler
       # settings yet, so the defaults are right.
       def ensure_settings_readable!
         Setting.table_exists?
+      end
+
+      # An admin can save and apply new settings after sync! has read the old ones
+      # but before it writes the schedule, which would bring the old ones back. So
+      # read them again after writing, and start over if they changed.
+      def sync_until_settled!
+        loop do
+          applied = readable_settings
+          sync!
+          break if readable_settings == applied
+        end
+      end
+
+      def readable_settings
+        ensure_settings_readable!
+        [ enabled?, time_setting, timezone_setting ]
       end
 
       # Subclasses must implement all of the below.

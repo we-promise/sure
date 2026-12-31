@@ -5,6 +5,13 @@ require "test_helper"
 class CronSchedulerTest < ActiveSupport::TestCase
   SCHEDULERS = [ AutoSyncScheduler, MarketDataScheduler ].freeze
 
+  # Whatever AUTO_SYNC_ENABLED and MARKET_DATA_SYNC_ENABLED are here. A disabled
+  # scheduler would look for its job in the real Redis.
+  setup do
+    Setting.auto_sync_enabled = true
+    Setting.market_data_sync_enabled = true
+  end
+
   test "sync! keeps the saved schedule when the database is unavailable" do
     Sidekiq::Cron::Job.expects(:create).never
     Sidekiq::Cron::Job.expects(:find).never
@@ -20,6 +27,7 @@ class CronSchedulerTest < ActiveSupport::TestCase
 
   test "sync! uses the defaults before the settings table exists" do
     Setting.stubs(:table_exists?).returns(false)
+    Setting.stubs(auto_sync_enabled?: true, market_data_sync_enabled?: true)
 
     SCHEDULERS.each do |scheduler|
       Sidekiq::Cron::Job.expects(:create).with(has_entries(name: scheduler::JOB_NAME)).returns(stub(valid?: true))
@@ -37,6 +45,32 @@ class CronSchedulerTest < ActiveSupport::TestCase
     Sidekiq::Cron::Job.expects(:create).with(has_entries(name: AutoSyncScheduler::JOB_NAME)).once.returns(stub(valid?: true))
 
     assert AutoSyncScheduler.sync_when_database_is_up.join(5), "still retrying"
+  end
+
+  test "sync_when_database_is_up doesn't undo a change an admin applies while it writes the schedule" do
+    AutoSyncScheduler.stubs(:sleep)
+    schedule = []
+    created = stub(valid?: true)
+    existing = Object.new
+    existing.define_singleton_method(:destroy) { schedule.clear }
+    Sidekiq::Cron::Job.stubs(:find).returns(existing)
+
+    # The retry has read that auto-sync is on and is about to create the job when
+    # the settings page turns it off and removes the job.
+    create = lambda do |name:, **|
+      if Setting.auto_sync_enabled?
+        Setting.auto_sync_enabled = false
+        AutoSyncScheduler.sync!
+      end
+      schedule << name
+      created
+    end
+
+    Sidekiq::Cron::Job.stub(:create, create) do
+      assert AutoSyncScheduler.sync_when_database_is_up.join(5), "still retrying"
+    end
+
+    assert_empty schedule
   end
 
   test "sync_when_database_is_up gives up on other errors and reports them" do
