@@ -154,6 +154,38 @@ de:
         token_placeholder_existing: Leer lassen, um den bisherigen Token zu behalten
         token_placeholder_new: IBKR-Flex-Web-Service-Token eintragen
         update_configuration: Konfiguration aktualisieren
+      bybit_panel:
+        add_connection: Bybit-Verbindung hinzufügen
+        api_key_label: API-Key
+        api_key_placeholder: Bybit-API-Key einfügen
+        api_secret_label: API-Secret
+        api_secret_placeholder: Bybit-API-Secret oder deinen privaten RSA-Schlüssel einfügen
+        connection_name_label: Name der Verbindung
+        connection_name_placeholder: Bybit Haupt
+        default_connection_name: Bybit
+        disconnect: Trennen
+        disconnect_confirm: '%{name} wirklich trennen?'
+        keep_api_key_placeholder: Leer lassen, um den bisherigen API-Key zu behalten
+        keep_api_secret_placeholder: Leer lassen, um das bestehende Secret zu behalten
+        read_only_body: Wähle beim Erstellen des Keys Nur-Lesen. Sure liest nur Salden, Spot-Trades, Einzahlungen, Auszahlungen und Konvertierungen; es handelt, überweist und zahlt nie aus.
+        read_only_title: Nur lesender Börsen-Sync
+        setup_accounts: Konto einrichten
+        step1_html: Öffne die API-Verwaltung auf <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> oder <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, je nachdem, wo dein Konto ist.
+        step2: Erstelle einen vom System generierten API-Key mit Nur-Lese-Berechtigung.
+        step3: 'Wähle die Website deines Kontos: Ein Key funktioniert nur mit der API der Website, die ihn ausgestellt hat.'
+        sync: Sync
+        syncing: Sync läuft …
+        update_connection: Verbindung aktualisieren
+        step4: Füge API-Key und Secret unten ein.
+        region_label: Bybit-Website
+        regions:
+          global: bybit.com (global)
+          eu: bybit.eu (Europäischer Wirtschaftsraum)
+          tr: bybit.tr (Türkei)
+          kz: bybit.kz (Kasachstan)
+          ge: bybitgeorgia.ge (Georgien)
+          ae: bybit.ae (Vereinigte Arabische Emirate)
+          id: bybit.id (Indonesien)
       kraken_panel:
         add_connection: Kraken-Verbindung hinzufügen
         api_key_label: API-Key
@@ -267,6 +299,7 @@ de:
         fio: Synchronisiert ein Konto bei der Fio banka über einen API-Token mit Lesezugriff.
         ibkr: Synchronisiert Depots bei Interactive Brokers über Flex-Query-Importe.
         indexa_capital: Verfolgt dein automatisiertes Portfolio bei Indexa Capital.
+        bybit: Synchronisiert Salden, Spot-Trades, Einzahlungen, Auszahlungen und Konvertierungen bei Bybit über einen API-Key mit Lesezugriff.
         kraken: Synchronisiert Guthaben und ausgeführte Spot-Trades bei Kraken über einen API-Key mit Lesezugriff.
         lunchflow: Verbindet über 20.000 Banken aus mehr als 40 Ländern (Großbritannien, EU, USA und weitere).
         mercury: Synchronisiert deine Geschäftskonten bei Mercury automatisch.

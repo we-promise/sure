@@ -56,6 +56,7 @@ hu:
         brex: Brex készpénz és vállalati kártya tevékenység szinkronizálása csak olvasási hozzáféréssel.
         coinbase: Coinbase kriptoeszközök importálása és teljesítmény nyomon követése.
         binance: Binance spot egyenlegek szinkronizálása csak olvasási API-kulccsal.
+        bybit: Bybit egyenlegek, spot kereskedések, befizetések, kifizetések és konverziók szinkronizálása csak olvasható API-kulccsal.
         kraken: Kraken egyenlegek és spot ügyletek szinkronizálása csak olvasási API-kulccsal.
         snaptrade: Brókeri számlák csatlakoztatása a SnapTrade aggregációs hálózaton keresztül.
         ibkr: Interactive Brokers befektetési számlák szinkronizálása Flex Query importálással.
@@ -112,6 +113,38 @@ hu:
         sync: Szinkronizálás
         disconnect: Lecsatlakozás
         disconnect_confirm: "Biztosan le szeretnéd választani a Binance-t?"
+      bybit_panel:
+        step1_html: Nyisd meg az API-kezelést a(z) <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> vagy <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a> oldalon, attól függően, hol van a számlád.
+        step2: Hozz létre rendszer által generált, csak olvasási jogú API-kulcsot.
+        step3: 'Válaszd ki a számlád oldalát: egy kulcs csak a kibocsátó oldal API-jával működik.'
+        read_only_title: Csak olvasási tőzsdei szinkronizálás
+        read_only_body: A kulcs létrehozásakor válaszd a csak olvasást. A Sure csak egyenlegeket, spot kereskedéseket, befizetéseket, kifizetéseket és konverziókat olvas; soha nem kereskedik, utal vagy vesz fel pénzt.
+        default_connection_name: Bybit
+        add_connection: Bybit-kapcsolat hozzáadása
+        update_connection: Kapcsolat frissítése
+        connection_name_label: Kapcsolat neve
+        connection_name_placeholder: Fő Bybit
+        api_key_label: API-kulcs
+        api_key_placeholder: Illeszd be a Bybit API-kulcsodat
+        keep_api_key_placeholder: Hagyd üresen a meglévő API-kulcs megtartásához
+        api_secret_label: API titkos kulcs
+        api_secret_placeholder: Illeszd be a Bybit API titkos kulcsát vagy az RSA privát kulcsodat
+        keep_api_secret_placeholder: Hagyd üresen a meglévő titkos kulcs megtartásához
+        setup_accounts: Számla beállítása
+        syncing: Szinkronizálás...
+        sync: Szinkronizálás
+        disconnect: Lecsatlakozás
+        disconnect_confirm: Biztosan le szeretnéd választani a(z) %{name}-t?
+        step4: Illeszd be alább az API-kulcsot és a titkos kulcsot.
+        region_label: Bybit oldal
+        regions:
+          global: bybit.com (globális)
+          eu: bybit.eu (Európai Gazdasági Térség)
+          tr: bybit.tr (Törökország)
+          kz: bybit.kz (Kazahsztán)
+          ge: bybitgeorgia.ge (Grúzia)
+          ae: bybit.ae (Egyesült Arab Emírségek)
+          id: bybit.id (Indonézia)
       kraken_panel:
         step1_html: 'Nyisd meg a <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">Kraken API-beállításait</a>'
         step2: "Hozz létre egy API-kulcsot csak Lekérdezési alapok és Lekérdezési zárt megbízások & ügyletek jogosultsággal."

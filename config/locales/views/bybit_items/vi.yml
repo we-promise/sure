@@ -1,0 +1,97 @@
+---
+vi:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: Liên kết với tài khoản sàn giao dịch Bybit
+      name: Bybit - %{name}
+      description: Liên kết với %{name}
+    create:
+      default_name: Bybit
+      success: Đã kết nối thành công với Bybit. Tài khoản sàn giao dịch của bạn đang được đồng bộ.
+    update:
+      success: Đã cập nhật kết nối Bybit thành công.
+    destroy:
+      success: Đã lên lịch xóa kết nối Bybit.
+    select_accounts:
+      select_connection: Chọn kết nối Bybit trong Cài đặt nhà cung cấp.
+      no_credentials_configured: Thêm thông tin API Bybit trước khi thiết lập tài khoản.
+    select_existing_account:
+      title: Liên kết tài khoản Bybit
+      no_accounts_found: Không tìm thấy tài khoản Bybit nào.
+      wait_for_sync: Chờ Bybit hoàn tất đồng bộ.
+      check_provider_health: Kiểm tra xem thông tin API Bybit của bạn có hợp lệ không.
+      link: Liên kết
+      cancel: Hủy
+    link_existing_account:
+      success: Đã liên kết thành công với tài khoản Bybit
+      select_connection: Chọn kết nối Bybit trước khi liên kết tài khoản.
+      errors:
+        only_manual: Chỉ tài khoản tiền điện tử thủ công chưa có liên kết nhà cung cấp mới có thể liên kết với Bybit
+        invalid_bybit_account: Tài khoản Bybit không hợp lệ
+        bybit_account_already_linked: Tài khoản Bybit này đã được liên kết
+    setup_accounts:
+      title: Nhập tài khoản Bybit
+      subtitle: Chọn tài khoản sàn giao dịch để theo dõi
+      instructions: Bybit nhập một tài khoản sàn tiền mã hóa gộp cho mỗi kết nối, gồm ví Unified Trading và Funding, giao dịch spot, nạp, rút và chuyển đổi.
+      no_accounts: Tất cả tài khoản Bybit đã được nhập.
+      accounts_count:
+        one: '%{count} tài khoản có sẵn'
+        other: '%{count} tài khoản có sẵn'
+      select_all: Chọn tất cả
+      import_selected: Nhập đã chọn
+      cancel: Hủy
+      creating: Đang nhập...
+    complete_account_setup:
+      success:
+        one: Đã nhập %{count} tài khoản
+        other: Đã nhập %{count} tài khoản
+      none_selected: Chưa chọn tài khoản nào
+      no_accounts: Không có tài khoản nào để nhập
+    bybit_item:
+      provider_name: Bybit
+      syncing: Đang đồng bộ...
+      reconnect: Thông tin xác thực cần cập nhật
+      deletion_in_progress: Đang xóa...
+      sync_status:
+        no_accounts: Không tìm thấy tài khoản
+        all_synced:
+          one: '%{count} tài khoản đã đồng bộ'
+          other: '%{count} tài khoản đã đồng bộ'
+        partial_sync: '%{linked_count} đã đồng bộ, %{unlinked_count} cần thiết lập'
+      status: Đồng bộ lần cuối %{timestamp} trước
+      status_with_summary: Đồng bộ lần cuối %{timestamp} trước - %{summary}
+      status_never: Chưa bao giờ đồng bộ
+      delete: Xóa
+      no_accounts_title: Không tìm thấy tài khoản
+      no_accounts_message: Tài khoản sàn giao dịch Bybit của bạn sẽ xuất hiện ở đây sau khi đồng bộ.
+      setup_needed: Tài khoản sẵn sàng để nhập
+      setup_description: Nhập kết nối Bybit này dưới dạng tài khoản sàn giao dịch tiền điện tử.
+      setup_action: Nhập tài khoản
+      import_accounts_menu: Nhập tài khoản
+      stale_rate_warning: Số dư là xấp xỉ vì tỷ giá hối đoái chính xác cho ngày %{date} không có sẵn. Sẽ cập nhật lần đồng bộ tiếp theo.
+    syncer:
+      account_processing_failed:
+        one: '%{count} tài khoản Bybit gặp lỗi khi xử lý.'
+        other: '%{count} tài khoản Bybit gặp lỗi khi xử lý.'
+      account_sync_failed:
+        one: '%{count} đồng bộ tài khoản Bybit không thể được lên lịch.'
+        other: '%{count} đồng bộ tài khoản Bybit không thể được lên lịch.'
+      accounts_failed:
+        one: '%{count} tài khoản Bybit nhập thất bại.'
+        other: '%{count} tài khoản Bybit nhập thất bại.'
+      accounts_need_setup:
+        one: '%{count} tài khoản cần thiết lập...'
+        other: '%{count} tài khoản cần thiết lập...'
+      balances_failed: 'Tài khoản không cập nhật được số dư: %{count}'
+      calculating_balances: Đang tính toán số dư...
+      checking_account_configuration: Đang kiểm tra cấu hình tài khoản...
+      credentials_invalid: Thông tin xác thực API Bybit không hợp lệ. Kiểm tra khóa API, secret và trang web trong Cài đặt nhà cung cấp.
+      failed: Đồng bộ thất bại. Vui lòng thử lại hoặc liên hệ hỗ trợ.
+      import_failed: Nhập Bybit thất bại.
+      import_failed_with_error: 'Nhập Bybit: %{error}'
+      importing_accounts: Đang nhập tài khoản từ Bybit...
+      processing_transactions: Đang xử lý giao dịch...
+      transactions_failed:
+        one: '%{count} tài khoản Bybit gặp lỗi nhập giao dịch.'
+        other: '%{count} tài khoản Bybit gặp lỗi nhập giao dịch.'

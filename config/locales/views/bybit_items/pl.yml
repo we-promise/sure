@@ -1,0 +1,113 @@
+---
+pl:
+  bybit_items:
+    complete_account_setup:
+      no_accounts: Brak kont do zaimportowania
+      none_selected: Nie wybrano kont
+      success:
+        few: Zaimportowano %{count} konta
+        many: Zaimportowano %{count} kont
+        one: Zaimportowano %{count} konto
+        other: Zaimportowano %{count} kont
+    create:
+      default_name: Bybit
+      success: Połączono z Bybit. Twoje konto giełdowe jest synchronizowane.
+    destroy:
+      success: Zaplanowano usunięcie połączenia Bybit.
+    bybit_item:
+      delete: Usuń
+      deletion_in_progress: Usuwanie...
+      import_accounts_menu: Importuj konto
+      no_accounts_message: Twoje konto giełdy Bybit pojawi się tutaj po synchronizacji.
+      no_accounts_title: Nie znaleziono kont
+      provider_name: Bybit
+      reconnect: Wymagana aktualizacja danych uwierzytelniających
+      setup_action: Importuj konto
+      setup_description: Zaimportuj to połączenie Bybit jako konto giełdy kryptowalut.
+      setup_needed: Konto gotowe do importu
+      stale_rate_warning: Saldo jest przybliżone, ponieważ dokładny kurs wymiany z %{date} był niedostępny. Zaktualizuje się przy następnej synchronizacji.
+      status: Ostatnia synchronizacja %{timestamp} temu
+      status_never: Nigdy nie synchronizowano
+      status_with_summary: Ostatnia synchronizacja %{timestamp} temu - %{summary}
+      sync_status:
+        all_synced:
+          few: '%{count} konta zsynchronizowane'
+          many: '%{count} kont zsynchronizowanych'
+          one: '%{count} konto zsynchronizowane'
+          other: '%{count} kont zsynchronizowanych'
+        no_accounts: Nie znaleziono kont
+        partial_sync: '%{linked_count} zsynchronizowanych, %{unlinked_count} wymaga konfiguracji'
+      syncing: Synchronizowanie...
+    link_existing_account:
+      errors:
+        invalid_bybit_account: Nieprawidłowe konto Bybit
+        bybit_account_already_linked: To konto Bybit jest już połączone
+        only_manual: Tylko ręczne konta kryptowalutowe bez istniejącego połączenia z dostawcą mogą być połączone z Bybit
+      select_connection: Wybierz połączenie Bybit przed połączeniem kont.
+      success: Połączono z kontem Bybit
+    provider_connection:
+      default_description: Połącz z kontem giełdy Bybit
+      default_name: Bybit
+      description: Połącz z %{name}
+      name: Bybit - %{name}
+    select_accounts:
+      no_credentials_configured: Dodaj dane uwierzytelniające API Bybit przed konfiguracją kont.
+      select_connection: Wybierz połączenie Bybit w ustawieniach dostawcy.
+    select_existing_account:
+      cancel: Anuluj
+      check_provider_health: Sprawdź, czy dane uwierzytelniające API Bybit są prawidłowe.
+      link: Połącz
+      no_accounts_found: Nie znaleziono kont Bybit.
+      title: Połącz konto Bybit
+      wait_for_sync: Poczekaj na zakończenie synchronizacji Bybit.
+    setup_accounts:
+      accounts_count:
+        few: '%{count} konta dostępne'
+        many: '%{count} kont dostępnych'
+        one: '%{count} konto dostępne'
+        other: '%{count} kont dostępnych'
+      cancel: Anuluj
+      creating: Importowanie...
+      import_selected: Importuj zaznaczone
+      instructions: Bybit importuje jedno połączone konto giełdy kryptowalut na połączenie, z portfelami Unified Trading i Funding, transakcjami spot, wpłatami, wypłatami i konwersjami.
+      no_accounts: Wszystkie konta Bybit zostały zaimportowane.
+      select_all: Zaznacz wszystkie
+      subtitle: Wybierz konto giełdowe do śledzenia
+      title: Importuj konto Bybit
+    update:
+      success: Zaktualizowano połączenie Bybit.
+    syncer:
+      account_processing_failed:
+        few: '%{count} konta Bybit nie powiodły się podczas przetwarzania.'
+        many: '%{count} kont Bybit nie powiodło się podczas przetwarzania.'
+        one: '%{count} konto Bybit nie powiodło się podczas przetwarzania.'
+        other: '%{count} kont Bybit nie powiodło się podczas przetwarzania.'
+      account_sync_failed:
+        few: Nie można zaplanować synchronizacji %{count} kont Bybit.
+        many: Nie można zaplanować synchronizacji %{count} kont Bybit.
+        one: Nie można zaplanować synchronizacji %{count} konta Bybit.
+        other: Nie można zaplanować synchronizacji %{count} kont Bybit.
+      accounts_failed:
+        few: Nie zaimportowano %{count} konta Bybit.
+        many: Nie zaimportowano %{count} kont Bybit.
+        one: Nie zaimportowano %{count} konta Bybit.
+        other: Nie zaimportowano %{count} kont Bybit.
+      accounts_need_setup:
+        few: '%{count} konta wymagają konfiguracji...'
+        many: '%{count} kont wymaga konfiguracji...'
+        one: '%{count} konto wymaga konfiguracji...'
+        other: '%{count} kont wymaga konfiguracji...'
+      balances_failed: 'Konta, których saldo nie zostało zaktualizowane: %{count}'
+      calculating_balances: Obliczanie sald...
+      checking_account_configuration: Sprawdzanie konfiguracji konta...
+      credentials_invalid: Nieprawidłowe dane API Bybit. Sprawdź klucz API, sekret i witrynę w ustawieniach dostawców.
+      failed: Synchronizacja nie powiodła się. Spróbuj ponownie lub skontaktuj się z pomocą techniczną.
+      import_failed: Import Bybit nie powiódł się.
+      import_failed_with_error: 'Import Bybit: %{error}'
+      importing_accounts: Importowanie kont z Bybit...
+      processing_transactions: Przetwarzanie transakcji...
+      transactions_failed:
+        few: '%{count} konta Bybit miały błędy importu transakcji.'
+        many: '%{count} kont Bybit miało błędy importu transakcji.'
+        one: '%{count} konto Bybit miało błędy importu transakcji.'
+        other: '%{count} kont Bybit miało błędy importu transakcji.'

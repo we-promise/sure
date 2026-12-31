@@ -71,6 +71,11 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       item: -> { KrakenItem.create!(family: families(:dylan_family), name: "Kraken Counts", api_key: "key", api_secret: "secret") },
       provider_account: ->(item, index) { item.kraken_accounts.create!(name: "Kraken #{index}", account_id: "kraken_counts_#{index}", account_type: "combined", currency: "USD") }
     },
+    bybit: {
+      institution: false,
+      item: -> { BybitItem.create!(family: families(:dylan_family), name: "Bybit Counts", api_key: "key", api_secret: "secret") },
+      provider_account: ->(item, index) { item.bybit_accounts.create!(name: "Bybit #{index}", account_id: "bybit_counts_#{index}", account_type: "combined", currency: "USD") }
+    },
     coinstats: {
       institution: false,
       setup_prompt: false,

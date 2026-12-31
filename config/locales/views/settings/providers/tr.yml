@@ -182,6 +182,38 @@ tr:
         token_placeholder_existing: Mevcut Token'ı korumak için boş bırakın
         token_placeholder_new: IBKR Flex Web Service Token'ınızı girin
         update_configuration: Yapılandırmayı Güncelle
+      bybit_panel:
+        add_connection: Bybit bağlantısı ekle
+        api_key_label: API Anahtarı
+        api_key_placeholder: Bybit API anahtarınızı yapıştırın
+        api_secret_label: API Gizli Anahtarı
+        api_secret_placeholder: Bybit API gizli anahtarınızı veya RSA özel anahtarınızı yapıştırın
+        connection_name_label: Bağlantı adı
+        connection_name_placeholder: Ana Bybit
+        default_connection_name: Bybit
+        disconnect: Bağlantıyı kes
+        disconnect_confirm: '%{name} bağlantısını kesmek istediğinizden emin misiniz?'
+        keep_api_key_placeholder: Mevcut API anahtarını korumak için boş bırakın
+        keep_api_secret_placeholder: Mevcut gizli anahtarı korumak için boş bırakın
+        read_only_body: Anahtarı oluştururken salt okunur seçin. Sure yalnızca bakiyeleri, spot işlemleri, yatırmaları, çekimleri ve dönüştürmeleri okur; asla alım satım yapmaz, transfer etmez veya para çekmez.
+        read_only_title: Salt okunur borsa senkronizasyonu
+        setup_accounts: Hesabı kur
+        step1_html: Hesabınızın bulunduğu yere göre <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> veya <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a> üzerinde API yönetimine gidin.
+        step2: Salt okunur izinlere sahip, sistem tarafından oluşturulan bir API anahtarı oluşturun.
+        step3: 'Hesabınızın bulunduğu siteyi seçin: bir anahtar yalnızca onu veren sitenin API''siyle çalışır.'
+        sync: Senkronize et
+        syncing: Senkronize ediliyor...
+        update_connection: Bağlantıyı güncelle
+        step4: API anahtarını ve gizli anahtarı aşağıya yapıştırın.
+        region_label: Bybit sitesi
+        regions:
+          global: bybit.com (küresel)
+          eu: bybit.eu (Avrupa Ekonomik Alanı)
+          tr: bybit.tr (Türkiye)
+          kz: bybit.kz (Kazakistan)
+          ge: bybitgeorgia.ge (Gürcistan)
+          ae: bybit.ae (Birleşik Arap Emirlikleri)
+          id: bybit.id (Endonezya)
       kraken_panel:
         add_connection: Kraken bağlantısı ekle
         api_key_label: API Anahtarı
@@ -289,6 +321,7 @@ tr:
         ibkr: Flex Query içe aktarmaları yoluyla Interactive Brokers yatırım hesaplarınızı
           senkronize edin.
         indexa_capital: Indexa Capital otomatik yatırım portföyünüzü takip edin.
+        bybit: Salt okunur bir API anahtarıyla Bybit bakiyelerini, spot işlemleri, yatırmaları, çekimleri ve dönüştürmeleri senkronize edin.
         kraken: Salt okunur bir API anahtarı kullanarak Kraken bakiyelerinizi ve spot
           işlem gerçekleşmelerinizi senkronize edin.
         lunchflow: 40'tan fazla ülkeden 20 bin+ bankayı bağlayın (İngiltere, AB, ABD

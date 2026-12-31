@@ -1,0 +1,97 @@
+---
+id:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: Tautkan ke rekening bursa Bybit
+      name: Bybit - %{name}
+      description: Tautkan ke %{name}
+    create:
+      default_name: Bybit
+      success: Berhasil terhubung ke Bybit. Rekening bursa Anda sedang disinkronkan.
+    update:
+      success: Koneksi Bybit berhasil diperbarui.
+    destroy:
+      success: Koneksi Bybit dijadwalkan untuk dihapus.
+    select_accounts:
+      select_connection: Pilih koneksi Bybit di Pengaturan Penyedia.
+      no_credentials_configured: Tambahkan kredensial API Bybit sebelum mengatur rekening.
+    select_existing_account:
+      title: Tautkan Rekening Bybit
+      no_accounts_found: Tidak ada rekening Bybit ditemukan.
+      wait_for_sync: Tunggu hingga Bybit selesai menyinkronkan.
+      check_provider_health: Periksa apakah kredensial API Bybit Anda valid.
+      link: Tautkan
+      cancel: Batal
+    link_existing_account:
+      success: Berhasil ditautkan ke rekening Bybit
+      select_connection: Pilih koneksi Bybit sebelum menautkan rekening.
+      errors:
+        only_manual: Hanya rekening bursa Kripto manual tanpa tautan penyedia yang ada yang dapat ditautkan ke Bybit
+        invalid_bybit_account: Rekening Bybit tidak valid
+        bybit_account_already_linked: Rekening Bybit ini sudah tertaut
+    setup_accounts:
+      title: Impor Rekening Bybit
+      subtitle: Pilih rekening bursa yang ingin dilacak
+      instructions: Bybit mengimpor satu akun bursa kripto gabungan per koneksi, dengan dompet Unified Trading dan Funding, perdagangan spot, deposit, penarikan, dan konversi.
+      no_accounts: Semua rekening Bybit telah diimpor.
+      accounts_count:
+        one: '%{count} rekening tersedia'
+        other: '%{count} rekening tersedia'
+      select_all: Pilih semua
+      import_selected: Impor yang Dipilih
+      cancel: Batal
+      creating: Mengimpor...
+    complete_account_setup:
+      success:
+        one: Berhasil mengimpor %{count} rekening
+        other: Berhasil mengimpor %{count} rekening
+      none_selected: Tidak ada rekening yang dipilih
+      no_accounts: Tidak ada rekening untuk diimpor
+    bybit_item:
+      provider_name: Bybit
+      syncing: Menyinkronkan...
+      reconnect: Kredensial perlu diperbarui
+      deletion_in_progress: Menghapus...
+      sync_status:
+        no_accounts: Tidak ada rekening ditemukan
+        all_synced:
+          one: '%{count} rekening disinkronkan'
+          other: '%{count} rekening disinkronkan'
+        partial_sync: '%{linked_count} disinkronkan, %{unlinked_count} perlu pengaturan'
+      status: Terakhir disinkronkan %{timestamp} lalu
+      status_with_summary: Terakhir disinkronkan %{timestamp} lalu - %{summary}
+      status_never: Belum pernah disinkronkan
+      delete: Hapus
+      no_accounts_title: Tidak ada rekening ditemukan
+      no_accounts_message: Rekening bursa Bybit Anda akan muncul di sini setelah sinkronisasi.
+      setup_needed: Rekening siap diimpor
+      setup_description: Impor koneksi Bybit ini sebagai rekening bursa Kripto.
+      setup_action: Impor Rekening
+      import_accounts_menu: Impor Rekening
+      stale_rate_warning: Saldo bersifat perkiraan karena nilai tukar pasti untuk %{date} tidak tersedia. Akan diperbarui pada sinkronisasi berikutnya.
+    syncer:
+      account_processing_failed:
+        one: '%{count} rekening Bybit gagal saat diproses.'
+        other: '%{count} rekening Bybit gagal saat diproses.'
+      account_sync_failed:
+        one: '%{count} sinkronisasi rekening Bybit tidak dapat dijadwalkan.'
+        other: '%{count} sinkronisasi rekening Bybit tidak dapat dijadwalkan.'
+      accounts_failed:
+        one: '%{count} rekening Bybit gagal diimpor.'
+        other: '%{count} rekening Bybit gagal diimpor.'
+      accounts_need_setup:
+        one: '%{count} rekening perlu pengaturan...'
+        other: '%{count} rekening perlu pengaturan...'
+      balances_failed: 'Akun yang saldonya tidak dapat diperbarui: %{count}'
+      calculating_balances: Menghitung saldo...
+      checking_account_configuration: Memeriksa konfigurasi rekening...
+      credentials_invalid: Kredensial API Bybit tidak valid. Periksa kunci API, secret, dan situs di Pengaturan Penyedia.
+      failed: Sinkronisasi gagal. Silakan coba lagi atau hubungi dukungan.
+      import_failed: Impor Bybit gagal.
+      import_failed_with_error: 'Impor Bybit: %{error}'
+      importing_accounts: Mengimpor rekening dari Bybit...
+      processing_transactions: Memproses transaksi...
+      transactions_failed:
+        one: '%{count} rekening Bybit mengalami kegagalan impor transaksi.'
+        other: '%{count} rekening Bybit mengalami kegagalan impor transaksi.'

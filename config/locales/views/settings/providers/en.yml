@@ -84,6 +84,7 @@ en:
         coinbase: Import your Coinbase crypto holdings and track performance.
         binance: Sync your Binance spot balances using a read-only API key.
         kraken: Sync Kraken balances and spot trade fills using a read-only API key.
+        bybit: Sync Bybit balances, spot trades, deposits, withdrawals and converts using a read-only API key.
         coinspot: Sync CoinSpot balances, AUD values, transfers, deposits, withdrawals, and order history using a read-only API key.
         onchain_wallet: Track self-custody Bitcoin, EVM, Solana, Cosmos and Polkadot wallets from their public addresses.
         snaptrade: Connect brokerage accounts via the SnapTrade aggregation network.
@@ -164,6 +165,38 @@ en:
         api_secret_label: Private Key
         api_secret_placeholder: Paste your Kraken private key
         keep_api_secret_placeholder: Leave blank to keep the existing private key
+        setup_accounts: Setup account
+        syncing: Syncing...
+        sync: Sync
+        disconnect: Disconnect
+        disconnect_confirm: "Are you sure you want to disconnect %{name}?"
+      bybit_panel:
+        step1_html: 'Go to API management on <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> or <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, depending on where your account is.'
+        step2: "Create a system-generated API key with Read-Only permissions."
+        step3: "Choose the site your account is on: a key works only against the API of the site that issued it."
+        step4: "Paste the API key and secret below."
+        read_only_title: "Read-only exchange sync only"
+        read_only_body: "Choose Read-Only when you create the key. Sure only reads balances, spot trades, deposits, withdrawals and converts; it never trades, transfers or withdraws."
+        default_connection_name: Bybit
+        add_connection: Add Bybit connection
+        update_connection: Update connection
+        connection_name_label: Connection name
+        connection_name_placeholder: Main Bybit
+        region_label: Bybit site
+        regions:
+          global: bybit.com (global)
+          eu: bybit.eu (European Economic Area)
+          tr: bybit.tr (Turkey)
+          kz: bybit.kz (Kazakhstan)
+          ge: bybitgeorgia.ge (Georgia)
+          ae: bybit.ae (United Arab Emirates)
+          id: bybit.id (Indonesia)
+        api_key_label: API Key
+        api_key_placeholder: Paste your Bybit API key
+        keep_api_key_placeholder: Leave blank to keep the existing API key
+        api_secret_label: API Secret
+        api_secret_placeholder: Paste your Bybit API secret, or your RSA private key
+        keep_api_secret_placeholder: Leave blank to keep the existing API secret
         setup_accounts: Setup account
         syncing: Syncing...
         sync: Sync

@@ -1,0 +1,97 @@
+---
+tr:
+  bybit_items:
+    complete_account_setup:
+      no_accounts: İçe aktarılacak hesap yok
+      none_selected: Hesap seçilmedi
+      success:
+        one: '%{count} hesap içe aktarıldı'
+        other: '%{count} hesap içe aktarıldı'
+    create:
+      default_name: Bybit
+      success: Bybit'e başarıyla bağlanıldı. Borsa hesabınız senkronize ediliyor.
+    destroy:
+      success: Bybit bağlantısı silinmek üzere zamanlandı.
+    bybit_item:
+      delete: Sil
+      deletion_in_progress: Siliniyor...
+      import_accounts_menu: Hesabı İçe Aktar
+      no_accounts_message: Bybit borsa hesabınız senkronizasyondan sonra burada görünecek.
+      no_accounts_title: Hesap bulunamadı
+      provider_name: Bybit
+      reconnect: Kimlik bilgilerinin güncellenmesi gerekiyor
+      setup_action: Hesabı İçe Aktar
+      setup_description: Bu Bybit bağlantısını bir Kripto borsa hesabı olarak içe aktarın.
+      setup_needed: Hesap içe aktarılmaya hazır
+      stale_rate_warning: '%{date} tarihi için kesin döviz kuru kullanılamadığından bakiye yaklaşık olarak gösteriliyor. Sonraki senkronizasyonda güncellenecek.'
+      status: 'Son senkronizasyon: %{timestamp} önce'
+      status_never: Hiç senkronize edilmedi
+      status_with_summary: 'Son senkronizasyon: %{timestamp} önce - %{summary}'
+      sync_status:
+        all_synced:
+          one: '%{count} hesap senkronize edildi'
+          other: '%{count} hesap senkronize edildi'
+        no_accounts: Hesap bulunamadı
+        partial_sync: '%{linked_count} senkronize edildi, %{unlinked_count} kurulmayı bekliyor'
+      syncing: Senkronize ediliyor...
+    link_existing_account:
+      errors:
+        invalid_bybit_account: Geçersiz Bybit hesabı
+        bybit_account_already_linked: Bu Bybit hesabı zaten bağlı
+        only_manual: Yalnızca mevcut bir sağlayıcı bağlantısı olmayan manuel Kripto borsa hesapları Bybit'a bağlanabilir
+      select_connection: Hesapları bağlamadan önce bir Bybit bağlantısı seçin.
+      success: Bybit hesabına başarıyla bağlandı
+    provider_connection:
+      default_description: Bir Bybit borsa hesabına bağlanın
+      default_name: Bybit
+      description: '%{name} hesabına bağlan'
+      name: Bybit - %{name}
+    select_accounts:
+      no_credentials_configured: Hesapları kurmadan önce Bybit API kimlik bilgilerinizi ekleyin.
+      select_connection: Sağlayıcı Ayarları'nda bir Bybit bağlantısı seçin.
+    select_existing_account:
+      cancel: İptal
+      check_provider_health: Bybit API kimlik bilgilerinizin geçerli olduğunu kontrol edin.
+      link: Bağla
+      no_accounts_found: Bybit hesabı bulunamadı.
+      title: Bybit Hesabını Bağla
+      wait_for_sync: Bybit senkronizasyonunun tamamlanmasını bekleyin.
+    setup_accounts:
+      accounts_count:
+        one: '%{count} hesap kullanılabilir'
+        other: '%{count} hesap kullanılabilir'
+      cancel: İptal
+      creating: İçe aktarılıyor...
+      import_selected: Seçilenleri İçe Aktar
+      instructions: Bybit her bağlantı için Unified Trading ve Funding cüzdanlarını, spot işlemleri, yatırmaları, çekimleri ve dönüştürmeleri içeren tek bir birleşik kripto borsa hesabı içe aktarır.
+      no_accounts: Tüm Bybit hesapları içe aktarıldı.
+      select_all: Tümünü seç
+      subtitle: İzlenecek borsa hesabını seçin
+      title: Bybit Hesabını İçe Aktar
+    update:
+      success: Bybit bağlantısı başarıyla güncellendi.
+    syncer:
+      account_processing_failed:
+        one: '%{count} Bybit hesabı işlenirken başarısız oldu.'
+        other: '%{count} Bybit hesabı işlenirken başarısız oldu.'
+      account_sync_failed:
+        one: '%{count} Bybit hesap senkronizasyonu zamanlanamadı.'
+        other: '%{count} Bybit hesap senkronizasyonu zamanlanamadı.'
+      accounts_failed:
+        one: '%{count} Bybit hesabı içe aktarılamadı.'
+        other: '%{count} Bybit hesabı içe aktarılamadı.'
+      accounts_need_setup:
+        one: '%{count} hesabın kurulması gerekiyor...'
+        other: '%{count} hesabın kurulması gerekiyor...'
+      balances_failed: 'Bakiyesi güncellenemeyen hesaplar: %{count}'
+      calculating_balances: Bakiyeler hesaplanıyor...
+      checking_account_configuration: Hesap yapılandırması kontrol ediliyor...
+      credentials_invalid: Geçersiz Bybit API kimlik bilgileri. Sağlayıcı Ayarları'nda API anahtarını, gizli anahtarı ve siteyi kontrol edin.
+      failed: Senkronizasyon başarısız oldu. Lütfen tekrar deneyin veya destekle iletişime geçin.
+      import_failed: Bybit içe aktarımı başarısız.
+      import_failed_with_error: 'Bybit içe aktarma: %{error}'
+      importing_accounts: Bybit'ten hesaplar içe aktarılıyor...
+      processing_transactions: İşlemler işleniyor...
+      transactions_failed:
+        one: '%{count} Bybit hesabında işlem içe aktarımı başarısız oldu.'
+        other: '%{count} Bybit hesabında işlem içe aktarımı başarısız oldu.'

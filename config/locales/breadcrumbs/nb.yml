@@ -43,6 +43,7 @@ nb:
     investments: Investeringer
     invitations: Invitasjoner
     invite_codes: Invitasjonskoder
+    bybit_items: Bybit
     kraken_items: Kraken
     llm_usage: LLM-bruk
     llm_usages: LLM-bruk

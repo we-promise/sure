@@ -63,6 +63,7 @@ pt-PT:
         brex: Sincronize o numerário e a atividade do cartão empresarial Brex com acesso apenas de leitura.
         coinbase: Importe as suas posições cripto Coinbase e acompanhe o desempenho.
         binance: Sincronize os seus saldos à vista Binance utilizando uma chave de API apenas de leitura.
+        bybit: Sincronize saldos, transações spot, depósitos, levantamentos e conversões da Bybit com uma chave de API só de leitura.
         kraken: Sincronize os saldos Kraken e as execuções de negociação à vista utilizando uma chave de API apenas de leitura.
         onchain_wallet: Acompanhe carteiras Bitcoin, EVM, Solana, Cosmos e Polkadot de autocustódia a partir dos seus endereços públicos.
         snaptrade: Ligue contas de corretagem através da rede de agregação SnapTrade.
@@ -124,6 +125,38 @@ pt-PT:
         sync_start_date_help: "Selecione até que ponto no passado pretende obter as negociações históricas."
         disconnect: Desligar
         disconnect_confirm: "Tem a certeza de que pretende desligar a Binance?"
+      bybit_panel:
+        step1_html: Aceda à gestão de API em <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> ou <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, consoante onde está a sua conta.
+        step2: Crie uma chave de API gerada pelo sistema com permissões só de leitura.
+        step3: 'Escolha o site da sua conta: uma chave só funciona com a API do site que a emitiu.'
+        read_only_title: Apenas sincronização de exchange de leitura
+        read_only_body: Escolha só de leitura ao criar a chave. O Sure só lê saldos, transações spot, depósitos, levantamentos e conversões; nunca negoceia, transfere ou levanta.
+        default_connection_name: Bybit
+        add_connection: Adicionar ligação Bybit
+        update_connection: Atualizar ligação
+        connection_name_label: Nome da ligação
+        connection_name_placeholder: Bybit Principal
+        api_key_label: Chave de API
+        api_key_placeholder: Cole a sua chave de API Bybit
+        keep_api_key_placeholder: Deixe em branco para manter a chave de API existente
+        api_secret_label: Segredo da API
+        api_secret_placeholder: Cole o segredo da API da Bybit ou a sua chave privada RSA
+        keep_api_secret_placeholder: Deixe em branco para manter o segredo atual
+        setup_accounts: Configurar conta
+        syncing: A sincronizar...
+        sync: Sincronizar
+        disconnect: Desligar
+        disconnect_confirm: Tem a certeza de que pretende desligar %{name}?
+        step4: Cole a chave de API e o segredo abaixo.
+        region_label: Site da Bybit
+        regions:
+          global: bybit.com (global)
+          eu: bybit.eu (Espaço Económico Europeu)
+          tr: bybit.tr (Turquia)
+          kz: bybit.kz (Cazaquistão)
+          ge: bybitgeorgia.ge (Geórgia)
+          ae: bybit.ae (Emirados Árabes Unidos)
+          id: bybit.id (Indonésia)
       kraken_panel:
         step1_html: 'Aceda a <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">Definições de API Kraken</a>'
         step2: "Crie uma chave de API apenas com Query Funds e Query Closed Orders & Trades."

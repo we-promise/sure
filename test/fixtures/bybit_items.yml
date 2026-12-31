@@ -1,0 +1,20 @@
+one:
+  family: dylan_family
+  name: My Bybit
+  api_key: test_bybit_key_123
+  api_secret: test_bybit_secret_456
+  region: eu
+  status: good
+  institution_name: Bybit
+  institution_domain: bybit.com
+  institution_url: https://www.bybit.com
+  institution_color: "#F7A600"
+
+requires_update:
+  family: dylan_family
+  name: Stale Bybit
+  api_key: old_bybit_key
+  api_secret: old_bybit_secret
+  region: global
+  status: requires_update
+  institution_name: Bybit

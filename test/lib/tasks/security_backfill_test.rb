@@ -416,7 +416,8 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     10 => "0bcaa72ed675acde5d5ae2ce72305bf73375c0faa5580fe80e3985e88aa4f9e4",
     11 => "e706a4aba7b25ef1ec3d9dacbd6ca489e4abe577b54875ac377a48138890b450",
     12 => "4122d5a8520c242fb5bad505511319806da13ed45996b47df2cb2ee34a4c041f",
-    13 => "72593348d2ae17c23317f826de2e65b983356766c09fa3bcf92af01c26d54aa0"
+    13 => "72593348d2ae17c23317f826de2e65b983356766c09fa3bcf92af01c26d54aa0",
+    14 => "49fa237d50bfb29c35c94a565d6345322b51de24dda561a5e56d2409996e9447"
   }.freeze
 
   test "backfill manifest changes come with a CURRENT_BACKFILL_VERSION bump" do
@@ -434,11 +435,11 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     # entirely before this change (would leave plaintext data with no
     # remediation path even after the encryption_ready? gating bug is fixed).
     %w[
-      akahu_items binance_items brex_items coinbase_items coinspot_items coinstats_items
+      akahu_items binance_items brex_items bybit_items coinbase_items coinspot_items coinstats_items
       fio_items ibkr_items indexa_capital_items kraken_items mercury_items monobank_items
       onchain_wallet_items questrade_items redbark_items snaptrade_items
       sophtron_items trade_republic_items trading212_items up_items wise_items
-      akahu_accounts binance_accounts brex_accounts coinspot_accounts fio_accounts ibkr_accounts
+      akahu_accounts binance_accounts brex_accounts bybit_accounts coinspot_accounts fio_accounts ibkr_accounts
       indexa_capital_accounts kraken_accounts monobank_accounts onchain_wallet_accounts
       questrade_accounts redbark_accounts sophtron_accounts trade_republic_accounts
       trading212_accounts up_accounts wise_accounts

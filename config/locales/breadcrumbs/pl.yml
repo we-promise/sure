@@ -43,6 +43,7 @@ pl:
     investments: Inwestycje
     invitations: Zaproszenia
     invite_codes: Kody zaproszeń
+    bybit_items: Bybit
     kraken_items: Kraken
     llm_usage: Użycie LLM
     llm_usages: Użycie LLM

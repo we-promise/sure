@@ -3,8 +3,8 @@
 require "test_helper"
 
 # Covers the Account factory shared by every crypto-exchange integration:
-# `create_from_crypto_exchange_account`, reached through Kraken, Binance and
-# CoinSpot.
+# `create_from_crypto_exchange_account`, reached through Kraken, Binance,
+# Bybit and CoinSpot.
 class Account::CryptoExchangeCreationTest < ActiveSupport::TestCase
   setup do
     @family = families(:dylan_family)
@@ -55,6 +55,19 @@ class Account::CryptoExchangeCreationTest < ActiveSupport::TestCase
 
     assert_equal "EUR", account.currency
     assert_equal 1_800, account.balance
+  end
+
+  test "a Bybit exchange account opens at zero, in the family currency" do
+    @family.update!(currency: "EUR")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.9)
+    item = BybitItem.create!(family: @family, name: "Bybit", api_key: "k", api_secret: "s", region: "eu")
+    bybit_account = item.bybit_accounts.create!(name: "Bybit", account_id: "combined", account_type: "combined", currency: "USD", current_balance: 3_000)
+
+    account = Account.create_from_bybit_account(bybit_account)
+
+    assert_equal [ "EUR", 2_700 ], [ account.currency, account.balance ]
+    assert_equal 0, account.opening_anchor_balance
+    assert_equal "exchange", account.accountable.subtype
   end
 
   test "a CoinSpot exchange account is created in the family currency" do

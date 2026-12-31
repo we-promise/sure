@@ -44,6 +44,7 @@ nl:
     investments: "Beleggingen"
     invitations: "Uitnodigingen"
     invite_codes: "Uitnodigingscodes"
+    bybit_items: Bybit
     kraken_items: "Kraken"
     llm_usage: "LLM-gebruik"
     llm_usages: "LLM-gebruik"

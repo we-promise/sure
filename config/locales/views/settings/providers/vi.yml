@@ -56,6 +56,7 @@ vi:
         brex: Đồng bộ tiền mặt và hoạt động thẻ doanh nghiệp Brex với quyền chỉ đọc.
         coinbase: Nhập danh mục tiền mã hóa Coinbase và theo dõi hiệu suất.
         binance: Đồng bộ số dư giao ngay Binance bằng khóa API chỉ đọc.
+        bybit: Đồng bộ số dư, giao dịch spot, nạp, rút và chuyển đổi Bybit bằng khóa API chỉ đọc.
         kraken: Đồng bộ số dư Kraken và giao dịch giao ngay bằng khóa API chỉ đọc.
         snaptrade: Kết nối tài khoản môi giới qua mạng tổng hợp SnapTrade.
         ibkr: Đồng bộ tài khoản đầu tư Interactive Brokers qua nhập Flex Query.
@@ -114,6 +115,38 @@ vi:
         sync_start_date_help: "Chọn khoảng thời gian lịch sử cần tải."
         disconnect: Ngắt kết nối
         disconnect_confirm: "Bạn có chắc muốn ngắt kết nối Binance?"
+      bybit_panel:
+        step1_html: Vào trang quản lý API trên <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> hoặc <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, tùy nơi bạn mở tài khoản.
+        step2: Tạo khóa API do hệ thống tạo với quyền chỉ đọc.
+        step3: 'Chọn trang web của tài khoản bạn: một khóa chỉ dùng được với API của trang đã cấp nó.'
+        read_only_title: Chỉ đồng bộ sàn giao dịch chỉ đọc
+        read_only_body: Chọn chỉ đọc khi tạo khóa. Sure chỉ đọc số dư, giao dịch spot, nạp, rút và chuyển đổi; Sure không bao giờ giao dịch, chuyển hay rút tiền.
+        default_connection_name: Bybit
+        add_connection: Thêm kết nối Bybit
+        update_connection: Cập nhật kết nối
+        connection_name_label: Tên kết nối
+        connection_name_placeholder: Bybit chính
+        api_key_label: Khóa API
+        api_key_placeholder: Dán khóa API Bybit
+        keep_api_key_placeholder: Để trống để giữ khóa API hiện tại
+        api_secret_label: API Secret
+        api_secret_placeholder: Dán API secret Bybit hoặc khóa riêng RSA của bạn
+        keep_api_secret_placeholder: Để trống để giữ secret hiện tại
+        setup_accounts: Thiết lập tài khoản
+        syncing: Đang đồng bộ...
+        sync: Đồng bộ
+        disconnect: Ngắt kết nối
+        disconnect_confirm: Bạn có chắc muốn ngắt kết nối %{name}?
+        step4: Dán khóa API và secret bên dưới.
+        region_label: Trang Bybit
+        regions:
+          global: bybit.com (toàn cầu)
+          eu: bybit.eu (Khu vực Kinh tế Châu Âu)
+          tr: bybit.tr (Thổ Nhĩ Kỳ)
+          kz: bybit.kz (Kazakhstan)
+          ge: bybitgeorgia.ge (Georgia)
+          ae: bybit.ae (Các Tiểu vương quốc Ả Rập Thống nhất)
+          id: bybit.id (Indonesia)
       kraken_panel:
         step1_html: 'Vào <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">Cài đặt API Kraken</a>'
         step2: "Tạo khóa API chỉ với Truy vấn Quỹ và Truy vấn Lệnh & Giao dịch Đã Đóng."

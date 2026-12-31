@@ -83,6 +83,7 @@ zh-TW:
         brex: 以唯讀存取同步 Brex 的現金與公司卡活動。
         coinbase: 匯入您的 Coinbase 加密貨幣持倉並追蹤績效。
         binance: 使用唯讀 API 金鑰同步您的 Binance 現貨餘額。
+        bybit: 使用唯讀 API 金鑰同步 Bybit 餘額、現貨成交、入金、出金和閃兌。
         kraken: 使用唯讀 API 金鑰同步 Kraken 的餘額與現貨成交紀錄。
         coinspot: 使用唯讀 API 金鑰同步 CoinSpot 餘額、澳幣估值、轉帳、存入、提領與訂單紀錄。
         onchain_wallet: 從公開地址追蹤自行保管的比特幣、EVM、Solana、Cosmos 與 Polkadot 錢包。
@@ -147,6 +148,38 @@ zh-TW:
         sync_start_date_help: 選擇要往回抓多久的歷史交易。
         disconnect: 中斷連線
         disconnect_confirm: 確定要中斷 Binance 連線嗎？
+      bybit_panel:
+        step1_html: 依您的帳戶所在網站，前往 <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> 或 <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a> 的 API 管理頁面。
+        step2: 建立一個系統產生的唯讀權限 API 金鑰。
+        step3: 選擇您帳戶所在的網站：金鑰只能用於核發它的網站的 API。
+        read_only_title: 只做唯讀的交易所同步
+        read_only_body: 建立金鑰時請選擇唯讀。Sure 只讀取餘額、現貨成交、入金、出金和閃兌，從不交易、轉帳或出金。
+        default_connection_name: Bybit
+        add_connection: 新增 Bybit 連線
+        update_connection: 更新連線
+        connection_name_label: 連線名稱
+        connection_name_placeholder: 主要 Bybit
+        api_key_label: API 金鑰
+        api_key_placeholder: 貼上您的 Bybit API 金鑰
+        keep_api_key_placeholder: 留白即保留現有的 API 金鑰
+        api_secret_label: API 金鑰密文
+        api_secret_placeholder: 貼上您的 Bybit API 金鑰密文或 RSA 私鑰
+        keep_api_secret_placeholder: 留空以保留現有金鑰密文
+        setup_accounts: 設定帳戶
+        syncing: 同步中...
+        sync: 同步
+        disconnect: 中斷連線
+        disconnect_confirm: 確定要中斷 %{name} 的連線嗎？
+        step4: 在下方貼上 API 金鑰和金鑰密文。
+        region_label: Bybit 網站
+        regions:
+          global: bybit.com (全球)
+          eu: bybit.eu (歐洲經濟區)
+          tr: bybit.tr (土耳其)
+          kz: bybit.kz (哈薩克)
+          ge: bybitgeorgia.ge (喬治亞)
+          ae: bybit.ae (阿聯)
+          id: bybit.id (印尼)
       kraken_panel:
         step1_html: 前往 <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">Kraken API 設定</a>
         step2: 建立一組 API 金鑰，只勾選 Query Funds 與 Query Closed Orders & Trades。

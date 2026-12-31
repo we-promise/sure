@@ -75,6 +75,7 @@ zh-CN:
         brex: 以只读方式同步 Brex 现金和公司卡活动。
         coinbase: 导入您的 Coinbase 加密持仓并跟踪表现。
         binance: 使用只读 API 密钥同步您的 Binance 现货余额。
+        bybit: 使用只读 API 密钥同步 Bybit 余额、现货成交、充值、提现和闪兑。
         kraken: 使用只读 API 密钥同步 Kraken 余额和现货成交记录。
         snaptrade: 通过 SnapTrade 聚合网络连接券商账户。
         ibkr: 通过 Flex Query 导入同步盈透证券投资账户。
@@ -147,6 +148,38 @@ zh-CN:
         historical_import: 历史导入设置
         sync_start_date_label: 导入起始日期
         sync_start_date_help: 选择要向前获取历史交易的时间范围。
+      bybit_panel:
+        step1_html: 根据您的账户所在站点，前往 <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> 或 <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a> 的 API 管理页面。
+        step2: 创建一个系统生成的只读权限 API 密钥。
+        step3: 选择您账户所在的站点：密钥只能用于签发它的站点的 API。
+        read_only_title: 仅限只读交易所同步
+        read_only_body: 创建密钥时请选择只读。Sure 只读取余额、现货成交、充值、提现和闪兑，从不交易、划转或提现。
+        default_connection_name: Bybit
+        add_connection: 添加 Bybit 连接
+        update_connection: 更新连接
+        connection_name_label: 连接名称
+        connection_name_placeholder: Main Bybit
+        api_key_label: API Key
+        api_key_placeholder: 粘贴您的 Bybit API key
+        keep_api_key_placeholder: 留空以保留现有 API key
+        api_secret_label: API 密钥密文
+        api_secret_placeholder: 粘贴您的 Bybit API 密钥密文或 RSA 私钥
+        keep_api_secret_placeholder: 留空以保留现有密钥密文
+        setup_accounts: 设置账户
+        syncing: 正在同步...
+        sync: 同步
+        disconnect: 断开连接
+        disconnect_confirm: 确定要断开 %{name} 吗？
+        step4: 在下方粘贴 API 密钥和密钥密文。
+        region_label: Bybit 站点
+        regions:
+          global: bybit.com (全球)
+          eu: bybit.eu (欧洲经济区)
+          tr: bybit.tr (土耳其)
+          kz: bybit.kz (哈萨克斯坦)
+          ge: bybitgeorgia.ge (格鲁吉亚)
+          ae: bybit.ae (阿联酋)
+          id: bybit.id (印度尼西亚)
       kraken_panel:
         step1_html: '前往 <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">Kraken API 设置</a>'
         step2: 仅创建一个具备 Query Funds 和 Query Closed Orders & Trades 权限的 API key。

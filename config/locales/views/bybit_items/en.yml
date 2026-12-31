@@ -1,0 +1,97 @@
+---
+en:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: Link to a Bybit exchange account
+      name: "Bybit - %{name}"
+      description: "Link to %{name}"
+    create:
+      default_name: Bybit
+      success: Successfully connected to Bybit. Your exchange account is being synced.
+    update:
+      success: Successfully updated Bybit connection.
+    destroy:
+      success: Scheduled Bybit connection for deletion.
+    select_accounts:
+      select_connection: Choose a Bybit connection in Provider Settings.
+      no_credentials_configured: Add Bybit API credentials before setting up accounts.
+    select_existing_account:
+      title: Link Bybit Account
+      no_accounts_found: No Bybit accounts found.
+      wait_for_sync: Wait for Bybit to finish syncing.
+      check_provider_health: Check that your Bybit API credentials are valid.
+      link: Link
+      cancel: Cancel
+    link_existing_account:
+      success: Successfully linked to Bybit account
+      select_connection: Choose a Bybit connection before linking accounts.
+      errors:
+        only_manual: Only manual Crypto exchange accounts without an existing provider link can be linked to Bybit
+        invalid_bybit_account: Invalid Bybit account
+        bybit_account_already_linked: This Bybit account is already linked
+    setup_accounts:
+      title: Import Bybit Account
+      subtitle: Select the exchange account to track
+      instructions: Bybit imports one combined Crypto exchange account for this connection, with the Unified Trading and Funding wallets, spot trades, deposits, withdrawals and converts.
+      no_accounts: All Bybit accounts have been imported.
+      accounts_count:
+        one: "%{count} account available"
+        other: "%{count} accounts available"
+      select_all: Select all
+      import_selected: Import Selected
+      cancel: Cancel
+      creating: Importing...
+    complete_account_setup:
+      success:
+        one: "Imported %{count} account"
+        other: "Imported %{count} accounts"
+      none_selected: No accounts selected
+      no_accounts: No accounts to import
+    bybit_item:
+      provider_name: Bybit
+      syncing: Syncing...
+      reconnect: Credentials need updating
+      deletion_in_progress: Deleting...
+      sync_status:
+        no_accounts: No accounts found
+        all_synced:
+          one: "%{count} account synced"
+          other: "%{count} accounts synced"
+        partial_sync: "%{linked_count} synced, %{unlinked_count} need setup"
+      status: "Last synced %{timestamp} ago"
+      status_with_summary: "Last synced %{timestamp} ago - %{summary}"
+      status_never: Never synced
+      delete: Delete
+      no_accounts_title: No accounts found
+      no_accounts_message: Your Bybit exchange account will appear here after syncing.
+      setup_needed: Account ready to import
+      setup_description: Import this Bybit connection as a Crypto exchange account.
+      setup_action: Import Account
+      import_accounts_menu: Import Account
+      stale_rate_warning: "Balance is approximate because the exact exchange rate for %{date} was unavailable. Will update on next sync."
+    syncer:
+      importing_accounts: Importing accounts from Bybit...
+      checking_account_configuration: Checking account configuration...
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      processing_transactions: Processing trades and transfers...
+      calculating_balances: Calculating balances...
+      credentials_invalid: Invalid Bybit API credentials. Check the API key, the secret and the region in Provider Settings.
+      failed: Sync failed. Please try again or contact support.
+      import_failed: Bybit import failed.
+      import_failed_with_error: "Bybit import: %{error}"
+      accounts_failed:
+        one: "Bybit import: %{count} account failed to update"
+        other: "Bybit import: %{count} accounts failed to update"
+      transactions_failed:
+        one: "Bybit import: history fetch failed for %{count} account"
+        other: "Bybit import: history fetch failed for %{count} accounts"
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      account_processing_failed:
+        one: "%{count} Bybit account failed while processing."
+        other: "%{count} Bybit accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Bybit account sync could not be scheduled."
+        other: "%{count} Bybit account syncs could not be scheduled."

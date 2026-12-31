@@ -185,6 +185,38 @@ pl:
         token_placeholder_existing: Zostaw puste, aby zachować bieżący Token
         token_placeholder_new: Wpisz swój Token z IBKR Flex Web Service
         update_configuration: Zaktualizuj konfigurację
+      bybit_panel:
+        add_connection: Dodaj połączenie z Bybit
+        api_key_label: API Key
+        api_key_placeholder: Wklej swój API Key z Bybit
+        api_secret_label: Sekret API
+        api_secret_placeholder: Wklej sekret API Bybit lub swój prywatny klucz RSA
+        connection_name_label: Nazwa połączenia
+        connection_name_placeholder: Główny Bybit
+        default_connection_name: Bybit
+        disconnect: Rozłącz
+        disconnect_confirm: Czy na pewno chcesz rozłączyć %{name}?
+        keep_api_key_placeholder: Zostaw puste, aby zachować obecny API Key
+        keep_api_secret_placeholder: Pozostaw puste, aby zachować obecny sekret
+        read_only_body: Przy tworzeniu klucza wybierz tylko odczyt. Sure odczytuje wyłącznie salda, transakcje spot, wpłaty, wypłaty i konwersje; nigdy nie handluje, nie przelewa ani nie wypłaca środków.
+        read_only_title: Tylko synchronizacja giełdy w trybie odczytu
+        setup_accounts: Skonfiguruj konto
+        step1_html: Przejdź do zarządzania API na <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> lub <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, w zależności od tego, gdzie masz konto.
+        step2: Utwórz klucz API generowany przez system z uprawnieniami tylko do odczytu.
+        step3: 'Wybierz witrynę swojego konta: klucz działa tylko z API witryny, która go wydała.'
+        sync: Synchronizuj
+        syncing: Synchronizowanie...
+        update_connection: Zaktualizuj połączenie
+        step4: Wklej poniżej klucz API i sekret.
+        region_label: Witryna Bybit
+        regions:
+          global: bybit.com (globalna)
+          eu: bybit.eu (Europejski Obszar Gospodarczy)
+          tr: bybit.tr (Turcja)
+          kz: bybit.kz (Kazachstan)
+          ge: bybitgeorgia.ge (Gruzja)
+          ae: bybit.ae (Zjednoczone Emiraty Arabskie)
+          id: bybit.id (Indonezja)
       kraken_panel:
         add_connection: Dodaj połączenie z Kraken
         api_key_label: API Key
@@ -322,6 +354,7 @@ pl:
         ibkr: Synchronizuj konta inwestycyjne Interactive Brokers przez import Flex
           Query.
         indexa_capital: Śledź swój zautomatyzowany portfel inwestycyjny Indexa Capital.
+        bybit: Synchronizuj salda, transakcje spot, wpłaty, wypłaty i konwersje Bybit za pomocą klucza API tylko do odczytu.
         kraken: Synchronizuj salda i zrealizowane transakcje spot z Kraken za pomocą
           klucza API tylko do odczytu.
         lunchflow: Połącz ponad 20 tys. banków z ponad 40 krajów (Wielka Brytania,

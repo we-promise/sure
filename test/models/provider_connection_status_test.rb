@@ -151,6 +151,16 @@ class ProviderConnectionStatusTest < ActiveSupport::TestCase
     assert_equal true, kraken_status[:credentials_configured]
   end
 
+  test "bybit provider status is included without credential fields" do
+    statuses = ProviderConnectionStatus.for_family(families(:dylan_family))
+    bybit_status = statuses.find { |status| status[:provider] == "bybit" }
+
+    assert bybit_status
+    assert_equal "BybitItem", bybit_status[:provider_type]
+    assert_empty bybit_status.keys & %i[api_key api_secret region]
+    assert_equal true, bybit_status[:credentials_configured]
+  end
+
   test "simplefin provider status does not require setup token after partial account sync" do
     family = families(:dylan_family)
     item = SimplefinItem.create!(
