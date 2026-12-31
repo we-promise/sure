@@ -96,6 +96,11 @@ class LunchflowEntry::Processor
     unidentified_hold? || ActiveModel::Type::Boolean.new.cast(data[:isPending])
   end
 
+  # What the transaction is imported with, to tell apart charges of the same amount.
+  def name_and_notes
+    [ name, notes ]
+  end
+
   private
     attr_reader :lunchflow_transaction, :lunchflow_account, :occurrence
 

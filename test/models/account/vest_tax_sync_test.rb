@@ -125,6 +125,36 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
     end
   end
 
+  test "Lunchflow: a tax whose pending copy is gone goes to the booking that reads the same, in either order" do
+    pending_tax = lunchflow_row("pending", merchant: "Broker", isPending: true).merge(description: "Tax withheld")
+    rows = [ lunchflow_row("withdrawal", merchant: "Broker").merge(description: "Cash out"),
+             lunchflow_row("booked", merchant: "Broker").merge(description: "Tax withheld") ]
+
+    [ rows, rows.reverse ].each do |order|
+      sync_lunchflow(pending_tax)
+      2.times { sync_lunchflow(*order) }
+      assert_equal({ "lunchflow_booked" => @vest.id, "lunchflow_withdrawal" => nil }, links)
+
+      unlink_tax_and_remove "lunchflow_withdrawal"
+    end
+
+    sync_lunchflow(pending_tax)
+    2.times { sync_lunchflow(*rows) }
+    assert_deleting_the_vest_leaves "lunchflow_withdrawal"
+  end
+
+  test "Akahu: a tax whose pending copy is gone goes to the booking that reads the same, in either order" do
+    rows = [ akahu_row("withdrawal"), akahu_row("booked", description: "tax") ]
+
+    [ rows, rows.reverse ].each do |order|
+      sync_akahu(akahu_row("tax").except(:_id).merge(_pending: true))
+      2.times { sync_akahu(*order) }
+      assert_equal({ "akahu_booked" => @vest.id, "akahu_withdrawal" => nil }, links)
+
+      unlink_tax_and_remove "akahu_withdrawal"
+    end
+  end
+
   test "Lunchflow: another charge doesn't take a tax still listed as pending without an id" do
     pending_tax = lunchflow_row("tax", isPending: true).except(:id)
     sync_lunchflow(pending_tax)
@@ -162,6 +192,11 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
         .send(:fetch_and_store_transactions, @lunchflow_account.reload)
       assert result[:success], result[:error]
       process(@lunchflow_account)
+    end
+
+    def unlink_tax_and_remove(external_id)
+      @tax.reload.update!(external_id: nil, source: nil)
+      @account.entries.find_by!(external_id: external_id).destroy!
     end
 
     def link(provider_account)
