@@ -146,7 +146,7 @@ zh-TW:
       api_error: API 連線錯誤
       cancel: 取消
       configure_name_in_sophtron: 無法匯入 - 請先在 Sophtron 設定帳戶名稱
-      description: 選擇要與此帳戶連結的 Sophtron 帳戶。交易將會自動同步並去除重複。
+      description: 選擇一個要連結到這個帳戶的 Sophtron 帳戶。交易會自動同步，重複的不會再匯入。
       link_account: 連結帳戶
       no_account_specified: 未指定帳戶
       no_accounts_found: 找不到任何 Sophtron 帳戶。請檢查您的 API 金鑰設定。
@@ -199,7 +199,7 @@ zh-TW:
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：
       subtitle: 為您匯入的帳戶選擇正確的帳戶類型
-      sync_start_date_help: 選擇您想要同步交易紀錄的追溯時間。最多可提供 3 年的歷史紀錄。
+      sync_start_date_help: 選擇要往回同步多久的交易紀錄，最多 3 年。
       sync_start_date_label: 開始同步交易的日期：
       title: 設定您的 Sophtron 帳戶
     complete_account_setup:
@@ -231,7 +231,7 @@ zh-TW:
       heading: 尚未設定 User ID 與 Access Key
       description: 連結 Sophtron 帳戶之前，您需要先設定 Sophtron User ID 與 Access Key。
       setup_steps_title: 設定步驟：
-      step_1_html: 前往 <strong>設定 → 銀行同步供應商</strong>
+      step_1_html: 前往 <strong>設定 → 供應商</strong>
       step_2_html: 找到 <strong>Sophtron</strong> 區塊
       step_3_html: 輸入您的 Sophtron User ID 與 Access Key
       step_4: 回到這裡連結您的帳戶
@@ -295,7 +295,7 @@ zh-TW:
       invalid_account_names:
         one: 無法連結 %{count} 個名稱空白的帳戶
         other: 無法連結 %{count} 個名稱空白的帳戶
-      partial_invalid: 已連結 %{created_count} 個帳戶。%{already_linked_count} 個先前已連結，%{invalid_count} 個名稱無效。
+      partial_invalid: 已成功連結 %{created_count} 個帳戶，%{already_linked_count} 個原本就已連結，%{invalid_count} 個帳戶名稱無效。
       partial_success: 已連結 %{created_count} 個帳戶。%{already_linked_count} 個帳戶先前已連結。
       success:
         one: 已成功連結 %{count} 個帳戶。

@@ -8,7 +8,7 @@ zh-TW:
       account_settings: 帳號設定
       sign_out: 登出
       contribute_and_support_sure: 贊助並支持 Sure
-      cta: 繼續支持此程式碼庫的開發！
+      cta: 繼續支持 Sure 的開發！
       header:
         support: 支持
         sure: Sure
@@ -18,7 +18,7 @@ zh-TW:
       trial_over: 您的試用期已結束
     create:
       welcome: 歡迎使用 Sure！
-      trial_already_used: 您已經開始或用完試用了，請升級以繼續使用。
+      trial_already_used: 您已經在試用，或試用已結束。請升級以繼續使用。
     success:
       welcome_with_contribution: 歡迎使用 Sure！感謝您的贊助。
       contribution_failed: 處理您的贊助時發生問題，請再試一次。

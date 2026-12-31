@@ -3,7 +3,7 @@ zh-TW:
   account_sharings:
     show:
       title: 帳戶共享
-      subtitle: 控制誰可以檢視這個帳戶並與其互動
+      subtitle: 控制誰可以查看及使用這個帳戶
       member: 成員
       permission: 權限
       shared: 已共享

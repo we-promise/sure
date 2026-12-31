@@ -116,7 +116,7 @@ zh-TW:
       api_error: API 錯誤：%{message}
       cancel: 取消
       configure_name_in_mercury: 無法匯入 - 請先在 Mercury 中設定帳戶名稱
-      description: 選擇一個要與這個帳戶連結的 Mercury 帳戶。交易會自動同步並去除重複。
+      description: 選擇一個要連結到這個帳戶的 Mercury 帳戶。交易會自動同步，重複的不會再匯入。
       link_account: 連結帳戶
       no_account_specified: 未指定帳戶
       no_api_token: 尚未設定 Mercury API Token，請前往「設定」完成設定。
@@ -190,7 +190,7 @@ zh-TW:
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：
       subtitle: 為您匯入的帳戶選擇正確的帳戶類型
-      sync_start_date_help: 選擇您想要同步交易紀錄的追溯時間。最多可提供 3 年的歷史紀錄。
+      sync_start_date_help: 選擇要往回同步多久的交易紀錄，最多 3 年。
       sync_start_date_label: 開始同步交易的日期：
       title: 設定您的 Mercury 帳戶
     complete_account_setup:

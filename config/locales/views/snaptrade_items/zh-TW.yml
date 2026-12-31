@@ -127,7 +127,7 @@ zh-TW:
       oauth_setup_step_1_html: 在 <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener noreferrer" class="underline">dashboard.snaptrade.com</a> 註冊一個 OAuth 應用程式
       oauth_setup_step_2_html: 僅瀏覽器流程需要：將這個應用程式的回呼網址（<code>%{callback_url}</code>）加入已註冊的 redirect URI
       oauth_setup_step_3: 在環境變數中設定 SNAPTRADE_OAUTH_CLIENT_ID，然後重新啟動。只設定這一項就能使用裝置代碼流程；若也要使用瀏覽器流程，請再加上 SNAPTRADE_OAUTH_CLIENT_SECRET
-      free_tier_warning: SnapTrade 的免費方案涵蓋 20 個券商連線。
+      free_tier_warning: SnapTrade 的免費方案提供 20 個券商連線。
       oauth_title: SnapTrade OAuth
       oauth_status_ready: 授權 Sure 讀取您的 SnapTrade 帳戶資料。
       oauth_status_authorized: 已完成 SnapTrade 授權。

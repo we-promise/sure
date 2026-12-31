@@ -6,7 +6,7 @@ zh-TW:
     new:
       header:
         title: 配對轉帳或付款
-        subtitle: 配對另一個帳戶中對應的那筆交易，如果不存在就建立一筆。
+        subtitle: 找出另一個帳戶中對應的那筆交易來配對；如果沒有，就建立一筆。
       from_account: 轉出帳戶
       from_account_named: 轉出帳戶：%{name}
       to_account: 轉入帳戶

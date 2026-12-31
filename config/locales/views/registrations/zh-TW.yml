@@ -21,7 +21,7 @@ zh-TW:
       role_member: 成員
       submit: 建立帳號
       title: 建立您的帳號
-      welcome_body: 在開始之前，您必須註冊一個新帳號。註冊完成後，您將能在應用程式內設定其他項目。
+      welcome_body: 在開始之前，您必須註冊一個新帳號。註冊完成後，就可以在應用程式內設定其他項目。
       welcome_title: 歡迎使用自行代管的 %{product_name}！
       password_placeholder: 輸入您的密碼
       password_requirements:

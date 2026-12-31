@@ -71,7 +71,7 @@ zh-TW:
       setup_description: 把這個 Kraken 連線匯入成一個加密貨幣交易所帳戶。
       setup_action: 匯入帳戶
       import_accounts_menu: 匯入帳戶
-      stale_rate_warning: 餘額只是概數，因為查不到 %{date} 的確切匯率，下次同步時會更新。
+      stale_rate_warning: 餘額只是約略值，因為查不到 %{date} 的確切匯率，下次同步時會更新。
   kraken_item:
     syncer:
       checking_credentials: 正在檢查憑證...

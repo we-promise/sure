@@ -27,7 +27,7 @@ zh-TW:
       title: 透過 CoinStats 連結加密貨幣
       blockchain_fetch_error: 載入區塊鏈清單失敗，請稍後再試。
       link_wallet_title: 連結錢包位址
-      link_wallet_description: 透過 CoinStats 追蹤自託管錢包或單一鏈上位址。
+      link_wallet_description: 透過 CoinStats 追蹤自行保管的錢包或單一鏈上地址。
       address_label: 位址
       address_placeholder: 必填
       blockchain_label: 區塊鏈

@@ -17,13 +17,13 @@ zh-TW:
           closed: 關閉註冊
           invite_only: 僅限邀請
       demo_refresh_settings:
-        description: 僅自動重新整理所選的示範家庭。其所有資料與登入都會被移除，其他家庭不受影響。需要一個至少有 2 GiB RAM 的 worker 正在執行。請先使用示範產生器建立一個用完即棄的示範家庭，再在此選取它。請勿選擇真實使用者的家庭。
+        description: 僅自動更新所選的示範家庭。其所有資料與登入都會被移除，其他家庭不受影響。需要一個至少有 2 GiB RAM 的 worker 正在執行。請先使用示範產生器建立一個用完即棄的示範家庭，再在此選擇它。請勿選擇真實使用者的家庭。
         none: 尚未選取示範家庭
         family_label: 用完即棄的示範家庭
         save_family: 儲存示範家庭
-        enabled_label: 啟用每日示範家庭重新整理
+        enabled_label: 啟用每日示範家庭更新
       show:
-        demo_refresh: 示範資料重新整理
+        demo_refresh: 示範資料更新
         general: 一般設定
         ai_assistant: AI 助手
         financial_data_providers: 金融資料供應商
@@ -246,7 +246,7 @@ zh-TW:
         openai_request_timeout_label: 要求逾時秒數（選填）
         openai_request_timeout_help: 預設值：60。適用於每個 OpenAI 相容的 HTTP 要求，包括自動分類、商家偵測、聊天、PDF 處理與向量存放區呼叫。OPENAI_REQUEST_TIMEOUT 會覆寫此欄位。
         ai_response_timeout_label: 回應逾時秒數（選填）
-        ai_response_timeout_help: 預設值：90。僅適用於聊天整輪的看門狗計時，因此請以總和估算：（1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS）× 要求逾時，再加上工具執行時間。它從回覆開始時起算。AI_RESPONSE_TIMEOUT 會覆寫此欄位。
+        ai_response_timeout_help: 預設值：90。僅適用於監控對話整輪回覆的時間，因此請以總和估算：（1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS）× 請求逾時，再加上工具執行時間。它從回覆開始時起算。AI_RESPONSE_TIMEOUT 會覆寫此欄位。
         ai_health_probe_timeout_label: 健康檢查逾時秒數（選填）
         ai_health_probe_timeout_help: 預設值：5。僅適用於「設定 → 系統健康狀態」下的即時 AI 檢查，絕不適用於真實的 AI 呼叫。如果使用雲端模型時 PDF 檢查回報逾時，請提高此值。AI_HEALTH_PROBE_TIMEOUT 會覆寫此欄位。
         title: OpenAI
@@ -256,7 +256,7 @@ zh-TW:
         status_healthy: 可查看 AAPL 的公開走勢圖。請另行檢查需要身分驗證的報價。
         status_rate_limited: Yahoo Finance 暫時限制了請求速率。
         rate_limited_title: 已達 Yahoo Finance 的速率限制。
-        rate_limited_message: 不需要處理。Sure 會在 30 分鐘內避免額外的健康檢查。價格與匯率作業會獨立繼續執行。
+        rate_limited_message: 不需要處理。Sure 在 30 分鐘內不會再做健康檢查。價格與匯率的更新會獨立進行。
         status_unavailable: AAPL 公開走勢圖檢查失敗。
         unavailable_title: 其他請求仍可能成功。
         unavailable_message: 請另行確認受影響的報價、價格或匯率。
@@ -291,7 +291,7 @@ zh-TW:
         env_configured_message: 已成功透過 TERRASCOUTX_API_KEY 環境變數設定。
         label: API 金鑰
         placeholder: 在此輸入您的 TerraScoutX API 金鑰
-        usage: 本月已使用 %{limit} 次要求中的 %{used} 次
+        usage: 本月已使用 %{used}/%{limit} 次請求
       tiingo_settings:
         title: Tiingo
         description: 輸入 Tiingo 提供的 API Token。免費方案每小時支援 50 個不重複的代碼，並提供 30 年以上的歷史資料。
@@ -372,7 +372,7 @@ zh-TW:
         invalid_llm_budget: '%{field} 必須是大於或等於 %{minimum} 的整數。'
         invalid_page_cache_days: 保留快取頁面的天數必須是 %{minimum} 到 %{maximum} 之間的整數。
         invalid_page_cache_max_mb: 快取大小上限必須是 %{minimum} 到 %{maximum} 之間的整數 MB。
-        invalid_page_cache_cooldown_minutes: 重新建置之間的分鐘數必須是 %{minimum} 到 %{maximum} 之間的整數。
+        invalid_page_cache_cooldown_minutes: 重新建置的間隔分鐘數必須是 %{minimum} 到 %{maximum} 之間的整數。
         invalid_anthropic_base_url: Anthropic Base URL 必須是 http(s) 網址。
         anthropic_model_required_for_base_url: 設定自訂 Base URL 時，必須一併指定 Anthropic 模型。
         invalid_jev_endpoint: Jev 端點必須是 http 或 https URL。http 僅可用於您自己網路上的伺服器。
@@ -390,9 +390,9 @@ zh-TW:
       clear_cache:
         cache_cleared: 資料快取已清除。這可能需要一點時間才會完成。
       reset_market_data:
-        market_data_reset: 市場資料重設已排入佇列。匯率與價格會重新匯入，然後所有帳戶都會同步。
-        market_data_reset_already_queued: 市場資料重設已在佇列中或正在執行。
-        market_data_reset_failed: 無法將市場資料重設排入佇列。未刪除任何資料，請再試一次。
+        market_data_reset: 即將重設市場資料。匯率與價格會重新匯入，然後所有帳戶都會同步。
+        market_data_reset_already_queued: 市場資料重設已在等待執行或正在執行。
+        market_data_reset_failed: 無法重設市場資料。未刪除任何資料，請再試一次。
       not_authorized: 您沒有權限執行此操作
       ensure_admin:
         not_authorized: 您沒有權限執行此操作
@@ -404,11 +404,11 @@ zh-TW:
         auto_sync_label: 啟用自動同步
         auto_sync_description: 啟用後，所有帳戶都會在指定時間每天自動同步。
         auto_sync_time_label: 同步時間 (HH:MM)
-        auto_sync_time_description: 指定每天要進行自動同步的時間。
+        auto_sync_time_description: 指定每天自動同步的時間。
         market_data_sync_label: 啟用每日市場資料匯入
         market_data_sync_description: 啟用後，證券價格會在指定時間每天（星期一至星期五）自動匯入一次。
         market_data_sync_time_label: 市場資料匯入時間（HH:MM）
-        market_data_sync_time_description: 指定每日證券價格匯入應執行的時間 — 例如在您的主要交易所收盤後不久。
+        market_data_sync_time_description: 指定每天匯入證券價格的時間，例如在您的主要交易所收盤後不久。
         page_cache_days_label: 保留快取頁面（天）
         page_cache_days_description: 每次同步後，報表會事先建置；若無人開啟，會保留這麼多天。預設值：%{default_days}。PAGE_CACHE_DAYS 會覆寫此欄位。
         page_cache_cooldown_minutes_label: 快取頁面重新建置的最短間隔（分鐘）

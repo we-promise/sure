@@ -2,7 +2,7 @@
 zh-TW:
   plaid_items:
     create:
-      success: 帳戶連結成功。請稍候，系統正在進行同步。
+      success: 帳戶連結成功，正在同步，請稍候。
     destroy:
       success: 帳戶已排定刪除。
     errors:

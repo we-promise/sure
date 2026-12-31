@@ -51,7 +51,7 @@ zh-TW:
           copy_api_key: 複製 API 金鑰
           copy_store_securely: 請複製並妥善保存這把金鑰，您需要用它來驗證您的 API 請求。
           usage_instructions_title: 如何使用您的 API 金鑰
-          usage_instructions: 在向 %{product_name} API 發送請求時，請在 X-Api-Key 標頭 (Header) 中包含您的 API 金鑰：
+          usage_instructions: 向 %{product_name} API 傳送請求時，請在 X-Api-Key 標頭 (Header) 中加入您的 API 金鑰：
           back_to_keys: 返回 API 金鑰
           revoke_key: 撤銷金鑰
           revoke_confirmation: 您確定要撤銷此 API 金鑰嗎？此操作無法復原，且會立即停用所有使用此金鑰的應用程式。
@@ -79,12 +79,12 @@ zh-TW:
       new:
         title: 建立 API 金鑰
         create_new_api_key: 建立新的 API 金鑰
-        subtitle: 產生一組新的 API 金鑰，以程式化的方式存取您的 Sure 資料。
+        subtitle: 產生一組新的 API 金鑰，用程式存取您的 Sure 資料。
         description: 為您的新 API 金鑰設定一個易於辨識的名稱與適當的權限。
         name_label: API 金鑰名稱
         name_placeholder: 例如：My Budget App、Portfolio Tracker
         name_help_text: 取一個好辨識的名稱，方便您日後認出這把金鑰。
-        name_help: 選擇一個描述性名稱，以協助您辨識此金鑰的用途。
+        name_help: 取一個好辨識的名稱，讓您知道這把金鑰的用途。
         permissions_label: 權限範圍
         permissions_help: 選擇這把 API 金鑰應有的權限：
         scope_read_only: 唯讀

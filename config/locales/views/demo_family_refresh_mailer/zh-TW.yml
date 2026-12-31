@@ -1,7 +1,7 @@
 zh-TW:
   demo_family_refresh_mailer:
     completed:
-      subject: 示範家庭資料已重新整理完成
+      subject: 示範家庭資料已更新完成
       activity_heading: 這段期間的活動
       sessions_label: 上一個示範家庭的不重複登入工作階段數
       families_label: 新建立的家庭數

@@ -120,7 +120,7 @@ zh-TW:
       cancel_button: 取消
       configure_name_in_provider: 無法匯入 - 請先在 Questrade 設定帳戶名稱
       connect_hint: 連接 Questrade 帳戶以啟用自動同步。
-      description: 選擇要與此帳戶連結的 Questrade 帳戶。交易將會自動同步並去除重複。
+      description: 選擇一個要連結到這個帳戶的 Questrade 帳戶。交易會自動同步，重複的不會再匯入。
       header: 與 Questrade 連結
       link_account: 連結帳戶
       link_button: 連結此帳戶
@@ -210,7 +210,7 @@ zh-TW:
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：
       subtitle: 選擇每個帳戶的匯入方式
-      sync_start_date_help: 選擇您希望回溯同步交易歷史的時間範圍。
+      sync_start_date_help: 選擇要往回同步多久的交易紀錄。
       sync_start_date_label: 開始同步交易的日期：
       title: 設定您的 Questrade 帳戶
     setup_required:

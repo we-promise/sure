@@ -84,7 +84,7 @@ zh-TW:
       api_error: API 錯誤：%{message}
       cancel: 取消
       configure_name_in_redbark: 無法匯入 - 請先在 Redbark 設定帳戶名稱
-      description: 選擇要與此帳戶連結的 Redbark 帳戶。交易將會自動同步並去除重複。
+      description: 選擇一個要連結到這個帳戶的 Redbark 帳戶。交易會自動同步，重複的不會再匯入。
       link_account: 連結帳戶
       no_account_specified: 未指定帳戶
       no_accounts_found: 找不到任何 Redbark 帳戶。請檢查您的 API 金鑰設定。
@@ -151,7 +151,7 @@ zh-TW:
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：
       subtitle: 為您匯入的帳戶選擇正確的帳戶類型
-      sync_start_date_help: 選擇您希望回溯同步交易歷史的時間範圍。
+      sync_start_date_help: 選擇要往回同步多久的交易紀錄。
       sync_start_date_label: 開始同步交易的日期：
       title: 設定您的 Redbark 帳戶
     setup_required:

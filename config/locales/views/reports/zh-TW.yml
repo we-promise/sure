@@ -243,9 +243,9 @@ zh-TW:
       and_more: 另有 %{count} 筆
     investment_flows:
       title: 投資資金流
-      description: 追蹤透過投入與提領流進與流出您投資帳戶的資金。
+      description: 追蹤您投入投資帳戶，以及從中提領的資金。
       contributions: 投入
-      contributions_description: 投入到投資中的資金
+      contributions_description: 投入投資的資金
       withdrawals: 提領
       withdrawals_description: 從投資中提領的資金
       net_flow: 淨流量
@@ -255,7 +255,7 @@ zh-TW:
       need_key: 若要將資料匯入 Google 試算表，您需要一個 API 金鑰。
       step1: 前往「設定」→「API 金鑰」
       step2: 建立一個具備「讀取」權限的新 API 金鑰
-      step3: 複製該 API 金鑰
+      step3: 複製 API 金鑰
       step4: 將其加入此 URL 結尾：&api_key=您的金鑰
       example: 範例
       then_use: 接著在 Google 試算表中使用帶有 =IMPORTDATA() 的完整連結。

@@ -4,7 +4,7 @@ zh-TW:
     errors:
       api_error: 與銀行通訊時發生錯誤。
       network_unreachable: 銀行服務暫時無法連線，請稍後再試。
-      session_invalid: 工作階段已過期，請重新連線您的銀行。
+      session_invalid: 連線已過期，請重新連線您的銀行。
       unexpected: 同步過程中發生未預期的錯誤。
     authorize:
       authorization_failed: 啟動授權失敗：%{message}
@@ -31,7 +31,7 @@ zh-TW:
       already_linked: 所選帳戶已連結。
       link_failed: 連結帳戶失敗
       no_accounts_selected: 未選擇任何帳戶。
-      no_session: 無活躍的 Enable Banking 連線。請先連線一家銀行。
+      no_session: 目前沒有可用的 Enable Banking 連線，請先連結一家銀行。
       success: 已成功連結 %{count} 個帳戶。
     link_existing_account:
       success: 帳戶已成功連結到 Enable Banking
@@ -76,9 +76,9 @@ zh-TW:
       cancel: 取消
     new:
       link_enable_banking_title: 連結 Enable Banking
-      session_expired: 工作階段已過期 - 需要重新授權
+      session_expired: 連線已過期，需要重新授權
       connected_bank: 已連結的銀行
-      session_expires: 工作階段到期時間
+      session_expires: 連線到期日
       unknown: 未知
       connection: 連線
       configured: 已設定
@@ -105,7 +105,7 @@ zh-TW:
       cancel: 取消
       check_country: 請檢查您的國家代碼設定。
       credentials_required: 請先設定您的 Enable Banking 憑證。
-      description: 選擇您想要連線到帳戶的銀行。
+      description: 選擇您要連結的銀行。
       no_banks: 這個國家/地區目前沒有可用的銀行。
       no_search_results: 沒有符合您搜尋條件的銀行。
       search_label: 搜尋您的銀行

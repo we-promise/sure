@@ -94,7 +94,7 @@ zh-TW:
       switch_provider_button: 切換
       no_security_provider: 尚未設定證券資料供應商，無法搜尋證券。
       security_remapped_label: 已更換證券
-      provider_sent: 供應商送來的是：%{ticker}
+      provider_sent: 供應商提供的代號：%{ticker}
       reset_to_provider: 重設為供應商的值
       reset_confirm_title: 要把證券重設為供應商的值嗎？
       reset_confirm_body: 這會把證券從 %{current} 改回 %{original}，並一併移動所有相關的交易。

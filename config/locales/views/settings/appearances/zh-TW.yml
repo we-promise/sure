@@ -16,7 +16,7 @@ zh-TW:
         transactions_title: 交易紀錄
         transactions_subtitle: 自訂交易紀錄的顯示方式
         compact_title: 精簡表格
-        compact_description: 使用較緊密的列版面，一次可看到更多交易。適用於交易紀錄頁面與帳戶活動動態。需要啟用預覽功能。
+        compact_description: 使用較緊密的列版面，一次可看到更多交易。適用於交易紀錄頁面與帳戶活動清單。需要啟用預覽功能。
         group_by_date_title: 依日期分組
         group_by_date_description: 在精簡表格中，依日期將交易分組並顯示日期標題。關閉時，兩個頁面的交易都會以單一清單顯示。
         show_notes_title: 顯示備註
@@ -32,4 +32,4 @@ zh-TW:
         split_grouped_title: 將拆分交易分組
         auto_generate_transaction_names_title: "自動產生交易名稱"
         auto_generate_transaction_names_description: "手動輸入的交易名稱留空時，會依所選類別和商家自動填入（例如「娛樂 - Netflix」）。若兩者皆未選擇，名稱仍為必填。適用於整個家庭，且僅影響新交易。"
-        split_grouped_description: 在交易清單中，將拆分交易歸在其母交易之下顯示。關閉時，拆分出來的子項會各自成為一列。
+        split_grouped_description: 在交易清單中，把拆分出來的項目收在原始交易底下顯示。關閉時，每個拆分項目會各自成為一列。

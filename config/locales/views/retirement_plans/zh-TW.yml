@@ -13,15 +13,15 @@ zh-TW:
       savings_rate_zero: 您追蹤到的支出等於或高於追蹤到的收入，因此推算出的儲蓄率為 0%，計畫不會從您的收入中增加任何金額。如要讓計畫納入儲蓄，請設定儲蓄率。
       no_tracked_income: 過去 12 個完整月份沒有追蹤到任何收入，因此無論儲蓄率為何，計畫都不會從您的收入中增加任何金額。系統只計算存入您帳戶的收入。
       retirement_date: 退休日期
-      retirement_date_hint: 依退休日期退休時，計畫會從該日起停止儲蓄並開始提領。若以資金允許的最早時間退休，則會在計算出的年度的 1 月 1 日退休。
+      retirement_date_hint: 依退休日期退休時，計畫會從該日起停止儲蓄並開始提領。若選擇「錢夠用了就盡早退休」，則會在算出的那一年 1 月 1 日退休。
       save: 儲存
       planner_heading: 逐年規劃
       mode: 規劃方式
       modes:
         traditional: 在我的退休日期退休
-        fire: 在資金允許時盡早退休
+        fire: 錢夠用了就盡早退休
       birth_year: 出生年份
-      end_age: 規劃至年齡
+      end_age: 規劃到幾歲
       inflation_rate: 通膨率（%）
       returns_hint: 預期報酬率是尚未扣除通膨的年複利報酬率。所有數字皆為稅前金額。
       return_volatility: 報酬波動度（%）
@@ -87,13 +87,13 @@ zh-TW:
       settings: 設定
       needs:
         birth_year: 請在設定中新增您的出生年份，以逐年查看您的計畫。
-        retirement_date: 請在設定中新增退休日期，或改為在資金允許時盡早退休。
+        retirement_date: 請在設定中新增退休日期，或改選「錢夠用了就盡早退休」。
         retirement_spending: 請新增退休後需要支應的支出，以查看資金能撐多久。如果沒有任何支出，任何一年退休都可以。
-        spending_unconverted: 您的退休支出正在等待換算成您幣別的匯率，因此目前還沒有可以規劃的內容。
-        years: 依您的設定，沒有可規劃的年份。請檢查您的出生年份、規劃至年齡與退休日期。
+        spending_unconverted: 目前缺少把您的退休支出換算成主要幣別的匯率，因此還無法規劃。
+        years: 依您的設定，沒有可規劃的年份。請檢查您的出生年份、規劃到幾歲，以及退休日期。
       outcome:
         fire: 以預期報酬率計算，您可以在 %{year} 年、%{age} 歲時退休，資金也能撐到計畫結束。
-        fire_unreachable: 以預期報酬率計算，沒有任何退休年份能讓資金撐到 %{end_age} 歲。若在最後一個仍有支出需要支應的年份退休，資金會在 %{age} 歲時用完。
+        fire_unreachable: 以預期報酬率計算，不論哪一年退休，資金都撐不到 %{end_age} 歲。即使等到最後一個還有支出的年份才退休，資金也會在 %{age} 歲時用完。
         lasts: 以預期報酬率計算，資金能撐到 %{end_age} 歲。
         runs_out: 以預期報酬率計算，資金會在 %{age} 歲時用完。
       assumptions: 以預期報酬率計算，並非預測。皆為稅前金額。所有資金來源帳戶都採用同一個年成長率。
@@ -119,7 +119,7 @@ zh-TW:
         in_year: '%{year} 年，%{age} 歲'
         not_reached: 計畫期間內未達成
         coast_hint: Coast FI 是指即使不再投入任何資金，光靠您現有的儲蓄就能在 %{date} 前成長到財務自由目標金額。
-        fire_before_fi_number: 您的財務自由目標金額是一年支出的 %{multiple} 倍，也就是 %{rate} 法則。在 %{year} 年退休只需要資金撐到 %{end_age} 歲，並會計入退休金等收入，因此可能在您達到該金額之前就能退休。
+        fire_before_fi_number: 您的財務自由目標金額是一年支出的 %{multiple} 倍，也就是 %{rate} 法則。在 %{year} 年退休，資金只需要撐到 %{end_age} 歲，而且會計入退休金等收入，所以可能還沒存到目標金額就能退休。
     streams:
       seeded:
         living_costs: 生活費
@@ -151,11 +151,11 @@ zh-TW:
       destroy:
         success: 已刪除
     monte_carlo:
-      unavailable: 無法模擬這個計畫。請檢查您的出生年份、規劃至年齡與退休日期。
+      unavailable: 無法模擬這個計畫。請檢查您的出生年份、規劃到幾歲，以及退休日期。
       success_rate: 資金足夠的機率
       success_rate_hint: 在 %{paths} 次市場模擬中，於 %{year} 年退休且資金能撐到計畫結束的比例。
-      stress: 如果最差的年份先發生
-      stress_hint: 相同的報酬，但將每次模擬中最差的年份排在退休初期。
+      stress: 如果一退休就遇到最差的幾年
+      stress_hint: 報酬率相同，但假設每次模擬中表現最差的年份都發生在剛退休的時候。
       confident_year: '%{target} 信心水準下的最早退休年份'
       at_age: '%{age} 歲'
       no_confident_year: 在 %{end_age} 歲之前，沒有任何退休年份能達到目標。

@@ -20,7 +20,7 @@ zh-TW:
       create:
         title: '%{name} 的 AI 建議'
         waiting: 正在讀取這筆帳單的付款紀錄，以檢查它的設定。
-        worker_unhealthy: 負責 AI 作業的背景工作可能已停止或積壓。
+        worker_unhealthy: 負責 AI 作業的背景工作可能已停止，或還有很多工作在排隊。
         failed: 無法開始分析。這筆帳單的設定沒有變更。
       show:
         stop: 停止
@@ -180,7 +180,7 @@ zh-TW:
         action: 新增收入
       all_clear:
         title: 沒有需要支付的款項
-        description: 從現在到 %{date} 沒有帳單到期，因此這段期間的資金都尚未被占用。
+        description: 從現在到 %{date} 沒有帳單到期，這段期間不需要預留任何款項。
       safe_after_bills: 扣除帳單後可用
       short_after_bills: 扣除帳單後不足
       period_source: ' · %{source}'
@@ -214,7 +214,7 @@ zh-TW:
       shortfall_label: 下次發薪日前資金不足
       shortfall_amount: · %{amount}
       shortfall_split: '%{date} 前有 %{obligations} 到期，而您的帳戶中只有 %{cash}。'
-      shortfall_largest: 即將到期的最大筆款項：
+      shortfall_largest: 金額最大的即將到期款項：
       review_plan: 檢查規劃
       allocation_aria: 在 %{income} 的收入中，%{due} 為本期應付，%{reserved} 預先保留給之後的帳單，%{safe} 可以放心花用。
       allocation_aria_short: '%{income} 的收入全數用於此處的應付款項，仍不足 %{short}。'

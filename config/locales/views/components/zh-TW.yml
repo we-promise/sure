@@ -178,7 +178,7 @@ zh-TW:
     health:
       title: 健康狀態
       view_error_details: 查看錯誤詳情
-      rate_limited: '%{time_ago}前遭到用量限制'
+      rate_limited: '%{time_ago}前因請求太頻繁而暫時受限'
       recently: 不久
       errors: 錯誤：%{count}
       sync_failed: 上次同步失敗

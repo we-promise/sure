@@ -67,7 +67,7 @@ zh-TW:
       delete_subtitle: 此操作將無法復原
       delete_title: 刪除交易紀錄
       details: 詳情
-      provider_disabled_warning: 價格更新已暫停 - %{provider} 供應商已停用。請到設定中重新啟用它，或把這筆持股重新對應到其他供應商。
+      provider_disabled_warning: 價格更新已暫停：%{provider} 已停用。請到設定中重新啟用它，或把這筆持股改用其他供應商。
       exclude_subtitle: 此筆交易將不計入報表與分析計算
       exclude_title: 從分析中排除
       no_category: 未分類

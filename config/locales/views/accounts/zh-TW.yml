@@ -148,7 +148,7 @@ zh-TW:
       sync_stale:
         message: "上次同步未完成"
     show:
-      limited_fx_history_warning: 匯率歷史只有 %{date}之後的資料。當匯率供應商只提供有限的歷史區間時，這個日期之前的交易會改用近似的匯率換算。
+      limited_fx_history_warning: 匯率歷史只有 %{date}之後的資料，更早的交易會用近似的匯率換算。這可能是因為匯率供應商只提供有限的歷史資料。
       tabs:
         activity: 活動紀錄
         extra_repayments: 額外還款
@@ -184,7 +184,7 @@ zh-TW:
         complete_setup: 完成設定
       menu:
         confirm_accept: 刪除「%{name}」
-        confirm_body_html: <p>刪除這個帳戶會抹除它的價值歷史紀錄，並影響您帳戶的各個層面，也會直接影響您的淨資產計算與帳戶圖表。</p><br /> <p>帳戶資料一旦刪除就無法復原，之後若要使用只能重新建立新帳戶。</p>
+        confirm_body_html: <p>刪除這個帳戶會清除它的所有歷史紀錄，也會直接影響您的淨資產與帳戶圖表。</p><br /> <p>刪除後無法復原，之後若要使用只能重新建立帳戶。</p>
         confirm_title: 確定要刪除帳戶嗎？
         delete_account: 刪除帳戶
         edit: 編輯
@@ -269,7 +269,7 @@ zh-TW:
       description_html: 您即將解除 <strong>%{account_name}</strong> 與 <strong>%{provider_name}</strong> 的連結。解除後這個帳戶會改為手動管理。
       warning_title: 這代表什麼
       warning_wallet_connection: 這個 Apple 錢包連線中的所有帳戶都會解除連結。其交易與餘額會保留。您可以在 Sure iOS App 中重新設定「錢包」來恢復連線。
-      warning_no_sync: 帳戶將不再與您的供應商自動同步
+      warning_no_sync: 這個帳戶之後不會再自動同步
       warning_manual_updates: 您將需要手動新增交易並更新餘額
       warning_transactions_kept: 所有現有的交易和餘額紀錄將會保留
       warning_can_delete: 解除連結後，您就可以視需要刪除這個帳戶

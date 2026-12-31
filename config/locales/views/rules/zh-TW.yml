@@ -4,7 +4,7 @@ zh-TW:
     no_action: 無動作
     no_condition: 無條件
     unsupported_action: 不支援的動作
-    notification_baseline_timed_out: 這條規則仍處於關閉狀態。檢查它目前已符合哪些交易花了太久時間，而少了這項檢查，它會針對所有這些交易寄出電子郵件。請簡化它的條件，然後再重新開啟。
+    notification_baseline_timed_out: 這條規則仍處於關閉狀態。開啟前要先檢查有哪些舊交易符合條件，但檢查花了太久時間；如果跳過檢查，就會為這些舊交易全部寄出通知信。請簡化條件後再重新開啟。
     category_rule_cta:
       close: 關閉
       create_rule: 建立規則
@@ -166,8 +166,8 @@ zh-TW:
       title_with_name: 確認對「%{name}」的變更
       apply_notice_html: 您即將把這條規則套用到 <span class="text-primary font-medium">%{count} 筆符合條件的交易</span>。請確認是否要進行這項變更。
       rules_above_notice:
-        one: 上方那條啟用中的規則會先執行，因此結果與完整執行時相同。
-        other: 上方 %{count} 條啟用中的規則會先執行，因此結果與完整執行時相同。
+        one: 上方那條啟用中的規則會先執行，因此結果會和執行全部規則時一樣。
+        other: 上方 %{count} 條啟用中的規則會先執行，因此結果會和執行全部規則時一樣。
       ai_cost_title: AI 費用預估
       ai_cost_with_estimate_html: 這會使用 AI 為 %{count} 筆交易分類。預估費用：<span class="font-semibold">約 $%{cost}</span>
       ai_cost_no_estimate_html: 這會使用 AI 為 %{count} 筆交易分類。
@@ -195,7 +195,7 @@ zh-TW:
         merchant_label: 拆分商家
         tags_label: 拆分標籤
         remove_split: 移除拆分
-        hint: 固定拆分會先以確切金額扣除，百分比拆分再分配剩下的部分。如果這裡的每個拆分都使用固定金額，請另外新增一個符合確切交易金額的條件（例如：金額 = 42.00），因為每筆符合的交易都必須有相同的總額，固定金額加起來才會吻合。拆分規則不能有其他動作。
+        hint: 系統會先扣除固定金額的拆分，剩下的再依百分比分配。如果所有拆分都是固定金額，請另外加上一個交易金額的條件（例如：金額 = 42.00），因為符合的交易總額必須一致，拆分後才會剛好。拆分規則不能再加入其他動作。
         fixed_summary_label: 固定
         summary:
           one: '%{count} 個拆分項目'
@@ -209,9 +209,9 @@ zh-TW:
     apply_all:
       button: 全部套用
       confirm_title: 套用所有規則
-      confirm_message: 您即將套用 %{count} 條規則，會影響 %{transactions} 筆不重複的交易。請確認是否要繼續。
+      confirm_message: 您即將套用 %{count} 條規則，會影響 %{transactions} 筆交易。請確認是否要繼續。
       confirm_button: 確認並全部套用
-      success: 所有規則都已排入執行佇列
+      success: 所有規則即將開始執行
       ai_cost_title: AI 費用預估
       ai_cost_message: 這會使用 AI 為最多 %{transactions} 筆交易分類。
       estimated_cost: 預估費用：約 $%{cost}

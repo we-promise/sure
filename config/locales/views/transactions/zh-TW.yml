@@ -75,10 +75,10 @@ zh-TW:
     new:
       new_transaction: 新增交易
     transaction_category:
-      set_on_outflow: 分類屬於這筆轉帳的轉出端，只能在轉出端變更
+      set_on_outflow: 這筆轉帳的分類只能在轉出的那一筆交易上變更
     show:
-      category_set_on_hidden_outflow: 這是轉帳的轉入端。其分類屬於轉出端，位於您無法存取的帳戶中，只能在那裡變更。
-      category_set_on_outflow: 這是轉帳的轉入端。其分類屬於轉出端，只能在那裡變更，這樣預算才只會計算一次。
+      category_set_on_hidden_outflow: 這是轉帳的轉入方。分類要在轉出的那一筆交易上變更，但它在您無法存取的帳戶中。
+      category_set_on_outflow: 這是轉帳的轉入方。請到轉出的那一筆交易變更分類，這樣預算才只會計算一次。
       keep_both: 不要，兩筆都保留
       loan_payment: 貸款還款
       mark_recurring: 標記為定期交易
@@ -141,7 +141,7 @@ zh-TW:
       payment_channel: 付款管道
       transaction_code: 交易代碼
       provider_extras: 供應商額外資訊
-      plaid_payment_meta_label: 付款中繼資料 · %{name}
+      plaid_payment_meta_label: 付款附加資訊 · %{name}
       plaid_counterparty_label: 交易對手 %{index}
       provider_extra_fields:
         by_order_of: 委託人
@@ -251,7 +251,7 @@ zh-TW:
       possible_duplicate: 可能重複
       possible_duplicate_short: 可能重複
       review_recommended: 待檢視
-      review_recommended_short: 檢視
+      review_recommended_short: 待檢視
       confirm_title: 與已入帳的交易合併（%{posted_amount}）
       reject_title: 保留為各自獨立的交易
     summary:
@@ -322,7 +322,7 @@ zh-TW:
       drag_drop_subtitle: 直接上傳交易資料
       transaction: 交易
       transactions: 交易
-    toggle_recurring_section: 切換即將到來的定期交易顯示狀態
+    toggle_recurring_section: 顯示或隱藏即將到來的定期交易
     search:
       filters:
         balance_updates: 餘額
@@ -422,9 +422,9 @@ zh-TW:
           without: 無附件
         ai_filter:
           current: AI
-          current_description: 分類仍是自動指定的那一個（AI 或貝氏）。
+          current_description: 目前的分類是自動指定的（由 AI 或貝氏分類器）。
           history: AI 紀錄
-          history_description: 曾經自動分類，但之後分類已被變更。
+          history_description: 曾經自動分類，後來分類被改過。
         type_filter:
           expense: 支出
           income: 收入

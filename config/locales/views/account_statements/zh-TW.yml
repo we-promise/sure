@@ -39,7 +39,7 @@ zh-TW:
       period_hint: "如果 PDF 中載明對帳單期間，Sure 會直接讀取，否則從檔名中的日期（例如 2026-04）讀取。你也可以在對帳單上手動設定。"
     index:
       account_label: 帳戶
-      confidence: '%{confidence} 相符度'
+      confidence: '相符度 %{confidence}'
       empty_linked: 還沒有已連結的對帳單。
       empty_unmatched: 對帳單收件匣目前沒有待配對項目。
       leave_unmatched: 維持未配對
@@ -80,7 +80,7 @@ zh-TW:
       linked_to: 已連結到 %{account}。
       linking_title: 帳戶連結
       link_suggestion: 連結建議
-      metadata_title: 對帳單中繼資料
+      metadata_title: 對帳單資訊
       no_suggestion: 還沒有帳戶建議。
       opening_balance: 期初餘額
       period_end_on: 期間結束

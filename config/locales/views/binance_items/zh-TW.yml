@@ -48,7 +48,7 @@ zh-TW:
       setup_description: 選擇您想追蹤哪些 Binance 投資組合。
       setup_action: 匯入帳戶
       import_accounts_menu: 匯入帳戶
-      stale_rate_warning: 餘額只是概數 - 查不到 %{date} 的確切匯率，下次同步時會更新。
+      stale_rate_warning: 餘額只是約略值，因為查不到 %{date} 的確切匯率，下次同步時會更新。
     select_existing_account:
       title: 連結 Binance 帳戶
       no_accounts_found: 找不到 Binance 帳戶。

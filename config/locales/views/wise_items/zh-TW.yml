@@ -56,8 +56,8 @@ zh-TW:
         one: '%{count} 個 Wise 帳戶同步無法排程。'
         other: '%{count} 個 Wise 帳戶同步無法排程。'
       fetch_failed:
-        one: '%{count} 個 Wise 請求失敗，下次同步時會重試。'
-        other: '%{count} 個 Wise 請求失敗，下次同步時會重試。'
+        one: '%{count} 次 Wise 請求失敗，下次同步時會重試。'
+        other: '%{count} 次 Wise 請求失敗，下次同步時會重試。'
     provider_panel:
       add_connection: 新增 Wise 連線
       token_label: API 權杖 (API Token)
@@ -87,14 +87,14 @@ zh-TW:
       name: Wise — %{name}
       description: 使用 %{name} 連線
     link_profiles:
-      session_expired: 工作階段已逾時。請重新連接。
+      session_expired: 操作逾時，請重新連線。
       no_profiles_selected: 請至少選擇一個個人檔案。
       already_connected: 所選的個人檔案都已連接。
       success:
         one: 已成功連接 %{count} 個 Wise 個人檔案
         other: 已成功連接 %{count} 個 Wise 個人檔案
     select_profiles:
-      session_expired: 工作階段已逾時。請重新連接。
+      session_expired: 操作逾時，請重新連線。
       title: 選擇 Wise 個人檔案
       subtitle: 選擇要連接的個人檔案
       description: 您的 Wise 帳戶有多個個人檔案。請選擇要與 Sure 同步的項目。

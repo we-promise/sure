@@ -18,7 +18,7 @@ zh-TW:
         beta: Beta
         alpha: Alpha
       drawer_trust_statement: 唯讀存取。Sure 永遠無法動用您的資金，您的憑證也是加密儲存的。
-      drawer_trust_statement_encryption_unconfigured: 唯讀存取。Sure 絕不會移動資金。在正式環境儲存供應商憑證之前，請先設定明確的加密金鑰。
+      drawer_trust_statement_encryption_unconfigured: 唯讀存取。Sure 永遠無法動用您的資金。在正式環境儲存供應商憑證之前，請先設定明確的加密金鑰。
       provider_setup_encryption_warning:
         title: 缺少加密金鑰
         message: 這個自行代管的安裝尚未設定明確的 Active Record 加密金鑰。在正式環境儲存供應商憑證之前，請先設定 primary_key、deterministic_key 與 key_derivation_salt。
@@ -222,10 +222,10 @@ zh-TW:
         save_and_connect: 儲存並連線
         update_connection: 更新連線
         connected_bank: 已連結的銀行
-        session_expires: 工作階段到期時間：%{date}
+        session_expires: 連線到期日：%{date}
         unknown: 未知
         connection: 連線
-        session_expired_reconnect: 工作階段已過期 - 請重新連線
+        session_expired_reconnect: 連線已過期，請重新連線
         configured: 已設定
         ready_to_link: 可以開始連結帳戶了
         sync: 同步
@@ -240,7 +240,7 @@ zh-TW:
       lunchflow_panel:
         step_1_html: 前往 %{link} 並建立一組 API 金鑰。
         step_2: 將您的金鑰貼到下方並連線。
-        step_3: 接著前往「帳戶」連結您已同步的帳戶。
+        step_3: 接著前往「帳戶管理」連結您已同步的帳戶。
         api_key_label: API 金鑰
         api_key_placeholder_new: 在此貼上 API 金鑰
         api_key_placeholder_update: 輸入新的 API 金鑰以更新
@@ -267,8 +267,8 @@ zh-TW:
       simplefin_panel:
         step_1_html: 前往 %{link} 取得一次性的 Setup Token。
         step_2: 將 Token 貼到下方並連線。
-        step_3: 接著前往「帳戶」連結您已同步的帳戶。
-        setup_token_label: 設定權杖 (Setup Token)
+        step_3: 接著前往「帳戶管理」連結您已同步的帳戶。
+        setup_token_label: 連線用 Token (Setup Token)
         setup_token_placeholder: 貼上 SimpleFIN Setup Token
         save_and_connect: 儲存並連線
       plaid_panel:
@@ -291,7 +291,7 @@ zh-TW:
           step_2: 點選「Activity Flex Query」區塊中的「+」圖示，建立一個新查詢。
           step_3: 為查詢命名（例如「Sure Sync」），然後對照下方的 Flex Query 明細，啟用列出的區塊、欄位與設定選項。
           step_4: 儲存查詢並記下您的「Query ID」，再用「Flex Web Service Configuration」區塊中的齒輪圖示產生 Access Token。
-          step_5: 將您的 Query ID 與 Token 貼到下方，儲存設定後前往「帳戶」連結已偵測到的 IBKR 帳戶。
+          step_5: 將您的 Query ID 與 Token 貼到下方，儲存設定後前往「帳戶管理」連結已偵測到的 IBKR 帳戶。
         flex_query_details:
           eyebrow: Flex Query
           title: 區塊、欄位與設定
@@ -341,8 +341,8 @@ zh-TW:
           message: 在設定 Active Record Encryption 之前，無法安全儲存 Trade Republic 的憑證與工作階段資料。
         steps:
           step_1: 輸入您在 Trade Republic 應用程式使用的電話號碼與 PIN 或密碼，然後儲存。
-          step_2: 在要求時輸入驗證器應用程式的代碼。
-          step_3: 在提示時，於您的 Trade Republic 應用程式中核准登入。
+          step_2: 出現提示時，輸入驗證應用程式中的驗證碼。
+          step_3: 出現提示時，在您的 Trade Republic 應用程式中核准登入。
         phone_number_label: 電話號碼
         phone_number_placeholder_new: +49 170 1234567
         phone_number_placeholder_existing: 留空以保留目前的電話號碼

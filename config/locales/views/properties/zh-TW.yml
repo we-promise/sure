@@ -62,15 +62,15 @@ zh-TW:
     address:
       title: 手動輸入不動產資料
       address_line1_label: 地址列 1
-      address_line1_placeholder: 123 Main Street
+      address_line1_placeholder: 忠孝東路一段 123 號
       city_label: 城市
-      city_placeholder: San Francisco
+      city_placeholder: 台北市
       state_region_label: 州／地區
-      state_region_placeholder: CA
+      state_region_placeholder: 台北市
       postal_code_label: 郵遞區號
       postal_code_placeholder: '12345'
       country_label: 國家
-      country_placeholder: USA
+      country_placeholder: 台灣
       save: 儲存
     balances:
       title: 手動輸入不動產資料

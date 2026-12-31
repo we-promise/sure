@@ -83,7 +83,7 @@ zh-TW:
       api_error: API 錯誤：%{message}
       cancel: 取消
       configure_name_in_lunchflow: 無法匯入 - 請在 Lunch Flow 中設定帳戶名稱
-      description: 選擇一個 Lunch Flow 帳戶與此帳戶連結。交易紀錄將會自動同步並排除重複。
+      description: 選擇一個要連結到這個帳戶的 Lunch Flow 帳戶。交易會自動同步，重複的不會再匯入。
       link_account: 連結帳戶
       no_account_specified: 未指定帳戶
       no_api_token: 尚未設定 Lunch Flow API 金鑰，請前往「設定」完成設定。
@@ -153,7 +153,7 @@ zh-TW:
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：
       subtitle: 為您匯入的帳戶選擇正確的帳戶類型
-      sync_start_date_help: 選擇您想要同步交易紀錄的追溯時間。最多可提供 3 年的歷史紀錄。
+      sync_start_date_help: 選擇要往回同步多久的交易紀錄，最多 3 年。
       sync_start_date_label: 開始同步交易的日期：
       title: 設定您的 Lunch Flow 帳戶
     complete_account_setup:

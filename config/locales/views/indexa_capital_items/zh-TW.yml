@@ -126,7 +126,7 @@ zh-TW:
       cancel_button: 取消
       configure_name_in_provider: 無法匯入 - 請先在 IndexaCapital 中設定帳戶名稱
       connect_hint: 連結一個 IndexaCapital 帳戶即可啟用自動同步。
-      description: 選擇一個要與這個帳戶連結的 IndexaCapital 帳戶。交易會自動同步並去除重複。
+      description: 選擇一個要連結到這個帳戶的 IndexaCapital 帳戶。交易會自動同步，重複的不會再匯入。
       header: 與 IndexaCapital 連結
       link_account: 連結帳戶
       link_button: 連結此帳戶
@@ -216,7 +216,7 @@ zh-TW:
       creating_accounts: 正在建立帳戶...
       historical_data_range: 歷史資料範圍：
       subtitle: 為您匯入的帳戶選擇正確的帳戶類型
-      sync_start_date_help: 選擇您希望回溯同步交易歷史的時間範圍。
+      sync_start_date_help: 選擇要往回同步多久的交易紀錄。
       sync_start_date_label: 開始同步交易的日期：
       title: 設定您的 IndexaCapital 帳戶
     complete_account_setup:

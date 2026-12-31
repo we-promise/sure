@@ -3,7 +3,7 @@ zh-TW:
   simplefin_items:
     new:
       title: 連結 SimpleFIN
-      setup_token: 設定權杖 (Setup token)
+      setup_token: 連線用 Token (Setup Token)
       setup_token_placeholder: 貼上您的 SimpleFIN Setup Token
       connect: 連結
       cancel: 取消
@@ -27,7 +27,7 @@ zh-TW:
         unexpected: 發生預期之外的錯誤。請再試一次。
     edit:
       setup_token:
-        label: SimpleFIN 設定權杖 (Setup Token)：
+        label: SimpleFIN 連線用 Token (Setup Token)：
         placeholder: 在此貼上您的 SimpleFIN Setup Token...
         help_text: Token 應為一串由字母和數字組成的長字串
       title: 更新 SimpleFin 連線
@@ -74,7 +74,7 @@ zh-TW:
           other: '%{count} 天前'
       stale_accounts:
         title: SimpleFIN 中已不存在的帳戶
-        description: 這些帳戶還在您的資料庫中，但 SimpleFIN 已經不再提供。上游的帳戶設定有變動時就可能發生這種情況。
+        description: 這些帳戶還在您的資料庫中，但 SimpleFIN 已經不再提供。來源端的帳戶設定有變動時，就可能發生這種情況。
         action_prompt: 您想要怎麼處理？
         action_delete: 刪除帳戶與所有交易
         action_move: 把交易移到：
@@ -88,10 +88,10 @@ zh-TW:
       success:
         one: 成功建立 %{count} 個 SimpleFIN 帳戶！您的交易與持股正在背景匯入中。
         other: 成功建立 %{count} 個 SimpleFIN 帳戶！您的交易與持股正在背景匯入中。
-      stale_accounts_processed: 失效帳戶：已刪除 %{deleted} 個，已移轉 %{moved} 個。
+      stale_accounts_processed: SimpleFIN 中已不存在的帳戶：已刪除 %{deleted} 個，已把交易移到其他帳戶的有 %{moved} 個。
       stale_accounts_errors:
-        one: 有 %{count} 個失效帳戶的處理失敗，詳情請查看紀錄檔。
-        other: 有 %{count} 個失效帳戶的處理失敗，詳情請查看紀錄檔。
+        one: 有 %{count} 個 SimpleFIN 中已不存在的帳戶處理失敗，詳情請查看紀錄檔。
+        other: 有 %{count} 個 SimpleFIN 中已不存在的帳戶處理失敗，詳情請查看紀錄檔。
     simplefin_item:
       add_new: 新增連線
       confirm_accept: 刪除連線
@@ -112,8 +112,8 @@ zh-TW:
         other: 另有 %{count} 個帳戶可以設定
       accounts_skipped_tooltip: 有些帳戶因為同步時發生錯誤而被跳過
       accounts_skipped_label: 已跳過：%{count}
-      rate_limited_ago: 遭到用量限制（%{time}前）
-      rate_limited_recently: 最近遭到用量限制
+      rate_limited_ago: 因請求太頻繁而暫時受限（%{time}前）
+      rate_limited_recently: 最近因請求太頻繁而暫時受限
       status: 上次同步於 %{timestamp}前
       status_never: 從未同步
       status_with_summary: 上次同步於 %{timestamp}前 • %{summary}
@@ -137,7 +137,7 @@ zh-TW:
       success: 帳戶已成功連結至 SimpleFIN
       errors:
         only_manual: 僅能連結手動管理的帳戶
-        different_provider: 這個帳戶已連結到別的供應商。請先取消該連結，再連結到 SimpleFIN。
+        different_provider: 這個帳戶已連結到別的供應商。請先解除該連結，再連結到 SimpleFIN。
         invalid_simplefin_account: 所選的 SimpleFIN 帳戶無效
     dismiss_replacement_suggestion:
       dismissed: 已忽略換卡建議

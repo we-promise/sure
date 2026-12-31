@@ -37,7 +37,7 @@ zh-TW:
       manual_date_label: 日期
       record_payment: 記錄付款
       mark_paid: 標記為已付款
-      mark_paid_hint: 不記錄交易，直接結清剩餘金額。
+      mark_paid_hint: 不記錄交易，直接把剩餘金額標記為已付清。
       skip: 跳過
       snooze_week: 延後一週
       reopen: 重新開啟

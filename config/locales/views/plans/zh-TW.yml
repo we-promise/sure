@@ -19,7 +19,7 @@ zh-TW:
     retirement_card:
       title: 財務自由
       empty_title: 您什麼時候可以不用工作？
-      empty_body: 建立計畫，即可看到您的財務自由數字、目前的進度，以及您的儲蓄能讓您在哪一年退休。
+      empty_body: 建立計畫，即可看到您的財務自由目標金額、目前的進度，以及您的儲蓄能讓您在哪一年退休。
       set_up: 建立您的計畫
     goals_card:
       title: 您的目標
