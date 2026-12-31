@@ -14,4 +14,16 @@ class ImportJobTest < ActiveJob::TestCase
 
     ImportJob.perform_now(import, publish_token: "publish-token")
   end
+
+  test "account names stay out of the log" do
+    log = StringIO.new
+    logger = ActiveJob::Base.logger
+    ActiveJob::Base.logger = ActiveSupport::Logger.new(log)
+    ImportJob.perform_later(imports(:transaction), matched_account_ids: { "Private Savings" => SecureRandom.uuid })
+
+    assert_match "Enqueued ImportJob", log.string
+    assert_no_match "Private Savings", log.string
+  ensure
+    ActiveJob::Base.logger = logger
+  end
 end
