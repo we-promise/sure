@@ -447,6 +447,39 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     assert_equal [ "enable_banking_BAKERY", "enable_banking_CAFE" ], enable_banking_external_ids
   end
 
+  test "a charge that books after another took its pending entry leaves a third pending charge alone" do
+    cafe = raw_booked_transaction(transaction_id: "CAFE")
+    bakery = raw_booked_transaction(transaction_id: "BAKERY")
+    market = raw_pending_transaction(transaction_id: "MARKET")
+
+    [ [ bakery, market, cafe ], [ cafe, market, bakery ] ].each do |rows|
+      @account.entries.where(source: "enable_banking").destroy_all
+      process_payload([ raw_pending_transaction(transaction_id: "CAFE") ])
+      process_payload([ bakery ])
+      process_payload([ bakery, market ])
+      category = categories(:food_and_drink)
+      @account.entries.find_by!(external_id: "enable_banking_MARKET").transaction.update!(category: category)
+
+      2.times { process_payload(rows) }
+
+      assert_equal %w[enable_banking_BAKERY enable_banking_CAFE enable_banking_MARKET], enable_banking_external_ids
+      assert_predicate @account.entries.find_by!(external_id: "enable_banking_MARKET").transaction, :pending?
+      assert_equal category, @account.entries.find_by!(external_id: "enable_banking_MARKET").transaction.category
+      assert_nil @account.entries.find_by!(external_id: "enable_banking_CAFE").transaction.category
+    end
+  end
+
+  test "a charge that books after another took its pending entry fills in the entry the user added for it" do
+    bakery = raw_booked_transaction(transaction_id: "BAKERY")
+    process_payload([ raw_pending_transaction(transaction_id: "CAFE") ])
+    process_payload([ bakery ])
+    added = create_transaction(account: @account, name: "Cafe", date: 1.day.ago.to_date, amount: 25, currency: "EUR")
+
+    process_payload([ bakery, raw_booked_transaction(transaction_id: "CAFE") ])
+
+    assert_equal "enable_banking_CAFE", added.reload.external_id
+  end
+
   test "does not import a booked row under the reference its entry was already settled by" do
     booked = raw_booked_transaction(transaction_id: "T").merge(entry_reference: "REF")
 
