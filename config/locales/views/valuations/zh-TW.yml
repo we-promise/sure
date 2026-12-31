@@ -5,7 +5,7 @@ zh-TW:
       current_account_value: 目前帳戶價值
       current_balance: 目前餘額
       current_loan_balance: 目前貸款餘額
-      current_market_value: 目前市場價值
+      current_market_value: 目前市值
       manual_balance_update: 手動更新餘額
       manual_principal_update: 手動更新本金
       manual_value_update: 手動更新價值
@@ -21,11 +21,11 @@ zh-TW:
       to_colon: 的價值為：
       total_account_value: 帳戶總價值
       holdings_value: 持股價值
-      brokerage_cash: 經紀帳戶現金
+      brokerage_cash: 證券帳戶現金
       account_balance: 帳戶餘額
       credit_card_balance: 信用卡餘額
       loan_balance: 貸款餘額
-      property_value: 房地產價值
+      property_value: 不動產價值
       vehicle_value: 車輛價值
       crypto_balance: 加密貨幣餘額
       asset_value: 資產價值
@@ -66,7 +66,7 @@ zh-TW:
       amount_label: 該日期的帳戶價值
       date_label: 日期
       delete: 刪除
-      delete_subtitle: 此操作將無法復原
+      delete_subtitle: 此操作無法復原
       delete_title: 刪除紀錄
       details: 詳情
       name_label: 名稱

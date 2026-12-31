@@ -36,10 +36,10 @@ zh-TW:
       files_hint: PDF、CSV 或 XLSX，每個檔案最大 %{max_size}MB。
       files_label: 對帳單檔案
       inbox_upload: 上傳
-      period_hint: "如果 PDF 中載明對帳單期間，Sure 會直接讀取，否則從檔名中的日期（例如 2026-04）讀取。你也可以在對帳單上手動設定。"
+      period_hint: "如果 PDF 中載明對帳單期間，Sure 會直接讀取，否則從檔名中的日期（例如 2026-04）讀取。您也可以在對帳單上手動設定。"
     index:
       account_label: 帳戶
-      confidence: '%{confidence} 相符度'
+      confidence: '相符度 %{confidence}'
       empty_linked: 還沒有已連結的對帳單。
       empty_unmatched: 對帳單收件匣目前沒有待配對項目。
       leave_unmatched: 維持未配對
@@ -80,7 +80,7 @@ zh-TW:
       linked_to: 已連結到 %{account}。
       linking_title: 帳戶連結
       link_suggestion: 連結建議
-      metadata_title: 對帳單中繼資料
+      metadata_title: 對帳單資訊
       no_suggestion: 還沒有帳戶建議。
       opening_balance: 期初餘額
       period_end_on: 期間結束
@@ -92,7 +92,7 @@ zh-TW:
       statement_amount: 對帳單
       suggested_account: 建議的帳戶是 %{account}（相符度 %{confidence}）。
       title: 對帳單
-      unlink: 取消連結
+      unlink: 解除連結
       unmatched_account: 未配對收件匣
       unknown_value: 未知
     status:
@@ -110,8 +110,8 @@ zh-TW:
       reconciliation: 對帳
       reject: 拒絕這個建議
       suggestion: 建議
-      unlink: 取消連結
-      view: 檢視
+      unlink: 解除連結
+      view: 查看
     unlink:
       success: 對帳單已移回未配對收件匣。
     update:
