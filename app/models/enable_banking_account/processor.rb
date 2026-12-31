@@ -182,6 +182,11 @@ class EnableBankingAccount::Processor
         # default mode and must not be treated as a limit after a mode switch.
         provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
         credit_limit = provider_limit || positive_credit_limit(card&.credit_limit)
+        # Cards set up before the credit-limit field existed kept their total in
+        # available_credit. Only a manual total with no provider enrichment
+        # history is safe to read; provider-written available_credit is
+        # remaining credit from debt mode, so those values stay ambiguous.
+        credit_limit ||= legacy_available_credit_limit(card)
 
         unless card.present?
           capture_debug_log("CreditCard accountable missing for account", account)
@@ -229,6 +234,19 @@ class EnableBankingAccount::Processor
 
         [ reported_balance, available_credit, false ]
       end
+    end
+
+    # The total a card kept in available_credit before the credit_limit field
+    # existed, or nil. Only a manual pre-credit-limit total is safe to read:
+    # a provider-written available_credit is remaining credit from the default
+    # mode (or was already promoted to credit_limit), so it must not be
+    # promoted.
+    def legacy_available_credit_limit(card)
+      return nil if card.nil? || card.credit_limit.present?
+      return nil if card.data_enrichments.where(attribute_name: "credit_limit").exists?
+      return nil if card.data_enrichments.where(attribute_name: "available_credit").exists?
+
+      positive_credit_limit(card.available_credit)
     end
 
     # Credit limits must be positive. Non-positive provider or manual values
