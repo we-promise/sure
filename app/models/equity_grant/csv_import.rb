@@ -7,17 +7,16 @@ require "csv"
 # Importing a file again updates the same vests: a value in the file replaces what
 # is there, and an empty one leaves it. A saved grant's ticker, type and date are
 # only changed on the grant itself, so a row that gives others is reported.
-# A row that is reported changes nothing, and the other rows still import.
+# Nothing is guessed: a row that can be read two ways, or that doesn't agree with
+# another about the same grant or vest, is reported. A row that is reported changes
+# nothing, and the other rows still import.
 class EquityGrant::CsvImport
   # What the person can fix in the file, in their words.
   Error = Class.new(StandardError)
   Result = Data.define(:imported, :skipped, :errors)
-  # What a row gives, by our names, what is wrong with it, and whether that is in
-  # its ticker, type or date.
-  Row = Struct.new(:values, :error, :unclear) do
-    # False for a row with nothing vesting, such as a total at the end.
-    def vests? = values[:vest_date].present? && values[:units].present? && !values[:units].zero?
-  end
+  # What a row gives, by our names, whether it has a vest (a total at the end
+  # doesn't), what is wrong with it, and whether that is in what it says of its grant.
+  Row = Struct.new(:values, :vests, :error, :unclear)
 
   MAX_ROWS = 5_000
 
@@ -36,14 +35,19 @@ class EquityGrant::CsvImport
   DATES = %i[grant_date vest_date].freeze
   # What a grant is, set when it's added.
   IDENTITY = %i[ticker grant_type grant_date].freeze
+  # What all of a grant's rows have to agree on.
+  TERMS = (IDENTITY + %i[total_units strike_price]).freeze
   NUMBERS = %i[total_units strike_price units units_withheld net_proceeds].freeze
 
   # Unambiguous formats, tried after ISO dates and the family's own format.
   FALLBACK_DATE_FORMATS = [ "%b-%d-%Y", "%d-%b-%Y", "%b %d, %Y", "%d %b %Y" ].freeze
 
-  # "1,234", "1,234,567" and "1.234.567". A lone "1.234" is a decimal, and so
-  # is "0,125".
-  GROUPED_BY_THOUSANDS = /\A[1-9]\d{0,2}((,\d{3})+|(\.\d{3}){2,})\z/
+  # "1234", "12,5", ".5" and "0,125".
+  PLAIN = /\A(?=.*\d)\d*[.,]?\d*\z/
+  # "1,234.56", "1.234,56", "1,234,567" and "1.234.567".
+  GROUPED_BY_THOUSANDS = /\A[1-9]\d{0,2}((,\d{3})+(\.\d*)?|(\.\d{3})+(,\d*)?)\z/
+  # "1,234" and "1.234" are a thousand or a decimal, depending on who wrote it.
+  READS_TWO_WAYS = /\A[1-9]\d{0,2}[.,]\d{3}\z/
 
   def initialize(account:, content:, default_ticker: nil)
     @account = account
@@ -53,26 +57,24 @@ class EquityGrant::CsvImport
 
   def import!
     rows = parse_rows.map { |row| read(row) }
-    errors = rows.each_with_index.filter_map { |row, index| [ index, row.error.message ] if row.error }.to_h
+    report_contradictions(rows)
     imported = 0
 
     # Locked, so the same file sent twice updates what the first one added.
     account.with_lock do
-      @new_grants = new_grants(rows)
-      @imported_vests = Set.new
-      rows.each_with_index do |row, index|
-        next if row.error || !row.vests?
+      rows.each do |row|
+        next if row.error || !row.vests
 
         # Its own transaction, so a grant isn't left behind by a vest that fails.
         EquityGrant.transaction(requires_new: true) { import_vest(row.values) }
         imported += 1
       rescue Error, ActiveRecord::RecordInvalid => e
-        errors[index] = message_of(e)
+        row.error = e
       end
     end
 
-    Result.new(imported: imported, skipped: rows.size - imported - errors.size,
-               errors: errors.sort.map { |index, message| t(:row_error, row: index + 2, message: message) })
+    errors = rows.each_with_index.filter_map { |row, index| t(:row_error, row: index + 2, message: message_of(row.error)) if row.error }
+    Result.new(imported: imported, skipped: rows.size - imported - errors.size, errors: errors)
   end
 
   private
@@ -104,31 +106,26 @@ class EquityGrant::CsvImport
 
     def read(row)
       # The database refuses a NUL character, which would stop the whole import.
-      return Row.new({}, Error.new(t(:invalid_text))) if row.fields.any? { |cell| cell.to_s.include?("\0") }
+      return Row.new({}, true, Error.new(t(:invalid_text))) if row.fields.any? { |cell| cell.to_s.include?("\0") }
       # An unquoted "1,000" is two cells, and would be read as 1 unit.
-      return Row.new({}, Error.new(t(:too_many_cells))) if row.size > @columns
+      return Row.new({}, true, Error.new(t(:too_many_cells))) if row.size > @columns
 
       result = Row.new({})
-      HEADERS.each do |name, headers|
-        text = headers.lazy.map { |header| row[header].to_s.strip }.find(&:present?)
-        result.values[name] = read_cell(name, text) if text
+      given = HEADERS.transform_values { |headers| row.filter_map { |header, cell| cell.to_s.strip.presence if headers.include?(header) }.uniq }
+      given.each do |name, texts|
+        read = texts.map { |text| read_cell(name, text) }.uniq
+        raise Error, t(:columns_differ, values: texts.map { |text| "\"#{text.truncate(40)}\"" }.to_sentence) if read.many?
+
+        result.values[name] = read.first if read.any?
       rescue Error => e
         result.error ||= e
-        result.unclear ||= IDENTITY.include?(name)
+        result.unclear ||= TERMS.include?(name)
       end
-      read_grant_type(result)
+
+      result.vests = given[:vest_date].any? && given[:units].any? && !result.values[:units]&.zero?
+      # What can't be read doesn't matter on a row with nothing vesting.
+      result.error = result.unclear = nil unless result.vests
       result
-    end
-
-    # One that can't be read doesn't matter on a row with nothing vesting.
-    def read_grant_type(row)
-      text = row.values.delete(:grant_type) or return
-      type = text.downcase.delete_suffix("s").presence_in(EquityGrant::GRANT_TYPES)
-      return row.values[:grant_type] = type if type
-      return unless row.vests?
-
-      row.error ||= Error.new(t(:grant_type_unreadable, value: text.truncate(40)))
-      row.unclear = true
     end
 
     def read_cell(name, text)
@@ -138,20 +135,31 @@ class EquityGrant::CsvImport
       raise Error, t(:strike_with_sign, value: text.truncate(40)) if name == :strike_price && text.match?(/\p{Sc}/)
       return read_date(text) if DATES.include?(name)
       return read_number(text) if NUMBERS.include?(name)
+      return read_grant_type(text) if name == :grant_type
 
       name == :ticker ? text.upcase : text
     end
 
-    # The ticker, type and date of each grant to add, by ID: what any of its rows
-    # give, or nil if they don't agree or one can't be read. Decided before anything
-    # is saved, so the order of the rows doesn't change them.
-    def new_grants(rows)
-      by_id = rows.group_by { |row| row.values[:grant_identifier] }.except(nil)
-      saved = EquityGrant.where(account: account, grant_identifier: by_id.keys).pluck(:grant_identifier)
-      by_id.except(*saved).transform_values do |same_id|
-        given = IDENTITY.index_with { |name| same_id.filter_map { |row| row.values[name] }.uniq }
-        given.transform_values(&:first).compact unless same_id.any?(&:unclear) || given.values.any?(&:many?)
+    def read_grant_type(text)
+      text.downcase.delete_suffix("s").presence_in(EquityGrant::GRANT_TYPES) or raise Error, t(:grant_type_unreadable, value: text.truncate(40))
+    end
+
+    # Which of two rows is right isn't known, so neither imports. Decided before
+    # anything is saved, so the order of the rows and what could be saved don't matter.
+    def report_contradictions(rows)
+      @identities = rows.group_by { |row| row.values[:grant_identifier] }.except(nil).transform_values do |same_grant|
+        terms = TERMS.index_with { |name| same_grant.filter_map { |row| row.values[name] }.uniq }
+        report(same_grant, t(:rows_differ)) if same_grant.any?(&:unclear) || terms.values.any?(&:many?)
+
+        same_grant.select(&:vests).group_by { |row| row.values[:vest_date] }.except(nil).each do |date, same_vest|
+          report(same_vest, t(:vest_repeated, date: I18n.l(date, format: :long))) if same_vest.many?
+        end
+        terms.slice(*IDENTITY).transform_values(&:first).compact
       end
+    end
+
+    def report(rows, message)
+      rows.each { |row| row.error ||= Error.new(message) if row.vests }
     end
 
     def message_of(error)
@@ -160,38 +168,32 @@ class EquityGrant::CsvImport
 
     def import_vest(values)
       id = values[:grant_identifier] or raise Error, t(:grant_id_missing)
-      grant = @new_grants.key?(id) ? new_grant(id) : saved_grant(id, values)
+      grant = EquityGrant.where(account: account).find_or_initialize_by(grant_identifier: id)
+      if grant.new_record?
+        describe(grant)
+      elsif values.slice(*IDENTITY).any? { |name, value| grant.public_send(name) != value }
+        raise Error, t(:saved_grant_differs)
+      end
       grant.update!(values.slice(:total_units, :strike_price))
 
       vest = grant.vests.find_or_initialize_by(vest_date: values[:vest_date])
       # It would never count or show, as in the Add vests form.
       raise Error, t(:after_forfeiture, date: I18n.l(grant.forfeited_on, format: :long)) if vest.new_record? && vest.forfeited?
-      # A second row for the date would replace the first one's units.
-      raise Error, t(:vest_repeated, date: I18n.l(vest.vest_date, format: :long)) if @imported_vests.include?(vest.id)
 
       # The proceeds are in the account's currency now, which can have changed
       # since the vest was saved.
       vest.currency = account.currency if values[:net_proceeds]
       vest.update!(values.slice(:units, :units_withheld, :net_proceeds))
-      @imported_vests << vest.id
     end
 
-    # Already saved when an earlier row added it. The ticker typed beside the file
-    # is for new grants, so it never replaces a saved one.
-    def new_grant(id)
-      identity = @new_grants[id] or raise Error, t(:identity_differs)
-      identity = { ticker: default_ticker, **identity }
+    # From whichever of its rows give them. The ticker typed beside the file is only
+    # for new grants, so it never replaces a saved one.
+    def describe(grant)
+      identity = { ticker: default_ticker, **@identities[grant.grant_identifier] }
       raise Error, t(:ticker_missing) if identity[:ticker].nil?
       raise Error, t(:saved_without_id) if saved_without_id?(identity)
 
-      EquityGrant.where(account: account).find_or_initialize_by(grant_identifier: id).tap { |grant| grant.assign_attributes(identity) }
-    end
-
-    def saved_grant(id, values)
-      grant = EquityGrant.find_by!(account: account, grant_identifier: id)
-      raise Error, t(:saved_grant_differs) if values.slice(*IDENTITY).any? { |name, value| grant.public_send(name) != value }
-
-      grant
+      grant.assign_attributes(identity)
     end
 
     # Whether the grant could be one saved without its ID, whose units would then
@@ -230,21 +232,12 @@ class EquityGrant::CsvImport
       digits = text.gsub(/\p{Space}/, "").sub(/(?<![\d.,])\p{Sc}|\p{Sc}(?![\d.,])/, "")
       negative = digits.match(/\A(?:-(.+)|\((.+)\))\z/)
       digits = negative.captures.compact.first if negative
+      raise Error, t(:number_reads_two_ways, value: text.truncate(40), whole: digits.delete(",."), decimal: "#{digits.tr(",", ".")}0") if digits.match?(READS_TWO_WAYS)
 
-      number = plain_number(digits) or raise Error, t(:number_unreadable, value: text.truncate(40))
+      digits = digits.delete(digits[/[.,]/]) if digits.match?(GROUPED_BY_THOUSANDS)
+      raise Error, t(:number_unreadable, value: text.truncate(40)) unless digits.match?(PLAIN)
+
+      number = digits.tr(",", ".").to_d
       negative ? -number : number
-    end
-
-    # The last "," or "." is the decimal separator, unless it groups thousands.
-    def plain_number(digits)
-      return BigDecimal(digits.delete(",.")) if digits.match?(GROUPED_BY_THOUSANDS)
-
-      whole, separator, fraction = digits.rpartition(/[,.]/)
-      whole, fraction = fraction, "" if separator.empty?
-      return unless "#{whole}#{fraction}".match?(/\d/) && fraction.match?(/\A\d*\z/)
-      return if whole.include?(separator) && separator.present?
-      return unless whole.match?(/\A\d*\z/) || whole.match?(GROUPED_BY_THOUSANDS) || whole.match?(/\A[1-9]\d{0,2}\.\d{3}\z/)
-
-      BigDecimal("#{whole.delete(",.").presence || 0}.#{fraction.presence || 0}")
     end
 end

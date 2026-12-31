@@ -46,8 +46,8 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
   end
 
   test "reads the ways a spreadsheet writes a number" do
-    { "1234" => "1234", "1,234" => "1234", "1,234,567" => "1234567", "1.234.567" => "1234567", "1,234.56" => "1234.56", "1.234,56" => "1234.56",
-      "12,5" => "12.5", "1.234" => "1.234", "0,125" => "0.125", "0.125" => "0.125", ".5" => "0.5", "$1 234.50" => "1234.5", "(300.00)" => "-300", "-300" => "-300", "-$300" => "-300", "($300)" => "-300", "300$" => "300" }.each do |text, number|
+    { "1234" => "1234", "1,234,567" => "1234567", "1.234.567" => "1234567", "1,234.56" => "1234.56", "1.234,56" => "1234.56",
+      "12,5" => "12.5", "1.2340" => "1.234", "0,125" => "0.125", "0.125" => "0.125", ".5" => "0.5", "$1 234.50" => "1234.5", "(300.00)" => "-300", "-300" => "-300", "-$300" => "-300", "($300)" => "-300", "300$" => "300" }.each do |text, number|
       result = import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,\"#{text}\"\n")
 
       assert_equal [ 1, [] ], [ result.imported, result.errors ], text
@@ -117,12 +117,71 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_equal [ 60 ], grant("RS1").vests.map(&:units)
   end
 
-  test "a second row for a grant's vest date is reported, and leaves the first as it was" do
-    result = import("grant_id,ticker,total_units,vest_date,units\nRS1,ACME,100,2026-03-15,60\nRS1,ACME,900,2026-03-15,40\n")
+  test "rows that repeat a vest are all reported, the first time and again, whether or not each could be saved" do
+    header = "grant_id,ticker,vest_date,units,units_withheld\n"
+    import(header + "RS1,ACME,2026-03-15,60,50\n")
 
-    assert_equal [ 1, 0 ], [ result.imported, result.skipped ]
-    assert_match "Row 3: An earlier row has this grant's vest on March 15, 2026.", result.errors.sole
-    assert_equal [ 100, [ 60 ] ], [ grant("RS1").total_units, grant("RS1").vests.map(&:units) ]
+    # The first can't be saved over 50 withheld, and could after the second.
+    rows = [ "RS1,ACME,2026-03-15,40,\n", "RS1,ACME,2026-03-15,60,10\n" ]
+    [ rows, rows.reverse, [ rows.last, rows.last ] ].each do |order|
+      2.times do
+        result = import(header + order.join)
+        assert_equal [ 0, 2 ], [ result.imported, result.errors.size ], order
+        assert_equal [ 60, 50 ], grant("RS1").vests.sole.then { |vest| [ vest.units, vest.units_withheld ] }, order
+      end
+    end
+  end
+
+  test "rows that give a grant different strikes or totals are all reported, in any order, and the other grants import" do
+    header = "grant_id,ticker,grant_type,strike_price,total_units,vest_date,units\n"
+    other = "OP2,ACME,option,5,10,2026-03-15,10\n"
+
+    [ %w[10,100 20,100], %w[10,100 10,200], [ "10,100", "\"1,234\",100" ] ].each do |terms|
+      rows = terms.each_with_index.map { |given, index| "OP1,ACME,option,#{given},2026-0#{index + 3}-15,60\n" }
+      [ rows, rows.reverse ].each do |order|
+        @account.equity_grants.destroy_all
+        2.times { assert_equal [ 1, 2 ], import(header + order.join + other).then { |result| [ result.imported, result.errors.size ] }, order }
+        assert_equal [ "OP2" ], @account.equity_grants.reload.pluck(:grant_identifier), order
+
+        saved = @account.equity_grants.create!(ticker: "ACME", grant_type: "option", grant_identifier: "OP1", strike_price: 7, total_units: 90)
+        import(header + order.join)
+        assert_equal [ 7, 90, 0 ], [ saved.reload.strike_price, saved.total_units, saved.vests.count ], order
+      end
+    end
+  end
+
+  test "a number that can be read two ways is reported, in every column that has one" do
+    [ "1,234", "1.234", "12,500", "$1,234", "(1.234)" ].each do |number|
+      result = import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,\"0,125\",\"#{number}\"\n")
+      assert_equal [ 0, 1 ], [ result.imported, result.errors.size ], number
+      assert_match number, result.errors.sole
+    end
+    %i[units units_withheld total_units strike_price].each do |column|
+      row = { grant_id: "RS1", ticker: "ACME", vest_date: "2026-03-15", units: "2000" }.merge(column => "\"1,234\"")
+      assert_equal 0, import("#{row.keys.join(",")}\n#{row.values.join(",")}\n").imported, column
+    end
+    assert_empty @account.equity_grants.reload
+  end
+
+  test "a row whose columns give two values for one thing is reported" do
+    [ "grant_id,ticker,vest_date,units,shares\nRS1,ACME,2026-03-15,60,35\n", "grant_id,ticker,vest_date,units,units\nRS1,ACME,2026-03-15,60,35\n",
+      "grant_id,ticker,symbol,vest_date,units\nRS1,ACME,WXYZ,2026-03-15,60\n" ].each do |csv|
+      assert_equal [ 0, 1 ], import(csv).then { |result| [ result.imported, result.errors.size ] }, csv
+    end
+    assert_empty @account.equity_grants.reload
+
+    assert_equal 1, import("grant_id,ticker,vest_date,units,shares\nRS1,ACME,2026-03-15,60,60\n").imported
+  end
+
+  test "files with either decimal separator import, and importing them again changes nothing" do
+    { "US" => [ "1,234.56", "1,234,567.89", "12.5" ], "EU" => [ "1.234,56", "1.234.567,89", "12,5" ] }.each do |id, (units, proceeds, strike)|
+      csv = "grant_id,ticker,grant_type,strike_price,vest_date,units,net_proceeds\n#{id},ACME,option,\"#{strike}\",2026-03-15,\"#{units}\",\"#{proceeds}\"\n"
+      2.times do
+        assert_empty import(csv).errors, id
+        saved = grant(id)
+        assert_equal %w[12.5 1234.56 1234567.89].map(&:to_d), [ saved.strike_price, saved.vests.sole.units, saved.vests.sole.net_proceeds ], id
+      end
+    end
   end
 
   test "a row with a NUL character is reported, and the others import" do
@@ -183,7 +242,7 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
         2.times do
           result = import(header + order.join)
           assert_equal [ 1, 2 ], [ result.imported, result.errors.size ], order
-          assert_match "Row #{order.index(first) + 2}: This new grant's rows don't all give the same", result.errors.join("\n"), order
+          assert_match "Row #{order.index(first) + 2}: This grant's rows don't all give the same", result.errors.join("\n"), order
           assert_equal [ "G2" ], @account.equity_grants.reload.pluck(:grant_identifier), order
         end
       end
@@ -240,7 +299,7 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     import(csv + "RS1,ACME,100,2026-03-15,40\n")
     grant("RS1").update!(forfeited_on: Date.new(2026, 3, 1))
 
-    result = import(csv + "RS1,ACME,100,2026-03-15,45\nRS1,ACME,900,2026-04-15,40\n")
+    result = import(csv + "RS1,ACME,100,2026-03-15,45\nRS1,ACME,100,2026-04-15,40\n")
 
     assert_equal 2, result.imported
     assert_match "Row 4: This grant was forfeited on March 01, 2026", result.errors.sole
@@ -248,15 +307,13 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
   end
 
   test "a row without a ticker takes the one its grant ID has elsewhere in the file, the first time and again" do
-    csv = "grant_id,ticker,vest_date,units\nRS1,,2026-03-15,60\nRS1,ACME,2026-03-15,40\n"
+    csv = "grant_id,ticker,vest_date,units\nRS1,,2026-03-15,60\nRS1,ACME,2026-06-15,40\n"
 
     [ nil, "WXYZ" ].each do |typed|
       @account.equity_grants.destroy_all
       2.times do
-        result = import(csv, default_ticker: typed)
-
-        assert_match "Row 3: An earlier row has this grant's vest", result.errors.sole
-        assert_equal [ "ACME", [ 60 ] ], [ grant("RS1").ticker, grant("RS1").vests.map(&:units) ]
+        assert_empty import(csv, default_ticker: typed).errors
+        assert_equal [ "ACME", [ 60, 40 ] ], [ grant("RS1").ticker, grant("RS1").vests.map(&:units) ]
       end
     end
   end
@@ -264,11 +321,10 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
   test "a row that isn't imported changes nothing on its ID's saved grant" do
     header = "grant_id,ticker,grant_type,grant_date,vest_date,units,units_withheld\n"
 
-    # Units that can't be read, more withheld than vests, and a vest the file already has.
-    [ "2026-06-15,abc,", "2026-06-15,5,6", "2026-03-15,5," ].each do |vest|
+    # Units that can't be read, and more withheld than vests.
+    [ "2026-06-15,abc,", "2026-06-15,5,6" ].each do |vest|
       rows = [ "G1,,,,2026-03-15,70,\n", "G1,WXYZ,option,2025-04-01,#{vest}\n" ]
-      orders = vest.start_with?("2026-03") ? [ rows ] : [ rows, rows.reverse ]
-      orders.each do |order|
+      [ rows, rows.reverse ].each do |order|
         @account.equity_grants.destroy_all
         import(header + "G1,ACME,rsu,2025-03-01,2026-03-15,60,\n")
 
@@ -328,7 +384,7 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
   end
 
   test "a row with no vest is skipped, and one that names no grant or ticker is reported" do
-    result = import("grant_id,ticker,grant_date,vest_date,units\nTotal,,,,60\nRS1,ACME,,2026-03-15,0\n,ACME,2025-03-01,2026-03-15,60\nRS2,,,2026-03-15,60\n")
+    result = import("grant_id,ticker,grant_date,vest_date,units\nTotal,,,,\"1,234\"\nRS1,ACME,,2026-03-15,0\n,ACME,2025-03-01,2026-03-15,60\nRS2,,,2026-03-15,60\n")
 
     assert_equal [ 0, 2 ], [ result.imported, result.skipped ]
     assert_equal [ "Row 4: A grant ID is required. If your file has none, make one up for each grant.",
