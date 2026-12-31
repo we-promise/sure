@@ -88,7 +88,7 @@ class EnableBankingAccount::Transactions::Processor
                                    ) AS claimed_id
                                  SQL
                                )
-                               .pluck(Arel.sql("claimed_id"), :provider_entry_reference)
+                               .pluck(Arel.sql("claimed_id"), :provider_entry_reference, "entries.external_id")
       auto_claimed_ids = auto_claims.to_set(&:first)
 
       # 3. Superseded: rows whose synthesised external_id was claimed by the same
@@ -110,14 +110,19 @@ class EnableBankingAccount::Transactions::Processor
                                   .to_set
 
       # Amount and date can match a booking to another charge's pending entry. If that
-      # charge then books under its own id, it is a charge of its own (#7000), unless the
-      # claiming row named the pending entry by its entry_reference.
-      linked_ids = auto_claims.filter_map { |id, reference| id if reference && id == "enable_banking_#{reference}" }
-      own_id_bookings = auto_claimed_ids - linked_ids - manually_merged_ids - superseded_ids
+      # charge then books under its own id, it is a charge of its own (#7000), unless it has
+      # the claiming row's entry_reference. That is read from the payload too: entries can
+      # be stored without it.
+      row_references = external_ids.zip(enable_banking_account.raw_transactions_payload.map { |row| row["entry_reference"].presence }).to_h
+      claims_by_id = auto_claims.group_by(&:first).except(*manually_merged_ids, *superseded_ids)
+      claim_references = claims_by_id.transform_values do |claims|
+        claims.flat_map { |_, reference, claiming_id| [ reference, row_references[claiming_id] ] }.compact
+      end
 
       manually_merged_ids | auto_claimed_ids | superseded_ids
     else
-      own_id_bookings = Set.new
+      claim_references = {}
+      Set.new
     end
 
     pending_external_ids = open_pending_external_ids
@@ -126,8 +131,11 @@ class EnableBankingAccount::Transactions::Processor
       begin
         ext_id = external_ids[index]
 
-        if ext_id && excluded_ids.include?(ext_id) &&
-           (!own_id_bookings.include?(ext_id) || EnableBankingEntry::Processor.pending_payload?(transaction_data))
+        own_booking = claim_references.key?(ext_id) &&
+          claim_references[ext_id].exclude?(transaction_data["entry_reference"]) &&
+          !EnableBankingEntry::Processor.pending_payload?(transaction_data)
+
+        if ext_id && excluded_ids.include?(ext_id) && !own_booking
           Rails.logger.info("EnableBankingAccount::Transactions::Processor - Skipping re-import of manually merged pending transaction: #{ext_id}")
           skipped_count += 1
           next
