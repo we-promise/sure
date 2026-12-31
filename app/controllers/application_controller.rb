@@ -21,6 +21,13 @@ class ApplicationController < ActionController::Base
   helper_method :demo_config, :demo_host_match?, :show_demo_warning?, :current_sidekiq_health
 
   private
+    # Defined here rather than in SafePagination because Pagy::Backend is
+    # included later and would take precedence over a concern method.
+    def pagy_get_page(vars, force_integer: true)
+      page = safe_page_param(vars[:page_param] || Pagy::DEFAULT[:page_param])
+      force_integer ? (page.presence || 1).to_i : page
+    end
+
     def require_admin!
       return if Current.user&.admin?
 

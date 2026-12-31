@@ -3339,6 +3339,26 @@ end
     assert_equal "50", Rack::Utils.parse_query(URI.parse(response.location).query)["per_page"]
   end
 
+  test "index treats a non-scalar page param as the first page" do
+    get transactions_url(page: [ "2" ])
+    assert_response :success
+    assert_nil Current.session.reload.prev_transaction_page_params["page"]
+
+    get transactions_url(page: { "a" => "1" })
+    assert_response :success
+  end
+
+  test "restore redirect ignores a malformed stored page" do
+    Current.session.update!(prev_transaction_page_params: { "q" => { "search" => "foo" }, "page" => [ "2" ], "per_page" => nil })
+
+    get transactions_url
+    assert_response :redirect
+    assert_equal "1", Rack::Utils.parse_query(URI.parse(response.location).query)["page"]
+
+    follow_redirect!
+    assert_response :success
+  end
+
   test "index with ai_status=current renders the AI filter badge" do
     @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
 

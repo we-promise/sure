@@ -125,7 +125,7 @@ class TransactionsController < ApplicationController
   def clear_filter
     updated_params = {
       "q" => without_cleared_filter(search_params),
-      "page" => params[:page],
+      "page" => safe_page_param,
       "per_page" => params[:per_page]
     }
 
@@ -935,7 +935,7 @@ class TransactionsController < ApplicationController
         params_to_restore = {}
 
         params_to_restore[:q] = stored_params["q"].presence || {}
-        params_to_restore[:page] = stored_params["page"].presence || 1
+        params_to_restore[:page] = scalar_page(stored_params["page"]).presence || 1
         preview_per_page = Current.user.transactions_per_page if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
         params_to_restore[:per_page] = preview_per_page.presence || stored_params["per_page"].presence || 50
 
@@ -957,7 +957,7 @@ class TransactionsController < ApplicationController
         Current.session.update!(
           prev_transaction_page_params: {
             q: search_params,
-            page: params[:page],
+            page: safe_page_param,
             per_page: params[:per_page].presence || stored_params["per_page"]
           }
         )

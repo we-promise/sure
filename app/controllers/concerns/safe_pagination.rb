@@ -15,4 +15,13 @@ module SafePagination
 
       allowed_values.include?(per_page) ? per_page : allowed_values.min_by { |v| (v - per_page).abs }
     end
+
+    # Query strings like `page[]=1` parse into an Array or Hash.
+    def safe_page_param(key = :page)
+      scalar_page(params[key])
+    end
+
+    def scalar_page(value)
+      value if value.is_a?(String) || value.is_a?(Integer)
+    end
 end
