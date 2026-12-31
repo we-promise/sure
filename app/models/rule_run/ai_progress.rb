@@ -54,11 +54,11 @@ module RuleRun::AiProgress
     end
 
     # From apply_ai, inside the job's transaction: the batch's transactions are handled, and
-    # `modified` of them changed. A last step releases the rest in that same transaction, so the
+    # `modified_ids` identifies the ones that changed. A last step releases the rest in that same transaction, so the
     # batch counts as reported at once; a batch that rolls back is left for release_unhandled again.
-    def report_batch(result, modified:)
+    def report_batch(result, modified_ids:)
       handled = transaction_ids.size - result.remaining.size
-      @rule_run&.ai_handled!(handled:, modified:)
+      @rule_run&.ai_handled!(handled:, modified_ids:)
       before, @handled = @handled, handled
       ActiveRecord::Base.current_transaction.after_rollback { @handled = before }
     end

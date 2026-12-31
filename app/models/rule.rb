@@ -309,21 +309,26 @@ class Rule < ApplicationRecord
   # When an action or an AI job's queuing fails, ApplyFailed carries what the
   # actions changed before it.
   def apply(ignore_attribute_locks: false, rule_run: nil, scope: matching_scope, claimed_ids: {}, skip_action_types: [])
-    total_modified = 0
+    modified_ids = Set.new
+    untracked_count = 0
     has_async = false
 
-    Rule::ActionExecutor.queue_ai_jobs_after do
+    Rule::ActionExecutor.queue_ai_jobs_after(modified_ids:) do
       actions.each do |action|
         next if skip_action_types.include?(action.action_type)
 
         excluded_ids = action.blocking_attributes.flat_map { |attribute| claimed_ids.fetch(attribute, []).to_a }.uniq
         action_scope = Rule.excluding_transaction_ids(scope, excluded_ids)
-        result = action.apply(action_scope, ignore_attribute_locks: ignore_attribute_locks, rule_run: rule_run)
+        tracked_count = 0
+        result = action.apply(action_scope, ignore_attribute_locks:, rule_run:) do |id|
+          modified_ids << id
+          tracked_count += 1
+        end
 
         if result.is_a?(Hash) && result[:async]
           has_async = true
         elsif result.is_a?(Integer)
-          total_modified += result
+          untracked_count += [ result - tracked_count, 0 ].max
         else
           # Log unexpected result type but don't fail
           Rails.logger.warn("Rule#apply: Unexpected result type from action #{action.id}: #{result.class} (value: #{result.inspect})")
@@ -331,19 +336,21 @@ class Rule < ApplicationRecord
       end
     end
 
+    total_modified = modified_ids.size + untracked_count
     if has_async
       { modified_count: total_modified, async: true }
     else
       total_modified
     end
   rescue StandardError => error
-    raise ApplyFailed.new(error.message, modified_count: total_modified)
+    raise ApplyFailed.new(error.message, modified_count: modified_ids.size + untracked_count)
   end
 
   # Runs the "apply immediately" rules for transactions a person just created
-  # or changed (web, bulk edit, API, assistant). Families without such rules
-  # enqueue nothing. Best-effort: the change is already saved and the nightly
-  # run applies the rules anyway, so a failed enqueue must not fail the request.
+  # or changed (web, bulk edit, API, assistant) or a provider sync imported or
+  # updated. Families without such rules enqueue nothing. Best-effort: the
+  # change is already saved and the nightly run applies the rules anyway, so a
+  # failed enqueue must not fail the request.
   # Callers inside a database transaction call this after it, so the enqueue
   # is not deferred to an after-commit callback outside this rescue.
   def self.apply_immediately_later(family, transaction_ids)

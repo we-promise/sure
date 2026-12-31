@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ImportSessionTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @family = families(:empty)
   end
@@ -56,6 +58,24 @@ class ImportSessionTest < ActiveSupport::TestCase
     assert_source_mapping session, "Merchant", "merchant-1", transaction.merchant
     assert_source_mapping session, "Tag", "tag-1", transaction.tags.first
     assert_source_mapping session, "Transaction", "txn-1", transaction
+  end
+
+  test "accounts an import session creates belong to the publisher" do
+    family = families(:dylan_family)
+    session = family.import_sessions.create!(expected_chunks: 1)
+    session.attach_chunk!(
+      sequence: 1,
+      client_chunk_id: "entities",
+      content: build_ndjson(entity_records),
+      filename: "entities.ndjson",
+      content_type: "application/x-ndjson"
+    )
+
+    session.publish_later(user: users(:family_member))
+    perform_enqueued_jobs(only: ImportSessionJob)
+
+    assert session.reload.complete?, session.error_details.to_s
+    assert_equal users(:family_member), family.accounts.find_by!(name: "Session Checking").owner
   end
 
   test "links a property to its cost tag when the tag arrives in a later chunk" do
@@ -156,6 +176,90 @@ class ImportSessionTest < ActiveSupport::TestCase
     assert_no_difference("Entry.count") do
       session.publish
     end
+  end
+
+  test "only the owner of a session's accounts can resume it" do
+    family = families(:dylan_family)
+    publisher = users(:family_member)
+    session = session_failed_after_accounts(family, publisher)
+
+    error = assert_raises(ImportSession::ConflictError) { session.publish_later(user: users(:family_admin)) }
+    assert_match "Only the person who started", error.message
+    assert session.reload.failed?
+
+    assert_no_difference "session.imports.count" do
+      assert_raises(ImportSession::ConflictError) do
+        attach_chunk(session, 3, transaction_records, user: users(:family_admin))
+      end
+    end
+
+    # The job checks too, in case the accounts changed hands while it waited.
+    assert_no_difference([ "Account.count", "Entry.count" ]) do
+      ImportSessionJob.perform_now(session, publisher_id: users(:family_admin).id)
+    end
+    assert session.reload.failed?
+
+    session.publish_later(user: publisher)
+    perform_enqueued_jobs(only: ImportSessionJob)
+
+    assert session.reload.complete?, session.error_details.to_s
+    owners = family.accounts.where(name: [ "Session Checking", "Session Savings" ]).map(&:owner)
+    assert_equal [ publisher, publisher ], owners
+  end
+
+  test "a queued session changes nothing once its publisher can't change the family's settings" do
+    family = families(:dylan_family)
+
+    each_loss_of_settings_access(users(:family_member)) do |name, change|
+      session = family.import_sessions.create!
+      attach_chunk(session, 1, [ { type: "Tag", data: { id: "tag-#{name}", name: "Tag #{name}", color: "#222222" } } ])
+      session.publish_later(user: users(:family_member))
+      change.call
+
+      assert_no_difference("Tag.count", name) { perform_enqueued_jobs(only: ImportSessionJob) }
+      assert session.reload.failed?, name
+    end
+  end
+
+  test "a retry with only the cost tag links left checks its publisher too" do
+    publisher = users(:family_member)
+    session = families(:dylan_family).import_sessions.create!
+    attach_chunk(session, 1, [ { type: "Account", data: { id: "home-1", name: "Retry Home", balance: "300000", currency: "USD",
+                                                          accountable_type: "Property", accountable: { cost_tag_id: "tag-costs" } } } ])
+    attach_chunk(session, 2, [ { type: "Tag", data: { id: "tag-costs", name: "Retry costs", color: "#407706" } } ])
+    session.publish(publisher_id: publisher.id)
+    property = publisher.owned_accounts.find_by!(name: "Retry Home").property
+    assert property.cost_tag_id
+
+    # The state a lost worker leaves: every chunk is in, but nothing is linked.
+    property.update_columns(cost_tag_id: nil)
+    session.update!(status: :failed)
+
+    each_loss_of_settings_access(publisher) do |name, change|
+      session.publish_later(user: publisher)
+      change.call
+      perform_enqueued_jobs(only: ImportSessionJob)
+
+      assert session.reload.failed?, name
+      assert_nil property.reload.cost_tag_id, name
+    end
+
+    session.publish_later(user: publisher)
+    perform_enqueued_jobs(only: ImportSessionJob)
+    assert session.reload.complete?, session.error_details.to_s
+    assert property.reload.cost_tag_id
+  end
+
+  test "a session that failed before creating accounts can be published by someone else" do
+    family = families(:dylan_family)
+    session = family.import_sessions.create!(status: :failed)
+    attach_chunk(session, 1, entity_records)
+
+    session.publish_later(user: users(:family_member))
+    perform_enqueued_jobs(only: ImportSessionJob)
+
+    assert session.reload.complete?, session.error_details.to_s
+    assert_equal users(:family_member), family.accounts.find_by!(name: "Session Checking").owner
   end
 
   test "republishing failed session skips complete chunks and retries failed chunks" do
@@ -295,7 +399,7 @@ class ImportSessionTest < ActiveSupport::TestCase
       content_type: "application/x-ndjson"
     )
 
-    ImportSessionJob.stub(:perform_later, ->(_import_session) { raise StandardError, "queue offline" }) do
+    ImportSessionJob.stub(:perform_later, ->(*) { raise StandardError, "queue offline" }) do
       error = assert_raises(ImportSession::EnqueueError) do
         session.publish_later
       end
@@ -820,6 +924,33 @@ class ImportSessionTest < ActiveSupport::TestCase
   end
 
   private
+    # Yields each way a member stops being able to change the family's settings,
+    # and undoes it afterwards.
+    def each_loss_of_settings_access(user)
+      original = user.attributes.slice("family_id", "active", "role")
+      { left: { family_id: families(:empty).id }, deactivated: { active: false }, guest: { role: "guest" } }.each do |name, change|
+        yield name, -> { user.update_columns(change) }
+        user.update_columns(original)
+      end
+    end
+
+    def attach_chunk(session, sequence, records, user: nil)
+      session.attach_chunk!(sequence: sequence, content: build_ndjson(records),
+        filename: "chunk-#{sequence}.ndjson", content_type: "application/x-ndjson", user: user)
+    end
+
+    # The state a lost worker leaves: the first chunk created "Session Checking",
+    # and the second, which adds "Session Savings", never ran.
+    def session_failed_after_accounts(family, publisher)
+      session = family.import_sessions.create!
+      attach_chunk(session, 1, entity_records)
+      session.publish(publisher_id: publisher.id)
+      session.update!(status: :failed)
+      savings = entity_records.first.deep_merge(data: { id: "acct-2", name: "Session Savings" })
+      attach_chunk(session, 2, [ savings, *transaction_records ])
+      session
+    end
+
     def entity_records
       [
         {
