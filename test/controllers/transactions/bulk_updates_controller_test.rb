@@ -43,6 +43,47 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "bulk update clears the merchant when merchant_id is blank" do
+    transaction_entry = entries(:transaction)
+    transaction_entry.transaction.update!(merchant: merchants(:netflix))
+
+    post transactions_bulk_update_url, params: {
+      bulk_update: {
+        entry_ids: [ transaction_entry.id ],
+        merchant_id: ""
+      }
+    }
+
+    assert_redirected_to transactions_url
+    assert_equal "1 transactions updated", flash[:notice]
+    assert_nil transaction_entry.reload.transaction.merchant
+  end
+
+  test "bulk update preserves the merchant when merchant_id is not provided" do
+    transaction_entry = entries(:transaction)
+    transaction_entry.transaction.update!(merchant: merchants(:netflix))
+
+    post transactions_bulk_update_url, params: {
+      bulk_update: {
+        entry_ids: [ transaction_entry.id ],
+        category_id: categories(:food_and_drink).id
+      }
+    }
+
+    transaction = transaction_entry.reload.transaction
+    assert_equal categories(:food_and_drink), transaction.category
+    assert_equal merchants(:netflix), transaction.merchant
+  end
+
+  test "new renders a selectable none option for the merchant" do
+    get new_transactions_bulk_update_url
+
+    assert_response :success
+    assert_select "input[type='hidden'][name='bulk_update[merchant_id]'][disabled]"
+    assert_includes response.body, 'data-filter-name="(none)"'
+    assert_includes response.body, I18n.t("transactions.bulk_updates.new.merchant_prompt")
+  end
+
   test "bulk update runs rules set to apply immediately on the changed transactions" do
     @user.family.rules.create!(
       resource_type: "transaction", active: true, apply_immediately: true,
@@ -460,6 +501,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     assert_equal Category.second, transaction_entry.transaction.category
     # Tags should be preserved since tag_ids was not in the request
     assert_equal original_tags.map(&:id).sort, transaction_entry.transaction.tag_ids.sort
+    assert_not transaction_entry.transaction.locked?(:tag_ids)
   end
 
   test "bulk update clears tags when tag_ids is blank string array (web multi-select None)" do
@@ -504,6 +546,23 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     transaction_entry.reload
     assert_equal Category.second, transaction_entry.transaction.category
     assert_empty transaction_entry.transaction.tags
+  end
+
+  test "bulk update clearing every tag keeps a rule from adding them back" do
+    transaction = @user.family.entries.transactions.first.transaction
+    transaction.update!(tag_ids: [ tags(:one).id ], locked_attributes: {})
+
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ transaction.entry.id ], tag_ids: [ "" ] }
+    }
+
+    assert_redirected_to transactions_url
+    assert transaction.reload.locked?(:tag_ids)
+
+    Rule::Action.new(rule: rules(:one), action_type: "set_transaction_tags", value: tags(:one).id)
+      .apply(Transaction.where(id: transaction.id))
+
+    assert_empty transaction.reload.tag_ids
   end
 
   test "bulk update replaces tags when tag_ids explicitly provided" do
@@ -587,6 +646,20 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     assert_equal Date.new(2026, 1, 5), entry.date
     assert_equal "annotated", entry.notes
     assert_equal categories(:food_and_drink), entry.transaction.category
+  end
+
+  test "bulk update lets a read_write share clear the merchant" do
+    account = accounts(:credit_card)
+    account.account_shares.find_by!(user: users(:family_member)).update!(permission: "read_write")
+    entry = create_transaction(account: account, merchant: merchants(:netflix))
+
+    sign_in users(:family_member)
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ entry.id ], merchant_id: "" }
+    }
+
+    assert_equal "1 transactions updated", flash[:notice]
+    assert_nil entry.reload.transaction.merchant
   end
 
   test "bulk update skips entries from accounts the user can only read" do

@@ -2,6 +2,7 @@
 
 class Provider::Coinspot
   include HTTParty
+  include SameOriginRedirects
   extend SslConfigurable
 
   class Error < StandardError; end
