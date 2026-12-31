@@ -1633,6 +1633,13 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "a timestamp keeps its own day when the family has no timezone" do
+    booked = { booking_date: "2026-12-04T00:30:00+01:00" }
+
+    assert_equal Date.new(2026, 12, 4), EnableBankingEntry::Processor.transaction_date(booked, nil)
+    assert_equal Date.new(2026, 12, 3), EnableBankingEntry::Processor.transaction_date(booked, "UTC")
+  end
+
   test "converts unix timestamp date using family timezone not UTC" do
     # 2025-07-14 23:30:00 UTC == 2025-07-15 01:30:00 CEST
     @family.update!(timezone: "Europe/Berlin")
