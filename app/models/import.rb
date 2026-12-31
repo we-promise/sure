@@ -145,8 +145,10 @@ class Import < ApplicationRecord
   has_many :rows, dependent: :destroy
   # Who published the import, or asked to undo it, for the job that does so. Not saved.
   attr_accessor :publisher_id
-  # What match_accounts_by_name found when the import was published, for the job. Not saved.
-  attr_accessor :matched_account_ids
+  # What match_accounts_by_name found when the import was published, for the job.
+  # Encrypted, because it has account names in it and a failed job's arguments
+  # are logged. Not saved.
+  attr_accessor :encrypted_account_matches
 
   has_many :mappings, dependent: :destroy
   has_many :accounts, dependent: :destroy
@@ -301,7 +303,7 @@ class Import < ApplicationRecord
     raise MaxRowCountExceededError if row_count_exceeded?
 
     previous_status = nil
-    matched_account_ids = nil
+    account_matches = nil
     token = SecureRandom.uuid
     with_lock do
       # complete means a competing request finished publishing between the
@@ -310,13 +312,14 @@ class Import < ApplicationRecord
       raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
       raise "Import is not publishable" unless publishable?
 
-      matched_account_ids = match_accounts_by_name(user)
+      account_matches = match_accounts_by_name(user)
       previous_status = status
       update! status: :importing, reread_token: token, claim: "publish"
     end
 
     enqueued = begin
-      ImportJob.perform_later(self, publish_token: token, publisher_id: user&.id, matched_account_ids:)
+      account_matches &&= account_match_encryptor.encrypt_and_sign(account_matches)
+      ImportJob.perform_later(self, publish_token: token, publisher_id: user&.id, account_matches:)
     rescue StandardError => e
       release_publish_claim!(previous_status, token)
       raise EnqueueFailedError, e.message
@@ -334,6 +337,11 @@ class Import < ApplicationRecord
   # Subclasses that do this override it.
   def match_accounts_by_name(user)
     nil
+  end
+
+  # The same IDs in the job, by account name. Empty outside it.
+  def matched_account_ids
+    @matched_account_ids ||= encrypted_account_matches ? account_match_encryptor.decrypt_and_verify(encrypted_account_matches) : {}
   end
 
   # Whether publishing would change existing records even when the dry run
@@ -811,6 +819,11 @@ class Import < ApplicationRecord
   end
 
   private
+    def account_match_encryptor
+      key = Rails.application.key_generator.generate_key("import_account_matches", 32)
+      ActiveSupport::MessageEncryptor.new(key, serializer: JSON)
+    end
+
     def settings_from_profile(profile)
       profile.settings
     end

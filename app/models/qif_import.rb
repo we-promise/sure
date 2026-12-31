@@ -133,7 +133,7 @@ class QifImport < Import
   end
 
   def preexisting_target_account_ids
-    matched_account_ids.to_h.values
+    matched_account_ids.values
   end
 
   # Before publishing, a visible account the user can't write to refuses the
@@ -201,7 +201,7 @@ class QifImport < Import
 
     # Names already matched to an account are checked by its ID instead.
     def read_only_account_names(user)
-      names = qif_account_names - matched_account_ids.to_h.keys
+      names = qif_account_names - matched_account_ids.keys
       visible = accounts_named(names, matchable_accounts(user)).pluck(:name)
       user ? visible - accounts_named(names, family.accounts.writable_by(user)).pluck(:name) : visible
     end
@@ -220,8 +220,11 @@ class QifImport < Import
 
     # Not every account they can write to: one that was shared with them while
     # this import waited is someone else's, and nobody chose to import into it.
+    # One this import already uses for other rows is left out too, or two
+    # accounts in the file would end up in it.
     def account_from_other_import(name, user)
-      accounts_for_names([ name ], family.accounts.where(owner: user).where.not(import_id: nil))[name]
+      used = [ account_id, *matched_account_ids.values ].compact
+      accounts_for_names([ name ], family.accounts.where(owner: user).where.not(import_id: nil).where.not(id: used))[name]
     end
 
     def parsed_transactions_with_splits
@@ -607,7 +610,7 @@ class QifImport < Import
       return family.accounts.find_by(name: name) unless publisher_id
 
       user = publisher
-      if (id = matched_account_ids.to_h[name])
+      if (id = matched_account_ids[name])
         return family.accounts.writable_by(user).where.not(status: :pending_deletion).find_by(id: id) ||
           raise(Import::MappingError, "The account '#{name}' is no longer available.")
       end

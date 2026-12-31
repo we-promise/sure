@@ -1209,6 +1209,51 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a queued QIF import keeps two accounts apart when one takes the other's name" do
+    member = users(:family_member)
+    sign_in member
+
+    # Whichever the file lists first, or with the old one chosen for the rows
+    # that name no account.
+    [ [ "Old Ledger", "New Ledger" ], [ "New Ledger", "Old Ledger" ], [ nil, "New Ledger" ] ].each do |names|
+      old = accounts(:depository).dup.tap { |copy| copy.update!(name: "Old Ledger", accountable: Depository.new, owner: member, import: imports(:account)) }
+      import = qif_import_with_embedded_account("New Ledger")
+      file = names.map { |name| "#{"!Account\nN#{name}\nTBank\n^\n" if name}!Type:Bank\nD1/ 1'24\nT-25.00\nPFrom #{name || "Old Ledger"}\n^\n" }.join
+      import.update!(raw_file_str: file, account: (old unless names.first))
+      import.generate_rows_from_csv
+      post publish_import_url(import)
+      old.update!(name: "New Ledger")
+      Current.reset
+
+      assert_difference("Account.count", 1) { perform_enqueued_jobs(only: ImportJob) }
+      assert_equal "complete", import.reload.status, import.error
+      assert_equal [ "From Old Ledger" ], old.entries.where(import: import).pluck(:name)
+      created = import.accounts.sole
+      assert_equal [ "From New Ledger" ], created.entries.where(import: import).pluck(:name)
+      [ old, created ].each(&:destroy!)
+    end
+  end
+
+  test "a failed job's log doesn't name the accounts a QIF import matched" do
+    log = StringIO.new
+    logger = ActiveJob::Base.logger
+    ActiveJob::Base.logger = ActiveSupport::Logger.new(log)
+    name = accounts(:depository).name
+    post publish_import_url(qif_import_with_embedded_account(name))
+
+    # What Sidekiq logs when a job raises: all of its arguments.
+    config = Sidekiq::Config.new
+    config.logger = Sidekiq::Logger.new(log, level: :info, formatter: Sidekiq::Logger::Formatters::Pretty.new)
+    job = enqueued_jobs.find { |enqueued| enqueued["job_class"] == "ImportJob" }.slice("job_class", "arguments")
+    Sidekiq::Config::ERROR_HANDLER.call(RuntimeError.new("Connection lost"), { context: "Job raised exception", job: job }, config)
+
+    assert_match "Enqueued ImportJob", log.string
+    assert_match(/Job raised exception.*publisher_id/, log.string)
+    assert_no_match name, log.string
+  ensure
+    ActiveJob::Base.logger = logger
+  end
+
   test "a published QIF import can be deleted after one of its accounts is gone" do
     account = accounts(:depository).dup.tap { |copy| copy.update!(name: "Closed QIF Account", accountable: Depository.new) }
     import = qif_import_with_embedded_account(account.name)
