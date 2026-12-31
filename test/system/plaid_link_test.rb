@@ -47,6 +47,29 @@ class PlaidLinkTest < ApplicationSystemTestCase
     assert_selector "#notification-tray", text: create_failed_message
   end
 
+  # Link's public token can only be exchanged with the keys its link token was
+  # made with, so the set chosen in the picker has to reach the exchange.
+  test "connects with the Plaid keys chosen in the picker" do
+    plaid_credential = families(:dylan_family).plaid_credentials.create!(
+      name: "Second Team", owner: users(:family_admin), environment: "sandbox",
+      client_id: "client-system", secret: "secret-system"
+    )
+    client = mock
+    client.stubs(:get_link_token).returns(OpenStruct.new(link_token: "link-sandbox-set"))
+    client.expects(:exchange_public_token).with("public-sandbox-test").returns(
+      OpenStruct.new(access_token: "access-system-set", item_id: "item-system-set")
+    )
+    PlaidCredential.any_instance.stubs(:provider).returns(client)
+
+    finish_link
+    within("dialog") { click_link "Second Team" }
+
+    # Back on Accounts with the new connection, named for Link's institution.
+    assert_current_path accounts_path
+    assert_text "Example Bank"
+    assert_equal plaid_credential.id, PlaidItem.find_by(plaid_id: "item-system-set")&.plaid_credential_id
+  end
+
   private
     def create_failed_message
       I18n.t("plaid_items.auto_link_opener.create_failed")

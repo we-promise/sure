@@ -3,19 +3,34 @@ class PlaidItemsController < ApplicationController
 
   connects_provider PlaidItem
 
+  # The `plaid_credential_id` the key picker sends for the instance's keys.
+  INSTANCE_KEYS = "instance"
+
   before_action :set_plaid_item, only: %i[edit destroy sync]
   before_action :require_connector_create!, only: %i[new create select_existing_account link_existing_account]
   before_action :require_connector_manage!, only: %i[edit destroy sync]
 
+  # Asks which keys to use first when the user may link with more than one set:
+  # the instance's keys and the family's key sets they may use. With exactly
+  # one, Link opens with it straight away; with none, the picker says so.
   def new
-    region = normalized_region(params[:region])
-    webhooks_url = region == :eu ? plaid_eu_webhooks_url : plaid_us_webhooks_url
+    @region = normalized_region(params[:region])
+    @plaid_credentials = Current.family.plaid_credentials_usable_by(Current.user, region: @region).includes(:owner).to_a
+    @instance_keys = Current.family.plaid_instance_keys?(@region)
+
+    if params[:plaid_credential_id].blank? && @plaid_credentials.size + (@instance_keys ? 1 : 0) != 1
+      return render :choose_credential
+    end
+
+    @plaid_credential = chosen_plaid_credential
+    webhooks_url = @region == :eu ? plaid_eu_webhooks_url : plaid_us_webhooks_url
 
     @link_token = Current.family.get_link_token(
       webhooks_url: webhooks_url,
       redirect_url: accounts_url,
       accountable_type: params[:accountable_type] || "Depository",
-      region: region
+      region: @region,
+      plaid_credential: @plaid_credential
     )
   rescue Plaid::ApiError => e
     handle_link_token_error(e)
@@ -42,6 +57,10 @@ class PlaidItemsController < ApplicationController
   # Plaid's duplicate-Items guidance is exactly this: compare the onSuccess metadata
   # with the user's existing Items, and do not exchange a duplicate.
   def create
+    # The token can only be exchanged with the keys Link was opened with. The
+    # set's id comes back from the browser, so it is checked again.
+    plaid_credential = exchange_plaid_credential
+
     unless params[:confirm_duplicate] == "1"
       duplicate_items = matching_plaid_items(
         normalized_region(plaid_item_params[:region]),
@@ -55,8 +74,9 @@ class PlaidItemsController < ApplicationController
     Current.family.create_plaid_item!(
       public_token: plaid_item_params[:public_token],
       item_name: item_name,
-      region: plaid_item_params[:region],
-      institution_id: institution_id
+      region: plaid_credential&.plaid_region || plaid_item_params[:region],
+      institution_id: institution_id,
+      plaid_credential: plaid_credential
     )
 
     # A stream for the JavaScript's fetch rather than a plain redirect: fetch follows
@@ -145,7 +165,33 @@ class PlaidItemsController < ApplicationController
     end
 
     def plaid_item_params
-      params.require(:plaid_item).permit(:public_token, :region, metadata: {})
+      params.require(:plaid_item).permit(:public_token, :region, :plaid_credential_id, metadata: {})
+    end
+
+    # The key set `new` opens Link with, or nil for the instance's keys. With no
+    # choice made, the user has exactly one source to link with.
+    def chosen_plaid_credential
+      case params[:plaid_credential_id].presence
+      when nil
+        @plaid_credentials.first
+      when INSTANCE_KEYS
+        raise ActiveRecord::RecordNotFound unless @instance_keys
+
+        nil
+      else
+        @plaid_credentials.find { |plaid_credential| plaid_credential.id == params[:plaid_credential_id] } ||
+          raise(ActiveRecord::RecordNotFound)
+      end
+    end
+
+    # The key set a public token is exchanged with, or nil for the instance's keys.
+    def exchange_plaid_credential
+      plaid_credential_id = plaid_item_params[:plaid_credential_id]
+      return if plaid_credential_id.blank?
+
+      Current.family
+        .plaid_credentials_usable_by(Current.user, region: normalized_region(plaid_item_params[:region]))
+        .find(plaid_credential_id)
     end
 
     def item_name
@@ -226,6 +272,7 @@ class PlaidItemsController < ApplicationController
               ),
               public_token: plaid_item_params[:public_token],
               region: normalized_region(plaid_item_params[:region]).to_s,
+              plaid_credential_id: plaid_item_params[:plaid_credential_id].presence,
               institution_name: item_name,
               institution_id: institution_id
             }

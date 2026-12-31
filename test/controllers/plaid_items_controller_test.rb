@@ -1,7 +1,10 @@
 require "test_helper"
 require "ostruct"
+require_relative "../support/plaid_credentials_test_helper"
 
 class PlaidItemsControllerTest < ActionDispatch::IntegrationTest
+  include PlaidCredentialsTestHelper
+
   setup do
     sign_in @user = users(:family_admin)
   end
@@ -1042,10 +1045,222 @@ class PlaidItemsControllerTest < ActionDispatch::IntegrationTest
     assert_nil PlaidItem.order(:created_at).last.institution_id
   end
 
+  # --- Family Plaid key sets ---------------------------------------------------
+  #
+  # A family may hold several sets of Plaid keys, each its own Plaid team with its
+  # own Item quota. Link has to be opened, and its public token exchanged, with the
+  # same keys, and the new item keeps them.
+
+  test "new asks which keys to use when the user has a key set besides the instance's" do
+    instance_provider = stub_plaid_provider(region: :us)
+    instance_provider.expects(:get_link_token).never
+    plaid_credential = create_plaid_credential(name: "Second Team")
+
+    get new_plaid_item_url(accountable_type: "Depository")
+
+    assert_response :success
+    assert_select "a[href=?]", new_plaid_item_path(region: :us, accountable_type: "Depository", plaid_credential_id: PlaidItemsController::INSTANCE_KEYS)
+    assert_select "a[href=?]", new_plaid_item_path(region: :us, accountable_type: "Depository", plaid_credential_id: plaid_credential.id), text: "Second Team"
+  end
+
+  test "new opens Link with the chosen key set" do
+    stub_plaid_provider(region: :us).expects(:get_link_token).never
+    plaid_credential = create_plaid_credential
+    stub_plaid_client_for(plaid_credential).expects(:get_link_token).returns(OpenStruct.new(link_token: "link-token-set"))
+
+    get new_plaid_item_url(plaid_credential_id: plaid_credential.id)
+
+    assert_response :success
+    assert_select "[data-plaid-link-token-value=?][data-plaid-credential-id-value=?]", "link-token-set", plaid_credential.id
+  end
+
+  test "new opens Link with the instance's keys when the user chooses them" do
+    create_plaid_credential
+    stub_plaid_provider(region: :us).expects(:get_link_token).returns(OpenStruct.new(link_token: "link-token-instance"))
+
+    get new_plaid_item_url(plaid_credential_id: PlaidItemsController::INSTANCE_KEYS)
+
+    assert_response :success
+    assert_select "[data-plaid-link-token-value=?]:not([data-plaid-credential-id-value])", "link-token-instance"
+  end
+
+  test "new opens Link with the only key set when the instance has no keys" do
+    Provider::Registry.stubs(:plaid_provider_for_region).with(:us).returns(nil)
+    plaid_credential = create_plaid_credential
+    stub_plaid_client_for(plaid_credential).expects(:get_link_token).returns(OpenStruct.new(link_token: "link-token-set"))
+
+    get new_plaid_item_url
+
+    assert_select "[data-plaid-credential-id-value=?]", plaid_credential.id
+  end
+
+  # Only admins link with family key sets for now, so a member links as before,
+  # with the instance's keys, even when a set names them as its owner.
+  test "a member is not offered family key sets" do
+    sign_in users(:family_member)
+    create_plaid_credential(owner: users(:family_member))
+    stub_plaid_provider(region: :us).expects(:get_link_token).returns(OpenStruct.new(link_token: "link-token-instance"))
+
+    get new_plaid_item_url
+
+    assert_response :success
+    assert_select "[data-plaid-link-token-value=?]:not([data-plaid-credential-id-value])", "link-token-instance"
+  end
+
+  test "a member may not open Link with a family key set" do
+    sign_in users(:family_member)
+    plaid_credential = create_plaid_credential(owner: users(:family_member))
+    stub_plaid_provider(region: :us).expects(:get_link_token).never
+    Provider::Plaid.expects(:new).never
+
+    get new_plaid_item_url(plaid_credential_id: plaid_credential.id)
+
+    assert_response :not_found
+  end
+
+  test "new refuses a key set for the other region" do
+    families(:dylan_family).update!(country: "FR")
+    plaid_credential = create_plaid_credential(plaid_region: "eu")
+    stub_plaid_provider(region: :us).expects(:get_link_token).never
+    Provider::Plaid.expects(:new).never
+
+    get new_plaid_item_url(region: "us", plaid_credential_id: plaid_credential.id)
+
+    assert_response :not_found
+  end
+
+  test "create refuses a key set for the other region" do
+    families(:dylan_family).update!(country: "FR")
+    plaid_credential = create_plaid_credential(plaid_region: "eu")
+    stub_plaid_provider.expects(:exchange_public_token).never
+    Provider::Plaid.expects(:new).never
+
+    assert_no_difference "PlaidItem.count" do
+      post_link(institution_id: "ins_new", institution_name: "New Bank", region: "us", plaid_credential_id: plaid_credential.id)
+    end
+
+    assert_response :not_found
+  end
+
+  # Update mode reuses the item's access token, which only the keys that made it accept.
+  test "edit opens update-mode Link with the item's key set" do
+    plaid_credential = create_plaid_credential
+    plaid_item = plaid_items(:one)
+    plaid_item.update!(plaid_credential: plaid_credential)
+    stub_plaid_provider.expects(:get_link_token).never
+    stub_plaid_client_for(plaid_credential).expects(:get_link_token)
+      .with(has_entries(access_token: plaid_item.access_token, webhooks_url: webhooks_plaid_url))
+      .returns(OpenStruct.new(link_token: "link-token-update"))
+
+    get edit_plaid_item_url(plaid_item)
+
+    assert_response :success
+    assert_select "[data-plaid-link-token-value=?][data-plaid-is-update-value=true]", "link-token-update"
+  end
+
+  test "a member with no keys to use is told so" do
+    sign_in users(:family_member)
+    Provider::Registry.stubs(:plaid_provider_for_region).with(:us).returns(nil)
+    create_plaid_credential(owner: users(:family_admin))
+
+    get new_plaid_item_url
+
+    assert_response :success
+    assert_select "p", text: I18n.t("plaid_items.choose_credential.none_available")
+    assert_select "a[href=?]", settings_plaid_credentials_path, count: 0
+  end
+
+  test "an admin with no keys to use can go and add some" do
+    Provider::Registry.stubs(:plaid_provider_for_region).with(:us).returns(nil)
+
+    get new_plaid_item_url
+
+    assert_response :success
+    assert_select "p", text: I18n.t("plaid_items.choose_credential.none_available")
+    assert_select "a[href=?]", settings_plaid_credentials_path
+  end
+
+  test "an admin is told whose key set an option is" do
+    stub_plaid_provider(region: :us)
+    create_plaid_credential(name: "Member Team", owner: users(:family_member))
+
+    get new_plaid_item_url
+
+    assert_select "a", text: I18n.t("plaid_items.choose_credential.credential_with_owner", name: "Member Team", owner: users(:family_member).display_name)
+  end
+
+  test "a connection made with a key set keeps it" do
+    plaid_credential = create_plaid_credential(owner: users(:family_member))
+    stub_plaid_provider.expects(:exchange_public_token).never
+    stub_plaid_client_for(plaid_credential).expects(:exchange_public_token).with(HELD_TOKEN).returns(
+      OpenStruct.new(access_token: "access-sandbox-set", item_id: "item-sandbox-set")
+    )
+
+    assert_difference "PlaidItem.count", 1 do
+      post_link(institution_id: "ins_new", institution_name: "New Bank", plaid_credential_id: plaid_credential.id)
+    end
+
+    item = PlaidItem.order(:created_at).last
+    assert_equal plaid_credential, item.plaid_credential
+    # The admin who linked it, not the set's owner.
+    assert_equal users(:family_admin), item.owner
+  end
+
+  test "create refuses a key set the user may not use" do
+    sign_in users(:family_member)
+    plaid_credential = create_plaid_credential(owner: users(:family_member))
+    stub_plaid_provider.expects(:exchange_public_token).never
+    Provider::Plaid.expects(:new).never
+
+    assert_no_difference "PlaidItem.count" do
+      post_link(institution_id: "ins_new", institution_name: "New Bank", plaid_credential_id: plaid_credential.id)
+    end
+
+    assert_response :not_found
+  end
+
+  test "create refuses another family's key set" do
+    plaid_credential = create_plaid_credential(family: families(:empty), owner: users(:empty))
+    stub_plaid_provider.expects(:exchange_public_token).never
+    Provider::Plaid.expects(:new).never
+
+    assert_no_difference "PlaidItem.count" do
+      post_link(institution_id: "ins_new", institution_name: "New Bank", plaid_credential_id: plaid_credential.id)
+    end
+
+    assert_response :not_found
+  end
+
+  # The held token can only be exchanged with the keys Link was opened with, so the
+  # warning's confirm form carries the set, and confirming exchanges with it.
+  test "the duplicate warning carries the key set through to the exchange" do
+    create_plaid_item(name: "Example Bank", institution_id: "ins_example", owner: users(:family_admin))
+    plaid_credential = create_plaid_credential
+    client = stub_plaid_client_for(plaid_credential)
+
+    assert_no_difference "PlaidItem.count" do
+      post_link(institution_id: "ins_example", institution_name: "Example Bank", plaid_credential_id: plaid_credential.id)
+    end
+
+    assert_duplicate_warning do
+      assert_select "input[name=?][value=?]", "plaid_item[plaid_credential_id]", plaid_credential.id
+    end
+
+    client.expects(:exchange_public_token).with(HELD_TOKEN).once.returns(
+      OpenStruct.new(access_token: "access-sandbox-held", item_id: "item-sandbox-held")
+    )
+    stub_plaid_provider.expects(:exchange_public_token).never
+
+    assert_difference "PlaidItem.count", 1 do
+      post_link(institution_id: "ins_example", institution_name: "Example Bank", plaid_credential_id: plaid_credential.id, confirm: true)
+    end
+    assert_equal plaid_credential, PlaidItem.order(:created_at).last.plaid_credential
+  end
+
   private
     # Link's onSuccess, as plaid_controller.js forwards it: the institution and its
     # accounts under metadata, and an Accept header that takes a Turbo Stream.
-    def post_link(institution_id:, institution_name:, region: "us", confirm: false, accounts: nil)
+    def post_link(institution_id:, institution_name:, region: "us", confirm: false, accounts: nil, plaid_credential_id: nil)
       metadata = { institution: { name: institution_name, institution_id: institution_id } }
       metadata[:accounts] = accounts if accounts
 
@@ -1053,6 +1268,7 @@ class PlaidItemsControllerTest < ActionDispatch::IntegrationTest
         plaid_item: {
           public_token: HELD_TOKEN,
           region: region,
+          plaid_credential_id: plaid_credential_id,
           metadata: metadata
         }
       }
