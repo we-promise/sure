@@ -93,6 +93,26 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
     assert_deleting_the_vest_leaves "lunchflow_withdrawal"
   end
 
+  test "Lunchflow: a withdrawal at the tax's merchant doesn't take the tax while it is still pending" do
+    tax = lunchflow_row("tax", merchant: "Broker").merge(description: "Tax withheld")
+    withdrawal = lunchflow_row("withdrawal", merchant: "Broker").merge(description: "Cash out")
+    sync_lunchflow(tax.merge(isPending: true))
+    2.times { sync_lunchflow(withdrawal, tax.merge(isPending: true)) }
+    assert_equal({ "lunchflow_tax" => @vest.id, "lunchflow_withdrawal" => nil }, links)
+
+    2.times { sync_lunchflow(withdrawal, tax) }
+    assert_equal({ "lunchflow_tax" => @vest.id, "lunchflow_withdrawal" => nil }, links)
+    assert_deleting_the_vest_leaves "lunchflow_withdrawal"
+  end
+
+  test "Lunchflow: a tax booked under a new id while its pending copy is still listed is one charge" do
+    tax = lunchflow_row("tax", merchant: "Broker").merge(description: "Tax withheld")
+    sync_lunchflow(tax.merge(isPending: true))
+    sync_lunchflow(tax.merge(isPending: true), tax.merge(id: "booked"), lunchflow_row("other", merchant: "Broker").merge(description: "Cash out"))
+
+    assert_equal({ "lunchflow_booked" => @vest.id, "lunchflow_other" => nil }, links)
+  end
+
   test "Lunchflow: a tax pending without an id is still found when it books with one, under other text" do
     # Lunchflow keeps the stored pending row after its booked copy comes with an id.
     pending_tax = lunchflow_row("tax", isPending: true).except(:id)
