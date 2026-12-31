@@ -56,7 +56,7 @@ class Assistant::Function::SkipBillOccurrence < Assistant::Function
     # only, so skipping one of them would be a guess at which cycle was meant.
     if open.size > 1
       return {
-        error: "#{series.display_name} has more than one open occurrence due on #{date.iso8601}",
+        error: "#{series_name(series)} has more than one open occurrence due on #{date.iso8601}",
         hint: "This tool cannot tell them apart. Ask the user to skip the right one on the Bills page."
       }
     end
@@ -67,7 +67,7 @@ class Assistant::Function::SkipBillOccurrence < Assistant::Function
       return closed_error(series, closed) if closed
 
       return {
-        error: "No occurrence of #{series.display_name} is due on #{date.iso8601}",
+        error: "No occurrence of #{series_name(series)} is due on #{date.iso8601}",
         hint: "Open due dates: #{open_due_dates(series)}. Retry once with one of them."
       }
     end
@@ -84,7 +84,7 @@ class Assistant::Function::SkipBillOccurrence < Assistant::Function
 
     {
       skipped: true,
-      bill: series.display_name,
+      bill: series_name(series),
       occurrence: serialize_occurrence(occurrence.reload).merge(status: occurrence.status)
     }
   end
@@ -94,7 +94,7 @@ class Assistant::Function::SkipBillOccurrence < Assistant::Function
     # inviting another attempt.
     def closed_error(series, occurrence)
       {
-        error: "The occurrence of #{series.display_name} due #{occurrence.due_on.iso8601} is already #{occurrence.status}",
+        error: "The occurrence of #{series_name(series)} due #{occurrence.due_on.iso8601} is already #{occurrence.status}",
         hint: "Nothing to skip. Do not retry; it can be reopened on the Bills page."
       }
     end

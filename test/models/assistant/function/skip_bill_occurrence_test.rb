@@ -85,6 +85,18 @@ class Assistant::Function::SkipBillOccurrenceTest < ActiveSupport::TestCase
     assert occurrence.reload.scheduled?
   end
 
+  test "names a bill made from a transfer fee as the user may read it, outside a request too" do
+    Current.reset
+    series = create_series_from_transfer_fee_to_hidden_account
+    date = (Date.current + 400).iso8601
+
+    owner = Assistant::Function::SkipBillOccurrence.new(users(:family_admin)).call("bill_id" => series.id.to_s, "occurrence_due_on" => date)
+    member = Assistant::Function::SkipBillOccurrence.new(users(:family_member)).call("bill_id" => series.id.to_s, "occurrence_due_on" => date)
+
+    assert_includes owner[:error], "Transfer fee — Transfer to Hidden Savings"
+    assert_includes member[:error], "Transfer fee — Transfer to another account"
+  end
+
   private
 
     def call_tool(bill_id, params)
