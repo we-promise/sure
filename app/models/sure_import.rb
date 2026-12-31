@@ -176,7 +176,7 @@ class SureImport < Import
     Family::DataImporter.new(family, blob, import_session: import_session, import: self).link_property_cost_tags!
   end
 
-  def publish_later
+  def publish_later(user: Current.user)
     raise MaxRowCountExceededError if row_count_exceeded?
 
     validate_sure_preflight!
@@ -186,7 +186,7 @@ class SureImport < Import
     update! status: :importing
 
     begin
-      ImportJob.perform_later(self)
+      ImportJob.perform_later(self, publisher_id: user&.id)
     rescue StandardError
       update! status: previous_status
       raise
@@ -198,6 +198,7 @@ class SureImport < Import
     raise MaxRowCountExceededError if row_count_exceeded?
 
     validate_sure_preflight!
+    require_publisher_access!
 
     import!
 

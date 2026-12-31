@@ -2,9 +2,9 @@ zh-TW:
   activerecord:
     attributes:
       account/accountable:
-        purchase_date: 購買日期
+        purchase_date: 買入日期
       vehicle:
-        purchase_date: 購買日期
+        purchase_date: 買入日期
     errors:
       models:
         vehicle:

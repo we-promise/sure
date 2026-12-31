@@ -151,8 +151,8 @@ zh-TW:
       required: 必須存在
       taken: 已經被使用
       too_long:
-        one: 太長（最多 %{count} 個字元）
-        other: 太長（最多 %{count} 個字元）
+        one: 過長（最多 %{count} 個字元）
+        other: 過長（最多 %{count} 個字元）
       too_short:
         one: 太短（最少 %{count} 個字元）
         other: 太短（最少 %{count} 個字元）

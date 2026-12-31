@@ -9,7 +9,7 @@ zh-TW:
       skip_to_main: 跳至主要內容
       release_highlight:
         title: 新功能
-        done: 知道了
+        done: 我知道了
       nav:
         assistant: 助手
         bills: 帳單
@@ -31,7 +31,7 @@ zh-TW:
         terms_of_service: 服務條款
       confirm_dialog:
         are_you_sure: 您確定嗎？
-        cannot_be_undone: 這個動作無法復原。
+        cannot_be_undone: 此操作無法復原。
         confirm: 確認
       notification_tray:
         download_complete: 下載完成
@@ -39,6 +39,6 @@ zh-TW:
         download_location: 檔案在您的「下載」資料夾中。
         order_save_failed: 無法確認新的排序是否已儲存。請檢查網路連線，並重新載入頁面查看已儲存的排序。
     trial:
-      open_demo: 開放示範
+      open_demo: 公開體驗版
       data_deleted_in_days: 資料將在 %{days} 天後刪除
-      contribute: 貢獻
+      contribute: 贊助
