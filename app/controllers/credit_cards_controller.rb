@@ -23,6 +23,7 @@ class CreditCardsController < ApplicationController
     # The update saves more than once (locks), which clears saved_changes, so
     # compare the limit before and after instead.
     @available_credit_before = @account.accountable&.available_credit
+    @credit_limit_before = @account.accountable&.credit_limit
     super
     # Only apply provider settings once the account update succeeded; a failed
     # update renders :edit and must not persist the flag.
@@ -66,8 +67,10 @@ class CreditCardsController < ApplicationController
       end
 
       flag_changed = provider_account.saved_change_to_treat_balance_as_available_credit?
-      limit_changed = provider_account.treat_balance_as_available_credit? &&
-        @account.accountable.reload.available_credit != @available_credit_before
+      limit_changed = provider_account.treat_balance_as_available_credit? && (
+        @account.accountable.reload.credit_limit != @credit_limit_before ||
+        @account.accountable.available_credit != @available_credit_before
+      )
       provider_account.lunchflow_item.sync_later if flag_changed || limit_changed
     end
 

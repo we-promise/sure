@@ -505,18 +505,19 @@ class EnableBankingItem::Importer
         [ %w[itbd interimbooked], %w[itav interimavailable], true ]
       ]
 
-      candidates = pairs.filter_map do |booked_types, available_types, interim|
-        pair = nil
+      candidates = []
+      pairs.each do |booked_types, available_types, interim|
+        all_booked = booked_types.flat_map { |booked_type| balances.select { |booked| normalize_balance_type(booked[:balance_type]) == booked_type } }
+        all_booked.group_by { |booked| booked[:reference_date].to_s }.each do |date, booked_group|
+          next if date.blank?
 
-        booked_types.each do |booked_type|
-          booked_candidates = balances.select do |booked|
-            normalize_balance_type(booked[:balance_type]) == booked_type &&
-              available_types.any? do |available_type|
-                balances.any? do |candidate|
-                  normalize_balance_type(candidate[:balance_type]) == available_type &&
-                    matching_balance_observation?(booked, candidate)
-                end
+          booked_candidates = booked_group.select do |booked|
+            available_types.any? do |available_type|
+              balances.any? do |candidate|
+                normalize_balance_type(candidate[:balance_type]) == available_type &&
+                  matching_balance_observation?(booked, candidate)
               end
+            end
           end
           booked = resolve_credit_card_limit_balance(booked_candidates, enable_banking_account)
           next unless booked
@@ -528,13 +529,10 @@ class EnableBankingItem::Importer
             end
           end
           available = resolve_credit_card_limit_balance(available_candidates, enable_banking_account)
-          if available
-            pair = [ booked, available, interim ]
-            break
-          end
-        end
+          next unless available
 
-        pair
+          candidates << [ booked, available, interim ]
+        end
       end
 
       candidates.max_by do |booked, _available, interim|
@@ -585,6 +583,13 @@ class EnableBankingItem::Importer
       rows.each do |tx|
         tx_currency = parse_currency(tx.dig(:transaction_amount, :currency)) || parse_currency(tx[:currency])
         next unless currency.nil? || tx_currency.nil? || tx_currency == currency
+
+        # A hold that arrives after the available balance observation is not
+        # reflected in that balance, so adding it back would overstate the
+        # limit. Defer inference unless the hold predates availability.
+        tx_date = parse_reference_date(tx[:booking_date] || tx[:value_date] || tx[:transaction_date])
+        available_date = parse_reference_date(balance[:reference_date])
+        return nil if tx_date && available_date && tx_date > available_date
 
         amount = pending_flow_amount(tx)
         return nil if amount.nil?
