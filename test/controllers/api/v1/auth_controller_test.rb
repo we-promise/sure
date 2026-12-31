@@ -323,6 +323,18 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert device.active?
   end
 
+  test "ambiguous email does not issue an API token" do
+    skip "Encryption not configured" unless User.encryption_ready?
+
+    email = store_legacy_plaintext_email(users(:empty), users(:family_admin).email)
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      post "/api/v1/auth/login", params: {
+        email: email, password: user_password_test, device: @device_info
+      }
+    end
+    assert_response :unauthorized
+  end
+
   test "should login a user whose email row is still legacy plaintext" do
     user = users(:family_admin)
     email = store_legacy_plaintext_email(user)

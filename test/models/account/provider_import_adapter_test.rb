@@ -1971,6 +1971,30 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal [ "tax_posted", vest.date, 300 ], [ tax.reload.external_id, tax.date, tax.amount ]
   end
 
+  test "an excluded vest's tax hands its link from the pending copy to a booked one with another id" do
+    account = accounts(:investment)
+
+    %w[simplefin lunchflow].each_with_index do |source, index|
+      vest = create_vest(account, date: Date.current - index, excluded: true)
+      tax = vest.vest_parts.find { |part| part.amount.positive? }
+      booking = { amount: 300, currency: "USD", date: vest.date, name: "TAX WITHHELD", source: source }
+
+      assert_no_difference "account.entries.count", source do
+        Account::ProviderImportAdapter.new(account, pending_external_ids: [ "tax_pending" ])
+          .import_transaction(external_id: "tax_pending", extra: { source => { "pending" => true } }, **booking)
+        assert_equal "tax_pending", tax.reload.external_id
+
+        # Synced twice, as each sync sends the booked copy again.
+        2.times do
+          Account::ProviderImportAdapter.new(account, booked_external_ids: [ "tax_posted" ])
+            .import_transaction(external_id: "tax_posted", extra: { source => { "pending" => false } }, **booking)
+        end
+      end
+
+      assert_equal [ "tax_posted", vest.date, 300, true ], [ tax.reload.external_id, tax.date, tax.amount, tax.excluded ]
+    end
+  end
+
   test "a booked copy finds a vest's tax by the date of its pending copy, however far the vest's own date is" do
     account = accounts(:investment)
     adapter = Account::ProviderImportAdapter.new(account)
@@ -3170,8 +3194,8 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
 
     # 100 shares at 10 with 30 withheld, so its one tax is 300.
-    def create_vest(account, date:)
-      form = Trade::VestForm.new(account: account, date: date, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
+    def create_vest(account, date:, excluded: false)
+      form = Trade::VestForm.new(account: account, date: date, excluded: excluded, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
       assert form.save, form.errors.full_messages.to_sentence
       form.entry
     end

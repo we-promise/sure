@@ -45,7 +45,7 @@ class Api::V1::ImportsController < Api::V1::BaseController
       limit: @per_page
     )
     @rows.each(&:valid?)
-    @row_mapping_lookup = @import.mappings.includes(:mappable).index_by { |mapping| [ mapping.type, mapping.key.to_s ] }
+    @row_mapping_lookup = readable_row_mappings.index_by { |mapping| [ mapping.type, mapping.key.to_s ] }
 
     render :rows
   rescue StandardError => e
@@ -128,10 +128,26 @@ class Api::V1::ImportsController < Api::V1::BaseController
       # Generate rows if file content was provided
       if @import.uploaded?
         begin
-          @import.generate_rows_from_csv
-          @import.reload
+          # All or nothing: rows kept without their mappings could still be
+          # published from the web app, without categories or tags.
+          Import.transaction do
+            @import.generate_rows_from_csv
+            @import.reload
+            @import.sync_mappings
+            @import.match_accounts_visible_to(current_resource_owner)
+          end
         rescue StandardError => e
-          Rails.logger.error "Row generation failed for import #{@import.id}: #{e.message}"
+          Rails.logger.error "Row generation or mapping sync failed for import #{@import.id}: #{e.message}"
+          message = "Import was uploaded but could not be processed."
+          # The API returns `error` when the import is read, so it gets the same
+          # general message and the exception's own text stays in the log.
+          @import.reload.update!(status: :failed, error: message)
+          render json: {
+            error: "processing_failed",
+            message: message,
+            import_id: @import.id
+          }, status: :internal_server_error
+          return
         end
       end
 
@@ -141,6 +157,20 @@ class Api::V1::ImportsController < Api::V1::BaseController
       if @import.configured? && @publish
         if current_resource_owner.guest? && @import.creates_categories_or_tags?
           return render_json({ error: "forbidden", message: "Guests cannot create categories or tags", import_id: @import.id }, status: :forbidden)
+        end
+
+        # An account column can name an account shared read only, so publishing
+        # needs the same check the web flow makes.
+        unless @import.accounts_writable_by?(current_resource_owner)
+          return render_json({ error: "forbidden", message: "You do not have write access to every account in this import", import_id: @import.id }, status: :forbidden)
+        end
+
+        if @import.mappings.accounts.exists?(mappable_id: nil) || !@import.mappings.all?(&:valid?)
+          return render_json({
+            error: "not_publishable",
+            message: "Import was created but not published, because some of its values still need mapping. Finish it from the imports page in the web app.",
+            import_id: @import.id
+          }, status: :unprocessable_entity)
         end
 
         @import.publish_later
@@ -155,6 +185,8 @@ class Api::V1::ImportsController < Api::V1::BaseController
       }, status: :unprocessable_entity
     end
 
+  rescue Import::MappingError => e
+    render json: { error: "not_publishable", message: "Import was created but not published. #{e.message}", import_id: @import.id }, status: :unprocessable_entity
   rescue Import::EnqueueFailedError => e
     # The import and its rows are saved; publish_later restored the claim so a retry can queue it.
     # Return the id so the caller can resume instead of creating a duplicate.
@@ -212,6 +244,15 @@ class Api::V1::ImportsController < Api::V1::BaseController
       @import = import_scope.find(params[:id])
     rescue ActiveRecord::RecordNotFound
       render_import_not_found
+    end
+
+    # Account names in a file are matched against the whole family, so leave
+    # out matches to accounts the API user can't see.
+    def readable_row_mappings
+      accounts = current_resource_owner.family.accounts.accessible_by(current_resource_owner)
+      hidden = @import.mappings.accounts.where.not(mappable_id: nil).where.not(mappable_id: accounts.select(:id))
+
+      @import.mappings.where.not(id: hidden.select(:id)).includes(:mappable)
     end
 
     def set_import_with_rows

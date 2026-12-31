@@ -342,6 +342,10 @@ id:
         invalid_page_cache_max_mb: "Ukuran cache maksimum harus berupa bilangan bulat megabita dari %{minimum} hingga %{maximum}."
         invalid_page_cache_cooldown_minutes: "Menit antar pembuatan ulang harus berupa bilangan bulat dari %{minimum} hingga %{maximum}."
         unsupported_jev_endpoint: "Endpoint Jev harus berupa URL http(s) yang diakhiri dengan /v1/systemone (TypeSafe, atau server yang mendukung protokolnya) atau /alpha/decisions (Jev melalui OpenRouter)."
+        invalid_plaid_refresh_mode: "Mode penyegaran transaksi Plaid tidak valid."
+        web_push_key_mismatch: "Kunci notifikasi push browser tidak membentuk pasangan yang cocok. Tempel kedua kunci dari pasangan yang sama."
+        web_push_private_key_invalid: "Kunci privat push browser tidak valid. Tempel kunci privat Base64 ramah-URL dari pasangan kunci VAPID."
+        web_push_subject_invalid: "URI kontak push browser harus berupa alamat email mailto: atau URL https://."
       disconnect_external_assistant:
         external_assistant_disconnected: Koneksi asisten eksternal diputus
       clear_cache:
@@ -375,6 +379,13 @@ id:
         page_cache_cooldown_minutes_description: "Saat data di balik halaman cache berubah, halaman yang ada tetap ditampilkan sementara halaman baru dibangun di latar belakang, paling sering sekali dalam jumlah menit ini. Muat ulang pada halaman akan langsung membangunnya kembali. 0 membangun ulang setelah setiap perubahan. Default: %{default_minutes}. PAGE_CACHE_COOLDOWN_MINUTES menimpa kolom ini."
         page_cache_max_mb_label: "Ukuran cache maksimum (MB)"
         page_cache_max_mb_description: "Total ruang maksimum yang boleh digunakan semua halaman cache. Saat halaman baru akan melebihi batas ini, halaman yang paling lama tidak dibuka akan dihapus lebih dulu; halaman yang lebih besar dari seluruh batas tetap ditampilkan tetapi tidak disimpan. Menggunakan %{used} dari %{limit}. Default: %{default_mb}. PAGE_CACHE_MAX_MB menimpa kolom ini."
+        plaid_refresh_mode_env_configured_message: "Pengaturan ini dinonaktifkan karena variabel lingkungan PLAID_TRANSACTIONS_REFRESH_MODE telah ditetapkan. Hapus variabel tersebut untuk mengelola pengaturan ini di sini."
+        plaid_transactions_refresh_mode_description: "Mengatur kapan Sure memanggil endpoint berbayar /transactions/refresh Plaid (ditagih per permintaan). /transactions/sync reguler selalu berjalan tanpa biaya per panggilan."
+        plaid_transactions_refresh_mode_label: "Penyegaran transaksi sesuai permintaan Plaid"
+        plaid_transactions_refresh_modes:
+          all: "Sinkronisasi manual dan otomatis"
+          manual: "Sinkronisasi manual saja"
+          never: "Tidak pernah"
       terrascoutx_settings:
         title: "TerraScoutX"
         description: "Masukkan kunci API TerraScoutX Anda untuk mencari detail dan nilai properti AS saat menambahkan properti. Nilainya adalah nilai taksiran penilai pajak daerah dari daftar pajak terbaru yang dimiliki TerraScoutX, bukan perkiraan pasar otomatis, sehingga tertinggal dari pasar dan bisa jauh lebih rendah di negara bagian yang membatasi kenaikan taksiran, seperti California. Cakupan bervariasi per daerah. Kunci gratis dan dibatasi hingga 2.000 permintaan API per bulan, dibagi antara pencarian properti dan pembaruan valuasi harian. Jika kunci Anda mengizinkan lebih banyak, naikkan batasnya dengan variabel lingkungan TERRASCOUTX_MAX_REQUESTS_PER_MONTH."
@@ -386,3 +397,26 @@ id:
         description: "Untuk satu rumah tangga yang menjalankan model lokal di perangkat kerasnya sendiri, dengan satu proses worker. Membaca PDF yang diunggah dan mengindeks dokumen sebelum mengategorikan transaksi atau mendeteksi merchant, serta memungkinkan obrolan dan permintaan lain yang menunggu menyela tugas tersebut pada model lokal; mengetik di kotak obrolan menahan pekerjaan tersebut selama satu menit. Biarkan nonaktif bila banyak keluarga atau pengguna berbagi AI, agar tugas latar belakang tetap berjalan."
         env_configured_message: "Ditetapkan oleh variabel lingkungan AI_LOCAL_CHAT_FIRST."
         title: "Model lokal, satu rumah tangga"
+      generate_web_push_keys:
+        env_configured: "Kunci notifikasi browser ditetapkan melalui variabel lingkungan. Hapus variabel tersebut untuk membuat kunci di sini."
+        success: "Kunci notifikasi browser berhasil dibuat. Buka Preferensi, aktifkan fitur pratinjau jika diperlukan, lalu pilih \"Aktifkan perangkat ini\" untuk menyalakan notifikasi."
+      web_push_settings:
+        confirm_regenerate:
+          body: "Perangkat yang mengaktifkan notifikasi dengan pasangan saat ini akan berhenti menerimanya hingga masing-masing mengaktifkan notifikasi kembali."
+          title: "Ganti pasangan kunci?"
+        description: "Notifikasi push browser memerlukan pasangan kunci VAPID dan URI kontak. Buat pasangan di sini atau tempel milik Anda sendiri. Variabel lingkungan, jika ditetapkan, diprioritaskan."
+        env_configured_message: "Anda telah berhasil mengonfigurasi notifikasi browser melalui variabel lingkungan WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, dan WEB_PUSH_VAPID_SUBJECT."
+        generate_button: "Buat pasangan kunci"
+        generate_description: "Membuat pasangan kunci baru di server ini. URI kontak yang sudah ada dipertahankan; jika belum ada, akan diisi URL instans Anda, atau alamat email Anda bila halaman ini disajikan melalui HTTP biasa. Tidak perlu baris perintah."
+        generate_label: "Buat pasangan kunci"
+        private_key_label: "Kunci privat"
+        private_key_placeholder: "Kunci privat Base64 ramah-URL"
+        public_key_label: "Kunci publik"
+        public_key_placeholder: "Kunci publik Base64 ramah-URL"
+        regenerate_button: "Buat ulang pasangan kunci"
+        replace_button: "Ganti pasangan kunci"
+        rotation_warning: "Membuat ulang akan menggantikan pasangan saat ini. Perangkat yang mengaktifkan notifikasi dengan pasangan lama akan berhenti menerimanya hingga menggunakan \"Aktifkan perangkat ini\" lagi di Preferensi."
+        save_keys: "Simpan pengaturan notifikasi browser"
+        subject_label: "URI kontak"
+        subject_placeholder: "mailto:you@example.com atau https://sure.example.com"
+        title: "Notifikasi browser"

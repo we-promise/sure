@@ -3,6 +3,7 @@ zh-TW:
   rules:
     no_action: 無動作
     no_condition: 無條件
+    unsupported_action: 不支援的動作
     notification_baseline_timed_out: 這條規則仍處於關閉狀態。檢查它目前已符合哪些交易花了太久時間，而少了這項檢查，它會針對所有這些交易寄出電子郵件。請簡化它的條件，然後再重新開啟。
     category_rule_cta:
       close: 關閉
@@ -40,6 +41,57 @@ zh-TW:
         label: 群組
         all: 所有群組
         none: 無群組
+    health:
+      page_title: 規則健檢
+      description: 規則會由上到下依序執行。這份報告會檢查重複、互相衝突，以及沒有作用的規則，而且只計算您看得到的帳戶中符合條件的交易。
+      loading: 正在檢查您的規則…
+      no_findings: 沒有發現重複、衝突或不會生效的規則。
+      rule_label: '#%{position} %{name}'
+      inactive: （已停用）
+      attributes:
+        category_id: 分類
+        notes: 備註
+        merchant_id: 商家
+        name: 名稱
+        excluded: 排除狀態
+        transfer: 轉帳或付款
+        investment_activity_label: 活動標籤
+      duplicates:
+        title: 重複
+        entry_html: '%{rules} 的條件、起始日與動作都相同。'
+      conflicts:
+        title: 衝突
+        entry_html: '%{rules} 的條件相同，但設定的%{attribute}不同。'
+        wins_order_html: 以 %{rule} 為準，因為它最先執行。
+        wins_stop_html: 以 %{rule} 為準，因為它最先執行，並會停止下方的規則。
+        no_winner: 這些規則都沒有啟用，因此同步時都不會執行。
+        uncertain: 無法確定有哪些交易符合條件，因此最後以哪條規則為準可能會變動。
+        blocked_html: 這組規則都不會生效，因為排在前面的規則優先（%{rules}）。
+      shadowed:
+        title: 不會生效
+        stopped_html: '%{rule} 不會變更任何內容：符合條件的 %{count} 筆交易，全都在 %{by} 就停止處理了。'
+        claimed_html: '%{rule} 不會變更任何內容：符合條件的 %{count} 筆交易，%{attributes}都已由 %{by} 設定。'
+      overlaps:
+        title: 重疊
+        entry_html: '%{rule} 與較早執行的 %{other} 都會設定%{attributes}。'
+        shared:
+          one: 符合條件的 %{total} 筆交易中，有 %{count} 筆也符合較早執行的規則。
+          other: 符合條件的 %{total} 筆交易中，有 %{count} 筆也符合較早執行的規則。
+        same_text: 兩條規則的條件文字相同，或其中一個包含另一個。
+      match_nothing:
+        title: 目前沒有符合的交易
+      failed:
+        title: 無法檢查
+    similar_rules:
+      title:
+        one: 已有類似的規則
+        other: 已有類似的規則
+      shared:
+        one: 在您看得到的帳戶中，有 1 筆交易同時符合這兩條規則。
+        other: 在您看得到的帳戶中，有 %{count} 筆交易同時符合這兩條規則。
+      wins: 它會比這條規則先執行，因此同時符合兩條規則的交易會以它為準。
+      cancel: 取消
+      save_anyway: 仍要儲存
     group:
       rules_count:
         one: 1 條規則
@@ -66,8 +118,8 @@ zh-TW:
         one: 另有 1 個動作
         other: 另有 %{count} 個動作
       action_label_to: '%{label} 為 %{value}'
-      all_past_and_future: 過去與未來所有的 %{resource}
-      on_or_after: '%{date} 當日或之後的 %{resource}'
+      all_past_and_future: 過去與未來的所有交易
+      on_or_after: '%{date} 當日或之後的交易'
       stop_processing: 停止
       stop_processing_hint: 排在下方的規則不會變更這條規則所符合的交易。
       apply_immediately: 立即
@@ -77,8 +129,9 @@ zh-TW:
       rule_name_placeholder: 為這條規則輸入一個名稱
       add_condition: 新增條件
       add_condition_group: 新增條件群組
+      unavailable_selection: 這個選項已無法使用
       add_action: 新增動作
-      all_past_and_future: 過去與未來所有的 %{resource}
+      all_past_and_future: 過去與未來的所有交易
       starting_from: 起始日
       then: 然後
       stop_processing_label: 停止處理後續規則
@@ -97,6 +150,7 @@ zh-TW:
       new_rule: 新增規則
       ai_cost_warning: 使用 AI 的規則動作會產生費用。請盡可能縮小篩選條件的範圍，以免產生不必要的花費。
       rules_heading: 自動化規則
+      rule_health: 規則健檢
       order_hint: 規則會由上而下依序執行，包括群組內的規則。一旦某條規則設定了交易的某個欄位，下方的規則就不會再變更該欄位。標籤則會由每一條符合的規則新增。拖曳規則與群組即可變更順序。
       new_group: 新增群組
       reorder_group: 移動群組 %{name}。按 Enter 或空白鍵抓取，然後使用方向鍵移動。
@@ -110,7 +164,7 @@ zh-TW:
     confirm:
       title: 確認變更
       title_with_name: 確認對「%{name}」的變更
-      apply_notice_html: 您即將把這條規則套用到 <span class="text-primary font-medium">%{count} 筆符合條件的 %{resource}</span>。請確認是否要進行這項變更。
+      apply_notice_html: 您即將把這條規則套用到 <span class="text-primary font-medium">%{count} 筆符合條件的交易</span>。請確認是否要進行這項變更。
       rules_above_notice:
         one: 上方那條啟用中的規則會先執行，因此結果與完整執行時相同。
         other: 上方 %{count} 條啟用中的規則會先執行，因此結果與完整執行時相同。
