@@ -1599,6 +1599,21 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal "POS Café Wien", name
   end
 
+  test "a pending row dated in the future uses an earlier value_date" do
+    row = { booking_date: "2026-12-14", value_date: "2026-12-03", _pending: true }
+    dated = ->(data) { EnableBankingEntry::Processor.transaction_date(data, "UTC") }
+
+    travel_to Time.utc(2026, 12, 5, 12) do
+      assert_equal Date.new(2026, 12, 3), dated.call(row)
+      # Booked rows keep the bank's date, as do pending rows without an earlier value_date.
+      assert_equal Date.new(2026, 12, 14), dated.call(row.except(:_pending))
+      assert_equal Date.new(2026, 12, 14), dated.call(row.except(:value_date))
+      assert_equal Date.new(2026, 12, 14), dated.call(row.merge(value_date: "2026-12-20"))
+      # A booking_date that has come is not an estimate.
+      assert_equal Date.new(2026, 12, 5), dated.call(row.merge(booking_date: "2026-12-05"))
+    end
+  end
+
   test "converts unix timestamp date using family timezone not UTC" do
     # 2025-07-14 23:30:00 UTC == 2025-07-15 01:30:00 CEST
     @family.update!(timezone: "Europe/Berlin")

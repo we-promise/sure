@@ -188,10 +188,19 @@ class EnableBankingEntry::Processor
 
   # Prefer booking_date, fall back to value_date, then transaction_date.
   # Timestamps are read in the family's timezone.
+  #
+  # A pending row's booking_date that is still to come is the bank's estimate, and the
+  # charge can book before it. ING Germany sends one about a week late (#7056), so the
+  # booking, dated earlier, would never match it. An earlier value_date is used instead.
   def self.transaction_date(raw_transaction_data, timezone)
     data = raw_transaction_data.with_indifferent_access
-    date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
+    date = parse_date(data[:booking_date] || data[:value_date] || data[:transaction_date], timezone)
+    return date if data[:value_date].blank? || date <= Time.current.in_time_zone(timezone).to_date || !pending_payload?(data)
 
+    [ date, parse_date(data[:value_date], timezone) ].min
+  end
+
+  def self.parse_date(date_value, timezone)
     case date_value
     when String
       if date_value.include?("T") || date_value.include?(":")
@@ -210,6 +219,7 @@ class EnableBankingEntry::Processor
       raise ArgumentError, "Invalid date format: #{date_value.inspect}"
     end
   end
+  private_class_method :parse_date
 
   # True when the transaction represents an unfinalized card authorization hold
   # (missing provider identifiers, no legitimate counterparty name, and a masked
