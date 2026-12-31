@@ -63,6 +63,7 @@ class CronSchedulerTest < ActiveSupport::TestCase
   test "sync_when_database_is_up writes the settings it compares, not ones saved since" do
     AutoSyncScheduler.stubs(:sleep)
     Setting.stubs(:auto_sync_time).returns("03:47").then.returns("04:00")
+    Setting.stubs(:auto_sync_timezone).returns("UTC")
     crons = []
     created = stub(valid?: true)
 
