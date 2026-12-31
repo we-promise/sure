@@ -237,6 +237,7 @@ nb:
     expand: Utvid
   mcp:
     errors:
+      insufficient_scope: "Fjern og legg til denne koblingen på nytt for å gjenopprette MCP-tilgangen. Hvis den allerede støtter mcp:read_write, kan du i stedet godkjenne den på nytt med dette omfanget."
       invalid_session_id: Ugyldig MCP-økt-ID
       unsupported_protocol_version: 'MCP-protokollversjonen støttes ikke: %{version}'
   oauth:

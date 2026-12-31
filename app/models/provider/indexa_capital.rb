@@ -2,6 +2,7 @@
 
 class Provider::IndexaCapital
   include ProxiedHttparty
+  include SameOriginRedirects
 
   headers "User-Agent" => "Sure Finance IndexaCapital Client"
   default_options.merge!(verify: true, ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, timeout: 120)

@@ -1,5 +1,6 @@
 class Provider::Trading212
   include ProxiedHttparty
+  include SameOriginRedirects
   extend SslConfigurable
 
   class Error < StandardError; end

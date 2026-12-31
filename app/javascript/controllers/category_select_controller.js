@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus";
 import { createCategory } from "utils/category_create";
+import { updateChildRowNames } from "utils/child_row_names";
 
 export default class extends Controller {
   static targets = [
@@ -76,13 +77,20 @@ export default class extends Controller {
 
     this.optionTargets.forEach((option) => {
       const name = option.dataset.categoryName.toLowerCase();
-      const matches = name.includes(query);
+      const matches =
+        name.includes(query) ||
+        option.dataset.filterName.toLowerCase().includes(query);
 
       option.classList.toggle("hidden", !matches);
       if (matches) anyVisible = true;
 
-      if (name === query) exactMatch = true;
+      if (this.#isNamed(option, query)) exactMatch = true;
     });
+
+    updateChildRowNames(
+      this.optionTargets,
+      (option) => !option.classList.contains("hidden"),
+    );
 
     const canCreate = !this.lockedValue && rawQuery.length > 0 && !exactMatch;
 
@@ -131,9 +139,7 @@ export default class extends Controller {
       (option) => !option.classList.contains("hidden"),
     );
     const match =
-      visible.find(
-        (option) => option.dataset.categoryName.toLowerCase() === query,
-      ) ?? visible[0];
+      visible.find((option) => this.#isNamed(option, query)) ?? visible[0];
     if (!match) return;
 
     this.selectOption(match);
@@ -187,7 +193,9 @@ export default class extends Controller {
     this.selectionContainerTarget.innerHTML = "";
 
     if (badge) {
-      this.selectionContainerTarget.appendChild(badge.cloneNode(true));
+      const selection = badge.cloneNode(true);
+      selection.classList.remove("hidden");
+      this.selectionContainerTarget.appendChild(selection);
     } else {
       this.selectionContainerTarget.textContent =
         option.dataset.categoryDisplayLabel;
@@ -290,6 +298,15 @@ export default class extends Controller {
       this.creating = false;
       this.#setCreating(false);
     }
+  }
+
+  // A category goes by its stored name, the name it shows, and the full name
+  // with its parent.
+  #isNamed(option, query) {
+    const { categoryName, categoryDisplayLabel, filterName } = option.dataset;
+    return [categoryName, categoryDisplayLabel, filterName].some(
+      (name) => name.toLowerCase() === query,
+    );
   }
 
   #parentPickerOpen() {

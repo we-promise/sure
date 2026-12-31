@@ -33,6 +33,12 @@ id:
       kpis: "Ringkasan"
       performance: "Kinerja"
       value_chart: "Nilai portofolio"
+      comparison: "Perbandingan rekening"
+      drivers: "Pendorong perubahan nilai"
+      income: "Pendapatan"
+      realized_gains: "Laba/Rugi terealisasi"
+      targets: "Target alokasi"
+      x_ray: "X-ray"
     show:
       section_aria: "Bagian %{title}. Tekan Enter atau Spasi untuk mengambil guna mengurutkan ulang, lalu gunakan tombol panah untuk memindahkan."
       sections_aria: Bagian portofolio
@@ -76,9 +82,18 @@ id:
       mwr_ambiguous_hint: "Dana yang disetor dan ditarik berubah arah lebih dari sekali, sehingga lebih dari satu tingkat imbal hasil dapat cocok dengan arus kas ini. Ini salah satunya."
       mwr_hint: "Tertimbang uang, selama periode ini. Mencerminkan kapan dana diinvestasikan, sehingga dana yang masuk di tengah periode dinyatakan atas seluruh periode — itulah sebabnya angka ini dapat berbeda dari angka periode kepemilikan pialang."
       rate_missing: "Nilai tukar tidak tersedia untuk sebagian periode ini, sehingga angka yang terdampak tidak ditampilkan alih-alih dikonversi dengan paritas."
+      risk_adjusted_flows_unknown: "Tidak ditampilkan selama ada akun tanpa catatan uang yang disetor atau ditarik. Imbal hasilnya mencakup uang tersebut, sehingga tidak mengukur imbal hasil terhadap risiko."
+      risk_free_rate_link: "Tetapkan suku bunga bebas risiko"
+      risk_free_rate_prompt: "Rasio Sharpe dan Sortino membandingkan imbal hasil Anda dengan yang bisa Anda peroleh tanpa risiko. Tetapkan suku bunga bebas risiko untuk melihatnya."
+      risk_free_rate_prompt_member: "Rasio Sharpe dan Sortino membandingkan imbal hasil Anda dengan yang bisa Anda peroleh tanpa risiko. Rasio ini muncul setelah admin menetapkan suku bunga bebas risiko."
+      sharpe: "Rasio Sharpe"
+      sharpe_hint: "Imbal hasil di atas suku bunga bebas risiko per satuan volatilitas. Hari tanpa kepemilikan tidak disertakan. Disetahunkan mulai 365 hari kepemilikan; di bawah itu, dihitung atas hari-hari kepemilikan."
+      sortino: "Rasio Sortino"
+      sortino_hint: "Seperti Sharpe, tetapi hanya diukur terhadap penurunan di bawah suku bunga bebas risiko. Hari tanpa kepemilikan tidak disertakan. Disetahunkan mulai 365 hari kepemilikan; di bawah itu, dihitung atas hari-hari kepemilikan."
       suppressed_days:
         one: "Satu hari dihitung sebagai imbal hasil nol karena tidak dapat diukur."
         other: "%{count} hari dihitung sebagai imbal hasil nol karena tidak dapat diukur."
+      suppressed_days_ratios: "Rasio Sharpe dan Sortino tidak menyertakan hari-hari tersebut yang tanpa kepemilikan."
       twr: "Imbal hasil tertimbang waktu"
       twr_hint: "Kinerja investasi dengan pengaruh kontribusi Anda dihilangkan. Harian, bersih setelah biaya, dengan setiap kontribusi dihitung sejak awal harinya."
       value_return: "Imbal hasil nilai"
@@ -88,3 +103,225 @@ id:
     value_chart:
       as_of: "Per %{date}"
       no_data: "Data tidak cukup untuk membuat grafik periode ini."
+    account_filter:
+      all: "Semua rekening"
+      aria_label: "Rekening yang ditampilkan: %{account}"
+    allocation:
+      asset_classes:
+        alternative_investment: "Alternatif"
+        commodity: "Komoditas"
+        equity: "Ekuitas"
+        fixed_income: "Pendapatan tetap"
+        liquidity: "Likuiditas"
+        real_estate: "Properti"
+    comparison:
+      explainer: "Rekening terbesar Anda dibandingkan seluruh portofolio. Setiap garis dimulai dari 100 pada hari pertama rekening memiliki isi, dengan pengaruh dana yang Anda setor atau tarik dihilangkan, sehingga menunjukkan kinerja rekening, bukan ukurannya."
+      explainer_value_return: "Rekening terbesar Anda dibandingkan seluruh portofolio. Setiap garis dimulai dari 100 pada hari pertama rekening memiliki isi, sehingga menunjukkan seberapa besar perubahan nilai rekening, bukan ukurannya. Beberapa rekening tidak memiliki catatan dana yang disetor atau ditarik, sehingga dana tersebut menggerakkan garisnya."
+      whole_portfolio: "Seluruh portofolio"
+    drivers:
+      columns:
+        amount: "Jumlah"
+        component: "Komponen"
+      composition: "Rekening ditambahkan atau dihapus"
+      external_net: "Kontribusi dan penarikan"
+      fees: "Biaya"
+      flows_unknown: "Beberapa rekening tidak memiliki catatan dana yang disetor atau ditarik, sehingga dana tersebut dihitung di bawah Revaluasi."
+      fx_effect: "Pergerakan mata uang"
+      income: "Dividen dan bunga"
+      incomplete_title: "Sebagian jumlah ini mungkin tidak lengkap"
+      market: "Pergerakan pasar"
+      rate_missing: "Nilai tukar tidak tersedia untuk sebagian periode ini, sehingga jumlah dalam mata uang tersebut mungkin tidak disertakan atau dihitung tanpa dikonversi."
+      revaluations: "Revaluasi"
+      unexplained: "Tidak dapat dijelaskan"
+      unreconciled_body: "Komponen-komponen di atas tidak berjumlah sama dengan perubahan nilai. Selisihnya diukur alih-alih diasumsikan, sehingga menunjukkan data yang tidak dapat diperhitungkan oleh halaman ini."
+      unreconciled_title: "Angka-angka ini tidak cocok"
+      unvalued_journal_days:
+        one: "Satu hari terpengaruh oleh unit yang ditransfer tanpa harga atau nilai tukar untuk menilainya. Nilainya dihitung sebagai pergerakan pasar."
+        other: "%{count} hari terpengaruh oleh unit yang ditransfer tanpa harga atau nilai tukar untuk menilainya. Nilainya dihitung sebagai pergerakan pasar."
+      value_close: "Nilai akhir"
+      value_open: "Nilai awal"
+    edit_allocation_targets:
+      band: "Batas toleransi (poin persentase)"
+      cancel: "Batal"
+      preset: "Mulai dari preset"
+      preset_placeholder: "Pilih preset"
+      presets:
+        balanced: "Seimbang (60% ekuitas, 40% pendapatan tetap)"
+        growth: "Pertumbuhan (80% ekuitas, 20% pendapatan tetap)"
+      save: "Simpan target"
+      subtitle: "Tetapkan bobot setiap kelas aset di seluruh portofolio Anda. Total bobot harus 100. Kosongkan kelas aset jika Anda tidak ingin memilikinya."
+      title: "Target alokasi"
+      weight: "%{asset_class} (%)"
+    edit_x_ray_settings:
+      cancel: "Batal"
+      goal: "Target dana darurat"
+      goal_automatic: "Pilih otomatis"
+      invalid: "Setiap batas harus berupa angka dari 0 hingga 100, dan nilai minimum tidak boleh melebihi maksimumnya."
+      limits:
+        account_concentration:
+          max_share: "Batas (%)"
+        asset_class_range:
+          equity_max: "Ekuitas, maksimum (%)"
+          equity_min: "Ekuitas, minimum (%)"
+          fixed_income_max: "Pendapatan tetap, maksimum (%)"
+          fixed_income_min: "Pendapatan tetap, minimum (%)"
+        currency_concentration:
+          max_other_share: "Mata uang lain mana pun, maksimum (%)"
+          min_family_share: "Mata uang utama, minimum (%)"
+        liquidity:
+          min_share: "Minimum (%)"
+      no_goals: "Anda belum memiliki target cadangan untuk diperiksa."
+      save: "Simpan pemeriksaan"
+      subtitle: "Nonaktifkan pemeriksaan, atau ubah batasnya. Batas merupakan persentase dari seluruh portofolio Anda."
+      title: "Pemeriksaan X-ray"
+    income:
+      card_note_html: "Kartu Pendapatan di ringkasan menampilkan %{amount}. Kartu ini mengecualikan entri yang Anda kecualikan dan rekening yang Anda tutup, menghitung rekening tunai di balik pialang Anda, serta dapat menggunakan nilai tukar hari yang berbeda."
+      cash_received: "Diterima sebagai tunai"
+      chart_label: "Dividen dan bunga"
+      expected:
+        around: "Sekitar %{date}"
+        basis:
+          annual: "Dari %{payments} pembayaran tahunan"
+          half_yearly: "Dari %{payments} pembayaran setengah tahunan"
+          monthly: "Dari %{payments} pembayaran bulanan"
+          quarterly: "Dari %{payments} pembayaran kuartalan"
+        columns:
+          expected: "Pembayaran berikutnya"
+          last_payment: "Terakhir dibayarkan"
+        explainer: "Dihitung dari tanggal pembayaran kepemilikan Anda sebelumnya. Belum ada pengumuman resmi untuk pembayaran ini, dan jumlahnya dapat berbeda."
+        inferred: "Diperkirakan"
+        late: "Sekitar %{date}, belum tercatat"
+        title: "Pembayaran yang diharapkan"
+      fee_ratio: "%{ratio} dari nilai rata-rata"
+      fee_ratio_hint: "Biaya yang dikenakan selama periode ini sebagai bagian dari nilai rata-ratanya. Tidak disetahunkan."
+      fees: "Biaya dalam periode ini"
+      no_income: "Tidak ada dividen atau bunga yang dibayarkan dalam periode ini."
+      payers:
+        one: "Dari %{count} sekuritas"
+        other: "Dari %{count} sekuritas"
+      payments:
+        columns:
+          amount: "Jumlah"
+          date: "Dibayar pada"
+        label: "Pembayaran dari %{security}"
+        reinvested: "%{amount} dari %{total} diinvestasikan kembali."
+        two_years: "Tercatat: %{current} dalam 12 bulan terakhir, %{previous} dalam 12 bulan sebelumnya."
+      period_total: "Dividen dan bunga dalam periode ini"
+      rate_missing_body: "Nilai tukar ke %{currency} tidak tersedia pada beberapa hari, sehingga pendapatan dan biaya dalam mata uang tersebut tidak disertakan dalam angka di bawah ini. Angkanya mungkin terlalu rendah."
+      rate_missing_title: "Sebagian pendapatan mungkin terlewat"
+      reinvested: "Diinvestasikan kembali"
+      reversals: "Pembalikan"
+      securities:
+        cash: "Tunai"
+        columns:
+          income: "Pendapatan"
+          security: "Sekuritas"
+          yield_on_cost: "Imbal hasil atas biaya"
+        label: "Pendapatan menurut sekuritas"
+        toggle_payments: "Tampilkan atau sembunyikan pembayaran dari %{security}"
+        total: "Total"
+        unattributed: "Tidak terkait sekuritas"
+        unattributed_hint: "Pendapatan yang dicatat tanpa sekuritas."
+        yield_unavailable: "Ditampilkan untuk sekuritas yang masih Anda miliki, jika biaya setiap posisinya diketahui, tidak ada nilai tukar yang hilang, dan setiap dividen yang dibayarkan ke rekeningnya dalam 12 bulan terakhir menyebutkan sekuritas."
+      trailing_total: "12 bulan terakhir"
+    month_bars:
+      quarter: "Q%{quarter} %{year}"
+    realized_gains:
+      excluded:
+        gain_unknown:
+          one: "1 penjualan tidak memiliki basis biaya yang diketahui, atau tidak memiliki nilai tukar antar mata uangnya, sehingga tidak disertakan."
+          other: "%{count} penjualan tidak memiliki basis biaya yang diketahui, atau tidak memiliki nilai tukar antar mata uangnya, sehingga tidak disertakan."
+        missing_exchange_rate:
+          one: "1 penjualan tidak memiliki nilai tukar untuk tanggal perdagangannya sehingga tidak disertakan."
+          other: "%{count} penjualan tidak memiliki nilai tukar untuk tanggal perdagangannya sehingga tidak disertakan."
+      excluded_title: "Sebagian penjualan tidak dihitung"
+      gains: "Keuntungan"
+      losses: "Kerugian"
+      no_sales: "Tidak ada yang dijual dalam periode ini."
+      summary:
+        one: "Dari 1 penjualan dalam periode ini"
+        other: "Dari %{count} penjualan dalam periode ini"
+    rebalance_plan:
+      actions:
+        buy: "Beli"
+        deploy: "Gunakan tunai"
+        keep: "Simpan sebagai tunai"
+        sell: "Jual"
+      cash: "Dana tunai baru untuk diinvestasikan"
+      columns:
+        action: "Tindakan"
+        amount: "Jumlah"
+      copied: "Disalin"
+      copy: "Salin sebagai teks"
+      explainer: "Jumlah menurut kelas aset untuk mengarahkan seluruh portofolio Anda mendekati targetnya. Kepemilikan yang belum diklasifikasikan dibiarkan tetap, dan pajak serta biaya tidak dihitung."
+      no_cash: "Tidak ada dana tunai untuk diinvestasikan. Masukkan jumlah dana tunai baru untuk melihat alokasinya."
+      on_target: "Portofolio Anda sudah sesuai target, sehingga tidak ada yang perlu dibeli atau dijual."
+      strategies:
+        cash_flow: "Beli saja"
+        hybrid: "Beli dan jual"
+      strategy: "Cara mencapai target"
+      title: "Rencana penyeimbangan ulang"
+      update: "Perbarui rencana"
+    targets:
+      columns:
+        actual: "Aktual"
+        asset_class: "Kelas aset"
+        gap: "Selisih"
+        target: "Target"
+      edit: "Edit target"
+      explainer: "Suatu kelas aset berada dalam rentang jika selisihnya dalam %{band} poin dari targetnya."
+      missing_rates_body: "Tidak ada nilai tukar dari %{currencies} ke %{currency}. Tanpa nilai tukar tersebut sebagian kepemilikan akan terlewat, sehingga tidak ada yang dibandingkan dengan target Anda."
+      missing_rates_title: "Kepemilikan Anda belum dapat dibandingkan"
+      nothing_classified: "Belum ada kepemilikan Anda yang memiliki kelas aset yang diketahui, sehingga tidak ada yang dapat dibandingkan dengan target Anda."
+      plan: "Rencanakan penyeimbangan ulang"
+      points: "%{points} poin"
+      prompt: "Pilih pembagian portofolio Anda antar kelas aset, lalu lihat di sini seberapa jauh posisinya telah bergeser."
+      set: "Tetapkan target"
+      statuses:
+        in_band: "Dalam rentang"
+        overweight: "Di atas target"
+        underweight: "Di bawah target"
+      target: "Target %{weight}"
+      unclassified_html: "%{figures} belum diklasifikasikan, tidak dihitung"
+      whole_portfolio: "Bagian ini mencakup seluruh portofolio Anda, bukan hanya rekening yang Anda pilih."
+    update_allocation_targets:
+      success: "Target alokasi disimpan."
+    update_x_ray_settings:
+      success: "Pemeriksaan X-ray disimpan."
+    x_ray:
+      all_off: "Semua pemeriksaan dinonaktifkan."
+      columns:
+        check: "Pemeriksaan"
+        result: "Hasil"
+      edit: "Ubah pemeriksaan"
+      explainer: "Pemeriksaan sederhana atas sebaran seluruh portofolio Anda. Ini membandingkannya dengan batas umum dan bukan merupakan nasihat keuangan."
+      just_over: "sedikit di atas %{share}"
+      just_under: "sedikit di bawah %{share}"
+      missing:
+        asset_classes: "Sebagian kepemilikan Anda belum memiliki kelas aset, sehingga persentase ini mungkin kurang tepat."
+        holdings: "Anda belum memiliki investasi."
+        rates: "Tidak ada nilai tukar dari %{currencies} ke %{currency}, sehingga sebagian dana Anda akan terlewat."
+      rules:
+        account_concentration:
+          measured_html: "Rekening terbesar Anda, %{subject}, menyimpan %{share} dari investasi Anda. Batasnya adalah %{limit}."
+          name: "Rekening terbesar"
+        asset_class_range:
+          measured_html: "%{subject} mencapai %{share} dari investasi Anda. Rentangnya adalah %{limit} hingga %{maximum}."
+          name: "Komposisi kelas aset"
+        currency_concentration:
+          measured_html: "%{subject}, mata uang utama Anda, mencapai %{share} dari investasi Anda. Minimumnya adalah %{limit}."
+          name: "Mata uang"
+          other_currency_html: "%{subject} mencapai %{share} dari investasi Anda. Batas untuk satu mata uang asing adalah %{limit}."
+        emergency_fund:
+          fail: "Target %{goal} Anda berada di bawah sasaran."
+          name: "Dana darurat"
+          no_data: "Tidak ada target yang dapat dibaca sebagai dana darurat Anda. Anda dapat memilih target di bawah “Ubah pemeriksaan”."
+          no_rate: "Target %{goal} Anda menyimpan dana dalam mata uang tanpa nilai tukar, sehingga tidak dapat dibandingkan dengan sasarannya."
+          pass: "Target %{goal} Anda telah terpenuhi sepenuhnya."
+        liquidity:
+          measured_html: "Dana tunai mencapai %{share} dari investasi Anda. Minimumnya adalah %{limit}."
+          name: "Tunai"
+      verdicts:
+        fail: "Gagal"
+        no_data: "Data tidak cukup"
+        pass: "Lulus"

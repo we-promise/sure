@@ -1,5 +1,6 @@
 class Provider::Sharesight
   include ProxiedHttparty
+  include SameOriginRedirects
   extend SslConfigurable
 
   class Error < StandardError; end

@@ -42,6 +42,7 @@ as `ip6-localhost`) goes through the proxy unless `NO_PROXY` covers it: by name,
 address or CIDR entry matched against the address the name resolves to (IPv6 entries never
 match). A self-hosted provider endpoint reached by such an alias needs that entry added when
 upgrading.
+  include SameOriginRedirects
 
 ## Support diagnostics
 

@@ -199,6 +199,28 @@ class LunchflowItemsSelectionTest < ActionDispatch::IntegrationTest
     assert_equal "Lunch Flow account not found", flash[:alert]
   end
 
+  test "a long error body still redirects with an alert" do
+    body = "<html>#{"synthetic gateway page " * 500}</html>"
+    Provider::Lunchflow.stubs(:get).returns(stub(code: 400, body: body))
+    alert = I18n.t("lunchflow_items.link_accounts.api_error", message: I18n.t("provider_items.provider_errors.unavailable"))
+
+    post link_accounts_lunchflow_items_url, params: { account_ids: [ "acc_1" ], accountable_type: "Depository" }
+
+    assert_redirected_to new_account_path
+    assert_equal alert, flash[:alert]
+  end
+
+  test "a long error body still redirects with an alert when linking an existing account" do
+    body = "<html>#{"synthetic gateway page " * 500}</html>"
+    Provider::Lunchflow.stubs(:get).returns(stub(code: 400, body: body))
+    account = @family.accounts.create!(name: "Existing", balance: 0, currency: "USD", accountable: Depository.new)
+
+    post link_existing_account_lunchflow_items_url, params: { account_id: account.id, lunchflow_account_id: "acc_1" }
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("lunchflow_items.link_existing_account.api_error", message: I18n.t("provider_items.provider_errors.unavailable")), flash[:alert]
+  end
+
   private
     # Its id sorts after the fixture's, so code that silently takes the
     # family's first connection picks the other one.

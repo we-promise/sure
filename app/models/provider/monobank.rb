@@ -11,6 +11,7 @@
 # a site-wide integration.
 class Provider::Monobank < Provider
   include ProxiedHttparty
+  include SameOriginRedirects
   include Provider::RateLimitable
   extend SslConfigurable
 

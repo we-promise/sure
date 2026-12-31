@@ -2,6 +2,7 @@ require "cgi"
 
 class Provider::EnableBanking
   include ProxiedHttparty
+  include SameOriginRedirects
   extend SslConfigurable
 
   BASE_URL = "https://api.enablebanking.com".freeze

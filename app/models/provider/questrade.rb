@@ -15,6 +15,7 @@
 # them inside its own row lock / transaction.
 class Provider::Questrade
   include ProxiedHttparty
+  include SameOriginRedirects
 
   headers "User-Agent" => "Sure Finance Questrade Client"
   default_options.merge!(verify: true, ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, timeout: 120)
@@ -156,6 +157,9 @@ class Provider::Questrade
         # URL (and therefore out of access logs / error-tracking breadcrumbs).
         self.class.post(LOGIN_URL, body: { grant_type: "refresh_token", refresh_token: @refresh_token })
       end
+
+      # A refused redirect says nothing about the token, so don't ask the user to re-authorize.
+      raise Error.new("Questrade token exchange was redirected (#{response.code})", :unknown) if response.code.between?(300, 399)
 
       unless response.code == 200
         # 400/401 here usually means the refresh token expired (>7 days) or was

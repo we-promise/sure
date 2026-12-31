@@ -2,6 +2,7 @@
 
 class Provider::Coinspot
   include ProxiedHttparty
+  include SameOriginRedirects
   extend SslConfigurable
 
   class Error < StandardError; end

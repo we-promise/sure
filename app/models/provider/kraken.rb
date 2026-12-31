@@ -2,6 +2,7 @@
 
 class Provider::Kraken
   include ProxiedHttparty
+  include SameOriginRedirects
   include Provider::RateLimitable  # fully qualified: Provider::Kraken does not inherit from Provider, unlike the other includers
   extend SslConfigurable
 

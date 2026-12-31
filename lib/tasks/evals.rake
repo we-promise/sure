@@ -199,6 +199,26 @@ namespace :evals do
     end
   end
 
+  desc "Check assistant answers in a transcript file against their tool results (calls no model)"
+  task :check_answers, [ :file_path ] => :environment do |_t, args|
+    file_path = args[:file_path] || ENV["FILE"]
+    abort("Usage: rake evals:check_answers[path/to/transcripts.yml]") if file_path.blank?
+    abort("Error: File not found: #{file_path}") unless File.exist?(file_path)
+
+    graded = Eval::AnswerCheck.grade_file(file_path)
+    graded.reject { |answer| answer.check.faithful? }.each do |answer|
+      puts "#{answer.id}: #{answer.answer["text"].squish.truncate(100)}"
+      answer.check.problems.each { |problem| puts "  #{problem.code}: #{problem.detail}" }
+    end
+
+    puts "#{graded.size} answers, #{graded.count { |answer| !answer.check.faithful? }} with a problem"
+    labelled = graded.select(&:labelled?)
+    if labelled.any?
+      puts "Against #{labelled.size} labels: #{labelled.count(&:false_pass?)} wrong answers passed, " \
+           "#{labelled.count(&:false_fail?)} right answers failed"
+    end
+  end
+
   desc "Generate report for specific runs"
   task :report, [ :run_ids ] => :environment do |_t, args|
     run_ids = run_ids_from(args[:run_ids], args.extras, "RUN_IDS")
@@ -372,9 +392,17 @@ namespace :evals do
       config.hook_into :webmock
       %w[OPENAI_ACCESS_TOKEN ANTHROPIC_API_KEY].each { |key| config.filter_sensitive_data("<#{key}>") { ENV[key].presence } }
       # Keys saved in Settings reach the requests through the installed endpoints, not ENV.
+      session_headers = []
       Ai::Config.current.endpoints.each do |endpoint|
         config.filter_sensitive_data("<#{endpoint.name.upcase}_API_KEY>") { endpoint.api_key.presence }
         endpoint.extra_headers.each_key do |header|
+          # A {session_id} value is filled with the id of a job or call when the request is sent, so the
+          # template never appears in it: that header is redacted by name when the interaction is recorded.
+          if endpoint.extra_headers[header].to_s.include?("{session_id}")
+            session_headers << header.to_s.downcase
+            next
+          end
+
           config.filter_sensitive_data("<#{endpoint.name.upcase}_#{header.to_s.upcase.tr("-", "_")}>") { endpoint.extra_headers[header].presence }
         end
       end
@@ -384,6 +412,9 @@ namespace :evals do
       config.before_record do |interaction|
         interaction.response.headers.delete("Set-Cookie")
         redact_recorder_ids(interaction.response.headers)
+        # A gateway can echo the session header back, so the response is redacted by name too.
+        redact_session_headers(interaction.request.headers, session_headers)
+        redact_session_headers(interaction.response.headers, session_headers)
       end
     end
     VCR.use_cassette(name, record: recording ? :all : :none, drop_unused_requests: recording, match_requests_on: %i[method uri], &block)
@@ -393,6 +424,14 @@ namespace :evals do
   def redact_recorder_ids(headers)
     headers.each_key do |key|
       headers[key] = [ "<redacted>" ] if %w[openai-organization openai-project].include?(key.to_s.downcase)
+    end
+  end
+
+  # The id of the job or call that sent a request isn't ours to publish, nor is its echo in a response.
+  # Header names are matched in any case; `names` are lowercased.
+  def redact_session_headers(headers, names)
+    headers.each_key do |key|
+      headers[key] = [ "<redacted>" ] if names.include?(key.to_s.downcase)
     end
   end
 

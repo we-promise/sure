@@ -107,10 +107,11 @@ class LunchflowItem::SyncerTest < ActiveSupport::TestCase
     sync = recording_sync
     @lunchflow_item.expects(:import_latest_lunchflow_data).returns(success: false, error: "Rate limited")
 
-    @syncer.perform_sync(sync)
+    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @syncer.perform_sync(sync) }
 
     assert_equal [ [ I18n.t("lunchflow_items.syncer.import_failed_with_error", error: "Rate limited"), "import_error" ] ],
                  sync.sync_stats["errors"].map { |e| e.values_at("message", "category") }
+    assert_equal I18n.t("lunchflow_items.syncer.import_failed_with_error", error: "Rate limited"), error.message
   end
 
   test "a failed sync records a debug log entry for support" do
@@ -131,10 +132,11 @@ class LunchflowItem::SyncerTest < ActiveSupport::TestCase
     sync = recording_sync
     @lunchflow_item.expects(:import_latest_lunchflow_data).returns(success: false)
 
-    @syncer.perform_sync(sync)
+    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @syncer.perform_sync(sync) }
 
     assert_equal [ [ I18n.t("lunchflow_items.syncer.import_failed"), "import_error" ] ],
                  sync.sync_stats["errors"].map { |e| e.values_at("message", "category") }
+    assert_equal I18n.t("lunchflow_items.syncer.import_failed"), error.message
   end
 
   test "linked accounts that fail to process or schedule are reported" do

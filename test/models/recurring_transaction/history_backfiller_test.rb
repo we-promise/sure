@@ -131,6 +131,31 @@ class RecurringTransaction::HistoryBackfillerTest < ActiveSupport::TestCase
     end
   end
 
+  # Moving a bill's start leaves what was already due with the user. The new
+  # schedule's own uncovered cycles are pruned like any other bill's.
+  test "an unpaid row from before a re-anchored start is never pruned" do
+    series = nil
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      series.restart_schedule_on(Date.new(2026, 8, 20))
+      RecurringTransaction::FrequencyPreset.apply(series, preset: "monthly", day_of_month: 20)
+      series.save!
+
+      Backfiller.new(@family, months: 3).run!
+
+      assert series.recurring_occurrences.open_status.exists?(due_on: Date.new(2026, 8, 9)),
+        "the overdue row is still owed, although the new schedule starts after it"
+    end
+
+    travel_to Date.new(2026, 10, 25) do
+      Backfiller.new(@family, months: 3).run!
+
+      past_due = series.recurring_occurrences.open_status.where("due_on < ?", Date.current).order(:due_on).pluck(:due_on)
+      assert_equal [ Date.new(2026, 8, 9), Date.new(2026, 10, 20) ], past_due,
+        "only the cycles the new schedule has moved past are pruned"
+    end
+  end
+
   private
 
     def snapshot(series)

@@ -1,5 +1,8 @@
 ---
 ro:
+  mcp:
+    errors:
+      insufficient_scope: "Elimină și adaugă din nou acest conector pentru a restabili accesul la MCP. Dacă acceptă deja mcp:read_write, îl poți reautoriza cu acest domeniu de acces."
   activerecord:
     errors:
       messages:
