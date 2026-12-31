@@ -111,6 +111,12 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 20, response.parsed_body.dig("pagination", "per_page")
   end
 
+  test "index treats a non-scalar page param as the first page" do
+    get "/api/v1/chats", params: { page: [ "2" ] }, headers: bearer_auth_header(@read_token)
+
+    assert_response :success
+  end
+
   test "show pages messages 50 at a time" do
     25.times { |i| @chat.messages.create!(type: "AssistantMessage", content: "reply #{i}", ai_model: "gpt-4.1") }
 

@@ -168,6 +168,13 @@ class Api::V1::CategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_empty JSON.parse(response.body)["categories"]
   end
 
+  test "treats a non-scalar page param as the first page" do
+    get "/api/v1/categories", params: { page: [ "2" ] }, headers: api_headers(read_only_api_key)
+
+    assert_response :success
+    assert_equal 1, JSON.parse(response.body)["pagination"]["page"]
+  end
+
   test "caps per_page at 100" do
     get "/api/v1/categories", params: { per_page: 150 }, headers: api_headers(read_only_api_key)
 

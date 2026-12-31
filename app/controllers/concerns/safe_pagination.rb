@@ -17,7 +17,7 @@ module SafePagination
     end
 
     # Query strings like `page[]=1` parse into an Array or Hash.
-    def safe_page_param(key = :page)
+    def scalar_page_param(key = :page)
       scalar_page(params[key])
     end
 

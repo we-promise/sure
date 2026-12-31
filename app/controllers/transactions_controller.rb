@@ -125,7 +125,7 @@ class TransactionsController < ApplicationController
   def clear_filter
     updated_params = {
       "q" => without_cleared_filter(search_params),
-      "page" => safe_page_param,
+      "page" => scalar_page_param,
       "per_page" => params[:per_page]
     }
 
@@ -957,7 +957,7 @@ class TransactionsController < ApplicationController
         Current.session.update!(
           prev_transaction_page_params: {
             q: search_params,
-            page: safe_page_param,
+            page: scalar_page_param,
             per_page: params[:per_page].presence || stored_params["per_page"]
           }
         )

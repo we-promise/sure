@@ -24,7 +24,7 @@ class ApplicationController < ActionController::Base
     # Defined here rather than in SafePagination because Pagy::Backend is
     # included later and would take precedence over a concern method.
     def pagy_get_page(vars, force_integer: true)
-      page = safe_page_param(vars[:page_param] || Pagy::DEFAULT[:page_param])
+      page = scalar_page_param(vars[:page_param] || Pagy::DEFAULT[:page_param])
       force_integer ? (page.presence || 1).to_i : page
     end
 

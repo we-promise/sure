@@ -303,7 +303,7 @@ class Api::V1::BaseController < ApplicationController
     end
 
     def safe_page_param
-      page = params[:page].to_i
+      page = scalar_page_param.to_i
       page > 0 ? page : 1
     end
 
