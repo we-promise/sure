@@ -57,7 +57,7 @@ class Assistant::Function::DeleteTransactionConcurrencyTest < ActiveSupport::Tes
     release << true
 
     assert deleter.join(10)
-    assert deleter.value[:deleted]
+    assert deleter.value[:deleted], deleter.value.inspect
     assert_raises(ActiveRecord::RecordNotFound) { confirmer.value }
     assert_not Transfer.exists?(@transfer.id)
     assert_equal "standard", @outflow.transaction.reload.kind

@@ -454,6 +454,18 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     assert Transaction.exists?(@transaction.id)
   end
 
+
+  test "an aborted delete rolls back whatever the destroy removed before it was aborted" do
+    token = @preview.call("id" => @transaction.id)[:preview_token]
+    other = create_transaction(account: accounts(:depository), name: "Other")
+    Entry.any_instance.stubs(:destroy!).with { Entry.where(id: other.id).delete_all; true }.raises(ActiveRecord::RecordNotDestroyed)
+
+    result = @function.call("id" => @transaction.id, "preview_token" => token)
+
+    assert_equal "delete_aborted", result[:error]
+    assert Entry.exists?(other.id), "nothing is deleted when the destroy is aborted"
+  end
+
   test "reports deleted with a warning when the post-delete sync fails to enqueue" do
     # The transaction is already destroyed by the time sync_account_later runs,
     # so an enqueue failure must not be reported as a failed deletion.

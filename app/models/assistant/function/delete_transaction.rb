@@ -116,8 +116,10 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
       # Entry is the delegated_type root record; destroy! cascades to the
       # Transaction child (delegated_type ... dependent: :destroy). This is the
       # exact record and the same refusal as the native destroy action: a
-      # split whose part is a transfer leg is not deleted.
-      entry.destroy_unless_split_part_transferred!
+      # split whose part is a transfer leg is not deleted. In a savepoint, so
+      # an abort undoes whatever the destroy removed before it and the call
+      # stays all-or-nothing inside confirm_with_preview's transaction.
+      ApplicationRecord.transaction(requires_new: true) { entry.destroy_unless_split_part_transferred! }
 
       {
         success: true,
