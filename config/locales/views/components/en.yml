@@ -1,6 +1,10 @@
 ---
 en:
   UI:
+    net_worth_pace:
+      velocity: Velocity
+      momentum: Momentum
+      per_month: "%{amount} / month"
     period_picker:
       aria_label: "Time period: %{period}"
     account:

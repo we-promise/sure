@@ -1,6 +1,7 @@
 ---
 zh-TW:
   breadcrumbs:
+    bills: 帳單
     account_sharings: 帳戶共享
     account_statements: 對帳單管理
     accounts: 帳戶管理
@@ -18,6 +19,7 @@ zh-TW:
     categorize: 分類
     changelog: 更新日誌
     chats: 對話
+    classifier: 分類器
     coinbase_items: Coinbase
     coinstats_items: CoinStats
     credit_cards: 信用卡
@@ -53,14 +55,17 @@ zh-TW:
     mercury_items: Mercury
     messages: 訊息
     mfa: 雙重驗證
+    monobank_items: Monobank
     oidc_accounts: SSO 帳號
     onboardings: 新手導覽
     other_assets: 其他資產
     other_liabilities: 其他負債
     payments: 付款
-    pending_duplicate_merges: 重複交易檢視
+    pending_duplicate_merges: 檢視重複交易
     plaid_items: Plaid
     plan: 規劃
+    retirement_plan: 退休規劃
+    portfolio: 投資組合
     preferences: 偏好設定
     profile: 個人資料
     profiles: 個人資料
@@ -82,6 +87,7 @@ zh-TW:
     sso_identities: SSO 連結
     sso_providers: SSO 供應商
     subscriptions: 訂閱
+    system_health: 系統狀態
     tags: 標籤
     trades: 證券交易
     transactions: 交易紀錄
