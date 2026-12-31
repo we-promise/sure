@@ -311,6 +311,23 @@ class Assistant::Function::UpdateTransactionTest < ActiveSupport::TestCase
     assert_nil transaction.category
   end
 
+  test "relabelling back to Contribution keeps an ordinary kind or an empty category sent in the same call" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    { "one_time" => false, "category_id" => nil }.each do |param, value|
+      transaction = adapter.import_transaction(
+        external_id: "broker_contribution_#{param}", amount: -500, currency: "USD", date: Date.current,
+        name: "Tax refund", source: "plaid", investment_activity_label: "Contribution"
+      ).transaction
+      @function.call("id" => transaction.id, "investment_activity_label" => "Other")
+
+      result = @function.call("id" => transaction.id, "investment_activity_label" => "Contribution", param => value)
+
+      assert_equal true, result[:success]
+      assert_equal param == "one_time" ? "standard" : "investment_contribution", result[:transaction][:kind]
+      assert_nil result[:transaction][:category]
+    end
+  end
+
   test "locks the investment activity label when tags are set in the same call" do
     transaction = investment_transaction
 
