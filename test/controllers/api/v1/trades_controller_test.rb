@@ -387,6 +387,56 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 110, entry.trade.price
   end
 
+  test "ordinary Trading 212 replay rejects a conflicting locked direction after a type edit" do
+    adapter = Account::ProviderImportAdapter.new(@investment_account)
+
+    [ 2, -2 ].each do |quantity|
+      attributes = { external_id: "legacy_direction_#{quantity}", security: securities(:aapl), quantity: quantity,
+                     price: 100, amount: quantity * 100, currency: "USD", date: Date.current, source: "trading212" }
+      entry = adapter.import_trade(**attributes)
+      corrected_type = quantity.positive? ? "sell" : "buy"
+
+      patch api_v1_trade_url(entry.trade), params: { trade: { type: corrected_type } }, headers: api_headers(read_write_api_key)
+      assert_response :success
+      assert_equal(-quantity, entry.trade.reload.qty)
+      assert_equal(-quantity * 100, entry.reload.amount)
+      assert entry.trade.locked?(:qty)
+      assert_not entry.locked?(:amount)
+      corrected_name = entry.name
+
+      2.times do
+        assert_raises(ArgumentError) { adapter.import_trade(**attributes, cashless_transfer: false) }
+        assert_equal(-quantity, entry.trade.reload.qty)
+        assert_equal(-quantity * 100, entry.reload.amount)
+        assert_equal corrected_type.capitalize, entry.trade.investment_activity_label
+        assert_equal corrected_name, entry.name
+        assert entry.trade.awaiting_trading212_classification?
+      end
+    end
+  end
+
+  test "ordinary Trading 212 replay cannot change the currency of a legacy locked valuation" do
+    adapter = Account::ProviderImportAdapter.new(@investment_account)
+    attributes = { external_id: "legacy_quote_currency", security: securities(:aapl), quantity: 2, price: 100,
+                   amount: 200, currency: "USD", date: Date.current, source: "trading212" }
+    entry = adapter.import_trade(**attributes)
+
+    patch api_v1_trade_url(entry.trade), params: { trade: { price: 110 } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert entry.trade.reload.locked?(:price)
+    assert_not entry.trade.locked?(:currency)
+    assert_not entry.reload.locked?(:amount)
+
+    assert_raises(ArgumentError) do
+      adapter.import_trade(**attributes.merge(currency: "EUR"), cashless_transfer: false)
+    end
+    assert_equal 110, entry.trade.reload.price
+    assert_equal "USD", entry.trade.currency
+    assert_equal 220, entry.reload.amount
+    assert_equal "USD", entry.currency
+    assert entry.trade.awaiting_trading212_classification?
+  end
+
   test "a legacy price edit keeps a previously supplied cash and name correction" do
     adapter = Account::ProviderImportAdapter.new(@investment_account)
     attributes = { external_id: "legacy_cash_lock", security: securities(:aapl), quantity: -2, price: 100,

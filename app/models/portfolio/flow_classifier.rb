@@ -300,11 +300,11 @@ class Portfolio::FlowClassifier
         WHEN #{label_sql} IN (#{quote_list(INCOME_LABELS)}) THEN 'income'
         WHEN #{label_sql} IN (#{quote_list(FEE_LABELS)}) THEN 'fee'
         WHEN #{label_sql} IN (#{quote_list(INTERNAL_LABELS)}) THEN 'internal'
-        WHEN entries.entryable_type = 'Trade' AND #{label_sql} IN (#{quote_list(EXTERNAL_LABELS)})
+        WHEN entries.entryable_type = 'Trade' AND #{label_sql} IN (#{quote_list(cash_settled_labels)})
           AND trades.qty * entries.amount > 0 THEN 'internal'
         WHEN #{label_sql} IN (#{quote_list(EXTERNAL_LABELS)}) THEN #{transfer_resolution_sql}
         WHEN #{label_sql} = '#{TRANSFER_LABEL}' AND entries.entryable_type = 'Trade'
-          THEN #{security_transfer_resolution_sql}
+          THEN CASE WHEN #{security_transfer_counterpart_in_scope_sql} THEN 'internal' ELSE #{direction_sql} END
         WHEN #{label_sql} = '#{TRANSFER_LABEL}' THEN #{transfer_resolution_sql}
         WHEN entries.entryable_type = 'Trade' THEN 'internal'
         WHEN transactions.kind IN (#{quote_list(Transaction::TRANSFER_KINDS)}) THEN #{transfer_resolution_sql}
@@ -358,6 +358,10 @@ class Portfolio::FlowClassifier
     # it is an external flow by direction.
     def cash_settled?(entry, trade)
       (trade.qty * entry.amount).positive?
+    end
+
+    def cash_settled_labels
+      strict_leg_pairing ? EXTERNAL_LABELS + [ TRANSFER_LABEL ] : EXTERNAL_LABELS
     end
 
     # A cash-only trade (qty 0) has no quantity sign, so its direction comes

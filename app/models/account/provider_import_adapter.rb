@@ -767,7 +767,8 @@ class Account::ProviderImportAdapter
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
       existing_label = trade.investment_activity_label
       cash_settlement_correction = cashless_transfer == false && trade.provider_cashless_transfer?
-      protect_fields = entry.persisted? && (cashless_transfer || cash_settlement_correction || (trading212_order && cashless_transfer == false))
+      cash_settled_replay = entry.persisted? && cashless_transfer == false && (trading212_order || cash_settlement_correction)
+      protect_fields = entry.persisted? && (cashless_transfer || cash_settled_replay)
       side_correction = (cashless_transfer && Trade::SIDE_LABELS.include?(existing_label)) ||
                         (cash_settlement_correction && existing_label == Trade::TRANSFER_LABEL)
       if entry.user_modified? && !side_correction
@@ -778,7 +779,7 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Locked amount conflicts with a cashless transfer. Set the amount to zero or unlock it before syncing."
       end
 
-      if cash_settlement_correction &&
+      if cash_settled_replay &&
           ((entry.locked?(:amount) && entry.amount != amount.to_d) ||
            (entry.locked?(:currency) && entry.currency != currency) ||
            (trade.locked?(:qty) && trade.qty != quantity) ||
@@ -786,7 +787,7 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Locked cash, quantity, or currency conflicts with the corrected trade. Unlock the conflicting fields before syncing."
       end
 
-      if (cashless_transfer || cash_settlement_correction) && entry.persisted? && currency != trade.currency && trade.locked?(:price) != trade.locked?(:currency)
+      if protect_fields && currency != trade.currency && trade.locked?(:price) != trade.locked?(:currency)
         retained_price = trade.locked?(:price) ? trade.price : price.to_d
         raise ArgumentError, "Locked valuation conflicts with provider currency" unless retained_price.zero?
       end
