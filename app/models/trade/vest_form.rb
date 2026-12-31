@@ -30,6 +30,10 @@ class Trade::VestForm
 
   attr_accessor :account, :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price,
                 :income_category_id, :sold_qty, :sold_price, :sold_fee
+  # Set when the price field holds the close the form looked up rather than
+  # one the user entered, so the form shown again after an error keeps
+  # following the date and ticker.
+  attr_accessor :price_looked_up
   # A tax the form generated rather than one typed in, as a line without its
   # amount, so a reopened vest works the amount out again and keeps the rest.
   attr_accessor :generated_tax
@@ -43,7 +47,10 @@ class Trade::VestForm
 
   validates :date, presence: true
   validates :vested_qty, numericality: { greater_than: 0 }
-  validates :price, numericality: { greater_than: 0 }
+  validates :price, numericality: { greater_than: 0 }, allow_blank: true
+  # Only a new vest falls back to the close; a saved one keeps the price it has.
+  validates :price, presence: true, if: :persisted?
+  validate :vest_price_known
   validates :units_withheld, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true
   validate :account_holds_investments
   validate :security_named, unless: :entry
@@ -168,8 +175,26 @@ class Trade::VestForm
     in_trade(:units_withheld, units_withheld.to_d)
   end
 
+  # Left empty, the price is the security's close on the vest date.
   def vest_price
-    in_trade(:price, price.to_d)
+    in_trade(:price, price.present? ? price.to_d : vest_day_close.to_d)
+  end
+
+  # The security's close on the vest date, in the vest's currency, or nil.
+  # A close for another day doesn't count: neither a provider's, as for a
+  # weekend, nor a stored row the importer carried forward to this date.
+  # lookup_only, as the form showing it (VestsController#close) asks for,
+  # finds only securities Sure already has and stores no price it fetches.
+  def vest_day_close(lookup_only: false)
+    key = [ entry&.id, ticker, manual_ticker, date, currency, lookup_only ]
+    return @vest_day_close if @vest_day_close_key == key
+
+    @vest_day_close_key = key
+    day = ActiveModel::Type::Date.new.cast(date)
+    listed = listed_security(lookup_only: lookup_only) if day
+    stored = listed&.prices&.find_by(date: day, currency: currency)
+    close = stored ? (stored unless stored.carried_forward?) : listed&.find_or_fetch_price(date: day, cache: !lookup_only)
+    @vest_day_close = (close.price.to_d if close && close.date == day && close.currency == currency)
   end
 
   def shares_value
@@ -221,11 +246,16 @@ class Trade::VestForm
   end
 
   def save
-    return false unless valid?
+    # A picked ticker's close is read from its security, so a vest priced at it
+    # is checked once that can be resolved.
+    priced_at_picked = !entry && price.blank? && ticker.present?
+    return false unless priced_at_picked || valid?
 
     # The security is resolved in here, so a save that fails takes one it added
     # with it, inside a caller's transaction too.
     recorded = Entry.transaction(requires_new: true) do
+      raise ActiveRecord::Rollback if priced_at_picked && !valid?
+
       # A tax-only save doesn't update the vest row, so lock it: a second save
       # of the same vest waits here and then reads the first save's taxes. The
       # parts are locked with it, in the order deleting them takes them.
@@ -344,9 +374,15 @@ class Trade::VestForm
       account.family.categories.find_by(id: id) if id.present?
     end
 
+    # Saves a security new to Sure, so only save's transaction may call it.
+    def security
+      return @security if defined?(@security)
+
+      @security = Security::Resolver.from_form(ticker: ticker, manual_ticker: manual_ticker)
+    end
+
     # A ticker that can't be read, as a crafted one, names no security.
     def new_vest
-      security = Security::Resolver.from_form(ticker: ticker, manual_ticker: manual_ticker)
       return account.entries.new(entryable: Trade.new(security: security)) if security
 
       add_security_required
@@ -403,6 +439,31 @@ class Trade::VestForm
     # worth nothing.
     def price_kept
       errors.add(:base, I18n.t("vests.form.price_too_small")) if price.to_d.positive? && vest_price.zero?
+    end
+
+    # A price left empty needs a close to stand in for it.
+    def vest_price_known
+      errors.add(:base, I18n.t("vests.form.price_unknown")) if !persisted? && price.blank? && vest_price.zero?
+    end
+
+    # The security whose close stands in for an empty price: the vest's own,
+    # or the one the ticker names. A save resolves it as the vest will record
+    # it; a lookup, and any typed ticker, finds it only if Sure already has it,
+    # the way Security::Resolver looks first, so a typo shown a close isn't
+    # saved as a security. A picked price provider is set on it unsaved, so the
+    # close shown is the one a save, which does store that choice, would use.
+    def listed_security(lookup_only:)
+      return entry.trade.security if entry
+      return security if ticker.present? && !lookup_only
+
+      parsed = ticker.present? ? Security.parse_combobox_id(ticker) : { ticker: manual_ticker }
+      return if parsed[:ticker].blank?
+
+      listed = Security.find_by_ticker_and_exchange(ticker: parsed[:ticker].strip.upcase,
+                                                    exchange_operating_mic: Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic]))
+      picked_provider = Security::Resolver.validated_price_provider(parsed[:price_provider])
+      listed.price_provider = picked_provider if listed && picked_provider
+      listed
     end
 
     # A value with more whole digits than its column holds would fail the

@@ -9,11 +9,20 @@ class Security::Resolver
     new(parsed[:ticker], exchange_operating_mic: parsed[:exchange_operating_mic], price_provider: parsed[:price_provider], exact_listing: parsed[:exchange_operating_mic].present?).resolve
   end
 
+  # Only accept price_provider values that are known and currently enabled.
+  # Prevents tampered combobox values from persisting invalid provider names.
+  def self.validated_price_provider(value)
+    return nil if value.blank?
+    return nil unless Security.valid_price_providers.include?(value.to_s)
+    return nil unless Setting.enabled_securities_providers.include?(value.to_s)
+    value.to_s
+  end
+
   def initialize(symbol, exchange_operating_mic: nil, country_code: nil, price_provider: nil, exact_listing: false)
     @symbol = validate_symbol!(symbol)
     @exchange_operating_mic = Security.canonical_exchange_operating_mic(exchange_operating_mic)
     @country_code = country_code
-    @price_provider = validated_price_provider(price_provider)
+    @price_provider = self.class.validated_price_provider(price_provider)
     @exact_listing = exact_listing
   end
 
@@ -46,15 +55,6 @@ class Security::Resolver
     def validate_symbol!(symbol)
       raise ArgumentError, "Symbol is required and cannot be blank" if symbol.blank?
       symbol.strip.upcase
-    end
-
-    # Only accept price_provider values that are known and currently enabled.
-    # Prevents tampered combobox values from persisting invalid provider names.
-    def validated_price_provider(value)
-      return nil if value.blank?
-      return nil unless Security.valid_price_providers.include?(value.to_s)
-      return nil unless Setting.enabled_securities_providers.include?(value.to_s)
-      value.to_s
     end
 
     # reason: nil means "provider search ran successfully and genuinely found

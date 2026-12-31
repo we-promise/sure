@@ -488,6 +488,159 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ "Federal" ], Trade::VestForm.for(form.entry.reload).tax_lines_for_form.map(&:name)
   end
 
+  test "a price left empty is the security's close on the vest date, as the trade stores it" do
+    day = 3.days.ago.to_date
+    security = Security.create!(ticker: "VCLOSE", name: "Vest close")
+    Security::Price.create!(security: security, date: day, price: BigDecimal("12.34"), currency: "USD")
+    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VCLOSE", date: day)
+
+    assert form.save, form.errors.full_messages.to_sentence
+    assert_equal BigDecimal("12.34"), form.entry.trade.price
+    assert_equal(BigDecimal("-123.4"), Trade::VestForm.parts_of(form.entry).first.amount)
+  end
+
+  test "a price left empty with no close for the day, or one in another currency, must be entered" do
+    day = Date.current
+    security = Security.create!(ticker: "VEUR", name: "Vest euro")
+    Security::Price.create!(security: security, date: day, price: 20, currency: "EUR")
+
+    [ "NOCLOSE", "VEUR" ].each do |ticker|
+      form = vest_form(vested_qty: 10, price: "", manual_ticker: ticker, date: day)
+      assert_not form.save, ticker
+      assert_includes form.errors[:base], I18n.t("vests.form.price_unknown"), ticker
+    end
+  end
+
+  test "a vest takes the close stored in its own currency when the day has one in another as well" do
+    day = 3.days.ago.to_date
+    security = Security.create!(ticker: "VTWO", name: "Vest two currencies")
+    Security::Price.create!(security: security, date: day, price: BigDecimal("12.34"), currency: "USD")
+    Security::Price.create!(security: security, date: day, price: BigDecimal("11.5"), currency: "EUR")
+    Security.any_instance.expects(:find_or_fetch_price).never
+
+    # Whichever row a date-only read finds first, one of the two vests would miss its close.
+    { "USD" => BigDecimal("12.34"), "EUR" => BigDecimal("11.5") }.each do |currency, close|
+      form = vest_form(vested_qty: 10, price: "", manual_ticker: "VTWO", date: day, currency: currency)
+      assert_equal close, form.vest_day_close, currency
+      assert_equal close, form.vest_day_close(lookup_only: true), currency
+    end
+  end
+
+  test "a provider's close for another day doesn't stand in for the vest day's" do
+    day = Date.current
+    security = Security.create!(ticker: "VWKND", name: "Vest weekend")
+    friday = Struct.new(:date, :price, :currency).new(day - 2, BigDecimal("9"), "USD")
+    Security.any_instance.stubs(:find_or_fetch_price).returns(friday)
+    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VWKND", date: day)
+
+    assert_nil form.vest_day_close
+    assert_not form.save
+    assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
+  end
+
+  test "a picked ticker new to Sure is priced at its close, and is saved only with the vest" do
+    day = Date.current
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "VNEW", name: "Vest new", exchange_operating_mic: "XNAS", country_code: "US") ])
+    picked = { vested_qty: 10, price: "", manual_ticker: nil, ticker: "VNEW|XNAS", date: day }
+    records = [ "Security.count", "Security::Price.count", "Entry.count" ]
+
+    Security.any_instance.stubs(:find_or_fetch_price).returns(nil)
+    assert_no_difference records do
+      form = vest_form(**picked)
+      assert_not form.save
+      assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
+    end
+
+    Security.any_instance.stubs(:find_or_fetch_price).returns(Security::Price.new(date: day, price: BigDecimal("12.5"), currency: "USD"))
+    assert_no_difference records do
+      assert_not vest_form(**picked, units_withheld: 11).save
+    end
+    form = vest_form(**picked)
+    assert_difference "Security.count", 1 do
+      assert form.save, form.errors.full_messages.to_sentence
+    end
+    assert_equal BigDecimal("12.5"), form.entry.trade.price
+    assert_equal "VNEW", form.entry.trade.security.ticker
+  end
+
+  test "a picked listing the search misses isn't priced at a similar ticker's close" do
+    similar = Security.create!(ticker: "ZACMEX", name: "Similar", exchange_operating_mic: "XNAS", country_code: "US")
+    Security::Price.create!(security: similar, date: Date.current, price: 20, currency: "USD")
+    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(stub(class: Provider::TwelveData)) || true }.returns([
+      Security.new(ticker: "ZACMEX", name: "Similar", exchange_operating_mic: "XNAS", country_code: "US")
+    ])
+    form = vest_form(vested_qty: 100, price: "", manual_ticker: nil, ticker: "ZACME|XNAS|")
+
+    assert_no_difference [ "Security.count", "Entry.count" ] do
+      assert_not form.save
+    end
+    assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
+  end
+
+  test "the close shown for a ticker picked under another price provider is the one a save uses" do
+    day = 3.days.ago.to_date
+    security = Security.create!(ticker: "VPROV", name: "Vest provider", exchange_operating_mic: "XNAS", price_provider: "twelve_data")
+    Setting.stubs(:enabled_securities_providers).returns(%w[twelve_data yahoo_finance])
+    { "twelve_data" => 12, "yahoo_finance" => 10 }.each do |name, close|
+      price = Security::Price.new(date: day, price: close, currency: "USD")
+      Security.stubs(:provider_for).with(name).returns(stub(fetch_security_price: Provider::Response.new(success?: true, data: price, error: nil)))
+    end
+    picked = { vested_qty: 100, price: "", manual_ticker: nil, ticker: "VPROV|XNAS|yahoo_finance", date: day }
+
+    shown = vest_form(**picked).vest_day_close(lookup_only: true)
+    assert_equal 10, shown
+    assert_equal "twelve_data", security.reload.price_provider, "looking the close up changes no security"
+    assert_empty security.prices
+
+    at_once = vest_form(**picked)
+    after_the_lookup = vest_form(**picked, price: shown)
+    [ at_once, after_the_lookup ].each do |form|
+      assert form.save, form.errors.full_messages.to_sentence
+      assert_equal(-1000, Trade::VestForm.parts_of(form.entry).first.amount)
+    end
+    assert_equal "yahoo_finance", security.reload.price_provider
+  end
+
+  test "a price the importer carried forward to the vest day doesn't stand in for its close" do
+    day = 3.days.ago.to_date
+    security = Security.create!(ticker: "VCARRY", name: "Vest carried")
+    Security::Price.create!(security: security, date: day, price: 9, currency: "USD")
+    Security::Price.create!(security: security, date: day + 1, price: 9, currency: "USD", carried_forward: true)
+    Security.any_instance.expects(:find_or_fetch_price).never
+    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VCARRY", date: day + 1)
+
+    assert_nil form.vest_day_close
+    assert_nil form.vest_day_close(lookup_only: true)
+    assert_not form.save
+    assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
+  end
+
+  test "a saved vest's price can't be cleared, so it isn't repriced at the close" do
+    day = Date.current
+    security = Security.create!(ticker: "VCLOSE", name: "Vest close")
+    Security::Price.create!(security: security, date: day, price: 12, currency: "USD")
+    form = vest_form(vested_qty: 10, price: 15, manual_ticker: "VCLOSE", date: day)
+    assert form.save, form.errors.full_messages.to_sentence
+
+    saved = Trade::VestForm.for(form.entry.reload)
+    saved.assign_attributes(price: "")
+
+    assert_not saved.save
+    assert saved.errors.added?(:price, :blank)
+    assert_not_includes saved.errors[:base], I18n.t("vests.form.price_unknown")
+    assert_equal 15, form.entry.reload.trade.price
+  end
+
+  test "an entered price wins over the vest-day close" do
+    day = Date.current
+    security = Security.create!(ticker: "VCLOSE", name: "Vest close")
+    Security::Price.create!(security: security, date: day, price: 12, currency: "USD")
+    form = vest_form(vested_qty: 10, price: BigDecimal("12.75"), manual_ticker: "VCLOSE", date: day)
+
+    assert form.save, form.errors.full_messages.to_sentence
+    assert_equal BigDecimal("12.75"), form.entry.trade.price
+  end
+
   test "more shares withheld than vested is refused" do
     form = vest_form(vested_qty: 30, units_withheld: 31, price: 10)
 
@@ -771,7 +924,7 @@ class Trade::VestFormTest < ActiveSupport::TestCase
 
   test "a vest needs shares, a price, and an investment account" do
     assert_not vest_form(vested_qty: 0, price: 10).save
-    assert_not vest_form(vested_qty: 10, price: "").save
+    assert_not vest_form(vested_qty: 10, price: "", manual_ticker: "NOCLOSE").save
 
     checking = Trade::VestForm.new(account: accounts(:depository), date: Date.current, manual_ticker: "AAPL", vested_qty: 10, price: 10)
     assert_not checking.save
