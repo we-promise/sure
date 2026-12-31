@@ -9,11 +9,14 @@ require "csv"
 # replaces what is there, and an empty one leaves it. A row that can't be read
 # is reported and changes nothing, and the other rows still import.
 #
-# Only rows that import say what the file has on a day, which tells its grants
+# Only rows that import say what the file gives: the ticker, type and date of a
+# grant ID, whether it has types, and what it has on a day, which tells its grants
 # apart. So when some fail, the import starts over without counting those.
 class EquityGrant::CsvImport
   # What the person can fix in the file, in their words.
   Error = Class.new(StandardError)
+  # A row that gives its grant ID something else than the rows before it.
+  IdentityDiffers = Class.new(Error)
   Result = Data.define(:imported, :skipped, :errors)
   # What a row gives, by our names, and what is wrong with it.
   Row = Struct.new(:values, :error) do
@@ -54,11 +57,7 @@ class EquityGrant::CsvImport
   end
 
   def import!
-    parsed = parse_rows
-    # A type that can't be read says nothing about the rows without one.
-    @types_given = parsed.any? { |row| HEADERS[:grant_type].any? { |header| grant_type_in(row[header].to_s.strip) } }
-    rows = parsed.map { |row| read(row) }
-    share_identities(rows)
+    rows = parse_rows.map { |row| read(row) }
     errors = rows.each_with_index.filter_map { |row, index| [ index, row.error.message ] if row.error }.to_h
     vesting = rows.each_with_index.select { |row, index| row.vests? && !errors.key?(index) }
 
@@ -66,10 +65,11 @@ class EquityGrant::CsvImport
     account.with_lock do
       counted = vesting
       loop do
+        share_identities(rows, counted.map(&:first))
         failed = import_rows(vesting, counted)
-        break errors.merge!(failed) if counted.none? { |_, index| failed.key?(index) }
+        break errors.merge!(failed.transform_values { |error| message_of(error) }) if counted.none? { |_, index| unusable?(failed[index]) }
 
-        counted = counted.reject { |_, index| failed.key?(index) }
+        counted = counted.reject { |_, index| unusable?(failed[index]) }
       end
     end
 
@@ -115,6 +115,8 @@ class EquityGrant::CsvImport
       HEADERS.each do |name, headers|
         text = headers.lazy.map { |header| row[header].to_s.strip }.find(&:present?)
         result.values[name] = read_cell(name, text) if text
+        # The currency the stock trades in is the grant's to say.
+        result.values[:strike_text] = text if name == :strike_price
       rescue Error => e
         result.error ||= e
       end
@@ -126,7 +128,7 @@ class EquityGrant::CsvImport
     end
 
     def read_cell(name, text)
-      check_currency(text) if name == :net_proceeds
+      check_currency(text, Money::Currency.new(account.currency), :currency_differs) if name == :net_proceeds
       return read_date(text) if DATES.include?(name)
       return read_number(text) if NUMBERS.include?(name)
 
@@ -134,27 +136,47 @@ class EquityGrant::CsvImport
     end
 
     # The rows of a grant ID are one grant, so one without a ticker, type or date
-    # takes what another gives, even one that isn't imported: the date shows that
-    # the grant is already saved without its ID.
-    def share_identities(rows)
-      identities = Hash.new { |all, id| all[id] = {} }
-      rows.partition { |row| row.error.nil? && row.vests? }.flatten(1).each do |row|
-        next unless (id = row.values[:grant_identifier])
-
-        given = row.values.slice(*IDENTITY)
-        if given.any? { |name, value| identities[id].fetch(name, value) != value }
-          row.error ||= Error.new(t(:identity_differs)) if row.vests?
-        else
-          identities[id].merge!(given)
-        end
-      end
-      rows.each { |row| row.values.reverse_merge!(identities.fetch(row.values[:grant_identifier], {})) }
+    # takes what another gives. The hints also have what only a row that can't be
+    # imported gives, which counts for a new grant: the date can show that the
+    # grant is already saved without its ID.
+    def share_identities(rows, counted)
+      @identities = collect_identities(counted + rows.reject { |row| row.error || row.vests? }, {})
+      @hints = collect_identities(rows, @identities.dup)
     end
 
-    # The messages of the rows that failed, by index. Nothing is saved if one of
-    # them was counted, as another row could have been matched because of it.
+    # Adds what the rows give to the identities known by ID. One that gives an ID
+    # something else than the rows before it adds nothing.
+    def collect_identities(rows, known)
+      rows.map(&:values).each do |values|
+        next if values[:grant_identifier].nil? || identity_differs?(values, known)
+
+        known[values[:grant_identifier]] = values.slice(*IDENTITY).merge(known.fetch(values[:grant_identifier], {}))
+      end
+      known
+    end
+
+    def identity_differs?(values, known)
+      identity = known.fetch(values[:grant_identifier], {})
+      values.slice(*IDENTITY).any? { |name, value| identity.fetch(name, value) != value }
+    end
+
+    def with_identity(values) = @identities.fetch(values[:grant_identifier], {}).merge(values)
+
+    # Whether what the row says about the file no longer counts. One that differs
+    # from its ID's other rows never did, and isn't a reason to start over.
+    def unusable?(error) = error && !error.is_a?(IdentityDiffers)
+
+    def message_of(error)
+      error.is_a?(ActiveRecord::RecordInvalid) ? error.record.errors.full_messages.to_sentence : error.message
+    end
+
+    # The errors of the rows that failed, by index. Nothing is saved if a counted
+    # one is unusable, as another row could have been matched because of it.
     def import_rows(rows, counted)
-      values = counted.map { |row, _| row.values }
+      # A row that gives its ID something else is reported, so it isn't counted.
+      values = counted.filter_map { |row, _| with_identity(row.values) unless identity_differs?(row.values, @identities) }
+      # An empty type means RSUs in a file that gives types.
+      @types_given = values.any? { |row| row[:grant_type] }
       @ids_given = values.filter_map { |row| row[:grant_identifier] }.to_set
       @types_by_day = values.group_by { |row| [ ticker_of(row), row[:grant_date] ] }
                             .transform_values { |same_day| { given: same_day.filter_map { |row| row[:grant_type] }.uniq, all: same_day.map { |row| type_of(row) }.uniq } }
@@ -166,17 +188,16 @@ class EquityGrant::CsvImport
         rows.each do |row, index|
           # Its own transaction, so a grant isn't left behind by a vest that fails.
           EquityGrant.transaction(requires_new: true) { import_vest(row.values) }
-        rescue Error => e
-          failed[index] = e.message
-        rescue ActiveRecord::RecordInvalid => e
-          failed[index] = e.record.errors.full_messages.to_sentence
+        rescue Error, ActiveRecord::RecordInvalid => e
+          failed[index] = e
         end
-        raise ActiveRecord::Rollback if counted.any? { |_, index| failed.key?(index) }
+        raise ActiveRecord::Rollback if counted.any? { |_, index| unusable?(failed[index]) }
       end
       failed
     end
 
-    def import_vest(values)
+    def import_vest(given)
+      values = with_identity(given)
       grant = find_or_build_grant(values)
       grant.save!
 
@@ -190,7 +211,11 @@ class EquityGrant::CsvImport
       # since the vest was saved.
       vest.currency = account.currency if values[:net_proceeds]
       vest.update!(values.slice(:units, :units_withheld, :net_proceeds))
+      # Checked last, so a row that can't be saved either way is reported as such.
+      raise IdentityDiffers, t(:identity_differs) if identity_differs?(given, @identities)
+
       @imported_vests << vest.id
+      @identities[values[:grant_identifier]] = values.slice(*IDENTITY) if values[:grant_identifier]
     end
 
     # With the row's values, not saved yet. The ticker typed beside the file is
@@ -203,9 +228,12 @@ class EquityGrant::CsvImport
       else
         same_day_grant(values) || EquityGrant.new(account: account)
       end
+      # A new grant has nothing saved that a row that failed could replace.
+      values = @hints.fetch(values[:grant_identifier], {}).merge(values) if grant.new_record?
       grant.assign_attributes(values.slice(*IDENTITY, :total_units, :strike_price))
       grant.ticker ||= default_ticker
       raise Error, t(:ticker_missing) if grant.ticker.blank?
+      check_currency(values[:strike_text], strike_currency(grant), :strike_currency_differs) if values[:strike_text]
 
       # One of the two having an ID doesn't make them different grants, and a
       # second copy would count its units twice. Two that both have one are.
@@ -213,6 +241,11 @@ class EquityGrant::CsvImport
       raise Error, t(:saved_without_id) if grant.grant_identifier && identity_changed && saved_alike(grant, values).any? { |saved| saved.grant_identifier.nil? }
 
       grant
+    end
+
+    # The stock's own, once a price says it, and the account's until then.
+    def strike_currency(grant)
+      (grant.latest_price unless grant.ticker_changed?)&.currency || Money::Currency.new(account.currency)
     end
 
     # The saved grant that a row without an ID is about, or nil for a new one.
@@ -257,16 +290,16 @@ class EquityGrant::CsvImport
       date if date && date.year.between?(1900, 9999) or raise Error, t(:date_unreadable, value: text.truncate(40))
     end
 
-    # Proceeds are saved in the account's currency, so another's sign is
-    # reported. One that no currency here uses, such as "￥", is let through, and
-    # several are left to read_number, which can't read them.
-    def check_currency(text)
-      currency = Money::Currency.new(account.currency)
+    # Proceeds are saved in the account's currency and a strike in the one the
+    # stock trades in, so another's sign is reported. One that no currency here
+    # uses, such as "￥", is let through, and several are left to read_number,
+    # which can't read them.
+    def check_currency(text, currency, message)
       sign, *more = text.scan(/\p{Sc}/)
       return if sign.nil? || more.any? || currency.symbol.include?(sign)
       return if Money::Currency.all_instances.none? { |other| other.symbol.include?(sign) }
 
-      raise Error, t(:currency_differs, value: text.truncate(40), currency: currency.iso_code)
+      raise Error, t(message, value: text.truncate(40), currency: currency.iso_code)
     end
 
     # Reads "$1,234.56", "1.234,56", "12,5", "(300.00)" and "-300". Anything

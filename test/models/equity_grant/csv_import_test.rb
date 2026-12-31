@@ -376,6 +376,90 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     end
   end
 
+  test "a row that isn't imported changes nothing on its ID's saved grant" do
+    header = "grant_id,ticker,grant_type,grant_date,vest_date,units,units_withheld\n"
+
+    # Units that can't be read, more withheld than vests, and a vest the file already has.
+    [ "2026-06-15,abc,", "2026-06-15,5,6", "2026-03-15,5," ].each do |vest|
+      rows = [ "G1,,,,2026-03-15,70,\n", "G1,WXYZ,option,2025-04-01,#{vest}\n" ]
+      orders = vest.start_with?("2026-03") ? [ rows ] : [ rows, rows.reverse ]
+      orders.each do |order|
+        @account.equity_grants.destroy_all
+        import(header + "G1,ACME,rsu,2025-03-01,2026-03-15,60,\n")
+
+        2.times do
+          result = import(header + order.join)
+          assert_equal [ 1, 1 ], [ result.imported, result.errors.size ], order
+          assert_equal [ "ACME", "rsu", Date.new(2025, 3, 1), [ 70 ] ], grant("G1").then { |g| [ g.ticker, g.grant_type, g.grant_date, g.vests.map(&:units) ] }, order
+        end
+      end
+    end
+  end
+
+  test "a row that isn't imported doesn't make its ID's other rows differ" do
+    failing, first, other = "RS1,WXYZ,2026-03-15,5,6\n", "RS1,ACME,2026-03-15,60,\n", "RS1,ACMX,2026-06-15,55,\n"
+
+    [ [ failing, first, other ], [ first, failing, other ], [ first, other, failing ] ].each do |rows|
+      @account.equity_grants.destroy_all
+      result = import("grant_id,ticker,vest_date,units,units_withheld\n#{rows.join}")
+
+      assert_equal [ 1, 2 ], [ result.imported, result.errors.size ], rows
+      assert_match "Row #{rows.index(other) + 2}: Another row gives this grant ID", result.errors.join("\n"), rows
+      assert_equal [ "ACME", [ 60 ] ], [ grant("RS1").ticker, grant("RS1").vests.map(&:units) ], rows
+    end
+  end
+
+  test "a new grant takes its ticker from its ID's other row, even one that isn't imported" do
+    result = import("grant_id,ticker,vest_date,units\nRS1,,2026-03-15,60\nRS1,ACME,2026-06-15,abc\n", default_ticker: "WXYZ")
+
+    assert_equal [ 1, 1, "ACME" ], [ result.imported, result.errors.size, grant("RS1").ticker ]
+  end
+
+  test "a type only on a row that isn't imported doesn't make the rows without one RSUs" do
+    header, option = "grant_id,ticker,grant_type,grant_date,vest_date,units,units_withheld\n", ",ACME,,2025-03-01,2026-03-15,60,\n"
+    saved = @account.equity_grants.create!(ticker: "ACME", grant_type: "option", grant_date: Date.new(2025, 3, 1))
+
+    [ "abc,", "5,6" ].each do |numbers|
+      rows = [ option, "RS1,WXYZ,rsu,2024-03-01,2026-03-15,#{numbers}\n" ]
+      [ rows, rows.reverse ].each do |order|
+        result = import(header + order.join)
+        assert_equal [ 1, 1 ], [ result.imported, result.errors.size ], order
+      end
+    end
+    assert_equal [ 60 ], saved.vests.reload.map(&:units)
+    assert_equal saved, @account.equity_grants.reload.sole
+  end
+
+  test "a strike with another currency's sign than the stock's is reported" do
+    header = "grant_id,ticker,grant_type,strike_price,vest_date,units\n"
+    # The stock's currency isn't known yet, so the account's is expected.
+    assert_match "\"€20\" isn't in USD", import(header + "OP1,ACME,option,€20,2026-03-15,60\n").errors.sole
+    assert_empty @account.equity_grants.reload
+    [ "$20", "￥20", "20" ].each { |strike| assert_empty import(header + "OP1,ACME,option,#{strike},2026-03-15,60\n").errors, strike }
+
+    listing = Security.create!(ticker: "ACME", exchange_operating_mic: "XETR")
+    listing.prices.create!(date: Date.current, price: 30, currency: "EUR")
+    grant("OP1").update!(security: listing)
+
+    assert_match "\"$25\" isn't in EUR", import(header + "OP1,ACME,option,$25,2026-03-15,60\n").errors.sole
+    assert_equal 20, grant("OP1").strike_price
+    assert_empty import(header + "OP1,ACME,option,€25,2026-03-15,60\n").errors
+    assert_equal 25, grant("OP1").strike_price
+
+    # Another ticker is another stock, whose currency isn't known either.
+    assert_match "\"€25\" isn't in USD", import(header + "OP1,WXYZ,option,€25,2026-03-15,60\n").errors.sole
+  end
+
+  test "a file of rows that all differ and can't be saved is reported without starting over for each" do
+    rows = Array.new(200) { |index| "RS1,T#{index},#{Date.new(2026, 1, 1) + index},5,6\n" }
+    importer = EquityGrant::CsvImport.new(account: @account, content: "grant_id,ticker,vest_date,units,units_withheld\n#{rows.join}")
+    attempts = 0
+    importer.define_singleton_method(:import_rows) { |*args| (attempts += 1) && super(*args) }
+
+    assert_equal 200, importer.import!.errors.size
+    assert_equal 2, attempts
+  end
+
   test "a row that fails leaves no grant behind, and the others import" do
     result = import("grant_id,ticker,vest_date,units,units_withheld\nBAD,ACME,2026-03-15,60,61\nRS1,ACME,2026-03-15,60,25\n")
 

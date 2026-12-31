@@ -29,6 +29,7 @@ en:
       saved_with_id: "This grant date already has a grant with the ID \"%{id}\". Use that ID in the row if it's the same grant, or give this one its own ID."
       saved_without_id: This grant date already has a grant without an ID. Give the saved grant this ID if it's the same one, or its own ID if it isn't.
       several_grants_match: More than one grant has this ticker and grant date. Add the grant's type to the row, or give the saved grant an ID and use that ID in the row.
+      strike_currency_differs: "\"%{value}\" isn't in %{currency}, the currency expected for this stock. If the stock trades in the strike's currency, leave the sign out."
       ticker_missing: A ticker is required (in the file or the ticker field).
       too_many_cells: This row has more cells than the header. Put a number with commas in quotes, or leave the commas out.
       too_many_rows: "The CSV has more than %{max} rows."
