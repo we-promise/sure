@@ -38,6 +38,7 @@ class User < ApplicationRecord
   has_many :oidc_identities, dependent: :destroy
   has_many :sso_audit_logs, dependent: :nullify
   has_many :owned_accounts, class_name: "Account", foreign_key: :owner_id
+  has_many :owned_plaid_credentials, class_name: "PlaidCredential", foreign_key: :owner_id, inverse_of: :owner
   has_many :account_shares, dependent: :destroy
   has_many :shared_accounts, through: :account_shares, source: :account
   has_many :budget_shares_given, class_name: "BudgetShare", foreign_key: :owner_id, inverse_of: :owner, dependent: :destroy
@@ -485,6 +486,7 @@ class User < ApplicationRecord
 
       accounts_to_move = owned_accounts.order(:id).to_a
       provider_items_to_move = provider_items_for_transfer(accounts_to_move)
+      plaid_credentials_to_move = plaid_credentials_for_transfer(provider_items_to_move, new_family)
       moving_default_account = accounts_to_move.any? { |account| account.id == default_account_id }
 
       provider_items_to_move.sort_by(&:id).each(&:lock!)
@@ -499,6 +501,12 @@ class User < ApplicationRecord
       end
 
       AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current) if accounts_to_move.any?
+
+      # Ahead of the items: a Plaid item and the key set it was linked with
+      # have to share a family.
+      plaid_credentials_to_move.each do |plaid_credential|
+        plaid_credential.update!(family: new_family)
+      end
 
       provider_items_to_move.each do |provider_item|
         if provider_item.is_a?(FinancekitItem)
@@ -546,6 +554,33 @@ class User < ApplicationRecord
     end
 
     provider_items
+  end
+
+  # The user's Plaid key sets go with them. An item only works with the keys it
+  # was linked with, so a set moves only when every item on it moves too, and
+  # an item moves only along with its set. Set names are unique in a family.
+  def plaid_credentials_for_transfer(provider_items_to_move, new_family)
+    plaid_credentials = owned_plaid_credentials.includes(:plaid_items).to_a
+    moving_plaid_items = provider_items_to_move.grep(PlaidItem)
+    moving_item_ids = moving_plaid_items.map(&:id)
+    moving_credential_ids = plaid_credentials.map(&:id)
+
+    if plaid_credentials.any? { |plaid_credential| (plaid_credential.plaid_items.map(&:id) - moving_item_ids).any? }
+      errors.add(:base, :plaid_credential_has_other_items)
+      raise ActiveRecord::RecordInvalid, self
+    end
+
+    if moving_plaid_items.any? { |item| item.plaid_credential_id.present? && moving_credential_ids.exclude?(item.plaid_credential_id) }
+      errors.add(:base, :plaid_item_uses_other_credential)
+      raise ActiveRecord::RecordInvalid, self
+    end
+
+    if plaid_credentials.any? && new_family.plaid_credentials.where(name: plaid_credentials.map(&:name)).exists?
+      errors.add(:base, :plaid_credential_name_taken)
+      raise ActiveRecord::RecordInvalid, self
+    end
+
+    plaid_credentials
   end
 
   def provider_items_for(provider)

@@ -19,6 +19,9 @@ en:
               cannot_deactivate_admin_with_other_users: Admin cannot delete account
                 while other users are present. Please delete all members first.
               provider_item_has_other_accounts: User owns accounts linked to a provider connection that also has accounts owned by another user. Move or unlink those accounts before changing family/group membership.
+              plaid_credential_has_other_items: User owns Plaid keys that connections staying behind still use. Give those keys another owner, or remove the connections, before changing family/group membership.
+              plaid_item_uses_other_credential: User has a Plaid connection that was linked with Plaid keys they don't own. Make them the owner of those keys, or remove that connection, before changing family/group membership.
+              plaid_credential_name_taken: User owns Plaid keys with the same name as Plaid keys in the new family/group. Rename those keys before changing family/group membership.
               cannot_remove_last_super_admin: Cannot remove the last active super
                 admin. Promote another user to super admin first.
             password:
