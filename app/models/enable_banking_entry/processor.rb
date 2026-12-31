@@ -883,7 +883,18 @@ class EnableBankingEntry::Processor
     end
 
     def date
-      self.class.transaction_date(data, account&.family&.timezone)
+      timezone = account&.family&.timezone
+      date = self.class.transaction_date(data, timezone)
+      return date if data[:value_date].blank? || !pending_payload?
+
+      # Once the estimated booking_date has come, a pending entry stored under its
+      # value_date stays there. Moved later, a booking dated before the estimate would
+      # not match it.
+      value_date = self.class.transaction_date(data.slice(:value_date), timezone)
+      return date unless value_date < date
+
+      stored_date = account.entries.where(source: "enable_banking", external_id: external_id).pick(:date)
+      stored_date == value_date ? value_date : date
     rescue ArgumentError, TypeError => e
       date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
       Rails.logger.error("Failed to parse Enable Banking transaction date '#{date_value}': #{e.message}")
