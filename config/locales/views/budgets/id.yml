@@ -65,6 +65,8 @@ id:
       tabs:
         actual: Aktual
         budgeted: Dianggarkan
+      goals_hint_html: "Anda juga dapat menetapkan target tabungan. Ini adalah fitur pratinjau: aktifkan fitur pratinjau di %{link} untuk menggunakannya."
+      goals_hint_link: "preferensi Anda"
     copy_previous_prompt:
       title: "Atur anggaran Anda"
       description: "Anda dapat menyalin anggaran dari %{source_name} atau mulai dari awal."

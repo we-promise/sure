@@ -632,6 +632,10 @@ class SimplefinItemsController < ApplicationController
       return false unless target_account
 
       ActiveRecord::Base.transaction do
+        # Nothing can be added to the source while it's emptied: destroying it
+        # below would delete a grant saved after the grants were moved.
+        source_account.lock!
+
         # Handle transfers that would become invalid after moving entries.
         # Transfers linking source entries to target entries would end up with both
         # entries in the same account, violating transfer_has_different_accounts validation.
@@ -649,6 +653,10 @@ class SimplefinItemsController < ApplicationController
 
         # Move all entries to target account
         source_account.entries.update_all(account_id: target_account.id)
+
+        # Grants go through validation: a target that can't hold one stops the
+        # move, rather than losing it with the source account.
+        source_account.equity_grants.find_each { |grant| grant.update!(account: target_account) }
 
         # Destroy the now-empty source account
         source_account.destroy!
