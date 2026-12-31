@@ -15,12 +15,7 @@ class CronScheduler
     # when the settings can't be read.
     def sync!
       ensure_settings_readable!
-      Rails.logger.info("[#{name}] #{enabled_log_label}=#{enabled?}, time=#{time_setting}")
-      if enabled?
-        upsert_job
-      else
-        remove_job
-      end
+      apply(*current_settings)
     end
 
     # For a worker that started before the database. Nothing else applies the
@@ -39,9 +34,9 @@ class CronScheduler
       end
     end
 
-    def upsert_job
-      time_str = time_setting || default_time
-      timezone_str = timezone_setting || "UTC"
+    def upsert_job(time_str = time_setting, timezone_str = timezone_setting)
+      time_str ||= default_time
+      timezone_str ||= "UTC"
 
       unless Setting.valid_auto_sync_time?(time_str)
         Rails.logger.error("[#{name}] Invalid time format: #{time_str}, using default #{default_time}")
@@ -77,14 +72,27 @@ class CronScheduler
         Setting.table_exists?
       end
 
-      # An admin can save and apply new settings after sync! has read the old ones
-      # but before it writes the schedule, which would bring the old ones back. So
-      # read them again after writing, and start over if they changed.
+      def current_settings
+        [ enabled?, time_setting, timezone_setting ]
+      end
+
+      def apply(enabled, time, timezone)
+        Rails.logger.info("[#{name}] #{enabled_log_label}=#{enabled}, time=#{time}")
+        if enabled
+          upsert_job(time, timezone)
+        else
+          remove_job
+        end
+      end
+
+      # An admin can save and apply new settings after the retry has read the old
+      # ones but before it writes the schedule, which would bring the old ones back.
+      # So stop only once the settings it wrote are still the saved ones.
       def sync_until_settled!
         Setting.uncached do
           loop do
             applied = saved_settings
-            sync!
+            apply(*applied)
             break if saved_settings == applied
           end
         end
@@ -95,7 +103,7 @@ class CronScheduler
       def saved_settings
         ensure_settings_readable!
         Setting.clear_cache
-        [ enabled?, time_setting, timezone_setting ]
+        current_settings
       end
 
       # Subclasses must implement all of the below.

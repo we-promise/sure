@@ -60,9 +60,22 @@ class CronSchedulerTest < ActiveSupport::TestCase
     assert_empty(schedule_after_disabling_during_the_retry { cache.write(Setting.cache_key, old_settings) })
   end
 
+  test "sync_when_database_is_up writes the settings it compares, not ones saved since" do
+    AutoSyncScheduler.stubs(:sleep)
+    Setting.stubs(:auto_sync_time).returns("03:47").then.returns("04:00")
+    crons = []
+    created = stub(valid?: true)
+
+    Sidekiq::Cron::Job.stub(:create, ->(cron:, **) { crons << cron; created }) do
+      assert AutoSyncScheduler.sync_when_database_is_up.join(5), "still retrying"
+    end
+
+    assert_equal [ "47 3 * * * Etc/UTC", "0 4 * * * Etc/UTC" ], crons
+  end
+
   test "sync_when_database_is_up gives up on other errors and reports them" do
     MarketDataScheduler.stubs(:sleep)
-    MarketDataScheduler.expects(:sync!).once.raises(StandardError, "redis down")
+    Sidekiq::Cron::Job.expects(:create).once.raises(StandardError, "redis down")
     reported = []
 
     assert MarketDataScheduler.sync_when_database_is_up { |error| reported << error.message }.join(5), "still retrying"
@@ -71,7 +84,7 @@ class CronSchedulerTest < ActiveSupport::TestCase
 
   test "sync_when_database_is_up needs no failure handler" do
     AutoSyncScheduler.stubs(:sleep)
-    AutoSyncScheduler.expects(:sync!).once.raises(StandardError, "redis down")
+    Sidekiq::Cron::Job.expects(:create).once.raises(StandardError, "redis down")
 
     assert_nothing_raised { assert AutoSyncScheduler.sync_when_database_is_up.join(5), "still retrying" }
   end
