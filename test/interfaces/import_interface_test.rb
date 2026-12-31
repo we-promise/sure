@@ -173,6 +173,10 @@ module ImportInterfaceTest
       assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
       assert_equal "-0.50", imported_amount(value.tr("\u2212\uFE63\uFF0D", "-"), number_format: number_format)
     end
+
+    [ [ "1,234.56", ".50\u2212" ], [ "1,234.56", ".50\uFE63" ], [ "1,234.56", ".50\uFF0D" ], [ "1.234,56", ",50\u2212" ], [ "1 234,56", ",50\u2212" ] ].each do |number_format, value|
+      assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
+    end
   end
 
   test "parses French/Scandinavian number format correctly" do
