@@ -21,12 +21,14 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     AccountProvider.create!(account: @account, provider: @enable_banking_account)
   end
 
-  test "available credit mode uses a legacy manual total kept in available_credit" do
+  test "available credit mode does not guess a legacy total stored only in available_credit" do
     cc_account = accounts(:credit_card)
-    # Cards set up before the credit_limit field existed kept the total here.
+    # Previous versions could store remaining credit here with no enrichment
+    # history, so it is ambiguous and must not be promoted to a limit.
     cc_account.accountable.update!(available_credit: 10_000.00, credit_limit: nil)
     relink_provider_to(cc_account)
 
+    balance_before = cc_account.cash_balance
     @enable_banking_account.update!(
       current_balance: 7_000.00,
       credit_limit: nil,
@@ -35,9 +37,9 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
 
     EnableBankingAccount::Processor.new(@enable_banking_account).process
 
-    # 10,000 total less 7,000 remaining is 3,000 owed.
-    assert_equal 3_000.0, cc_account.reload.cash_balance
-    assert_equal 10_000.0, cc_account.accountable.reload.credit_limit
+    assert_equal balance_before, cc_account.reload.cash_balance
+    assert_nil cc_account.accountable.reload.credit_limit
+    assert_equal 10_000.0, cc_account.accountable.reload.available_credit
   end
 
   test "available credit mode does not promote remaining credit from the default mode to a total" do

@@ -497,14 +497,17 @@ class EnableBankingItem::Importer
     # observation-aligned pairs qualify — closing with closing, interim with
     # interim — because a closing balance describes the close and an interim
     # one a moment during the day, so a shared reference date alone does not
-    # make them the same observation. Closing pairs outrank interim ones.
+    # make them the same observation. When both kinds match, prefer the fresher
+    # reference date; on the same date, prefer closing.
     def matching_credit_card_balance_pair(balances, enable_banking_account)
       pairs = [
         [ %w[clbd closingbooked], %w[clav closingavailable], false ],
         [ %w[itbd interimbooked], %w[itav interimavailable], true ]
       ]
 
-      pairs.each do |booked_types, available_types, interim|
+      candidates = pairs.filter_map do |booked_types, available_types, interim|
+        pair = nil
+
         booked_types.each do |booked_type|
           booked_candidates = balances.select do |booked|
             normalize_balance_type(booked[:balance_type]) == booked_type &&
@@ -525,11 +528,18 @@ class EnableBankingItem::Importer
             end
           end
           available = resolve_credit_card_limit_balance(available_candidates, enable_banking_account)
-          return [ booked, available, interim ] if available
+          if available
+            pair = [ booked, available, interim ]
+            break
+          end
         end
+
+        pair
       end
 
-      nil
+      candidates.max_by do |booked, _available, interim|
+        [ booked[:reference_date].to_s, interim ? 0 : 1 ]
+      end
     end
 
     # Use the same same-type tiebreak as the stored balance so the inferred

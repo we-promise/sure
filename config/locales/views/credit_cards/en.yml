@@ -80,9 +80,7 @@ en:
       treat_balance_as_available_credit_label: Balance is available credit
       treat_balance_as_available_credit_limit_note: 'If your bank does not
         report a limit, enter the card''s total limit in Credit limit: the
-        debt is worked out from it. Cards set up before this field existed
-        keep their total in Available credit, which is still used until a
-        limit is entered.'
+        debt is worked out from it.'
       treat_balance_as_available_credit_lunchflow_limit_note: 'Enter the card''s
         total limit in Credit limit: the debt is worked out from it.'
     tabs:
