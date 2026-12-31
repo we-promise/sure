@@ -119,7 +119,7 @@ class LunchflowItem::Importer
 
       read_on = Date.current
       if fetch_and_update_balance(lunchflow_account)
-        lunchflow_item.balance_read(lunchflow_account, on: read_on, payments_fetched: result.present? && result[:success])
+        lunchflow_item.balance_read(lunchflow_account, on: read_on, payments_fetched: result.present? && result[:success] && !result[:leaves_gap])
       else
         balances_failed += 1
       end
@@ -409,7 +409,7 @@ class LunchflowItem::Importer
         sync_markers[:history_synced_from] = start_date if fetches_history
         lunchflow_account.update!(sync_markers)
 
-        { success: true, transactions_count: transactions_count }
+        { success: true, transactions_count: transactions_count, leaves_gap: leaves_gap }
       rescue Provider::Lunchflow::LunchflowError => e
         Rails.logger.error "LunchflowItem::Importer - Lunchflow API error for account #{lunchflow_account.id}: #{e.message}"
         { success: false, transactions_count: 0, error: e.message }

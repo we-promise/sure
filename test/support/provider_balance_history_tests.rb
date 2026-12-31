@@ -93,6 +93,46 @@ module ProviderBalanceHistoryTests
       assert_equal 12_000, account.reload.balance
     end
 
+    { "changes" => { amount: 950, user_modified: true }, "writes a note on" => { notes: "Checked" } }.each do |action, change|
+      test "a first balance the user #{action} stays when a payment from that day posts late" do
+        account = link_before_a_payment_posts
+        account.entries.valuations.find_by!(date: Date.new(2026, 12, 26)).update!(change)
+        @bank.payments = payments({ "2026-12-26" => -100 })
+        travel 1.day
+        sync
+
+        first_day = change.fetch(:amount, 1_000)
+        assert_equal [ [ "reconciliation", "2026-12-26", first_day ], [ "current_anchor", "2026-12-28", 900 ] ], recorded(account)
+        assert_balances({ "2026-12-25" => first_day + 100, "2026-12-26" => first_day, "2026-12-28" => 900 }, account)
+      end
+    end
+
+    test "the first balance stays while a payment from that day can't be saved" do
+      account = link_before_a_payment_posts
+      before = recorded(account)
+      @bank.payments = payments({ "2026-12-26" => -100, "2026-12-27" => -50 })
+      @bank.balance = 850
+      travel 1.day
+      Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(StandardError, "not saved")
+      sync
+
+      assert_equal before, recorded(account)
+      Account::ProviderImportAdapter.any_instance.unstub(:import_transaction)
+      sync
+      assert_same_history clean_import, account
+    end
+
+    test "the first balance stays while payments are missing, also after the user deletes the last one" do
+      account = link_before_a_payment_posts
+      account.entries.valuations.find_by!(date: Date.new(2026, 12, 27)).destroy!
+      account.entries.create!(date: Date.new(2026, 12, 25), name: "Cash", amount: 10, currency: account.currency, entryable: Transaction.new)
+      @bank.down = :payments
+      travel 1.day
+      sync
+
+      assert_includes recorded(account), [ "reconciliation", "2026-12-26", 1_000 ]
+    end
+
     test "an account linked with an opening balance keeps it and its history" do
       account = link
       account.entries.create!(date: Date.new(2024, 12, 26), name: "Opening balance", amount: 12_000, currency: account.currency, entryable: Valuation.new(kind: "opening_anchor"))
@@ -423,6 +463,42 @@ module ProviderBalanceHistoryTests
   end
 
   class_methods do
+    # For a provider that keeps the day its next fetch resumes from.
+    def tests_explicit_windows
+      test "a sync whose window starts after the days still to fetch does not move the last balance" do
+        account = link
+        sync
+        travel 1.day
+        @bank.balance = 11_800
+        @bank.payments += payments({ "2026-12-27" => -200 })
+        @bank.down = :payments
+        sync
+        @bank.down = nil
+        travel 1.day
+        assert_predicate sync(window_start_date: Date.current), :completed?
+
+        assert_equal 11_800, account.reload.balance
+        assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+        assert_balances HISTORY, account
+
+        sync
+        assert_equal [ [ "current_anchor", "2026-12-28", 11_800 ] ], recorded(account)
+        assert_same_history clean_import(window_start_date: Date.new(2026, 12, 19)), account
+      end
+
+      test "a sync whose window covers the days still to fetch moves the last balance" do
+        account = link
+        sync
+        travel 1.day
+        @bank.balance = 11_800
+        @bank.payments += payments({ "2026-12-27" => -200 })
+        sync(window_start_date: Date.new(2026, 12, 19))
+
+        assert_equal [ [ "current_anchor", "2026-12-27", 11_800 ] ], recorded(account)
+        assert_same_history clean_import, account
+      end
+    end
+
     # Declares the tests, for each account type whose payments the provider imports.
     def tests_balance_history_of(*types)
       self.history_types = types
@@ -476,6 +552,18 @@ module ProviderBalanceHistoryTests
             assert_balances HISTORY.merge("2026-12-25" => 12_000, "2026-12-26" => 11_800, "2026-12-27" => 11_800), account
           end
 
+          test "Loan: its first balance stays on record when the user deletes the last one and a payment posts late" do
+            @bank.type = type
+            account = link_before_a_payment_posts
+            account.entries.valuations.find_by!(date: Date.new(2026, 12, 27)).destroy!
+            @bank.payments = payments({ "2026-12-26" => -100 })
+            travel 1.day
+            sync
+
+            assert_equal [ [ "current_anchor", "2026-12-28", 900 ] ], recorded(account)
+            assert_origination 1_000, "2026-12-26", account
+          end
+
           # Borrowed 16,000 with 4,000 down, and repaid to 12,000 before it was linked.
           test "Loan: the first balance of a partly repaid loan is not recorded as its principal" do
             @bank.type = type
@@ -507,6 +595,21 @@ module ProviderBalanceHistoryTests
             assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
             assert_origination 50_000, "2020-01-15", account
           end
+        end
+
+        test "#{type}: a payment from the day it was linked that posts late leaves the history of a clean import" do
+          @bank.type = type
+          account = link_before_a_payment_posts
+          assert_equal [ [ "reconciliation", "2026-12-26", 1_000 ], [ "current_anchor", "2026-12-27", 900 ] ], recorded(account)
+
+          @bank.payments = payments({ "2026-12-26" => -100 })
+          travel 1.day
+          sync
+
+          assert_equal [ [ "current_anchor", "2026-12-28", 900 ] ], recorded(account)
+          assert_balances({ "2026-12-25" => 1_000, "2026-12-26" => 900, "2026-12-27" => 900, "2026-12-28" => 900 }, account)
+          assert_origination 1_000, "2026-12-26", account if type == "Loan"
+          assert_same_history clean_import, account
         end
 
         test "#{type}: a disconnected account keeps its balance" do
@@ -560,8 +663,27 @@ module ProviderBalanceHistoryTests
       flow.complete_setup!(account_types: { provider_account.id => @bank.type }, account_subtypes: {}).created_accounts.sole
     end
 
-    def sync
-      @item.class.find(@item.id).syncs.create!.tap(&:perform).tap do |item_sync|
+    # Linked at 1,000 without payments. The next day the bank counts a payment of
+    # 100 in its balance, but does not list it yet.
+    def link_before_a_payment_posts
+      @bank.balance = 1_000
+      @bank.payments = []
+      account = link
+      sync
+      travel 1.day
+      @bank.balance = 900
+      sync
+      account
+    end
+
+    # The same bank account, linked and synced for the first time now.
+    def clean_import(**window)
+      @item = create_item
+      link.tap { sync(**window) }
+    end
+
+    def sync(**window)
+      @item.class.find(@item.id).syncs.create!(window).tap(&:perform).tap do |item_sync|
         item_sync.children.reload.each(&:perform)
       end.reload
     end
@@ -578,6 +700,12 @@ module ProviderBalanceHistoryTests
 
     def recorded(account)
       Account.find(account.id).valuations.includes(:entry).map { |valuation| [ valuation.kind, valuation.entry.date.iso8601, valuation.entry.amount ] }.sort_by(&:second)
+    end
+
+    def assert_same_history(expected, account)
+      history = ->(of) { Balance.where(account_id: of.id).order(:date).map { |balance| [ balance.date.iso8601, balance.end_balance ] } }
+      assert_equal recorded(expected), recorded(account)
+      assert_equal history.(expected), history.(account)
     end
 
     def assert_origination(balance, date, account)

@@ -63,11 +63,13 @@ class ProviderAccount < ApplicationRecord
         entry = nil
       end
 
+      first_balance = account.entries.valuations.none?
       taken = account.entries.valuations.where(date: date).where.not(id: entry&.id).exists?
       release_current_balance_entry(account, entry, date, taken: taken) if entry && entry.date < date
+      remove_outdated_start_entry(account) if payments_complete
       next if taken
 
-      record_first_loan_balance(account, balance, date) unless account.entries.valuations.exists?
+      record_first_loan_balance(account, balance, date) if first_balance
 
       result = account.set_current_balance(balance, date: date, schedule_sync: false, reuse_explained_anchor: false)
       raise ActiveRecord::RecordNotSaved, result.error unless result.success?
@@ -123,6 +125,20 @@ class ProviderAccount < ApplicationRecord
         entry.destroy!
       else
         entry.update!(date: date, currency: account.currency)
+      end
+    end
+
+    # An entry that stayed behind to mark the account's start fixes that day's
+    # closing balance. Once a payment from that day or before posts, it no longer
+    # marks the start, and the days before it would shift by any payment it did
+    # not include. So it goes, as if the payment had been there from the first
+    # sync. One the user changed or wrote a note on stays.
+    def remove_outdated_start_entry(account)
+      account.entries.valuations.where(source: provider_key).each do |entry|
+        next unless entry.valuation.reconciliation?
+
+        entry.lock!("FOR NO KEY UPDATE NOWAIT")
+        entry.destroy! unless entry.user_modified? || entry.notes.present? || stays_behind?(account, entry)
       end
     end
 

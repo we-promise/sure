@@ -24,6 +24,7 @@ class MercuryItem::BalanceHistoryTest < ActiveSupport::TestCase
 
   include ProviderBalanceHistoryTests
   tests_balance_history_of "Depository", "CreditCard"
+  tests_explicit_windows
 
   test "a balance that setup reads while the payments are fetched is left to the next sync" do
     account = link

@@ -116,7 +116,7 @@ class MercuryItem::Importer
       end
 
       if imported_balances.key?(mercury_account.account_id)
-        mercury_item.balance_read(mercury_account, on: accounts_read_on, balance: imported_balances[mercury_account.account_id], payments_fetched: result.present? && result[:success])
+        mercury_item.balance_read(mercury_account, on: accounts_read_on, balance: imported_balances[mercury_account.account_id], payments_fetched: result.present? && result[:success] && !result[:leaves_gap])
       end
     end
 
@@ -296,15 +296,18 @@ class MercuryItem::Importer
         transactions_count = transactions_data[:transactions]&.count || 0
         Rails.logger.info "MercuryItem::Importer - Fetched #{transactions_count} transactions for account #{mercury_account.account_id}"
 
-        mercury_account.with_lock do
+        # A window that starts after the earliest day still to fetch leaves the
+        # days between them unfetched, so that day stays the next start.
+        leaves_gap = mercury_account.with_lock do
           store_transactions(mercury_account, transactions_data[:transactions]) if transactions_count.positive?
           resume_from = mercury_account.transactions_sync_start_date
           if start_date <= resume_from
             mercury_account.update!(transactions_sync_start_date: [ resume_from, fetched_on - 7.days ].max)
           end
+          start_date > resume_from
         end
 
-        { success: true, transactions_count: transactions_count }
+        { success: true, transactions_count: transactions_count, leaves_gap: leaves_gap }
       rescue Provider::Mercury::MercuryError => e
         # A token that can list accounts but not read their transactions still needs updating.
         mark_requires_update if e.error_type == :unauthorized || e.error_type == :access_forbidden

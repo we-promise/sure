@@ -31,6 +31,7 @@ class LunchflowItem::BalanceHistoryTest < ActiveSupport::TestCase
 
   include ProviderBalanceHistoryTests
   tests_balance_history_of "Depository", "CreditCard", "Loan"
+  tests_explicit_windows
 
   test "an investment account counts its holdings once and keeps a balance for each day" do
     security = securities(:aapl)

@@ -14,7 +14,7 @@ class ProviderItem < ApplicationRecord
   BLANK_TOKEN_SENTINELS = [ "", " ", "  ", "   ", "\t", "\n", "\r" ].freeze
 
   # A provider account's balance as an import read it: the day, the provider's own
-  # figure, and whether the account's payments were fetched as well.
+  # figure, and whether the account's payments up to then were all fetched as well.
   BalanceReading = Data.define(:date, :balance, :payments_fetched)
 
   include Syncable, Unlinking
