@@ -3,6 +3,109 @@ zh-TW:
   rules:
     no_action: 無動作
     no_condition: 無條件
+    unsupported_action: 不支援的動作
+    notification_baseline_timed_out: 這條規則仍處於關閉狀態。開啟前要先檢查有哪些舊交易符合條件，但檢查花了太久時間；如果跳過檢查，就會為這些舊交易全部寄出通知信。請簡化條件後再重新開啟。
+    category_rule_cta:
+      close: 關閉
+      create_rule: 建立規則
+      description: 要一律以相同方式為類似的交易分類嗎？
+      not_today: 今天先不要
+      turn_off_suggestions: 關閉規則建議
+      message: 已更新為 %{category_name}
+    classifier_rules:
+      category_classifier: 交易分類器
+      merchant_matcher: 商家比對器
+    filters:
+      search_label: 搜尋規則
+      search_placeholder: 搜尋名稱、條件與動作
+      reset: 重設
+      button: 篩選
+      done: 完成
+      active_label: 已套用的篩選條件
+      remove: 移除篩選條件 %{filter}
+      status:
+        label: 狀態
+        all: 所有狀態
+        active: 啟用中
+        inactive: 已停用
+      action_type:
+        label: 動作
+        all: 所有動作
+      condition_type:
+        label: 條件
+        all: 所有條件
+      account:
+        label: 帳戶
+        all: 所有帳戶
+      group:
+        label: 群組
+        all: 所有群組
+        none: 無群組
+    health:
+      page_title: 規則健檢
+      description: 規則會由上到下依序執行。這份報告會檢查重複、互相衝突，以及沒有作用的規則，而且只計算您看得到的帳戶中符合條件的交易。
+      loading: 正在檢查您的規則...
+      no_findings: 沒有發現重複、衝突或不會生效的規則。
+      rule_label: '#%{position} %{name}'
+      inactive: （已停用）
+      attributes:
+        category_id: 分類
+        notes: 備註
+        merchant_id: 商家
+        name: 名稱
+        excluded: 排除狀態
+        transfer: 轉帳或付款
+        investment_activity_label: 活動標籤
+      duplicates:
+        title: 重複
+        entry_html: '%{rules} 的條件、起始日與動作都相同。'
+      conflicts:
+        title: 衝突
+        entry_html: '%{rules} 的條件相同，但設定的%{attribute}不同。'
+        wins_order_html: 以 %{rule} 為準，因為它最先執行。
+        wins_stop_html: 以 %{rule} 為準，因為它最先執行，並會停止下方的規則。
+        no_winner: 這些規則都沒有啟用，因此同步時都不會執行。
+        uncertain: 無法確定有哪些交易符合條件，因此最後以哪條規則為準可能會變動。
+        blocked_html: 這組規則都不會生效，因為排在前面的規則優先（%{rules}）。
+      shadowed:
+        title: 不會生效
+        stopped_html: '%{rule} 不會變更任何內容：符合條件的 %{count} 筆交易，全都在 %{by} 就停止處理了。'
+        claimed_html: '%{rule} 不會變更任何內容：符合條件的 %{count} 筆交易，%{attributes}都已由 %{by} 設定。'
+      overlaps:
+        title: 重疊
+        entry_html: '%{rule} 與較早執行的 %{other} 都會設定%{attributes}。'
+        shared:
+          one: 符合條件的 %{total} 筆交易中，有 %{count} 筆也符合較早執行的規則。
+          other: 符合條件的 %{total} 筆交易中，有 %{count} 筆也符合較早執行的規則。
+        same_text: 兩條規則的條件文字相同，或其中一個包含另一個。
+      match_nothing:
+        title: 目前沒有符合的交易
+      failed:
+        title: 無法檢查
+    similar_rules:
+      title:
+        one: 已有類似的規則
+        other: 已有類似的規則
+      shared:
+        one: 在您看得到的帳戶中，有 1 筆交易同時符合這兩條規則。
+        other: 在您看得到的帳戶中，有 %{count} 筆交易同時符合這兩條規則。
+      wins: 它會比這條規則先執行，因此同時符合兩條規則的交易會以它為準。
+      cancel: 取消
+      save_anyway: 仍要儲存
+    group:
+      rules_count:
+        one: 1 條規則
+        other: '%{count} 條規則'
+      inactive_count:
+        one: 1 條已停用
+        other: '%{count} 條已停用'
+      empty: 這個群組還沒有任何規則。請在規則的表單中選擇這個群組。
+      activate_all: 開啟所有規則
+      deactivate_all: 關閉所有規則
+      rename: 重新命名
+      delete: 刪除群組
+      delete_confirm_title: 要刪除群組「%{name}」嗎？
+      delete_confirm_body: 規則會留在原本的位置，只是不再屬於任何群組。不會刪除任何規則。
     rule:
       edit: 編輯
       re_apply_rule: 重新套用規則
@@ -15,29 +118,56 @@ zh-TW:
         one: 另有 1 個動作
         other: 另有 %{count} 個動作
       action_label_to: '%{label} 為 %{value}'
-      all_past_and_future: 過去與未來所有的 %{resource}
-      on_or_after: '%{date} 當日或之後的 %{resource}'
+      all_past_and_future: 過去與未來的所有交易
+      on_or_after: '%{date} 當日或之後的交易'
+      stop_processing: 停止
+      stop_processing_hint: 排在下方的規則不會變更這條規則所符合的交易。
+      apply_immediately: 立即
+      apply_immediately_hint: 手動新增或編輯、批次編輯、在「分類交易」中處理、透過 API、由助手變更，或從已連結的銀行、券商自動同步進來的交易，也會立即套用這條規則，以及排在它上方的啟用中規則。
     form:
       rule_name_label: 規則名稱（選填）
       rule_name_placeholder: 為這條規則輸入一個名稱
       add_condition: 新增條件
       add_condition_group: 新增條件群組
+      unavailable_selection: 這個選項已無法使用
       add_action: 新增動作
-      all_past_and_future: 過去與未來所有的 %{resource}
+      all_past_and_future: 過去與未來的所有交易
       starting_from: 起始日
       then: 然後
+      stop_processing_label: 停止處理後續規則
+      stop_processing_description: 清單中排在下方的規則不會變更這條規則所符合的交易。
+      apply_immediately_label: 立即套用到新增與變更的交易
+      apply_immediately_description: 手動新增或編輯、批次編輯、在「分類交易」中處理、透過 API、由助手變更，或從已連結的銀行、券商自動同步進來的交易，都會立即套用這條規則。每晚的例行執行也照常進行。
+      group_label: 群組（選填）
+      group_select_label: 群組
+      no_group: 無群組
+      new_group_label: 或建立新群組
+      new_group_placeholder: 新群組的名稱
+      group_hint: 群組只用來整理清單。群組中的規則會在該群組於清單中所在的位置執行。
     index:
       page_title: 自動化規則
       delete_all_rules: 刪除所有規則
       new_rule: 新增規則
       ai_cost_warning: 使用 AI 的規則動作會產生費用。請盡可能縮小篩選條件的範圍，以免產生不必要的花費。
       rules_heading: 自動化規則
+      rule_health: 規則健檢
+      order_hint: 規則會由上而下依序執行，包括群組內的規則。一旦某條規則設定了交易的某個欄位，下方的規則就不會再變更該欄位。標籤則會由每一條符合的規則新增。拖曳規則與群組即可變更順序。
+      new_group: 新增群組
+      reorder_group: 移動群組 %{name}。按 Enter 鍵或空白鍵選取，再用方向鍵移動。
+      filters:
+        no_matches: 沒有符合搜尋或篩選條件的規則。
+        drag_disabled: 使用搜尋或篩選條件時無法排序。請先重設，才能變更順序。
+      fold_rule: 收合或展開規則 %{name}
+      reorder_rule: 移動規則 %{name}。按 Enter 鍵或空白鍵選取，再用方向鍵移動。
       no_rules_title: 還沒有任何規則
       no_rules_description: 設定規則，就能在每次帳戶同步時對您的交易與其他資料執行動作。
     confirm:
       title: 確認變更
       title_with_name: 確認對「%{name}」的變更
-      apply_notice_html: 您即將把這條規則套用到 <span class="text-primary font-medium">%{count} 筆符合條件的 %{resource}</span>。請確認是否要進行這項變更。
+      apply_notice_html: 您即將把這條規則套用到 <span class="text-primary font-medium">%{count} 筆符合條件的交易</span>。請確認是否要進行這項變更。
+      rules_above_notice:
+        one: 上方那條啟用中的規則會先執行，因此結果會和執行全部規則時一樣。
+        other: 上方 %{count} 條啟用中的規則會先執行，因此結果會和執行全部規則時一樣。
       ai_cost_title: AI 費用預估
       ai_cost_with_estimate_html: 這會使用 AI 為 %{count} 筆交易分類。預估費用：<span class="font-semibold">約 $%{cost}</span>
       ai_cost_no_estimate_html: 這會使用 AI 為 %{count} 筆交易分類。
@@ -46,8 +176,30 @@ zh-TW:
       cost_warning: 您可能會產生費用，最新的價格請向模型供應商確認。
       view_usage_history: 查看使用紀錄
       confirm_changes: 確認變更
+    ai_unavailable:
+      title: 以下功能不會執行 AI：%{features}
+    action_executors:
+      append_transaction_notes: 在交易備註中新增一行
+      set_transaction_notes: 設定交易備註
     actions:
+      to_label: 為
       value_placeholder: 輸入一個值
+      split:
+        type_fixed: 固定金額
+        type_percentage: 百分比
+        type_label: 拆分類型
+        add_split: 新增拆分
+        name_placeholder: 拆分名稱
+        share_label: 拆分金額或百分比
+        category_label: 拆分分類
+        merchant_label: 拆分商家
+        tags_label: 拆分標籤
+        remove_split: 移除拆分
+        hint: 系統會先扣除固定金額的拆分，剩下的再依百分比分配。如果所有拆分都是固定金額，請另外加上一個交易金額的條件（例如：金額 = 42.00），因為符合的交易總額必須一致，拆分後才會剛好。拆分規則不能再加入其他動作。
+        fixed_summary_label: 固定
+        summary:
+          one: '%{count} 個拆分項目'
+          other: '%{count} 個拆分項目'
     update:
       success: 規則已更新
     destroy:
@@ -57,9 +209,9 @@ zh-TW:
     apply_all:
       button: 全部套用
       confirm_title: 套用所有規則
-      confirm_message: 您即將套用 %{count} 條規則，會影響 %{transactions} 筆不重複的交易。請確認是否要繼續。
+      confirm_message: 您即將套用 %{count} 條規則，會影響 %{transactions} 筆交易。請確認是否要繼續。
       confirm_button: 確認並全部套用
-      success: 所有規則都已排入執行佇列
+      success: 所有規則即將開始執行
       ai_cost_title: AI 費用預估
       ai_cost_message: 這會使用 AI 為最多 %{transactions} 筆交易分類。
       estimated_cost: 預估費用：約 $%{cost}
@@ -69,10 +221,10 @@ zh-TW:
       view_usage: 查看使用紀錄
     recent_runs:
       title: 最近執行紀錄
-      description: 查看規則的執行紀錄，包括成功/失敗狀態以及交易處理筆數。
+      description: 查看規則的執行紀錄，包括成功／失敗狀態以及交易處理筆數。
       unnamed_rule: 未命名規則
       columns:
-        date_time: 日期/時間
+        date_time: 日期／時間
         execution_type: 類型
         status: 狀態
         rule_name: 規則名稱
@@ -84,6 +236,7 @@ zh-TW:
       execution_types:
         manual: 手動
         scheduled: 排程
+        immediate: 立即
       statuses:
         pending: 待處理
         success: 成功
@@ -95,11 +248,28 @@ zh-TW:
       confirm_button: 重設快取
       success: 正在清除 AI 快取，可能需要一點時間。
     condition_filters:
+      transaction_additional_detail:
+        label: 額外詳細資料（鍵=值）
       transaction_type:
         income: 收入
         expense: 支出
         transfer: 轉帳
         equal_to: 等於
+      operators:
+        contains: 包含
+        does_not_contain: 不包含
+        starts_with: 開頭為
+        ends_with: 結尾為
+        matches_regex: 符合正規表示式
+        equal_to: 等於
+        is_equal_to: 等於
+        not_equal_to: 不等於
+        is_empty: 為空
+        is_not_empty: 不為空
+        greater_than: 大於
+        greater_or_equal_to: 大於或等於
+        less_than: 小於
+        less_than_or_equal_to: 小於或等於
   rule:
     conditions:
       condition_group:
@@ -109,3 +279,5 @@ zh-TW:
         any: 以下任一
         of_the_following_conditions: 條件
         add_condition: 新增條件
+      condition:
+        value_placeholder: 輸入一個值

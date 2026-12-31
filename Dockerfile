@@ -34,6 +34,13 @@ ENV RAILS_ENV="production" \
     BUNDLE_WITHOUT="development" \
     BUILD_COMMIT_SHA=${BUILD_COMMIT_SHA}
 
+# Install the Debian security updates released after the base image was built.
+# Keep this below BUILD_COMMIT_SHA: published builds reuse cached layers, and the
+# new commit SHA is what makes this one run again.
+RUN apt-get update -qq \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists /var/cache/apt/archives
+
 # Throw-away build stage to reduce size of final image
 FROM base AS build
 

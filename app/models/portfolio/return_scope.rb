@@ -222,6 +222,10 @@ class Portfolio::ReturnScope
   def trade_tracked? = kind == TRADE_TRACKED
   def valuation_tracked? = kind == VALUATION_TRACKED
 
+  # Whether any trade or external flow is on record, whatever the number of
+  # balance days: an account with a single day is #insufficient? either way.
+  def flows_recorded? = trades? || external_transactions?
+
   def supports_time_weighted_return?
     !insufficient?
   end
