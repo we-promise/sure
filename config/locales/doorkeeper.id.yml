@@ -19,6 +19,8 @@ id:
               not_match_configured: 'tidak cocok dengan yang dikonfigurasi di server.'
 
   doorkeeper:
+    scopes:
+      "mcp:read_write": "Membaca dan mengubah data keuangan Anda melalui MCP"
     applications:
       confirmations:
         destroy: 'Apakah Anda yakin?'

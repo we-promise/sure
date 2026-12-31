@@ -472,7 +472,7 @@ class Family::DataImporter
           assign_property_details(accountable, accountable_data) if accountable.is_a?(Property)
           assign_vehicle_details(accountable, accountable_data) if accountable.is_a?(Vehicle)
 
-          account = @family.accounts.build(accountable: accountable)
+          account = @family.accounts.build(accountable: accountable, owner: @import&.publisher)
         end
 
         account.assign_attributes(
@@ -497,6 +497,7 @@ class Family::DataImporter
         account.archived = data["archived"] if data["archived"].in?([ true, false ])
 
         account.save!
+        account.auto_share_with_family! if created && @family.share_all_by_default?
 
         # Set opening balance if we have a historical balance and the import
         # does not provide either an explicit opening-anchor valuation or an
@@ -1192,10 +1193,8 @@ class Family::DataImporter
           @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
-          transaction.taggings.destroy_all unless created
-          new_tag_ids.each do |tag_id|
-            transaction.taggings.create!(tag_id: tag_id)
-          end
+          # A new transaction has no tags to clear, so an empty list needs no lookup.
+          transaction.tag_ids = new_tag_ids unless created && new_tag_ids.empty?
 
           @created_entry_ids << entry.id if created
         end
@@ -1207,7 +1206,7 @@ class Family::DataImporter
     def mapped_tag_ids(old_tag_ids, record_type:)
       Array(old_tag_ids).map do |old_tag_id|
         mapped_id(:tags, old_tag_id, record_type: record_type)
-      end.compact.uniq
+      end.compact
     end
 
     def importable_split_rows(data)
@@ -1294,10 +1293,7 @@ class Family::DataImporter
         transaction.save! if import_exchange_rate(transaction, row[:rate_data], "Transaction")
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
-        tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
-        tag_ids.each do |tag_id|
-          transaction.taggings.create!(tag_id: tag_id)
-        end
+        transaction.tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
 
         map_source!(:transactions, row[:old_id], transaction) if row[:old_id].present?
         @created_entry_ids << child_entry.id
@@ -1435,7 +1431,7 @@ class Family::DataImporter
 
         entry.save!
         imported[old_id] = entry
-        import_lot_total_cost(entry, data["lot_total_cost"])
+        import_lot_total_cost(entry, data["lot_total_cost"], data["lot_total_cost_currency"])
         @created_entry_ids << entry.id if created
         increment_summary("Trade", created ? :created : :updated)
       end
@@ -1489,8 +1485,9 @@ class Family::DataImporter
     # The lot is rebuilt from its trade on the next sync, which keeps a cost
     # already on the row, so the user's cost is seeded on the row now. A file
     # without one clears a cost an earlier import of this trade set. A value
-    # the lot cannot hold drops the cost, not the trade.
-    def import_lot_total_cost(entry, raw)
+    # the lot cannot hold drops the cost, not the trade. A file from before the
+    # cost had a currency means the account's.
+    def import_lot_total_cost(entry, raw, raw_currency)
       trade = entry.trade
       # Only a buy's entry keys a lot (source_entry_id is the acquiring
       # trade's entry), so a sell never queries. A buy's lookup is per row
@@ -1507,7 +1504,14 @@ class Family::DataImporter
 
       lot ||= HoldingLot.new(account_id: entry.account_id, source_entry: entry, security: trade.security,
                              acquired_on: entry.date, qty: trade.qty, currency: entry.account.currency)
-      lot.manual_total_cost = total
+      currency = missing_import_value?(raw_currency) ? entry.account.currency : raw_currency
+      return invalid_record!("Trade", "lot_total_cost_currency", raw_currency) unless currency.is_a?(String) && Money::Currency.all.key?(currency.downcase)
+
+      # Currencies are compared as written: rates use the ISO spelling, and an
+      # account keeps the file's.
+      currency = currency.casecmp?(entry.account.currency) ? entry.account.currency : Money::Currency.new(currency).iso_code
+
+      lot.assign_attributes(manual_total_cost: total, manual_total_cost_currency: currency)
       invalid_record!("Trade", "lot_total_cost", raw) unless lot.save
     end
 

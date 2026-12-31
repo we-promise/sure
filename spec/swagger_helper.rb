@@ -290,7 +290,7 @@ RSpec.configure do |config|
               import_id: {
                 type: :string,
                 format: :uuid,
-                description: 'Import ID preserved for retry or inspection after upload succeeds but publish fails'
+                description: 'Import ID preserved for retry or inspection after upload succeeds but preparation or publish fails'
               }
             }
           },
@@ -993,7 +993,7 @@ RSpec.configure do |config|
               id: { type: :string, format: :uuid },
               amount: { type: :string },
               currency: { type: :string },
-              other_account: { '$ref' => '#/components/schemas/Account', nullable: true }
+              other_account: { anyOf: [ { '$ref' => '#/components/schemas/Account' }, { type: :object, nullable: true, enum: [ nil ] } ] }
             }
           },
           RecurringTransaction: {

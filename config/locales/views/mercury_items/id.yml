@@ -4,6 +4,8 @@ id:
     default_connection_name: Koneksi Mercury
     errors:
       unexpected_error: Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti.
+      ip_not_allowed: "Mercury tidak mengizinkan alamat IP server ini (%{ip}). Tambahkan ke daftar putih token API di dasbor Mercury."
+      malformed_token: "Mercury tidak mengenali token ini. Pastikan menyertakan awalan 'secret-token:'."
     api_error:
       title: Kesalahan Koneksi Mercury
       unable_to_connect: Tidak dapat terhubung ke Mercury

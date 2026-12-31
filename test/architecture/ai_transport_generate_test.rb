@@ -268,6 +268,22 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     assert_equal 1, schema.dig(:properties, :day, :minimum), "the generation's own schema keeps its limits"
   end
 
+  test "Anthropic keeps a field named like a schema keyword and still moves a numeric field's limits" do
+    requests = stub_json(MESSAGES_URL, [ 200, anthropic_answer({ type: "a", minimum: 1, day: 3 }) ])
+    endpoint = ai_endpoint(name: "anthropic", protocol: :anthropic, base_url: "https://anthropic.example.test")
+    schema = { type: "object",
+               properties: { type: { type: "string" }, minimum: { type: "integer" }, day: { type: "integer", minimum: 1, maximum: 31 } },
+               required: %w[type minimum day], additionalProperties: false }
+
+    generate(json_mode: :auto, endpoint_value: endpoint, schema:)
+
+    properties = requests.first.dig("output_config", "format", "schema", "properties")
+    assert_equal %w[type minimum day], properties.keys
+    assert_equal({ "type" => "string" }, properties["type"])
+    assert_equal({ "type" => "integer" }, properties["minimum"])
+    assert_equal({ "type" => "integer", "description" => "minimum 1, maximum 31" }, properties["day"])
+  end
+
   test "Anthropic gets a nullable enum as anyOf its values and null, which it accepts" do
     requests = stub_json(MESSAGES_URL, [ 200, anthropic_answer({ frequency: nil, weekday: 2 }) ])
     endpoint = ai_endpoint(name: "anthropic", protocol: :anthropic, base_url: "https://anthropic.example.test")

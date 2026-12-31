@@ -384,7 +384,7 @@ components:
           type: string
           format: uuid
           description: Import ID preserved for retry or inspection after upload succeeds
-            but publish fails
+            but preparation or publish fails
     MfaRequiredResponse:
       type: object
       required:
@@ -1790,8 +1790,12 @@ components:
         currency:
           type: string
         other_account:
-          "$ref": "#/components/schemas/Account"
-          nullable: true
+          anyOf:
+          - "$ref": "#/components/schemas/Account"
+          - type: object
+            nullable: true
+            enum:
+            -
     RecurringTransaction:
       type: object
       required:
@@ -4188,6 +4192,7 @@ components:
           - import_source_mappings
           - import_rows
           - import_mappings
+          - import_profiles
           - accounts
           - account_shares
           - account_providers
@@ -4238,6 +4243,9 @@ components:
               type: integer
               minimum: 0
             import_mappings:
+              type: integer
+              minimum: 0
+            import_profiles:
               type: integer
               minimum: 0
             accounts:
@@ -5615,8 +5623,9 @@ paths:
                         type: string
                 - "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: 'registration refused: the instance is closed to new registrations,
-            or an invite code is required or invalid'
+          description: 'registration refused: local account creation is disabled (SSO-only),
+            the instance is closed to new registrations, or an invite code is required
+            or invalid'
           content:
             application/json:
               schema:
@@ -8545,7 +8554,7 @@ paths:
                 - "$ref": "#/components/schemas/ErrorResponse"
                 - "$ref": "#/components/schemas/ErrorResponseWithImportId"
         '500':
-          description: import uploaded but publish enqueue failed
+          description: import uploaded but preparation or publish enqueue failed
           content:
             application/json:
               schema:
@@ -9243,7 +9252,10 @@ paths:
           - sure_cli
           - flutter_android
           - flutter_ios
+          - flutter_web
+          - flutter_desktop
           - swift_mobile
+          - kotlin_mobile
           - other
           - unknown
       tags:
@@ -11686,7 +11698,9 @@ paths:
                         type: string
                         format: uuid
                       description: Array of tag IDs to assign. Omit to preserve existing
-                        tags; use [] to clear all tags.
+                        tags; use [] to clear all tags. Setting tags, or clearing
+                        existing ones, locks them so rules leave them alone; [] on
+                        a transaction without tags does not.
                     user_modified:
                       anyOf:
                       - type: boolean

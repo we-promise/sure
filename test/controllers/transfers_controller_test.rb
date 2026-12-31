@@ -1288,6 +1288,15 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "show offers a subcategory with its parent" do
+    transfer = create_confirmed_transfer(to: accounts(:investment))
+
+    get transfer_url(transfer)
+
+    assert_response :success
+    assert_select "[role='option'][data-value='#{categories(:subcategory).id}'] [data-full-name]", text: "Food & Drink > Restaurants"
+  end
+
   test "show names each side's transaction beside its amount" do
     transfer = transfers(:one)
     transfer.outflow_transaction.entry.update!(name: "Card bill sent from checking")

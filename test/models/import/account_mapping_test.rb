@@ -20,4 +20,15 @@ class Import::AccountMappingTest < ActiveSupport::TestCase
 
     assert_includes @mapping.selectable_values, [ @account.name, @account.id ]
   end
+
+  test "selectable_values treats archived accounts the same for a signed-in user" do
+    Current.session = users(:family_admin).sessions.create!
+    assert_includes @mapping.selectable_values, [ @account.name, @account.id ]
+
+    @account.update!(archived: true)
+    assert_not_includes @mapping.selectable_values, [ @account.name, @account.id ]
+
+    @mapping.mappable = @account
+    assert_includes @mapping.selectable_values, [ @account.name, @account.id ]
+  end
 end

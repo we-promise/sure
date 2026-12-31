@@ -5,6 +5,7 @@ class UserTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
   uses_transaction :test_first_user_role_lock_makes_concurrent_family_creators_deterministic,
+    :test_concurrent_MFA_password_confirmations_share_one_limit,
     :"test_verify_otp?_claim_otp_time_step!_lets_only_one_of_two_racing_connections_claim_a_step"
 
   def setup
@@ -14,6 +15,138 @@ class UserTest < ActiveSupport::TestCase
   def teardown
     clear_enqueued_jobs
     clear_performed_jobs
+  end
+
+  test "skipping onboarding saves the country, its currency and the page's language, and nothing about AI" do
+    user = User.create!(family: Family.create!, email: "new@example.com", password: "Password1!", role: :admin)
+
+    assert_no_changes -> { user.reload.slice(:ai_enabled, :preferences, :first_name) } do
+      I18n.with_locale(:de) { user.skip_onboarding!(country: "AU") }
+    end
+
+    assert_equal [ "AU", "AUD", "de" ], user.family.reload.values_at(:country, :currency, :locale)
+    assert user.onboarded? && user.set_onboarding_preferences_at && user.set_onboarding_goals_at
+  end
+
+  test "skipping onboarding with an unknown country keeps the stored one and uses its currency" do
+    [ nil, "", "XX", "au" ].each_with_index do |country, i|
+      user = User.create!(family: Family.create!(country: "CA"), email: "new-#{i}@example.com", password: "Password1!", role: :admin)
+      user.skip_onboarding!(country: country)
+
+      assert_equal %w[CA CAD], user.family.reload.values_at(:country, :currency)
+    end
+  end
+
+  test "skipping onboarding sets the country's date format, unless one was already chosen" do
+    new_user = ->(**attributes) { User.create!(family: Family.create!(date_format: "%m-%d-%Y"), email: "skip-#{SecureRandom.hex(4)}@example.com", password: user_password_test, role: :admin, **attributes) }
+
+    fresh, chosen = new_user.call, new_user.call(set_onboarding_preferences_at: 1.day.ago)
+    [ fresh, chosen ].each { |user| user.skip_onboarding!(country: "AU") }
+
+    assert_equal "%d/%m/%Y", fresh.family.reload.date_format
+    assert_equal "%m-%d-%Y", chosen.family.reload.date_format
+  end
+
+  test "skipping onboarding does not blank a saved name or accept an unknown kind of family" do
+    family = Family.create!(name: "Example", moniker: "Group")
+    user = User.create!(family: family, email: "new@example.com", password: "Password1!", role: :admin, first_name: "Ana", last_name: "Silva")
+
+    user.skip_onboarding!(country: "AU", family_name: " ", moniker: "Made up", first_name: "", last_name: nil)
+
+    assert_equal %w[Example Group], family.reload.values_at(:name, :moniker)
+    assert_equal %w[Ana Silva], user.reload.values_at(:first_name, :last_name)
+  end
+
+  test "skipping onboarding lets only an admin choose the kind of family" do
+    { member: "Family", admin: "Group" }.each do |role, moniker|
+      user = User.create!(family: Family.create!(country: "US"), email: "#{role}@example.com", password: "Password1!", role: role)
+
+      user.skip_onboarding!(country: "AU", family_name: "Chess Club", moniker: "Group")
+
+      assert_equal [ "AU", "Chess Club", moniker ], user.family.reload.values_at(:country, :name, :moniker)
+    end
+  end
+
+  test "skipping onboarding keeps a currency already chosen on the preferences step" do
+    family = Family.create!(country: "US", currency: "NZD", locale: "fr")
+    chosen_at = 1.hour.ago.floor
+    user = User.create!(family: family, email: "new@example.com", password: "Password1!", role: :admin, set_onboarding_preferences_at: chosen_at)
+
+    user.skip_onboarding!(country: "AU")
+
+    assert_equal %w[AU NZD fr], family.reload.values_at(:country, :currency, :locale)
+    assert user.reload.onboarded?
+    assert_equal chosen_at, user.set_onboarding_preferences_at
+  end
+
+  test "skipping onboarding keeps a currency saved in another tab after this user was loaded" do
+    family = Family.create!(country: "US", currency: "USD", locale: "en")
+    user = family.users.create!(email: "two-tabs@example.com", password: user_password_test)
+    assert_nil user.set_onboarding_preferences_at
+    assert_equal "USD", user.family.currency
+
+    User.find(user.id).update!(set_onboarding_preferences_at: Time.current, family_attributes: { currency: "NZD", locale: "fr" })
+    user.skip_onboarding!(country: "AU")
+
+    assert_equal %w[AU NZD fr], family.reload.values_at(:country, :currency, :locale)
+  end
+
+  test "skipping onboarding changes nothing once setup was finished in another tab" do
+    family = Family.create!(country: "US", currency: "USD", locale: "en")
+    user = family.users.create!(email: "two-tabs@example.com", password: user_password_test)
+    assert_not user.onboarded?
+
+    User.find(user.id).update!(onboarded_at: 1.minute.ago, family_attributes: { country: "NZ", name: "Smith" })
+
+    assert_no_changes -> { [ User.find(user.id).attributes, Family.find(family.id).attributes ] } do
+      assert_not user.skip_onboarding!(country: "AU", family_name: "Old name")
+    end
+  end
+
+  test "skipping onboarding changes nothing once the user was moved to another family" do
+    old, new = Array.new(2) { Family.create!(country: "US", currency: "USD", locale: "en") }
+    user = old.users.create!(email: "moved@example.com", password: user_password_test)
+    assert_equal old, user.family
+
+    User.find(user.id).update!(family: new)
+
+    assert_no_changes -> { [ User.find(user.id).attributes, old.reload.attributes, new.reload.attributes ] } do
+      assert_not user.skip_onboarding!(country: "AU")
+    end
+  end
+
+  test "skipping onboarding locks the family first, without holding up an account being added" do
+    family = Family.create!(country: "US", currency: "USD", locale: "en")
+    user = family.users.create!(email: "locks@example.com", password: user_password_test)
+
+    locks = capture_sql_queries { user.skip_onboarding!(country: "AU") }.grep(/FOR (NO KEY )?UPDATE/)
+
+    assert_match(/FROM "families".*FOR NO KEY UPDATE/, locks.first)
+    assert_match(/FROM "users".*FOR UPDATE/, locks.second)
+  end
+
+  test "skipping onboarding leaves a family with someone else in it alone" do
+    %i[member admin].each do |role|
+      user = User.create!(family: @user.family, email: "joined-#{role}@example.com", password: "Password1!", role: role)
+
+      assert_no_changes -> { @user.family.reload.attributes.except("updated_at") } do
+        user.skip_onboarding!(country: "AU", family_name: "Mine", moniker: "Group", first_name: "Ana")
+      end
+      assert_equal "Ana", user.reload.first_name
+      assert user.reload.onboarded?
+    end
+  end
+
+  # A sign-up in the mobile app never sees the setup screens.
+  test "skipping onboarding keeps the currency of a family that already has accounts" do
+    family = Family.create!
+    user = User.create!(family: family, email: "new@example.com", password: "Password1!", role: :admin)
+    family.accounts.create!(name: "Checking", balance: 100, currency: "USD", accountable: Depository.new, owner: user)
+
+    user.skip_onboarding!(country: "AU")
+
+    assert_equal %w[AU USD en], family.reload.values_at(:country, :currency, :locale)
+    assert user.reload.onboarded?
   end
 
   test "onboarding answers keep only known tools and make nothing yet exclusive" do
@@ -194,6 +327,20 @@ class UserTest < ActiveSupport::TestCase
     assert_nil User.authenticate_by_email(email: ciphertext, password: user_password_test)
   end
 
+  test "ambiguous email lookups do not select either family" do
+    skip "Encryption not configured" unless User.encryption_ready?
+
+    email = store_legacy_plaintext_email(users(:empty), @user.email)
+    assert_nil User.find_by_email_with_legacy_fallback(" #{email.upcase} ")
+    assert_nil User.authenticate_by_email(email: email, password: user_password_test)
+  end
+
+  test "changing an email cannot claim another family's legacy address" do
+    email = store_legacy_plaintext_email(users(:empty))
+    assert_not @user.update(email: " #{email.upcase} ")
+    assert @user.errors.of_kind?(:email, :taken)
+  end
+
   test "email uniqueness covers legacy plaintext email rows" do
     email = store_legacy_plaintext_email(@user)
 
@@ -346,6 +493,53 @@ class UserTest < ActiveSupport::TestCase
   end
 
   # MFA Tests
+  test "concurrent MFA password confirmations share one limit" do
+    user = users(:family_member)
+    failures = SecurityAuditLog.for_user(user).by_event("mfa_password_failed")
+    assert_empty failures
+    latch = Concurrent::CountDownLatch.new(User::MFA_PASSWORD_ATTEMPTS)
+    workers = User::MFA_PASSWORD_ATTEMPTS.times.map do
+      instance = User.find(user.id)
+      Thread.new do
+        # Wait before checking out a connection so the barrier also works
+        # with a pool smaller than the number of submissions.
+        latch.count_down
+        raise "MFA workers did not start" unless latch.wait(10)
+        User.connection_pool.with_connection do
+          instance.confirm_mfa_password("wrong", request: ActionDispatch::TestRequest.create, actor: instance)
+        end
+      end
+    end
+
+    assert_equal User::MFA_PASSWORD_ATTEMPTS, workers.map(&:value).count(:invalid)
+    assert_equal User::MFA_PASSWORD_ATTEMPTS, failures.reload.size
+    travel 2.minutes
+    user.expects(:authenticate).never
+    assert_instance_of User::MfaPasswordWindow, user.confirm_mfa_password(user_password_test, request: ActionDispatch::TestRequest.create, actor: user)
+  ensure
+    workers&.each(&:join)
+    failures.delete_all if workers
+  end
+
+  test "MFA failures expire individually and a correct password clears the remaining failures" do
+    freeze_time
+    request = ActionDispatch::TestRequest.create
+    assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user)
+    travel 10.minutes
+    9.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
+    limit = @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    assert_equal 300, limit.retry_after
+
+    travel 5.minutes
+    assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user)
+    limit = @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    assert_equal 600, limit.retry_after
+
+    travel 10.minutes
+    assert_equal :accepted, @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    10.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
+  end
+
   test "setup_mfa! generates required fields" do
     user = users(:family_member)
     user.setup_mfa!

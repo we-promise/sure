@@ -1,6 +1,33 @@
 require "test_helper"
 
 class LocalizeTest < ActionDispatch::IntegrationTest
+  test "skips disabled languages in the URL and browser preferences" do
+    InterfaceLocales.stubs(:available).returns(%i[en es])
+    sign_in users(:family_admin)
+
+    get preferences_onboarding_url(locale: "fr"), headers: { "Accept-Language" => "fr,es;q=0.8" }
+
+    assert_response :success
+    assert_equal "es", users(:family_admin).reload.locale
+    assert_select "select#user_family_attributes_locale option[value=fr]", count: 0
+    assert_select "select#user_family_attributes_locale option[value=es]"
+  end
+
+  test "falls back without overwriting a saved language that is now disabled" do
+    user = users(:family_admin)
+    user.update_column(:locale, "fr")
+    user.family.update_column(:locale, "fr")
+    InterfaceLocales.stubs(:available).returns(%i[en])
+    sign_in user
+
+    get preferences_onboarding_url
+
+    assert_response :success
+    assert_select "h1", text: /Configure your preferences/i
+    assert_equal "fr", user.reload.locale
+    assert_equal "fr", user.family.locale
+  end
+
   test "uses Accept-Language top locale on login when supported" do
     get new_session_url, headers: { "Accept-Language" => "fr-CA,fr;q=0.9" }
     assert_response :success

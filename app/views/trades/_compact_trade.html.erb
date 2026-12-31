@@ -1,5 +1,6 @@
 <%# locals: (entry:, balance_trend: nil, view_ctx: "account", is_filtered: false, in_split_group: false, running_balance: nil, hide_balance: false, flat: false) %>
 <% trade = entry.entryable %>
+<% trade_display = Trade::Display.new(entry) %>
 <% show_date = flat %>
 <% show_balance = flat && view_ctx == "account" && !hide_balance %>
 <% show_notes = Current.user.transactions_show_notes? %>
@@ -27,10 +28,11 @@
       <% row.with_primary do %>
         <div class="min-w-0 flex-1">
           <div class="truncate">
-            <%= link_to entry.name,
+            <%= link_to trade_display.display_name,
                         entry_path(entry, drawer_params),
                         data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
-                        class: "hover:underline truncate" %>
+                        class: "hover:underline truncate",
+                        title: trade_display.display_name %>
           </div>
           <div class="text-secondary text-xs font-normal truncate">
             <span class="@3xl/compact-table:hidden"><%= format_date(entry.date) %></span>

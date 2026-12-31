@@ -44,9 +44,12 @@ module AccountableResource
       # A new account has no sales to restate, so it starts on the default method.
       @account = Current.family.accounts.create_and_sync(
         account_params.except(:return_to, :opening_balance_date, :cost_basis_method).merge(owner: Current.user, logo_chosen: logo_chosen?),
-        opening_balance_date: opening_balance_date
+        opening_balance_date: opening_balance_date,
+        skip_initial_sync: true
       )
-      @account.lock_saved_attributes!
+      # `sync_later` reloads the account it is called on, which would drop an
+      # uploaded logo: the file is only stored once this transaction commits.
+      Account.find(@account.id).sync_later
     end
     apply_logo_choice
 
@@ -64,11 +67,10 @@ module AccountableResource
     # with the error and what they typed, not as the generic 422 page. The
     # transaction above has already rolled back. The record on the exception is
     # usually the unsaved account with its nested accountable still attached --
-    # but the opening valuation's `entries.create!` or `lock_saved_attributes!`
-    # can raise too, and then it is an Entry or the accountable, neither of
-    # which the form can render. Recover the account through it, or rebuild
-    # it from what was submitted so the form comes back filled in rather
-    # than blank.
+    # but the opening valuation's `entries.create!` can raise too, and then it
+    # is an Entry, which the form cannot render. Recover the account through
+    # it, or rebuild it from what was submitted so the form comes back filled
+    # in rather than blank.
     @account = if e.record.is_a?(Account)
       e.record
     else
