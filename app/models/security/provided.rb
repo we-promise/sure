@@ -62,6 +62,10 @@ module Security::Provided
     # still allowing recovery after a transient outage or a later data change.
     NEGATIVE_CACHE_TTL = 7.days
 
+    # An identifier mismatch may clear on the provider's own cache expiry, so
+    # retry it sooner than a confirmed empty answer without asking on every sync.
+    MISMATCH_RETRY = 12.hours
+
     # Maximum number of results returned to the combobox dropdown
     MAX_SEARCH_RESULTS = 30
 
@@ -536,11 +540,11 @@ module Security::Provided
 
         # Stamp a successful details fetch so a provider that returned nothing
         # useful (e.g. MFAPI with no website/logo for a fund-scheme lettermark)
-        # is not asked again on every sync. Failed responses and identifier
-        # mismatches are not stamped, so a provider whose cache still points at
-        # another instrument is retried sooner than the seven-day empty TTL.
-        if (needs_details || clear_cache) && !metadata_mismatch
-          update_columns(details_fetched_at: Time.current, details_fetched_from: provider_key)
+        # is not asked again on every sync. An identifier mismatch is stamped
+        # earlier so it retries after a shorter interval instead of every sync.
+        if needs_details || clear_cache
+          tried_at = metadata_mismatch ? (NEGATIVE_CACHE_TTL - MISMATCH_RETRY).ago : Time.current
+          update_columns(details_fetched_at: tried_at, details_fetched_from: provider_key)
         end
       else
         Rails.logger.warn("Failed to fetch security info for #{ticker} from #{provider.class.name}: #{response.error.message}")
@@ -622,7 +626,10 @@ module Security::Provided
     # Asked the provider and got nothing useful — stamp to avoid repeating on
     # every sync. A rejected identifier is not a confirmed empty result, so it
     # is retried sooner rather than cached for the full negative TTL.
-    update_columns(brand_logo_fetched_at: Time.current, brand_logo_fetched_from: attempt_key) unless failed || mismatched
+    unless failed
+      tried_at = mismatched ? (NEGATIVE_CACHE_TTL - MISMATCH_RETRY).ago : Time.current
+      update_columns(brand_logo_fetched_at: tried_at, brand_logo_fetched_from: attempt_key)
+    end
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",

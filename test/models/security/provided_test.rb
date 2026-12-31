@@ -921,7 +921,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     security.import_provider_details
     assert_nil security.reload.website_url
     assert_equal logo, security.logo_url
-    assert_nil security.details_fetched_at
+    assert security.details_fetched_at.present?
 
     travel 1.day do
       security.import_provider_details
@@ -954,7 +954,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
     security.import_brand_logo
     assert_equal logo, security.reload.logo_url
-    assert_nil security.brand_logo_fetched_at
+    assert security.brand_logo_fetched_at.present?
 
     travel 1.day do
       security.import_brand_logo
