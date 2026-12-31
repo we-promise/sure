@@ -274,21 +274,21 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_equal [ 1, 1, "ACME" ], [ result.imported, result.errors.size, grant("RS1").ticker ]
   end
 
-  test "a strike with another currency's sign than the stock's is reported" do
+  test "a strike with a currency sign is reported, whether or not the stock has a price" do
     header = "grant_id,ticker,grant_type,strike_price,vest_date,units\n"
-    # The stock's currency isn't known yet, so the account's is expected.
-    assert_match "\"€20\" isn't in USD", import(header + "OP1,ACME,option,€20,2026-03-15,60\n").errors.sole
-    assert_empty @account.equity_grants.reload
-    [ "$20", "￥20", "20" ].each { |strike| assert_empty import(header + "OP1,ACME,option,#{strike},2026-03-15,60\n").errors, strike }
+    signed = [ "$20", "€20", "20€", "￥20" ]
 
+    signed.each { |strike| assert_match "Couldn't use the strike price \"#{strike}\"", import(header + "OP1,ACME,option,#{strike},2026-03-15,60\n").errors.sole }
+    assert_empty @account.equity_grants.reload
+
+    2.times { assert_empty import(header + "OP1,ACME,option,20,2026-03-15,60\n").errors }
     listing = Security.create!(ticker: "ACME", exchange_operating_mic: "XETR")
     listing.prices.create!(date: Date.current, price: 30, currency: "EUR")
     grant("OP1").update!(security: listing)
 
-    assert_match "\"$25\" isn't in EUR", import(header + "OP1,ACME,option,$25,2026-03-15,60\n").errors.sole
-    assert_equal 20, grant("OP1").strike_price
-    assert_empty import(header + "OP1,ACME,option,€25,2026-03-15,60\n").errors
-    assert_equal 25, grant("OP1").strike_price
+    signed.each { |strike| assert_equal 0, import(header + "OP1,ACME,option,#{strike},2026-03-15,60\n").imported, strike }
+    assert_empty import(header + "OP1,ACME,option,20,2026-03-15,60\n").errors
+    assert_equal [ 20, Money.new(10, "EUR") ], [ grant("OP1").strike_price, grant("OP1").unit_value ]
   end
 
   test "a row with nothing vesting changes nothing on its ID's saved grant" do

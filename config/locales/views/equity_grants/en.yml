@@ -27,7 +27,7 @@ en:
       row_error: "Row %{row}: %{message}"
       saved_grant_differs: This row's ticker, type or grant date isn't the one its saved grant has. Edit the saved grant if the file is right.
       saved_without_id: A saved grant without an ID has this ticker and grant date. Give the saved grant this ID if it's the same one, or its own ID if it isn't.
-      strike_currency_differs: "\"%{value}\" isn't in %{currency}, the currency expected for this stock. If the stock trades in the strike's currency, leave the sign out."
+      strike_with_sign: "Couldn't use the strike price \"%{value}\". Leave the currency sign out, and give the price in the currency the stock trades in."
       ticker_missing: A ticker is required (in the file or the ticker field).
       too_many_cells: This row has more cells than the header. Put a number with commas in quotes, or leave the commas out.
       too_many_rows: "The CSV has more than %{max} rows."
@@ -122,7 +122,7 @@ en:
         other: "%{count} rows without a vest were skipped."
     new:
       file: CSV file
-      hint: "One row per vest, each with its grant's ID. Columns: grant_id, ticker, grant_date, total_units, vest_date, units. Optional: grant_type (rsu or option), strike_price, units_withheld, net_proceeds. Dates as YYYY-MM-DD. Importing a corrected file updates the same vests, and an empty cell leaves what is there."
+      hint: "One row per vest, each with its grant's ID. Columns: grant_id, ticker, grant_date, total_units, vest_date, units. Optional: grant_type (rsu or option), strike_price (no currency sign), units_withheld, net_proceeds. Dates as YYYY-MM-DD. Importing a corrected file updates the same vests, and an empty cell leaves what is there."
       submit: Import CSV
       template: Download a template
       ticker: Ticker for rows without one

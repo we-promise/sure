@@ -112,8 +112,6 @@ class EquityGrant::CsvImport
       HEADERS.each do |name, headers|
         text = headers.lazy.map { |header| row[header].to_s.strip }.find(&:present?)
         result.values[name] = read_cell(name, text) if text
-        # The currency the stock trades in is the grant's to say.
-        result.values[:strike_text] = text if name == :strike_price
       rescue Error => e
         result.error ||= e
         result.unclear ||= IDENTITY.include?(name)
@@ -134,7 +132,10 @@ class EquityGrant::CsvImport
     end
 
     def read_cell(name, text)
-      check_currency(text, Money::Currency.new(account.currency), :currency_differs) if name == :net_proceeds
+      check_currency(text) if name == :net_proceeds
+      # A strike is in the currency the stock trades in, which isn't known until it
+      # has a price, so a sign can't be checked.
+      raise Error, t(:strike_with_sign, value: text.truncate(40)) if name == :strike_price && text.match?(/\p{Sc}/)
       return read_date(text) if DATES.include?(name)
       return read_number(text) if NUMBERS.include?(name)
 
@@ -160,7 +161,6 @@ class EquityGrant::CsvImport
     def import_vest(values)
       id = values[:grant_identifier] or raise Error, t(:grant_id_missing)
       grant = @new_grants.key?(id) ? new_grant(id) : saved_grant(id, values)
-      check_currency(values[:strike_text], strike_currency(grant), :strike_currency_differs) if values[:strike_text]
       grant.update!(values.slice(:total_units, :strike_price))
 
       vest = grant.vests.find_or_initialize_by(vest_date: values[:vest_date])
@@ -200,11 +200,6 @@ class EquityGrant::CsvImport
       identity[:grant_date].present? && EquityGrant.exists?(account: account, grant_identifier: nil, **identity)
     end
 
-    # The stock's own, once a price says it, and the account's until then.
-    def strike_currency(grant)
-      grant.latest_price&.currency || Money::Currency.new(account.currency)
-    end
-
     def read_date(text)
       formats = text.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? [ "%Y-%m-%d" ] : [ account.family.date_format, *FALLBACK_DATE_FORMATS ].compact
       # strptime ignores what follows the date, and _strptime names it.
@@ -213,16 +208,16 @@ class EquityGrant::CsvImport
       date if date && date.year.between?(1900, 9999) or raise Error, t(:date_unreadable, value: text.truncate(40))
     end
 
-    # Proceeds are saved in the account's currency and a strike in the one the
-    # stock trades in, so another's sign is reported. One that no currency here
-    # uses, such as "￥", is let through, and several are left to read_number,
-    # which can't read them.
-    def check_currency(text, currency, message)
+    # Proceeds are saved in the account's currency, so another's sign is reported.
+    # One that no currency here uses, such as "￥", is let through, and several are
+    # left to read_number, which can't read them.
+    def check_currency(text)
       sign, *more = text.scan(/\p{Sc}/)
+      currency = Money::Currency.new(account.currency)
       return if sign.nil? || more.any? || currency.symbol.include?(sign)
       return if Money::Currency.all_instances.none? { |other| other.symbol.include?(sign) }
 
-      raise Error, t(message, value: text.truncate(40), currency: currency.iso_code)
+      raise Error, t(:currency_differs, value: text.truncate(40), currency: currency.iso_code)
     end
 
     # Reads "$1,234.56", "1.234,56", "12,5", "(300.00)" and "-300". Anything
