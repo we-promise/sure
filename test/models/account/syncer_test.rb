@@ -40,6 +40,60 @@ class Account::SyncerTest < ActiveSupport::TestCase
     sync.perform
   end
 
+  test "post-sync leaves transfer matching to the family sync it runs in" do
+    account = accounts(:depository)
+    family_sync = account.family.syncs.create!(status: "syncing")
+    sync = account.syncs.create!(parent: family_sync)
+
+    account.family.expects(:auto_match_transfers!).never
+
+    account.perform_post_sync(sync)
+  end
+
+  test "post-sync leaves transfer matching to a family sync that reached it through a connection" do
+    account = accounts(:connected)
+    family_sync = account.family.syncs.create!(status: "syncing")
+    connection_sync = plaid_items(:one).syncs.create!(parent: family_sync, status: "syncing")
+    sync = account.syncs.create!(parent: connection_sync)
+
+    account.family.expects(:auto_match_transfers!).never
+
+    account.perform_post_sync(sync)
+  end
+
+  test "post-sync matches transfers in a connection sync outside a family sync" do
+    account = accounts(:connected)
+    connection_sync = plaid_items(:one).syncs.create!(status: "syncing")
+    sync = account.syncs.create!(parent: connection_sync)
+
+    account.family.expects(:auto_match_transfers!).with(account: account, on_or_after: nil).once
+
+    account.perform_post_sync(sync)
+  end
+
+  test "post-sync matches transfers when the family sync was cancelled" do
+    account = accounts(:depository)
+    family_sync = account.family.syncs.create!(status: "syncing", cancel_requested_at: Time.current)
+    sync = account.syncs.create!(parent: family_sync)
+
+    account.family.expects(:auto_match_transfers!).with(account: account, on_or_after: nil).once
+
+    account.perform_post_sync(sync)
+  end
+
+  test "post-sync matches transfers when the family sync has already ended" do
+    account = accounts(:depository)
+
+    %w[completed failed stale].each do |status|
+      family_sync = account.family.syncs.create!(status: status)
+      sync = account.syncs.create!(parent: family_sync)
+
+      account.family.expects(:auto_match_transfers!).with(account: account, on_or_after: nil).once
+
+      account.perform_post_sync(sync)
+    end
+  end
+
   test "a cost basis method changed while the sync ran starts another sync once it completes" do
     account = accounts(:investment)
     sync = account.syncs.create!

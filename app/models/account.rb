@@ -1148,7 +1148,9 @@ class Account < ApplicationRecord
     end
 
     def owner_belongs_to_family
-      owner_user = User.lock.find_by(id: owner_id)
+      # Holds off a family change, but not another transaction sharing an account
+      # with this user, which could be waiting on the same lock the other way round.
+      owner_user = User.lock("FOR NO KEY UPDATE").find_by(id: owner_id)
       return if owner_user&.family_id == family_id
 
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_230000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2524,7 +2524,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_230000) do
     t.index ["family_id", "name"], name: "index_rule_groups_on_family_id_and_name", unique: true
   end
 
+  create_table "rule_run_modifications", primary_key: ["rule_run_id", "transaction_id"], force: :cascade do |t|
+    t.uuid "rule_run_id", null: false
+    t.uuid "transaction_id", null: false
+  end
+
   create_table "rule_runs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.boolean "ai_changed", default: false, null: false
     t.datetime "created_at", null: false
     t.text "error_message"
     t.datetime "executed_at", null: false
@@ -3599,6 +3605,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_230000) do
   add_foreign_key "rule_conditions", "rule_conditions", column: "parent_id"
   add_foreign_key "rule_conditions", "rules"
   add_foreign_key "rule_groups", "families"
+  add_foreign_key "rule_run_modifications", "rule_runs", on_delete: :cascade
   add_foreign_key "rule_runs", "rules"
   add_foreign_key "rules", "families"
   add_foreign_key "rules", "rule_groups", on_delete: :nullify

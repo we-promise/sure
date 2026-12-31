@@ -179,6 +179,11 @@ class EquityGrant < ApplicationRecord
     # The resolver falls back to the closest listing it finds, which would value
     # the grant as another company's shares.
     def exact_security_for(ticker, last_try:)
+      # With no provider to ask, a ticker that isn't stored isn't known to be
+      # wrong. The resolver would store it as offline, and it would never be
+      # looked up again. Left without one, the nightly import asks again.
+      return if Security.providers.empty? && !Security.exists?(ticker: ticker)
+
       home = home_listing_for(ticker, last_try:)
       resolver = Security::Resolver.new(ticker, exchange_operating_mic: home&.exchange_operating_mic, country_code: home&.country_code&.upcase)
       match = resolver.resolve

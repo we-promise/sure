@@ -1048,6 +1048,24 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_operator rule_queries.size, :<=, 1
   end
 
+  # The suggested strip labels each row's frequency from its recurrence rules.
+  test "the overview loads suggested series rules without a query per suggestion" do
+    count_rule_queries = lambda do
+      queries = 0
+      callback = ->(*, payload) { queries += 1 if payload[:sql].include?('FROM "recurrence_rules"') }
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { get bills_url }
+      assert_response :success
+      queries
+    end
+
+    create_suggested(name: "Suggested sub 0", account: accounts(:depository))
+    baseline = count_rule_queries.call
+
+    3.times { |i| create_suggested(name: "Suggested sub #{i + 1}", account: accounts(:depository)) }
+
+    assert_equal baseline, count_rule_queries.call
+  end
+
   # A removed detected bill stays as an ended tombstone so detection does not
   # recreate it. It is not a current bill, so the default list hides it and the
   # Dismissed filter is the way to find it.
