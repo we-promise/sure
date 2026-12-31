@@ -1,6 +1,8 @@
 class Assistant::Function::SkipBillOccurrence < Assistant::Function
   include Assistant::Function::BillsSupport
 
+  annotate :destructive, idempotent: true
+
   class << self
     def name
       "skip_bill_occurrence"
