@@ -4,12 +4,10 @@ class SimplefinEntry::Processor
   include CurrencyNormalizable
   # simplefin_transaction is the raw hash fetched from SimpleFin API and converted to JSONB
   # @param import_adapter [Account::ProviderImportAdapter, nil] Optional shared adapter for accumulating skipped entries
-  # @param allow_heuristic_matching [Boolean] See Account::ProviderImportAdapter#import_transaction
-  def initialize(simplefin_transaction, simplefin_account:, import_adapter: nil, allow_heuristic_matching: true)
+  def initialize(simplefin_transaction, simplefin_account:, import_adapter: nil)
     @simplefin_transaction = simplefin_transaction
     @simplefin_account = simplefin_account
     @shared_import_adapter = import_adapter
-    @allow_heuristic_matching = allow_heuristic_matching
   end
 
   # Pending detection: explicit flag OR inferred from posted=0 (epoch) + transacted_at.
@@ -44,8 +42,7 @@ class SimplefinEntry::Processor
       source: "simplefin",
       merchant: merchant,
       notes: notes,
-      extra: extra_metadata,
-      allow_heuristic_matching: @allow_heuristic_matching
+      extra: extra_metadata
     )
   end
 

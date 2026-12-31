@@ -66,6 +66,19 @@ class SimplefinAccount::Transactions::ProcessorSettledPendingTest < ActiveSuppor
     end
   end
 
+  test "a pending charge that books under its own id takes the entry the user typed in for it" do
+    sync(row("pending", pending: true))
+    sync(row("other"), row("pending", pending: true))
+    typed = @account.entries.create!(name: "Typed in", date: 2.days.ago.to_date, amount: 50, currency: "USD", entryable: Transaction.new)
+
+    2.times do
+      sync(row("other"), row("pending"))
+      assert_equal [ "simplefin_other", "simplefin_pending" ], charges
+      assert_equal "simplefin_pending", typed.reload.external_id
+      assert_equal 2, Entry.where(account: @account).count
+    end
+  end
+
   private
     def row(id, pending: false, amount: "-50.00", payee: "Store", days_ago: 2)
       day = days_ago.days.ago.beginning_of_day.to_i

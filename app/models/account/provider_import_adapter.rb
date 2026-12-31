@@ -1,28 +1,17 @@
 class Account::ProviderImportAdapter
   SCHEDULED_MATCH_WINDOW_DAYS = 7
 
+  # Providers that can book a charge under a new id and still list its pending row.
+  # The others keep the id (Mercury, Up) or link the two (Plaid), so a row that is
+  # still pending there is a charge of its own.
+  NEW_ID_ON_BOOKING_SOURCES = %w[akahu enable_banking lunchflow monobank redbark simplefin].freeze
+
   attr_reader :account, :skipped_entries
 
   # @param account [Account] the account every import through this adapter lands on
   def initialize(account)
     @account = account
     @skipped_entries = []
-  end
-
-  # External ids of pending rows that already became a booked entry under another id,
-  # matched by import_transaction or merged by the user. A stored payload can keep
-  # such a row, and importing it again would count the transaction twice.
-  # @return [Set<String>]
-  def settled_pending_external_ids
-    transactions = Transaction.joins(:entry).where(entries: { account_id: account.id })
-    claimed = transactions.where("transactions.extra ? 'auto_claimed_pending_ids'")
-                          .pluck(Arel.sql("transactions.extra -> 'auto_claimed_pending_ids'"))
-    # Older merges are stored as one Hash instead of an Array of them.
-    merged = transactions.where("transactions.extra ? 'manual_merge'")
-                         .pluck(Arel.sql("transactions.extra -> 'manual_merge'"))
-                         .flat_map { |merge| Array.wrap(merge) }
-
-    (claimed.flatten + merged.pluck("merged_from_external_id")).compact.to_set
   end
 
   # Resets skipped entries tracking (call at start of new sync batch)
@@ -133,6 +122,21 @@ class Account::ProviderImportAdapter
         end
       end
 
+      # A row whose pending entry already became another one: matched below, or merged by
+      # the user. Still pending, it isn't added again. Booked after all, it is a charge of
+      # its own, which must not take a third charge's pending entry by amount and date.
+      if entry.new_record? && allow_heuristic_matching
+        settled_as = entry_settling(
+          [ external_id, pending_transaction_id ].compact_blank,
+          include_matched: !incoming_pending || NEW_ID_ON_BOOKING_SOURCES.include?(source)
+        )
+        if settled_as && incoming_pending
+          # Drops the unsaved entry built above, or saving the account would save it too.
+          account.entries.reset
+          return settled_as
+        end
+      end
+
       # If this is a new entry, check for potential duplicates from manual/CSV imports
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
@@ -179,7 +183,7 @@ class Account::ProviderImportAdapter
 
         # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
         # Only searches backward in time - pending date must be <= posted date
-        if pending_match.nil? && allow_heuristic_matching
+        if pending_match.nil? && allow_heuristic_matching && settled_as.nil?
           pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
           if pending_match
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
@@ -339,7 +343,7 @@ class Account::ProviderImportAdapter
 
       # AFTER save: For NEW posted transactions, check for fuzzy matches to SUGGEST (not auto-claim)
       # This handles tip adjustments where auto-matching is too risky
-      if is_new_posted && allow_heuristic_matching
+      if is_new_posted && allow_heuristic_matching && settled_as.nil?
         # PRIORITY 1: Try medium-confidence fuzzy match (≤30% amount difference)
         fuzzy_suggestion = find_pending_transaction_fuzzy(
           date: date,
@@ -1303,6 +1307,20 @@ class Account::ProviderImportAdapter
       return @account_linked_to_any_goal if defined?(@account_linked_to_any_goal)
 
       @account_linked_to_any_goal = account.linked_to_goal?
+    end
+
+    # The entry that a pending row with one of these ids became.
+    def entry_settling(external_ids, include_matched:)
+      records = external_ids.flat_map do |id|
+        merge = { merged_from_external_id: id }
+        # Older merges are stored as one Hash instead of an Array of them.
+        [ { manual_merge: [ merge ] }, { manual_merge: merge }, ({ auto_claimed_pending_ids: [ id ] } if include_matched) ]
+      end
+
+      account.entries
+        .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+        .where("transactions.extra @> ANY (ARRAY[?]::jsonb[])", records.compact.map(&:to_json))
+        .first
     end
 
     # Writes provider-owned metadata onto the transaction.

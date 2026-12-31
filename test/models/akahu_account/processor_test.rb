@@ -51,6 +51,24 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
     assert Entry.exists?(current.id)
   end
 
+  test "keeps one entry when a pending charge stays listed beside its booked copy" do
+    charge = { "date" => Date.current.iso8601, "amount" => -5, "description" => "Coffee" }
+
+    [ { "_id" => "hold" }, {} ].each do |pending_id|
+      pending = charge.merge("_pending" => true).merge(pending_id)
+      booked = charge.merge("_id" => "booked")
+
+      [ [ pending, booked ], [ booked, pending ] ].each do |rows|
+        @account.entries.reload.destroy_all
+        process_transactions([ pending ])
+        3.times do
+          process_transactions(rows)
+          assert_equal [ "akahu_booked" ], @account.entries.reload.pluck(:external_id)
+        end
+      end
+    end
+  end
+
   test "logs account processing failures without raw exception message" do
     sensitive_message = "provider returned account holder details"
     error = RuntimeError.new(sensitive_message)
@@ -151,6 +169,11 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
   end
 
   private
+    def process_transactions(rows)
+      @akahu_account.update!(raw_transactions_payload: rows)
+      AkahuAccount::Transactions::Processor.new(AkahuAccount.find(@akahu_account.id)).process
+    end
+
     def create_pending_entry(external_id, pending)
       @account.entries.create!(
         name: external_id, date: 10.days.ago.to_date, amount: 10, currency: "NZD",

@@ -81,7 +81,7 @@ class LunchflowEntry::Processor
       raise StandardError.new("Unexpected error importing transaction: #{e.message}")
     end
 
-    capture_unidentified_hold_diagnostic(entry) if first_hold_import && entry
+    capture_unidentified_hold_diagnostic(entry) if first_hold_import && entry&.external_id == external_id
 
     entry
   end

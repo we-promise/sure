@@ -27,21 +27,14 @@ class SimplefinAccount::Transactions::Processor
 
     # Use a shared adapter to accumulate skipped entries across all transactions
     adapter = Account::ProviderImportAdapter.new(acct) if acct
-    settled_pending_ids = adapter&.settled_pending_external_ids || Set.new
 
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.
     transactions.each do |transaction_data|
-      # Pending rows only: one that books under its own id after all is a separate transaction.
-      # Its pending entry is gone, so it must not claim another charge's by amount and date.
-      settled = settled_pending_ids.include?("simplefin_#{transaction_data.with_indifferent_access[:id]}")
-      next if settled && SimplefinEntry::Processor.pending?(transaction_data)
-
       SimplefinEntry::Processor.new(
         transaction_data,
         simplefin_account: simplefin_account,
-        import_adapter: adapter,
-        allow_heuristic_matching: !settled
+        import_adapter: adapter
       ).process
       processed_count += 1
     rescue => e
