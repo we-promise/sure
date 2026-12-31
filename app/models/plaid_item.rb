@@ -18,10 +18,14 @@ class PlaidItem < ApplicationRecord
 
   validates :name, presence: true
   validates :access_token, presence: true, on: :create
+  validate :plaid_credential_matches_item, if: -> { plaid_credential_id.present? && (will_save_change_to_plaid_credential_id? || will_save_change_to_family_id?) }
 
   before_destroy :remove_plaid_item
 
   belongs_to :family
+  # The keys the item was linked with. Plaid binds the access token to that
+  # client, so every call for the item uses them; nil means the instance's keys.
+  belongs_to :plaid_credential, optional: true
   has_one_attached :logo, dependent: :purge_later
 
   has_many :plaid_accounts, dependent: :destroy
@@ -49,7 +53,8 @@ class PlaidItem < ApplicationRecord
       redirect_url: redirect_url,
       region: plaid_region,
       access_token: access_token,
-      account_selection_enabled: account_selection_enabled
+      account_selection_enabled: account_selection_enabled,
+      plaid_credential: plaid_credential
     )
   rescue Plaid::ApiError => e
     error_body = begin
@@ -181,6 +186,12 @@ class PlaidItem < ApplicationRecord
   end
 
   private
+    def plaid_credential_matches_item
+      return if plaid_credential.family_id == family_id && plaid_credential.plaid_region == plaid_region
+
+      errors.add(:plaid_credential, :invalid)
+    end
+
     def transactions_refresh_cache_key
       "plaid_item:#{id}:transactions_refresh_requested"
     end

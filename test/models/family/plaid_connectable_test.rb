@@ -1,7 +1,10 @@
 require "test_helper"
 require "ostruct"
+require_relative "../../support/plaid_credentials_test_helper"
 
 class Family::PlaidConnectableTest < ActiveSupport::TestCase
+  include PlaidCredentialsTestHelper
+
   setup do
     @family = families(:dylan_family)
     @provider = mock
@@ -35,6 +38,106 @@ class Family::PlaidConnectableTest < ActiveSupport::TestCase
 
     assert_nil item.institution_id
     assert_equal "Example Bank", item.name
+  end
+
+  # A public token can only be exchanged by the client whose link token opened
+  # Link, so the exchange and the new item both use the chosen set.
+  test "create_plaid_item! exchanges with the chosen key set and records it" do
+    plaid_credential = create_plaid_credential
+    @provider.expects(:exchange_public_token).never
+    stub_plaid_client_for(plaid_credential).expects(:exchange_public_token).with("public-sandbox-1234").returns(
+      OpenStruct.new(access_token: "access-sandbox-set", item_id: "item-sandbox-set")
+    )
+
+    item = @family.create_plaid_item!(
+      public_token: "public-sandbox-1234",
+      item_name: "Example Bank",
+      region: :us,
+      plaid_credential: plaid_credential
+    )
+
+    assert_equal plaid_credential, item.plaid_credential
+  end
+
+  test "create_plaid_item! without a key set records none" do
+    stub_exchange
+
+    item = @family.create_plaid_item!(public_token: "public-sandbox-1234", item_name: "Example Bank", region: :us)
+
+    assert_nil item.plaid_credential
+  end
+
+  test "create_plaid_item! refuses a key set for another region before exchanging" do
+    @family.update!(country: "FR")
+    plaid_credential = create_plaid_credential(plaid_region: "eu")
+    Provider::Plaid.expects(:new).never
+    @provider.expects(:exchange_public_token).never
+
+    assert_raises(ArgumentError) do
+      @family.create_plaid_item!(public_token: "public-sandbox-1234", item_name: "Example Bank", region: :us, plaid_credential: plaid_credential)
+    end
+  end
+
+  test "get_link_token uses the chosen key set" do
+    plaid_credential = create_plaid_credential
+    @provider.expects(:get_link_token).never
+    stub_plaid_client_for(plaid_credential).expects(:get_link_token).returns(OpenStruct.new(link_token: "link-token-set"))
+
+    token = @family.get_link_token(webhooks_url: "https://example.com/webhooks", redirect_url: "https://example.com/accounts", plaid_credential: plaid_credential)
+
+    assert_equal "link-token-set", token
+  end
+
+  test "a family set lets the family connect Plaid without instance keys" do
+    Provider::Registry.stubs(:plaid_provider_for_region).with(:us).returns(nil)
+    assert_not @family.can_connect_plaid_us?
+
+    create_plaid_credential
+    assert @family.can_connect_plaid_us?
+  end
+
+  # A family that moves out of the EU keeps its EU set, but can't link with it.
+  test "an EU set does not open Plaid EU to a family outside the EU" do
+    Provider::Registry.stubs(:plaid_provider_for_region).with(:eu).returns(nil)
+    @family.update!(country: "FR")
+    create_plaid_credential(plaid_region: "eu")
+
+    @family.update!(country: "US")
+    assert_not @family.can_connect_plaid_eu?
+
+    @family.update!(country: "FR")
+    assert @family.can_connect_plaid_eu?
+  end
+
+  test "plaid_credentials_usable_by lists an admin's sets for the region and none for a member" do
+    @family.update!(country: "FR")
+    create_plaid_credential(owner: users(:family_member))
+    create_plaid_credential(owner: users(:family_admin))
+    create_plaid_credential(owner: users(:family_member), plaid_region: "eu")
+
+    assert_equal 2, @family.plaid_credentials_usable_by(users(:family_admin), region: :us).count
+    assert_empty @family.plaid_credentials_usable_by(users(:family_member), region: :us)
+  end
+
+  # Items have to go first: each is removed at Plaid with the keys it was
+  # linked with, and a set that still has items can't be destroyed.
+  test "destroying a family removes its items at Plaid with their key set, then the set" do
+    family = Family.create!(name: "Departing Family")
+    plaid_credential = create_plaid_credential(family: family, owner: nil)
+    plaid_item = family.plaid_items.create!(
+      name: "Departing Bank",
+      plaid_id: "item_departing",
+      access_token: "access-departing",
+      plaid_credential: plaid_credential
+    )
+    Provider::Registry.expects(:plaid_provider_for_region).never
+    stub_plaid_client_for(plaid_credential).expects(:remove_item).with("access-departing").once
+
+    family.destroy!
+
+    assert_not Family.exists?(family.id)
+    assert_not PlaidItem.exists?(plaid_item.id)
+    assert_not PlaidCredential.exists?(plaid_credential.id)
   end
 
   private

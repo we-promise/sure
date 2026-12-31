@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2077,6 +2077,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.index ["plaid_item_id", "plaid_id"], name: "index_plaid_accounts_on_item_and_plaid_id", unique: true
   end
 
+  create_table "plaid_credentials", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "owner_id"
+    t.string "name", null: false
+    t.string "plaid_region", default: "us", null: false
+    t.string "environment", default: "production", null: false
+    t.string "client_id", null: false
+    t.text "secret", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "name"], name: "index_plaid_credentials_on_family_id_and_name", unique: true
+    t.index ["owner_id"], name: "index_plaid_credentials_on_owner_id"
+  end
+
   create_table "plaid_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "access_token"
     t.string "available_products", default: [], array: true
@@ -2089,6 +2103,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.string "name"
     t.string "next_cursor"
     t.uuid "owner_id"
+    t.uuid "plaid_credential_id"
     t.string "plaid_id", null: false
     t.string "plaid_region", default: "us", null: false
     t.jsonb "raw_institution_payload", default: {}
@@ -2098,6 +2113,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_plaid_items_on_family_id"
     t.index ["owner_id"], name: "index_plaid_items_on_owner_id"
+    t.index ["plaid_credential_id"], name: "index_plaid_items_on_plaid_credential_id"
     t.index ["plaid_id"], name: "index_plaid_items_on_plaid_id", unique: true
   end
 
@@ -3565,7 +3581,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
   add_foreign_key "onchain_wallet_items", "families"
   add_foreign_key "page_cache_entries", "families", on_delete: :cascade
   add_foreign_key "plaid_accounts", "plaid_items"
+  add_foreign_key "plaid_credentials", "families"
+  add_foreign_key "plaid_credentials", "users", column: "owner_id", on_delete: :nullify
   add_foreign_key "plaid_items", "families"
+  add_foreign_key "plaid_items", "plaid_credentials"
   add_foreign_key "plaid_items", "users", column: "owner_id", on_delete: :nullify
   add_foreign_key "properties", "tags", column: "cost_tag_id", on_delete: :nullify
   add_foreign_key "push_deliveries", "insights"

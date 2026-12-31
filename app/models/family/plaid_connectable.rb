@@ -3,15 +3,27 @@ module Family::PlaidConnectable
 
   included do
     has_many :plaid_items, dependent: :destroy
+    # Declared after plaid_items so that destroying a family removes each item
+    # at Plaid while the keys it was linked with still exist.
+    has_many :plaid_credentials, dependent: :destroy
   end
 
   def can_connect_plaid_us?
-    plaid(:us).present?
+    plaid_instance_keys?(:us) || plaid_credentials.us.exists?
   end
 
   # If Plaid provider is configured and user is in the EU region
   def can_connect_plaid_eu?
-    plaid(:eu).present? && self.eu?
+    (plaid_instance_keys?(:eu) || plaid_credentials.eu.exists?) && self.eu?
+  end
+
+  def plaid_instance_keys?(region)
+    plaid(region).present?
+  end
+
+  # The family's key sets this user may link with in the region.
+  def plaid_credentials_usable_by(user, region:)
+    plaid_credentials.where(plaid_region: region).usable_by(user).ordered
   end
 
   # `institution_id` is optional because it only became available to callers once
@@ -20,8 +32,15 @@ module Family::PlaidConnectable
   # Persisting it here closes the window where a freshly linked item is invisible
   # to the duplicate-connection check in PlaidItemsController -- the item most
   # likely to be re-linked by mistake is the one that was just added.
-  def create_plaid_item!(public_token:, item_name:, region:, institution_id: nil)
-    public_token_response = plaid(region).exchange_public_token(public_token)
+  #
+  # A public token can only be exchanged with the keys whose link token Link was
+  # opened with, so `plaid_credential` must be the set used for that link token.
+  def create_plaid_item!(public_token:, item_name:, region:, institution_id: nil, plaid_credential: nil)
+    if plaid_credential && plaid_credential.plaid_region != region.to_s
+      raise ArgumentError, "Plaid credential #{plaid_credential.id} is not for the #{region} region"
+    end
+
+    public_token_response = plaid_for(region, plaid_credential).exchange_public_token(public_token)
 
     plaid_item = plaid_items.create!(
       name: item_name,
@@ -29,6 +48,7 @@ module Family::PlaidConnectable
       access_token: public_token_response.access_token,
       plaid_region: region,
       institution_id: institution_id,
+      plaid_credential: plaid_credential,
       owner: Current.user
     )
 
@@ -37,10 +57,11 @@ module Family::PlaidConnectable
     plaid_item
   end
 
-  def get_link_token(webhooks_url:, redirect_url:, accountable_type: nil, region: :us, access_token: nil, account_selection_enabled: false)
-    return nil unless plaid(region)
+  def get_link_token(webhooks_url:, redirect_url:, accountable_type: nil, region: :us, access_token: nil, account_selection_enabled: false, plaid_credential: nil)
+    provider = plaid_for(region, plaid_credential)
+    return nil unless provider
 
-    plaid(region).get_link_token(
+    provider.get_link_token(
       user_id: self.id,
       webhooks_url: webhooks_url,
       redirect_url: redirect_url,
@@ -53,5 +74,9 @@ module Family::PlaidConnectable
   private
     def plaid(region)
       Provider::Registry.plaid_provider_for_region(region)
+    end
+
+    def plaid_for(region, plaid_credential)
+      plaid_credential ? plaid_credential.provider : plaid(region)
     end
 end
