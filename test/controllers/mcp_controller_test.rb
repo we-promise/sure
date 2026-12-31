@@ -608,6 +608,33 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "initialize rejects non-object params with invalid params error" do
+    with_mcp_env do
+      [ "2025-06-18", [ "2025-06-18" ] ].each do |bad_params|
+        post "/mcp", params: { jsonrpc: "2.0", id: 31, method: "initialize", params: bad_params }.to_json,
+             headers: mcp_headers(@token)
+
+        assert_response :ok
+        body = JSON.parse(response.body)
+        assert_equal 31, body["id"]
+        assert_equal(-32602, body.dig("error", "code"))
+        assert_nil body["result"]
+      end
+    end
+  end
+
+  test "tools/call rejects string params with invalid params error" do
+    with_mcp_env do
+      post "/mcp", params: { jsonrpc: "2.0", id: 32, method: "tools/call", params: "get_accounts" }.to_json,
+           headers: mcp_headers(@token)
+
+      assert_response :ok
+      body = JSON.parse(response.body)
+      assert_equal 32, body["id"]
+      assert_equal(-32602, body.dig("error", "code"))
+    end
+  end
+
   # -- ping --
 
   test "ping returns an empty result without a session" do
