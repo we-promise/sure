@@ -37,3 +37,8 @@ id:
       pending_marker: tertunda
       runway: "ketahanan dana %{months} bln · %{pace}/bln"
       all_goals: Semua target
+    retirement_card:
+      empty_body: "Buat rencana untuk melihat angka kemandirian finansial Anda, sejauh mana progres Anda, dan tahun saat tabungan Anda memungkinkan untuk pensiun."
+      empty_title: "Kapan Anda bisa berhenti bekerja?"
+      set_up: "Buat rencana Anda"
+      title: "Kemandirian finansial"

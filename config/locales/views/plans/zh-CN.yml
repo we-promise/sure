@@ -37,3 +37,8 @@ zh-CN:
       pending_marker: 待确认
       runway: "可持续 %{months} 个月 · 每月 %{pace}"
       all_goals: 所有目标
+    retirement_card:
+      title: 财务自由
+      empty_title: 您何时可以停止工作？
+      empty_body: 制定计划，查看您的财务自由目标金额、当前进度，以及您的储蓄可支持退休的年份。
+      set_up: 制定您的计划

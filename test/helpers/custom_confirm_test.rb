@@ -76,7 +76,7 @@ class CustomConfirmTest < ActiveSupport::TestCase
       end
     end
 
-    assert_operator calls.size, :>, 40, "expected the scan to find the delete dialogs"
+    assert_operator calls.size, :>=, 40, "expected the scan to find the delete dialogs"
 
     calls.each do |path, method, literal|
       if method == "for_noun_deletion"

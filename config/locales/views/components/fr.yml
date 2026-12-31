@@ -63,6 +63,11 @@ fr:
           start_principal: Le solde principal au début de cette journée
           start_value: La valeur de l'actif au début de cette journée
       chart:
+        credit_card:
+          near_limit: "%{share} ou plus du plafond"
+          legend: "Séries du graphique"
+          credit_limit: "Plafond de crédit"
+          balance: "Solde"
         loan:
           actual: Solde enregistré
           aria_actual_history_starts: L'historique du solde enregistré commence le %{date}.

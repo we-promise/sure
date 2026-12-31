@@ -1,4 +1,4 @@
-<div class="h-[300px] lg:h-[340px] bg-container shadow-border-xs rounded-xl py-4 flex flex-col items-center justify-center">
+<div id="no-accounts" class="min-h-[300px] lg:min-h-[340px] bg-container shadow-border-xs rounded-xl px-4 py-8 flex flex-col items-center justify-center">
   <div class="space-y-3 text-center flex flex-col items-center">
     <%= render DS::FilledIcon.new(
       variant: :container,
@@ -12,6 +12,43 @@
       icon: "plus",
       href: new_account_path,
       frame: :modal
+    ) %>
+
+    <div class="flex flex-wrap justify-center gap-2">
+      <%= render DS::Link.new(
+        text: t("pages.dashboard.no_accounts.import"),
+        icon: "download",
+        variant: "outline",
+        href: new_import_path,
+        frame: :modal
+      ) %>
+
+      <% if Current.user.admin? %>
+        <%= render DS::Link.new(
+          text: t("pages.dashboard.no_accounts.connect_bank"),
+          icon: "banknote",
+          variant: "outline",
+          href: settings_providers_path
+        ) %>
+
+        <%# It replaces the whole family's data, which can include accounts this
+            admin cannot see. %>
+        <% if Current.family.accounts.none? %>
+          <%= render DS::Link.new(
+            text: t("pages.dashboard.no_accounts.sample_data"),
+            icon: "sparkles",
+            variant: "outline",
+            href: settings_profile_path(anchor: "sample-data")
+          ) %>
+        <% end %>
+      <% end %>
+    </div>
+
+    <%= render DS::Link.new(
+      text: t("pages.dashboard.no_accounts.guide"),
+      variant: :default,
+      href: settings_guides_path,
+      class: "text-sm"
     ) %>
   </div>
 </div>

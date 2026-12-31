@@ -3,7 +3,7 @@ class NoopApiRateLimiter
     @api_key = api_key
   end
 
-  def rate_limit_exceeded?
+  def rate_limit_exceeded?(_count = current_count)
     false
   end
 
