@@ -943,14 +943,15 @@ class Account::ProviderImportAdapter
     # 6. Is a Transaction (not Trade or Valuation)
     # 7. Has pending=true in transaction.extra[<provider>]["pending"] for any provider
     #    in Transaction::PENDING_PROVIDERS, or is a vest's part linked to a pending copy
+    # 8. Not excluded, unless it is a vest's part: excluding a vest keeps its income and
+    #    taxes out of reports, and the provider still books them
     rows = account.entries
       .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
       .where(source: source)
       .where(amount: amount)
       .where(currency: currency)
-      .where(excluded: false)
     window = (date - date_window.days)..date # Pending must be ON or BEFORE posted date
-    candidates = rows.where(date: window).where(Transaction.pending_sql("transactions"))
+    candidates = rows.where(date: window, excluded: false).where(Transaction.pending_sql("transactions"))
       .or(rows.where("transactions.extra -> ? ->> 'date' BETWEEN ? AND ?", VEST_COPY_PENDING_KEY, window.begin.iso8601, window.end.iso8601))
       .reject { |entry| entry.vest_entry_id? && vest_part_waits_for_own_booking?(entry, name: name, notes: notes) }
 
