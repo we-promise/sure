@@ -13,6 +13,23 @@ module HiddenTransferTestHelper
     ).create
   end
 
+  # The outflow leg of such a transfer, released from it and then matched
+  # (+status+) to a deposit into "Open Savings", which family_member can open
+  # and write to: both sides of the new transfer are theirs, yet the leg's name
+  # still reads "Transfer to Hidden Savings". Returns the new transfer.
+  def match_leg_released_from_hidden_account(status: "confirmed")
+    released = create_transfer_to_hidden_account
+    released.reload.destroy!
+    open_account = accounts(:depository).family.accounts.create!(name: "Open Savings", owner: users(:family_admin), balance: 0,
+                                                                 currency: "USD", accountable: Depository.new)
+    open_account.account_shares.create!(user: users(:family_member), permission: "full_control")
+    deposit = open_account.entries.create!(name: "Deposit", date: Date.current, amount: -100, currency: "USD", entryable: Transaction.new)
+
+    Transfer.create!(inflow_transaction: deposit.transaction, outflow_transaction: Transaction.find(released.outflow_transaction_id), status: status).tap do |transfer|
+      transfer.outflow_transaction.update!(kind: "funds_movement") if transfer.confirmed?
+    end
+  end
+
   # The entry of such a transfer's 2 USD fee: "Transfer fee — Transfer to Hidden Savings".
   def create_transfer_fee_to_hidden_account
     create_transfer_to_hidden_account(source_fee_amount: 2).fee_transactions.sole.entry

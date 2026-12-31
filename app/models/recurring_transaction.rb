@@ -167,11 +167,14 @@ class RecurringTransaction < ApplicationRecord
   # +text+, one of the names this series answers to (its own, the detected
   # one, a learned bank text), as read by someone who can open only the
   # accounts in +accessible_account_ids+ (see #display_name). A learned text
-  # is read with the account it was learned with, any other with the series'.
+  # is read with the account it was learned with, any other with the series'
+  # while it still refers to it: the name the series was made with
+  # (#matcher_name), or one that still contains the account's name. A bill
+  # renamed to anything else reads as written.
   def name_as_read(text, accessible_account_ids = nil)
     return text if text.blank?
 
-    account = alias_named_account(text) || named_account
+    account = alias_named_account(text) || named_account&.then { |named| named if named.named_in?(text, matcher_name) }
     account&.redact(text, accessible_account_ids || Current.accessible_account_ids) || text
   end
 
