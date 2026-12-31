@@ -79,6 +79,21 @@ class AkahuEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal true, entry.entryable.extra.dig("akahu", "pending")
   end
 
+  test "a pending row without an id that is linked to a vest's tax stays one entry when sent again" do
+    account = Account.create!(family: @family, name: "Brokerage", accountable: Investment.new, balance: 0, currency: "USD")
+    @akahu_account.account_provider.update!(account: account)
+    @akahu_account.update!(currency: "USD")
+    # 100 shares at 10 with 30 withheld, so its one tax is 300.
+    form = Trade::VestForm.new(account: account, date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    tax = form.entry.vest_parts.find { |part| part.amount.positive? }
+    row = { _account: "acc_123", date: Date.current.iso8601, description: "TAX", amount: -300, _pending: true }
+
+    assert_no_difference "account.entries.count" do
+      2.times { assert_equal tax, AkahuEntry::Processor.new(row, akahu_account: AkahuAccount.find(@akahu_account.id)).process }
+    end
+  end
+
   test "uses stable temporary external id for id-less pending transactions" do
     transaction_data = {
       _account: "acc_123",
