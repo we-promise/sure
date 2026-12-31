@@ -100,53 +100,128 @@ class Portfolio::IncomeCalendar
   end
   private_class_method :close_together
 
-  # The events without each reversal and what it took back: a credit, or a
-  # payment's parts in one sum. Those from that day or before go first, since the
-  # same amount can be paid again after it: parts that come to it, then a credit
-  # near it, then parts again among what is left. Then, where a provider dates
-  # the reversal first, later ones.
+  # Without each reversal and what it took back: a credit, or a payment's parts
+  # in one sum. They are matched together, the whole group considered at once:
+  # as many reversals taken back as can be, an exact match of the whole amount
+  # before a near one, then the nearest amounts, then the earliest credits.
+  # Matching one reversal before looking at the rest can reserve a credit that
+  # only another's own match needed, and leave a part and a debit standing as
+  # the payment of a third. Those from that day or before go first, since the
+  # same amount can be paid again after it. Then, where a provider dates the
+  # reversal first, later ones.
   def self.without_reversed(events)
-    before = ->(credit, reversal) { credit.date <= reversal.date }
-    left = without_surer_parts(events, &before)
-    left = without_reversed_parts(left - taken_back(left, &before), &before)
-    left -= taken_back(left) { |_, reversal| parts_of(reversal, left, &before).empty? }
-    without_reversed_parts(left) { true }
+    events - reversed_by(events)
   end
   private_class_method :without_reversed
 
-  # Without the parts of each reversal, setting aside those that one credit comes
-  # to and what they took back, unless another reversal could have taken one of
-  # the parts, alone or as a part.
-  def self.without_surer_parts(events, &allowed)
-    whole = taken_back(events) { |credit, reversal| allowed.call(credit, reversal) && comes_to?(reversal, [ credit ]) }
-    (events - whole).select { |event| event.amount.negative? }.reduce(events) do |left, reversal|
-      open = left - whole
-      sets = parts_of(reversal, open, &allowed)
-      next left unless sets.one?
+  # How many reversals one group is matched in one search. Past this the
+  # branches, which pair each reversal's choices against every other's, grow
+  # faster than the groups of a real statement ever pay for: each is then
+  # taken in its own order instead, the way they were read before.
+  SEARCH_REVERSALS = 8
 
-      parts = sets.first
-      others = open.select do |event|
-        event.amount.negative? && event != reversal && parts.any? { |part| (event.date - part.date).abs <= SAME_PAYMENT_DAYS }
-      end
-      spoken_for = others.any? do |other|
-        parts.any? { |part| could_take?(other, part) } || parts_of(other, open) { true }.flatten.intersect?(parts)
-      end
-      spoken_for ? left : left - parts - [ reversal ]
-    end
-  end
-  private_class_method :without_surer_parts
+  # The events each reversal takes back, ranked as a whole: as many reversals
+  # taken back as can be, the credits of that day or before those that came
+  # after (the same amount can be paid again after it), the exact sums before
+  # near amounts, then the nearest amounts, then the earliest credits. Matching
+  # one reversal before looking at the rest can reserve a credit that only
+  # another's own match needed, and leave a part and a debit standing as the
+  # payment of a third. Each reversal can take one near-enough credit, or the
+  # one set of parts that comes to it: where two sets come to it it is a guess
+  # which they were, and it takes parts of none.
+  def self.reversed_by(events)
+    credits = events.select { |event| event.amount.positive? }
+    reversals = events.select { |event| event.amount.negative? }
+    return [] if reversals.empty?
+    return unsearchable_reversals(reversals, credits) if reversals.size > SEARCH_REVERSALS
 
-  # Without the parts, and their reversal, where only one set comes to it. Those
-  # that come to it exactly go first, for every reversal.
-  def self.without_reversed_parts(events, &allowed)
-    [ true, false ].reduce(events) do |remaining, exact|
-      remaining.select { |event| event.amount.negative? }.reduce(remaining) do |left, reversal|
-        sets = parts_of(reversal, left, exact: exact, &allowed)
-        sets.one? ? left - sets.first - [ reversal ] : left
+    order = reversals.sort_by(&:date)
+    best = nil
+    # One credit and one set per step, ten credits to guess among, twice the
+    # date passes: the branches stay small in real groups. The count is a rope
+    # for the pathological ones, after which the order is settled as if each
+    # reversal read alone.
+    budget = 20_000
+    search = lambda do |index, free, rank, taken|
+      raise StopSearch if (budget -= 1).negative?
+
+      if index == order.size
+        best = [ rank, taken ] if best.nil? || (rank <=> best.first) < 0
+        next
       end
+      next if best && (rank.first - (order.size - index)) > best.first.first
+
+      reversal = order[index]
+      choice_sizes(reversal, free).each do |parts, exact_amount, phase, difference|
+        next unless parts.all? { |part| free.include?(part) }
+
+        search.call(
+          index + 1, free - parts,
+          [ rank.first - 1, rank.second + phase, rank.third - (exact_amount ? 1 : 0), rank.fourth + difference, rank.fifth + parts.sum { |part| part.date.jd } ],
+          taken + parts + [ reversal ]
+        )
+      end
+      search.call(index + 1, free, rank, taken)
     end
+    begin
+      search.call(0, credits, [ 0, 0, 0, 0, 0 ], [])
+    rescue StopSearch
+      return unsearchable_reversals(reversals, credits)
+    end
+    best ? best.last : []
   end
-  private_class_method :without_reversed_parts
+  private_class_method :reversed_by
+
+  # What this reversal can take back among the credits still free: [ the
+  # events, whether the sum came to it exactly, whether its credits are all no
+  # later than the reversal, how far it came to it ]. Each credit it comes
+  # near, from its own day first; a later credit only where no earlier parts
+  # are waiting to be guessed at. The one set of parts that comes to it, its
+  # own day first and later ones only where the earlier have nothing to say:
+  # two candidate sets say nothing, which they were is a guess, and a guess
+  # takes no parts either. A part another reversal needs is not taken over
+  # that reversal's own match: two reversals each with a credit beat one of
+  # them with a sum of parts, which is what ranking by coverage decides.
+  def self.choice_sizes(reversal, free)
+    earlier = parts_of(reversal, free) { |credit, rev| credit.date <= rev.date }
+    later = earlier.empty? ? parts_of(reversal, free) { true } : []
+    sets = earlier.size > 1 ? [] : earlier + (later.size > 1 ? [] : later)
+    singles = free.filter_map do |credit|
+      next unless could_take?(reversal, credit) && (credit.date <= reversal.date || earlier.empty?)
+
+      difference = (credit.amount + reversal.amount).abs
+      [ [ credit ], difference.zero?, credit.date <= reversal.date ? 0 : 1, difference ]
+    end
+    singles + sets.map { |parts| option(parts, reversal) }
+  end
+  private_class_method :choice_sizes
+
+  def self.option(parts, reversal)
+    sum = parts.sum(BigDecimal(0), &:amount)
+    difference = (sum + reversal.amount).abs
+    [ parts, (sum + reversal.amount).round(2).zero?, parts.all? { |part| part.date <= reversal.date } ? 0 : 1, difference ]
+  end
+  private_class_method :option
+
+  StopSearch = Class.new(StandardError)
+
+  # Past the search bound, each reversal is matched on its own, in as little
+  # company as that: the sets that are one reversal's only guess first, then
+  # the credits among reversals that have none.
+  def self.unsearchable_reversals(reversals, credits)
+    taken = {}
+    reversals.each do |reversal|
+      free = credits - taken.values.flatten
+      choices = choice_sizes(reversal, free)
+
+      parts, = choices.max_by { |choice_parts, choice_exact, phase, difference| [ -phase, choice_exact ? 1 : 0, -difference, -choice_parts.size ] }
+      next if parts.nil? || parts.any? { |part| !free.include?(part) }
+
+      taken[reversal] = parts
+    end
+    taken.values.flatten + taken.keys
+  end
+  private_class_method :unsearchable_reversals
 
   # Each set of credits near a reversal, among those the block allows, that
   # comes to it: exactly, or if none does, but for rounding. Within a margin,
@@ -163,11 +238,12 @@ class Portfolio::IncomeCalendar
   end
   private_class_method :parts_of
 
-  # Whether the credits come to the reversal but for rounding, which in a payment
-  # of a few cents can be more than a reversal differs by.
+  # Whether the credits come to the reversal but for rounding. Each amount was
+  # rounded to the cent as it was posted, the reversal to none: only the parts
+  # carry a rounding, and in a payment of a few cents the 5% margin over it.
   def self.comes_to?(reversal, credits)
     paid = credits.sum(&:amount)
-    (paid + reversal.amount).abs <= [ ROUNDING * (credits.size + 1), paid * REVERSAL_MARGIN ].min
+    (paid + reversal.amount).abs <= [ ROUNDING * credits.size, paid * REVERSAL_MARGIN ].min
   end
   private_class_method :comes_to?
 
@@ -258,25 +334,30 @@ class Portfolio::IncomeCalendar
     # back can go to the payment nearest it, or to whichever near it makes the
     # longest run: a special can be nearer than the regular payment and lead
     # nowhere, and the longest can pass over too many payments to be a run.
+    # Which ending is a run is only known once its whole way back is, so each
+    # payment keeps a few ways back, longest first, and the ones that are no
+    # run drop out only when the run is chosen.
+    RUNS_KEPT = 4
+
     def run_of(payments)
       CADENCES.product([ 1, payments.size ]).flat_map { |cadence, choices| runs_on(cadence, payments, choices) }
         .min_by { |run| [ -run.payments.size, run.drift ] }
     end
 
     # Runs that end at neighbouring payments share most of their steps, so the
-    # way back from each payment, newest first, and its drift are found once.
+    # ways back from each payment, newest first, and their drift are found once.
     # Each step is to one of the `choices` payments nearest it.
     def runs_on(cadence, payments, choices)
       back = Hash.new do |found, payment|
         date = payment.date << cadence.months
-        ways = payments_near(date, cadence, payments).first(choices).map do |earlier|
-          on_run, drift = found[earlier]
-          [ [ payment, *on_run ], drift + days_apart(earlier.date, date) ]
+        ways = payments_near(date, cadence, payments).first(choices).flat_map do |earlier|
+          found[earlier].map { |on_run, drift| [ [ payment, *on_run ], drift + days_apart(earlier.date, date) ] }
         end
-        found[payment] = ways.min_by { |on_run, drift| [ -on_run.size, drift ] } || [ [ payment ], 0 ]
+        found[payment] = ways.sort_by { |on_run, drift| [ -on_run.size, drift ] }.first(RUNS_KEPT)
+          .yield_self { |ways| ways.empty? ? [ [ [ payment ], 0 ] ] : ways }
       end.compare_by_identity
 
-      payments.filter_map { |last| run_ending(cadence, payments, *back[last]) }
+      payments.flat_map { |last| back[last].filter_map { |on_run, drift| run_ending(cadence, payments, on_run, drift) } }
     end
 
     # The run of these payments, or nil when they are not one, or when its next

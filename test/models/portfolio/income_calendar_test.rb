@@ -456,9 +456,40 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
       dates.map { |date| event(date, 10) }
     end
 
+    # Taken one at a time, the 100 comes to the -100 exactly, and the 105 and 5
+    # together to the -110 exactly, and neither leaves the -96 anything: the 115
+    # stands with it as a payment of 19. Read together, the three reversals are
+    # each near one of the three hundred-odd credits, and only the 5 is left.
+    test "reversals take back as many credits together as any of them does alone" do
+      events = [ 100, 105, 115, 5, -100, -96, -110 ].map { |amount| event(Date.new(2026, 7, 10), amount) }
+
+      assert_equal [ 5 ], Portfolio::IncomeCalendar.send(:payments_from, events).map { |payment| payment.amount.to_i }
+    end
+
+    # Each of the three parts was rounded on its own, so together they can be a
+    # cent and a half off, not two: 98 is nearer 100 than 99.98 is to rounding,
+    # so it is the credit at another day's rate, and the three parts are a
+    # payment of their own.
+    test "two cents is not the rounding of three parts" do
+      events = [ 98, 60, 30, "9.98", -100 ].map { |amount| event(Date.new(2026, 7, 10), amount) }
+
+      assert_equal [ BigDecimal("99.98") ], Portfolio::IncomeCalendar.send(:payments_from, events).map(&:amount)
+    end
+
+    # The same history as the longer-run test, with January's payment nine days
+    # early: the run through September then passes over two payments, and the
+    # five through the 8th is the only one that is a run at all.
+    test "the longest way back that is no run does not displace a shorter one that is" do
+      dates = [ [ 2025, 6, 20 ], [ 2025, 8, 1 ], [ 2025, 9, 28 ], [ 2025, 10, 8 ], [ 2026, 1, 1 ], [ 2026, 4, 10 ], [ 2026, 7, 10 ], [ 2026, 10, 10 ] ]
+      entry = upcoming(dates.map { |date| event(Date.new(*date), 100) }, as_of: Date.new(2026, 10, 20)).sole
+
+      assert_equal [ Date.new(2027, 1, 10), 5 ], [ entry.date, entry.payments ]
+    end
+
+
     def event(date, amount, account: "first")
       Portfolio::IncomeBySecurity::Event.new(entry_id: SecureRandom.uuid, account_id: account, date: date, label: "Dividend", amount: BigDecimal(amount))
-    end
+      end
 
     def row(security, events)
       Portfolio::IncomeBySecurity::Row.new(kind: :security, security: security, amount: events.sum(&:amount), events: events, reinvested: BigDecimal(0))
