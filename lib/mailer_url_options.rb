@@ -22,7 +22,7 @@ module MailerUrlOptions
   PROTOCOLS = %w[http https].freeze
 
   def build(config)
-    options = { host: ENV["APP_DOMAIN"] }
+    options = { host: ENV["APP_DOMAIN"].presence }
     protocol = protocol(config)
     options[:protocol] = protocol if protocol
     options
