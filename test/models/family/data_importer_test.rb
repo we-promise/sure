@@ -5393,6 +5393,32 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal({ "created" => 1, "updated" => 0, "skipped" => broken.size, "failed" => 0 }, result[:summary]["equity_grants"])
   end
 
+  test "a grant with two vests on one date is refused, also when the date is written two ways" do
+    source_account, grant = stock_plan_grant
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    account = records.find { |record| record["type"] == "Account" && record["data"]["name"] == "Stock plan" }
+    good = records.find { |record| record["type"] == "EquityGrant" }
+    repeated = good.deep_dup
+    repeated["data"].merge!("id" => "repeated", "grant_identifier" => "REPEATED", "vests" => [
+      { "vest_date" => "2027-01-01", "units" => 5 }, { "vest_date" => "2027-06-01", "units" => 5 }, { "vest_date" => "January 1, 2027", "units" => 7 }
+    ])
+
+    result = Family::DataImporter.new(@family, [ account, repeated, good ].map(&:to_json).join("\n")).import!
+
+    assert_equal [ 1, 1 ], result[:summary]["equity_grants"].values_at("created", "skipped")
+    assert_equal grant.grant_identifier, @family.accounts.find_by!(name: "Stock plan").equity_grants.sole.grant_identifier
+
+    # A session refuses the whole part, so nothing of it stays.
+    family = Family.create!(name: "Session", currency: "USD")
+    session = family.import_sessions.create!(expected_chunks: 1)
+    error = assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(family, [ account, good, repeated ].map(&:to_json).join("\n"), import_session: session).import!
+    end
+    assert_match "2027-01-01", error.message
+    assert_empty family.accounts.reload
+    assert_empty session.source_mappings.reload
+  end
+
   private
 
     # A -100 contribution split -60/-40, its lines without labels of their own.

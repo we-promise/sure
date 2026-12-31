@@ -1658,6 +1658,13 @@ class Family::DataImporter
           next
         end
 
+        # Only an edited file repeats a date, and saving both would keep the last.
+        vest_dates = vests.filter_map { |vest| parse_import_date(vest["vest_date"]) }
+        if (repeated = vest_dates.find { |date| vest_dates.count(date) > 1 })
+          invalid_record!("EquityGrant", "vests", repeated.iso8601)
+          next
+        end
+
         begin
           EquityGrant.transaction(requires_new: true) do
             # The listing the grant was priced from. A grant exported before one
