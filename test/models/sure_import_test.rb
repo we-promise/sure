@@ -40,6 +40,22 @@ class SureImportTest < ActiveSupport::TestCase
     end
   end
 
+  test "a queued import changes nothing once its publisher is a guest or deactivated" do
+    member = users(:family_member)
+
+    [ { role: "guest" }, { active: false } ].each do |change|
+      @import = @family.imports.create!(type: "SureImport")
+      attach_ndjson({ type: "Tag", data: { id: "tag-1", name: "Queued tag", color: "#222222" } }.to_json)
+      @import.publish_later(user: member)
+      original = member.attributes.slice("role", "active")
+      member.update_columns(change)
+
+      assert_no_difference("Tag.count") { perform_enqueued_jobs(only: ImportJob) }
+      assert @import.reload.failed?
+      member.update_columns(original)
+    end
+  end
+
   test "publishable? is false when attached file has no supported records" do
     ndjson = { type: "UnknownType", data: {} }.to_json
     attach_ndjson(ndjson)

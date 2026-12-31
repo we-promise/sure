@@ -613,7 +613,7 @@ class QifImport < Import
       account_named(name, user) || begin
         # Another import of theirs may be creating this account right now.
         # Creating one holds this lock until it commits, so look again after it.
-        user.lock!
+        user.lock!("FOR NO KEY UPDATE")
         account_named(name, user)
       end
     end

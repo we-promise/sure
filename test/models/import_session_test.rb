@@ -207,6 +207,28 @@ class ImportSessionTest < ActiveSupport::TestCase
     assert_equal [ publisher, publisher ], owners
   end
 
+  test "a queued session changes nothing once its publisher can't change the family's settings" do
+    family = families(:dylan_family)
+    changes = {
+      left: ->(user) { user.update_columns(family_id: families(:empty).id) },
+      deactivated: ->(user) { user.update_columns(active: false) },
+      guest: ->(user) { user.update_columns(role: "guest") }
+    }
+
+    changes.each do |name, change|
+      publisher = users(:family_member)
+      session = family.import_sessions.create!
+      attach_chunk(session, 1, [ { type: "Tag", data: { id: "tag-#{name}", name: "Tag #{name}", color: "#222222" } } ])
+      session.publish_later(user: publisher)
+      original = publisher.attributes.slice("family_id", "active", "role")
+      change.call(publisher)
+
+      assert_no_difference("Tag.count", name) { perform_enqueued_jobs(only: ImportSessionJob) }
+      assert session.reload.failed?, name
+      publisher.update_columns(original)
+    end
+  end
+
   test "a session that failed before creating accounts can be published by someone else" do
     family = families(:dylan_family)
     session = family.import_sessions.create!(status: :failed)

@@ -565,8 +565,18 @@ class Import < ApplicationRecord
   def publisher
     return unless publisher_id
 
-    family.users.find_by(id: publisher_id) ||
+    family.users.find_by(id: publisher_id, active: true) ||
       raise(MappingError, "The person who published this import is no longer in the family.")
+  end
+
+  # The request checked this too, but access can be taken away while the job
+  # waits. Jobs queued without a publisher were only checked by the request.
+  def require_publisher_access!
+    return unless publisher_id
+
+    user = publisher
+    raise MappingError, "Guests can't change the family's settings with an import." if family_config? && user.guest?
+    raise MappingError, "You no longer have write access to every account in this import." unless accounts_writable_by?(user)
   end
 
   # The accounts a name in the file may be matched to: a match, or a refusal
@@ -845,15 +855,6 @@ class Import < ApplicationRecord
     def committed_by_named_records?(scope)
       names = rows.pluck(:name).filter_map { |value| value.to_s.strip.presence }.uniq
       names.any? && (names - scope.where(name: names).pluck(:name)).empty?
-    end
-
-    # The request checked this too, but access can be taken away while the job
-    # waits. Jobs queued without a publisher were only checked by the request.
-    def require_publisher_access!
-      return unless publisher_id
-      return if accounts_writable_by?(publisher)
-
-      raise MappingError, "You no longer have write access to every account in this import."
     end
 
     def row_count_exceeded?

@@ -396,6 +396,7 @@ class ImportSession < ApplicationRecord
       return if import.complete?
 
       import.update!(status: :importing, error: nil, error_details: {})
+      import.require_publisher_access!
       result = import.import!(import_session: self)
       import.update!(status: :complete, summary: result.fetch(:summary, {}), error_details: {})
     rescue => error
