@@ -3,13 +3,34 @@
 # boilerplate; subclasses only supply job identity, the relevant Settings,
 # and their own local-time -> cron-string strategy via `build_cron`.
 class CronScheduler
+  # The second one is a server that is up, but whose database isn't created yet.
+  DATABASE_UNAVAILABLE = [ ActiveRecord::ConnectionNotEstablished, ActiveRecord::NoDatabaseError ].freeze
+  RETRY_INTERVAL = 10.seconds
+
   class << self
+    # Raises one of DATABASE_UNAVAILABLE, leaving the saved schedule as it is,
+    # when the settings can't be read.
     def sync!
+      ensure_settings_readable!
       Rails.logger.info("[#{name}] #{enabled_log_label}=#{enabled?}, time=#{time_setting}")
       if enabled?
         upsert_job
       else
         remove_job
+      end
+    end
+
+    # For a worker that started before the database. Nothing else applies the
+    # settings until they are saved again or the worker restarts.
+    def sync_when_database_is_up
+      Thread.new do
+        sleep RETRY_INTERVAL
+        Rails.application.executor.wrap { sync! }
+        Rails.logger.info("[#{name}] Schedule applied once the database was up")
+      rescue *DATABASE_UNAVAILABLE
+        retry
+      rescue => e
+        Rails.logger.error("[#{name}] Failed to apply the schedule: #{e.message}")
       end
     end
 
@@ -43,6 +64,14 @@ class CronScheduler
     end
 
     private
+      # When the database is unavailable, Setting returns its defaults without
+      # raising, and they would overwrite the configured schedule. This raises
+      # instead. Before the first migration it returns false: there are no saved
+      # settings yet, so the defaults are right.
+      def ensure_settings_readable!
+        Setting.table_exists?
+      end
+
       # Subclasses must implement all of the below.
 
       def job_name
