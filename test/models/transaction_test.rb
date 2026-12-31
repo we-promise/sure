@@ -1089,6 +1089,16 @@ class TransactionTest < ActiveSupport::TestCase
     assert_nil transaction.category
   end
 
+  test "a kind or category given with the relabel stays, also one the row already had" do
+    kept = labelled_contribution
+    kept.reload.update!(investment_activity_label: "Other", kind: "investment_contribution")
+    assert_equal [ "investment_contribution", @contribution_category ], [ kept.reload.kind, kept.category ]
+
+    relabelled = labelled_contribution
+    relabelled.reload.update!(investment_activity_label: "Other", category_id: @contribution_category.id)
+    assert_equal [ "standard", @contribution_category ], [ relabelled.reload.kind, relabelled.category ]
+  end
+
   test "a row that was never a contribution stays ordinary when it is labelled one" do
     transaction = labelled_contribution(label: "Other")
     transaction.update_columns(kind: "standard", category_id: nil)

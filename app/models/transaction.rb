@@ -191,12 +191,12 @@ class Transaction < ApplicationRecord
     # a kind and an empty category the user never chose.
     def release_contribution_kind
       return unless investment_activity_label_before_last_save == "Contribution"
-      return if confirmed_transfer_leg?
+      return if @given_attributes.include?("kind") || confirmed_transfer_leg?
 
       row = self.class.where(id: id)
       return if row.investment_contribution.enrichable(:kind).update_all(kind: "standard").zero?
 
-      dropped = saved_change_to_category_id? ? 0 : self.class.drop_automatic_contribution_categories!(row)
+      dropped = @given_attributes.include?("category_id") ? 0 : self.class.drop_automatic_contribution_categories!(row)
       # Kept for restore_contribution_kind: what this row loses with its label.
       row.where("jsonb_typeof(extra) = 'object'")
          .update_all([ "extra = extra || ?::jsonb", { RELEASED_CONTRIBUTION_KEY => { category: dropped.positive? } }.to_json ])
