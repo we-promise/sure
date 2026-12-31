@@ -895,6 +895,74 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal "https://example.com/aapl.png", security.reload.logo_url
   end
 
+  test "import_provider_details retries a wrong-ISIN mismatch on the next day" do
+    logo = "https://cdn.brandfetch.io/INF879O01019/icon/fallback/lettermark/w/40/h/40?c=test"
+    security = Security.create!(ticker: "INF879O01019", name: "Nippon India Small Cap Fund", logo_url: logo)
+
+    wrong = Provider::SecurityConcept::SecurityInfo.new(
+      symbol: "INF879O01019", name: "Nippon India Small Cap Fund", links: nil,
+      logo_url: "https://example.com/wrong.png", description: nil, kind: "mutual fund",
+      exchange_operating_mic: nil, isin: "INF879O01020"
+    )
+    right = Provider::SecurityConcept::SecurityInfo.new(
+      symbol: "INF879O01019", name: "Nippon India Small Cap Fund", links: "https://example.com/fund",
+      logo_url: "https://example.com/right.png", description: nil, kind: "mutual fund",
+      exchange_operating_mic: nil, isin: "INF879O01019"
+    )
+    provider = mock("provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.stubs(:supplies_classification?).returns(false)
+    provider.expects(:fetch_security_info).with(symbol: "INF879O01019", exchange_operating_mic: nil).twice.returns(
+      provider_success_response(wrong), provider_success_response(right)
+    )
+    security.stubs(:price_data_provider).returns(provider)
+    security.stubs(:brand_logo_provider).returns(nil)
+
+    security.import_provider_details
+    assert_nil security.reload.website_url
+    assert_equal logo, security.logo_url
+    assert_nil security.details_fetched_at
+
+    travel 1.day do
+      security.import_provider_details
+    end
+
+    assert_equal "https://example.com/fund", security.reload.website_url
+    assert_equal "https://example.com/right.png", security.logo_url
+    assert security.details_fetched_at.present?
+  end
+
+  test "import_brand_logo retries a mismatched ISIN on the next day" do
+    logo = "https://cdn.brandfetch.io/INF879O01019/icon/fallback/lettermark/w/40/h/40?c=test"
+    security = Security.create!(ticker: "INF879O01019", logo_url: logo)
+    wrong = Provider::SecurityConcept::SecurityInfo.new(
+      symbol: "INF879O01019", name: "Nippon India Small Cap Fund", links: nil,
+      logo_url: "https://example.com/wrong.png", description: nil, kind: "mutual fund",
+      exchange_operating_mic: nil, isin: "INF879O01020"
+    )
+    right = Provider::SecurityConcept::SecurityInfo.new(
+      symbol: "INF879O01019", name: "Nippon India Small Cap Fund", links: nil,
+      logo_url: "https://example.com/right.png", description: nil, kind: "mutual fund",
+      exchange_operating_mic: nil, isin: "INF879O01019"
+    )
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.expects(:fetch_security_info).with(symbol: "INF879O01019", exchange_operating_mic: nil).twice.returns(
+      provider_success_response(wrong), provider_success_response(right)
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+    assert_equal logo, security.reload.logo_url
+    assert_nil security.brand_logo_fetched_at
+
+    travel 1.day do
+      security.import_brand_logo
+    end
+
+    assert_equal "https://example.com/right.png", security.reload.logo_url
+  end
+
   test "import_brand_logo rejects ISIN lookup when returned ISIN does not match" do
     security = Security.create!(ticker: "US0378331005")
     provider = mock("brand_logo_provider")

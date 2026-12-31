@@ -495,6 +495,7 @@ module Security::Provided
         # `with_lock` re-reads the row, so precedence is checked against what
         # it holds now: a manual classification, a sector or a lock written
         # while the provider was answering is not overwritten.
+        metadata_mismatch = false
         with_lock do
           # Verify the provider's answer is actually this security before
           # writing: a fuzzy T-Invest hit must not overwrite a fund's name or
@@ -502,6 +503,7 @@ module Security::Provided
           if fund_scheme_identifier? &&
               !brand_logo_lookup_matches?(response.data, ticker, by_name: false) &&
               !brand_logo_lookup_matches?(response.data, name, by_name: true)
+            metadata_mismatch = true
             Rails.logger.warn("Provider returned unrelated metadata for #{ticker}; skipping writes")
             next
           end
@@ -530,8 +532,12 @@ module Security::Provided
 
         # Stamp a successful details fetch so a provider that returned nothing
         # useful (e.g. MFAPI with no website/logo for a fund-scheme lettermark)
-        # is not asked again on every sync. Failed responses are not stamped.
-        update_columns(details_fetched_at: Time.current, details_fetched_from: provider_key) if needs_details || clear_cache
+        # is not asked again on every sync. Failed responses and identifier
+        # mismatches are not stamped, so a provider whose cache still points at
+        # another instrument is retried sooner than the seven-day empty TTL.
+        if (needs_details || clear_cache) && !metadata_mismatch
+          update_columns(details_fetched_at: Time.current, details_fetched_from: provider_key)
+        end
       else
         Rails.logger.warn("Failed to fetch security info for #{ticker} from #{provider.class.name}: #{response.error.message}")
         DebugLogEntry.capture(
@@ -582,6 +588,7 @@ module Security::Provided
       brand_logo_fetched_at > NEGATIVE_CACHE_TTL.ago
 
     failed = false
+    mismatched = false
     # A ticker-shaped identifier does not always resolve — mutual-fund scheme
     # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
     # name before giving up, and keep the first real logo the provider returns.
@@ -597,7 +604,10 @@ module Security::Provided
       # A fuzzy/non-exact lookup can return a different instrument. Only trust
       # an exact identifier match: ticker lookups must resolve to the same
       # symbol, name lookups must resolve to the same name.
-      next unless brand_logo_lookup_matches?(response.data, symbol, by_name: by_name)
+      unless brand_logo_lookup_matches?(response.data, symbol, by_name: by_name)
+        mismatched = true
+        next
+      end
 
       if response.data.logo_url.present?
         update(logo_url: response.data.logo_url)
@@ -605,8 +615,10 @@ module Security::Provided
       end
     end
 
-    # Asked the provider and got nothing useful — stamp to avoid repeating on every sync.
-    update_columns(brand_logo_fetched_at: Time.current, brand_logo_fetched_from: attempt_key) unless failed
+    # Asked the provider and got nothing useful — stamp to avoid repeating on
+    # every sync. A rejected identifier is not a confirmed empty result, so it
+    # is retried sooner rather than cached for the full negative TTL.
+    update_columns(brand_logo_fetched_at: Time.current, brand_logo_fetched_from: attempt_key) unless failed || mismatched
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",
