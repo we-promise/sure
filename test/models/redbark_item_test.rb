@@ -30,6 +30,7 @@ class RedbarkItemTest < ActiveSupport::TestCase
   end
 
   test "redbark_provider returns the v2 client by default" do
+    Rails.configuration.x.redbark.stubs(:api_version).returns("v2")
     provider = @redbark_item.redbark_provider
     assert_instance_of Provider::Redbark::V2, provider
     assert_equal @redbark_item.api_key, provider.api_key

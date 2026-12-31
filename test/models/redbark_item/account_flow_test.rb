@@ -4,8 +4,11 @@ require "test_helper"
 
 class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
   setup do
+    # The stubs in this file are on the v2 client, so pin the version here:
+    # the tests must build it even when the boot ran with REDBARK_API_VERSION=v1.
+    Rails.configuration.x.redbark.stubs(:api_version).returns("v2")
     @item = redbark_items(:one)
-    @item.upsert_redbark_snapshot!({ "api_version" => Rails.configuration.x.redbark.api_version })
+    @item.upsert_redbark_snapshot!({ "api_version" => "v2" })
     @savings = redbark_accounts(:savings_account)
     @flow = RedbarkItem::AccountFlow.new(family: @item.family, item: @item)
   end

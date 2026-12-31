@@ -22,6 +22,7 @@ class Provider::RedbarkAdapterTest < ActiveSupport::TestCase
   end
 
   test "builds provider with valid credentials" do
+    Rails.configuration.x.redbark.stubs(:api_version).returns("v2")
     provider = Provider::RedbarkAdapter.build_provider(family: families(:dylan_family))
 
     assert_instance_of Provider::Redbark::V2, provider
