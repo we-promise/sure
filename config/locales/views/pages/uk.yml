@@ -129,7 +129,6 @@ uk:
         title: Надходження / витрати
         date_range: '%{start_date} – %{end_date}'
         month_picker_aria_label: Виберіть місяць
-        filter_accounts: Фільтр рахунків (%{count})
         filter_accounts_all: Усі рахунки
         period_scope_hint: Показує місяці, які ви вибрали тут, — незалежно від періоду дашборду вгорі.
         search_accounts: Пошук рахунків

@@ -107,7 +107,6 @@ nb:
         title: Inn / ut
         date_range: '%{start_date} til %{end_date}'
         month_picker_aria_label: Velg måned
-        filter_accounts: Filtrer kontoer (%{count})
         filter_accounts_all: Alle kontoer
         period_scope_hint: Viser månedene du velger her – uavhengig av dashbordets tidsperiode øverst.
         search_accounts: Søk i kontoer
@@ -129,7 +128,6 @@ nb:
         compare_months:
           one: "mot forrige måned"
           other: "mot de siste %{count} månedene"
-        filter_categories: "Filtrer kategorier (%{count})"
         filter_categories_all: "Alle kategorier"
         search_categories: "Søk etter kategorier"
         apply: "Bruk"
@@ -146,11 +144,7 @@ nb:
         title: "Kontantstrømringer"
         date_range: "%{start_date} til %{end_date}"
         month_picker_aria_label: "Velg måned"
-        filter_accounts: "Filtrer kontoer (%{count})"
-        filter_accounts_all: "Alle kontoer"
         period_scope_hint: "Viser måneden du velger her – uavhengig av perioden for oversikten øverst."
-        search_accounts: "Søk etter kontoer"
-        apply: "Bruk"
         no_data: "Ingen kontantstrøm denne måneden"
         spent: "Brukt"
         of_income: "av %{amount} i inntekt"

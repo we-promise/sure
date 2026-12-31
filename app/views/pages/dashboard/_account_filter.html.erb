@@ -1,0 +1,22 @@
+<%# locals: (key:, accounts:, shown_ids:) %>
+<%# A widget's account checklist, saved as the DashboardFilter `key`. nil
+    shown_ids means none is hidden. %>
+<%= render layout: "pages/dashboard/saved_filter", locals: {
+      key: key,
+      offered_ids: accounts.map(&:id),
+      button_text: shown_ids ? t("pages.dashboard.money_flow.accounts_hidden", count: accounts.size - shown_ids.size) : t("pages.dashboard.money_flow.filter_accounts_all"),
+      search_label: t("pages.dashboard.money_flow.search_accounts"),
+      apply_text: t("pages.dashboard.money_flow.apply"),
+      show_all: !shown_ids.nil?
+    } do %>
+  <% accounts.each do |account| %>
+    <%= render layout: "pages/dashboard/filter_popover_option", locals: {
+          name: "checked_ids[]",
+          value: account.id,
+          checked: shown_ids.nil? || shown_ids.include?(account.id),
+          filter_name: account.name
+        } do %>
+      <span class="text-sm text-primary truncate"><%= account.name %></span>
+    <% end %>
+  <% end %>
+<% end %>

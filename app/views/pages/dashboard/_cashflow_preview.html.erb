@@ -1,4 +1,4 @@
-<%# locals: (period:, legacy_data:) %>
+<%# locals: (period:, legacy_data:, account_ids: nil) %>
 <% feedback = feedback_config(:sankey) %>
 <% if feedback[:api_key].present? %>
   <%= render "shared/posthog_bootstrap" %>
@@ -46,13 +46,13 @@
       <%= render DS::Button.new(text: t("pages.dashboard.cashflow_sankey.retry"), data: { action: "cash-flow#load" }) %>
     </div>
     <div data-cash-flow-target="content" hidden>
-      <div class="w-full h-96 overflow-x-auto overscroll-x-contain" tabindex="0" role="region" aria-label="<%= t("pages.dashboard.cashflow_preview.title") %>"><%= render "pages/dashboard/cashflow_preview_chart", period: period %></div>
+      <div class="w-full h-96 overflow-x-auto overscroll-x-contain" tabindex="0" role="region" aria-label="<%= t("pages.dashboard.cashflow_preview.title") %>"><%= render "pages/dashboard/cashflow_preview_chart", period: period, account_ids: account_ids %></div>
       <%= render DS::Dialog.new(id: "cashflow-preview-expanded-dialog", auto_open: false, width: "expanded", disable_frame: true,
         data: { sankey_preview_target: "expandedDialog", action: "close->sankey-preview#restoreDrag" }) do |dialog| %>
         <% dialog.with_header(title: t("pages.dashboard.cashflow_preview.title")) %>
         <% dialog.with_body do %>
           <div class="w-full h-[85dvh] max-h-[90dvh] overflow-auto overscroll-contain" tabindex="0" role="region" aria-label="<%= t("pages.dashboard.cashflow_preview.title") %>">
-            <%= render "pages/dashboard/cashflow_preview_chart", period: period %>
+            <%= render "pages/dashboard/cashflow_preview_chart", period: period, account_ids: account_ids %>
           </div>
         <% end %>
       <% end %>

@@ -72,7 +72,6 @@ pl:
         chart_span: Ostatnie %{count} miesięcy
         date_range: "%{start_date} do %{end_date}"
         expenses: Wydatki
-        filter_accounts: Filtruj konta (%{count})
         filter_accounts_all: Wszystkie konta
         income: Przychody
         month_picker_aria_label: Wybierz miesiąc
