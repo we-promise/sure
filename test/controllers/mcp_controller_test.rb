@@ -336,33 +336,6 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "env-var token still works when it also matches an OAuth token without MCP scope" do
-    app = Doorkeeper::Application.create!(
-      name: "Static MCP Client",
-      redirect_uri: "https://claude.ai/callback",
-      confidential: false
-    )
-    token = Doorkeeper::AccessToken.create!( # pipelock:ignore
-      application: app,
-      resource_owner_id: @user.id,
-      scopes: "read",
-      expires_in: 1.year
-    )
-    @token = token.plaintext_token
-
-    with_mcp_cache do
-      post "/mcp", params: jsonrpc_request("initialize").to_json, headers: mcp_headers(token.token)
-      assert_response :ok
-      session_id = response.headers["Mcp-Session-Id"]
-
-      token.revoke
-
-      post "/mcp", params: jsonrpc_request("tools/list").to_json,
-           headers: mcp_headers(token.token).merge("Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION, "Mcp-Session-Id" => session_id)
-      assert_response :unauthorized
-    end
-  end
-
   test "rejects an expired Doorkeeper token even with a valid signed session id" do
     app = Doorkeeper::Application.create!(
       name: "Test MCP Client #{SecureRandom.hex(4)}",
@@ -393,7 +366,20 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "env-var token still works as fallback" do
+  test "env-var token still works when it also matches an OAuth token without MCP scope" do
+    app = Doorkeeper::Application.create!(
+      name: "Static MCP Client",
+      redirect_uri: "https://claude.ai/callback",
+      confidential: false
+    )
+    token = Doorkeeper::AccessToken.create!( # pipelock:ignore
+      application: app,
+      resource_owner_id: @user.id,
+      scopes: "read",
+      expires_in: 1.year
+    )
+    @token = token.plaintext_token
+
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("initialize").to_json,
            headers: mcp_headers(@token)
