@@ -191,6 +191,17 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert card.locked?(:credit_limit), "a limit set by hand is kept from provider syncs"
   end
 
+  test "the edit form locks the card's own edited fields, not only the account's" do
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, credit_limit: 6000, apr: 21.5 } }
+    }
+
+    assert_redirected_to @account
+    card = @account.reload.credit_card
+    assert card.locked?(:credit_limit)
+    assert card.locked?(:apr), "the accountable's saved changes are locked by the account's lock"
+  end
+
   test "the edit form offers the due offset and saves it" do
     get edit_credit_card_path(@account)
     assert_select "input[name='account[accountable_attributes][due_days_after_close]']", count: 1
