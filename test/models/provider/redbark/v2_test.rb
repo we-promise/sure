@@ -77,6 +77,13 @@ class Provider::Redbark::V2Test < ActiveSupport::TestCase
     assert_empty @provider.get_account_details(account_ids: [ UUID_A ])
   end
 
+  test "balances wait as long as Redbark asks" do
+    stub_request(:get, %r{#{BASE}/balances}).to_return(json(error_body("rate_limit_exceeded"), status: 429, headers: { "Retry-After" => "42" }), json(list([])))
+    @provider.expects(:sleep).with(42)
+
+    assert_empty @provider.get_balances(account_ids: [ UUID_A ])
+  end
+
   test "a wait of more than a minute is left to the next sync" do
     stub_request(:get, %r{#{BASE}/transactions}).to_return(json(error_body("upstream_rate_limited"), status: 429, headers: { "Retry-After" => "61" }))
     @provider.expects(:sleep).never

@@ -13,9 +13,12 @@ class RedbarkItem::AccountFlow < ProviderItem::AccountFlow
     %i[sync_start_date]
   end
 
-  # Accounts the user skipped stay out of setup.
+  # Accounts the user skipped stay out of setup, and so do stored ones Redbark
+  # now lists as closed. None is offered when it recognised no stored account.
   def unlinked_provider_accounts
-    super.where(ignored: false)
+    return super.none if @accounts_changed
+
+    super.where(ignored: false).where.not(redbark_account_id: @closed_account_ids.to_a)
   end
 
   private
@@ -43,9 +46,14 @@ class RedbarkItem::AccountFlow < ProviderItem::AccountFlow
       @connections_by_id = provider.list_connections.index_by { |connection| connection[:id].to_s }
       accounts = provider.list_accounts
       item.verify_redbark_accounts_recognised!(accounts)
-      accounts.select { |account| account[:accountStatus] != "unavailable" && transactable_connection?(connection_for(account)) }
+      closed, open = accounts.partition { |account| account[:accountStatus] == "unavailable" }
+      @closed_account_ids = closed.map { |account| account[:id].to_s }
+      open.select { |account| transactable_connection?(connection_for(account)) }
     rescue Provider::Redbark::AuthenticationError
       item.update!(status: :requires_update)
+      raise
+    rescue Provider::Redbark::Error => e
+      @accounts_changed = e.error_type == :accounts_changed
       raise
     end
 

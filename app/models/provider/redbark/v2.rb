@@ -13,8 +13,8 @@ class Provider::Redbark::V2 < Provider::Redbark
   # Above the 5,000-row transaction ceiling at 100 rows a page, so a full window ends
   # in X-Redbark-Truncated, not here.
   MAX_PAGES = 60
-  # Redbark's rate limits are counted by the minute. Only transactions and details wait
-  # that long: they are read in a job, while setup lists accounts during a request.
+  # Redbark's rate limits are counted by the minute. Transactions, balances and details
+  # wait that long: they are read in a job, while setup lists accounts during a request.
   MAX_JOB_WAIT = 60
 
   Normalizer = Provider::Redbark::V2Normalizer
@@ -44,7 +44,7 @@ class Provider::Redbark::V2 < Provider::Redbark
 
   def get_balances(account_ids:)
     Array(account_ids).compact.uniq.each_slice(BALANCES_BATCH_SIZE).flat_map do |batch|
-      results, _truncated = paginate("get_balances", "/balances", { account: batch.map { |id| encode_account_id(id) } })
+      results, _truncated = paginate("get_balances", "/balances", { account: batch.map { |id| encode_account_id(id) } }, max_wait: MAX_JOB_WAIT)
       results.map { |data| Normalizer.balance(data) }
     end
   end

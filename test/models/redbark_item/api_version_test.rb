@@ -95,6 +95,44 @@ class RedbarkItem::ApiVersionTest < ActiveSupport::TestCase
     assert_not_requested :get, %r{#{BASE}/(transactions|balances)}
   end
 
+  test "a closed account's stored balance does not replace a correction" do
+    sync("v2")
+    account = @linked.reload.current_account
+    account.set_current_balance(0)
+    stub_upstream(LINKED, status: "unavailable")
+
+    2.times { sync("v2") }
+
+    assert_equal 0, account.reload.balance
+  end
+
+  test "transactions stored before an account closed are still added" do
+    @linked.update!(raw_transactions_payload: [ { id: "raw-9", status: "posted", date: 4.days.ago.to_date.iso8601, description: "Last one", amount: "-5.00", direction: "debit" } ])
+    stub_upstream(LINKED, status: "unavailable")
+
+    sync("v2")
+
+    assert @linked.current_account.entries.exists?(external_id: "redbark_raw-9")
+  end
+
+  test "a closed account listed without a name counts as closed" do
+    @linked.update!(current_balance: 500)
+    stub_request(:get, "#{BASE}/accounts?limit=100").to_return(json(data: [ { id: LINKED.last, connection: CONN, name: nil, status: "unavailable" } ]))
+
+    assert_no_changes(-> { @linked.current_account.reload.balance }) { sync("v2") }
+    assert_not_requested :get, %r{#{BASE}/transactions}
+  end
+
+  test "a rate limit on one account's transactions doesn't stop the others being asked" do
+    link_two { Depository.new }
+    limited = stub_request(:get, %r{#{BASE}/transactions}).to_return(rate_limited)
+
+    sync("v2")
+
+    assert_requested limited, times: 2
+    assert_equal 2, @item.reload.raw_payload["errors"].size
+  end
+
   test "a closed account Sure doesn't have yet is not added or offered" do
     uuid = "0b7f3f0e-7c1d-4a55-9d2b-6c1f0a9e4d21"
     closed = [ nil, Provider::Redbark::V2Normalizer.encode_id(uuid, "acct") ]
@@ -119,6 +157,32 @@ class RedbarkItem::ApiVersionTest < ActiveSupport::TestCase
     assert RedbarkAccount.exists?(@skipped.id)
   end
 
+  test "a stored account that closes is dropped when no open account is left" do
+    @linked.account_provider.destroy!
+    @skipped.destroy!
+    stub_upstream(LINKED, status: "unavailable")
+
+    sync("v2")
+
+    assert_not RedbarkAccount.exists?(@linked.id)
+  end
+
+  test "an empty account list drops nothing" do
+    @linked.account_provider.destroy!
+    stub_upstream
+
+    assert_no_difference("RedbarkAccount.count") { sync("v2") }
+  end
+
+  test "setup doesn't offer a stored account that has closed" do
+    waiting = store_account("0b7f3f0e-7c1d-4a55-9d2b-6c1f0a9e4d21", "Waiting")
+    stub_upstream(LINKED, [ nil, encode(waiting.redbark_account_id) ])
+    assert_equal [ waiting ], accounts_offered
+
+    stub_upstream([ nil, encode(waiting.redbark_account_id) ], status: "unavailable")
+    assert_empty accounts_offered
+  end
+
   test "a balance the bank didn't give keeps the last one and is logged" do
     @linked.update!(current_balance: 77)
     stub_request(:get, %r{#{BASE}/balances}).to_return(json(data: [ { account: LINKED.last, current: nil, available: nil, currency: "aud", freshness: "unavailable" } ]))
@@ -130,21 +194,19 @@ class RedbarkItem::ApiVersionTest < ActiveSupport::TestCase
   end
 
   test "one loan's bank failing leaves the other loan its details" do
-    other = store_account(CONN_UUID, "Second loan")
-    loans = [ @linked, other ].map do |row|
-      row.account_provider&.destroy!
-      row.reload.ensure_account_provider!(@item.family.accounts.create!(name: row.name, balance: 100, currency: "AUD", accountable: Loan.new(rate_type: "variable")))
-      row
-    end
-    stub_upstream(LINKED, [ CONN_UUID, "acct_1VgEh72lXvTXkH" ])
+    loans = link_two { Loan.new(rate_type: "variable") }
+    loans.last.update!(account_details_fetched_at: 1.day.ago)
     stub_request(:get, "#{BASE}/accounts/#{LINKED.last}/details").to_return(json(account: LINKED.last, lending_rate: "0.0675"))
     Provider::Redbark::V2.any_instance.stubs(:sleep)
 
-    [ 424, 429, 503, :timeout ].each do |status|
-      loans.first.update!(raw_account_details_payload: nil)
+    [ 424, 503, :timeout, OpenSSL::SSL::SSLError ].each do |status|
+      # The loan that fails is asked last, so what the other gave must survive it.
+      loans.first.update!(raw_account_details_payload: nil, account_details_fetched_at: nil)
       details = stub_request(:get, "#{BASE}/accounts/acct_1VgEh72lXvTXkH/details")
       if status == :timeout
         details.to_timeout
+      elsif status.is_a?(Class)
+        details.to_raise(status)
       else
         details.to_return(status: status, body: { error: { code: "upstream_unavailable", message: "Bank refused" } }.to_json)
       end
@@ -154,6 +216,37 @@ class RedbarkItem::ApiVersionTest < ActiveSupport::TestCase
       assert_equal "0.0675", loans.first.reload.raw_account_details_payload&.dig("lendingRate"), "for #{status}"
       assert_nil loans.last.reload.raw_account_details_payload
     end
+  end
+
+  test "a rate limit keeps the details read, and nothing is asked for twice" do
+    link_two { Loan.new(rate_type: "variable") }
+    read = ->(request) { json(account: request.uri.path[/acct_\w+/], lending_rate: "0.0675") }
+    details = stub_request(:get, %r{#{BASE}/accounts/acct_\w+/details}).to_return(read, rate_limited)
+
+    sync("v2")
+
+    assert_requested details, times: 2
+    assert_equal [ "0.0675", nil ], @item.redbark_accounts.map { |row| row.raw_account_details_payload&.dig("lendingRate") }.sort_by(&:to_s).reverse
+  end
+
+  test "the loan a rate limit left out is asked first next time" do
+    loans = link_two { Loan.new(rate_type: "variable") }
+    read = ->(request) { json(account: request.uri.path[/acct_\w+/], lending_rate: "0.0675") }
+    stub_request(:get, %r{#{BASE}/accounts/acct_\w+/details}).to_return(read, rate_limited).then.to_return(read, rate_limited)
+
+    2.times { sync("v2") }
+
+    assert_equal %w[0.0675 0.0675], loans.map { |loan| loan.reload.raw_account_details_payload&.dig("lendingRate") }
+  end
+
+  test "a card refused for a rate limit is due again on the next sync" do
+    cards = link_two { CreditCard.new }
+    details = stub_request(:get, %r{#{BASE}/accounts/acct_\w+/details}).to_return(rate_limited)
+
+    sync("v2")
+
+    assert_requested details, times: 2
+    assert_equal [ nil, nil ], cards.map { |card| card.reload.account_details_fetched_at }
   end
 
   test "setup stops the same way" do
@@ -168,6 +261,16 @@ class RedbarkItem::ApiVersionTest < ActiveSupport::TestCase
       assert result.provider_error?
       assert_equal I18n.t("redbark_items.errors.accounts_not_recognised"), result.message
     end
+
+    store_account("0b7f3f0e-7c1d-4a55-9d2b-6c1f0a9e4d21", "Waiting")
+    assert_empty accounts_offered
+  end
+
+  test "setup still offers stored accounts when Redbark can't be reached" do
+    waiting = store_account("0b7f3f0e-7c1d-4a55-9d2b-6c1f0a9e4d21", "Waiting")
+    stub_request(:get, "#{BASE}/accounts?limit=100").to_return(status: 404, body: "{}")
+
+    assert_equal [ waiting ], accounts_offered
   end
 
   test "one recognised account is enough, and the missing one is pruned as before" do
@@ -218,6 +321,27 @@ class RedbarkItem::ApiVersionTest < ActiveSupport::TestCase
 
     def store_account(id, name, **attrs)
       @item.redbark_accounts.create!(redbark_account_id: id, connection_id: CONN_UUID, name: name, currency: "AUD", provider: "fiskil", **attrs)
+    end
+
+    # What the setup page lists: it fetches first, then reads the stored rows.
+    def accounts_offered
+      Rails.configuration.x.redbark.stubs(:api_version).returns("v2")
+      flow = RedbarkItem::AccountFlow.new(family: @item.family, item: @item.reload)
+      flow.import_accounts_with_user_facing_error
+      flow.unlinked_provider_accounts.to_a
+    end
+
+    def link_two
+      rows = [ @linked, store_account(CONN_UUID, "Second") ].each do |row|
+        row.account_provider&.destroy!
+        row.reload.ensure_account_provider!(@item.family.accounts.create!(name: row.name, balance: 100, currency: "AUD", accountable: yield))
+      end
+      stub_upstream(LINKED, [ CONN_UUID, "acct_1VgEh72lXvTXkH" ])
+      rows
+    end
+
+    def rate_limited
+      { status: 429, body: { error: { code: "rate_limited", message: "Slow down" } }.to_json, headers: { "Retry-After" => "120" } }
     end
 
     def encode(uuid) = Provider::Redbark::V2Normalizer.encode_id(uuid, "acct")
