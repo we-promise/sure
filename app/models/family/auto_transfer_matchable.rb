@@ -80,6 +80,9 @@ module Family::AutoTransferMatchable
       {
         date_window:,
         family_id: id,
+        # Queried rather than read from `accounts`, which may be loaded and stale.
+        # IN () is invalid SQL, so a family without accounts binds a NULL.
+        family_account_ids: Account.where(family_id: id).ids.presence || [ nil ],
         family_currency: primary_currency_code,
         inflow_transaction_id:,
         outflow_transaction_id:,
@@ -625,6 +628,11 @@ module Family::AutoTransferMatchable
     # appears one day later. Within a rank, a pair whose descriptions share a bank
     # reference (reference_match_sql) comes before a closer date.
     #
+    # Both legs are restricted to :family_account_ids on entries itself, so they are
+    # narrowed before they are paired. Filtering through accounts.family_id instead
+    # lets the planner pair entries across every family first; adding it on top makes
+    # the planner underestimate the rows and pick slower plans.
+    #
     # NOTE: this is passed through `.squish`, which collapses all whitespace (including
     # newlines) into single spaces -- a `--` SQL line comment anywhere in this heredoc would
     # swallow the remainder of the query. Put explanatory comments here in Ruby instead.
@@ -645,6 +653,7 @@ module Family::AutoTransferMatchable
           FROM entries inflow_candidates
           JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id
           JOIN entries outflow_candidates ON (
+            outflow_candidates.account_id IN (:family_account_ids) AND
             outflow_candidates.entryable_type = 'Transaction' AND
             outflow_candidates.excluded = FALSE AND
             outflow_candidates.amount > 0 AND
@@ -676,11 +685,10 @@ module Family::AutoTransferMatchable
             rejected_transfers.outflow_transaction_id = outflow_candidates.entryable_id
           )
           WHERE
+            inflow_candidates.account_id IN (:family_account_ids) AND
             inflow_candidates.entryable_type = 'Transaction' AND
             inflow_candidates.excluded = FALSE AND
             inflow_candidates.amount < 0 AND
-            inflow_accounts.family_id = :family_id AND
-            outflow_accounts.family_id = :family_id AND
             inflow_accounts.status IN ('draft', 'active') AND
             outflow_accounts.status IN ('draft', 'active') AND
             existing_transfers.id IS NULL AND
@@ -705,6 +713,7 @@ module Family::AutoTransferMatchable
           FROM entries inflow_candidates
           JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id
           JOIN entries outflow_candidates ON (
+            outflow_candidates.account_id IN (:family_account_ids) AND
             outflow_candidates.entryable_type = 'Transaction' AND
             outflow_candidates.excluded = FALSE AND
             outflow_candidates.amount > 0 AND
@@ -761,11 +770,10 @@ module Family::AutoTransferMatchable
             rejected_transfers.outflow_transaction_id = outflow_candidates.entryable_id
           )
           WHERE
+            inflow_candidates.account_id IN (:family_account_ids) AND
             inflow_candidates.entryable_type = 'Transaction' AND
             inflow_candidates.excluded = FALSE AND
             inflow_candidates.amount < 0 AND
-            inflow_accounts.family_id = :family_id AND
-            outflow_accounts.family_id = :family_id AND
             inflow_accounts.status IN ('draft', 'active') AND
             outflow_accounts.status IN ('draft', 'active') AND
             existing_transfers.id IS NULL AND

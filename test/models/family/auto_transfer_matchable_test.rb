@@ -412,6 +412,38 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_includes candidate_pairs, [ inflow.entryable_id, outflow.entryable_id ]
   end
 
+  test "candidates never pair a leg with another family's account" do
+    load_family_currency_rates
+    other_family = families(:empty)
+    assert_empty other_family.transfer_match_candidates.to_a
+
+    other_account = other_family.accounts.create!(
+      name: "Other family checking", balance: 0, currency: "USD", accountable: Depository.new
+    )
+
+    same_currency_outflow = create_transaction(date: Date.current, account: @depository, amount: 250)
+    own_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -250)
+    other_inflow = create_transaction(date: Date.current, account: other_account, amount: -250)
+    create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 400, currency: "GBP")
+    other_cross_currency_inflow = create_transaction(date: Date.current, account: other_account, amount: -680, currency: "CAD")
+
+    pairs = candidate_pairs
+    assert_includes pairs, [ own_inflow.entryable_id, same_currency_outflow.entryable_id ]
+    assert_empty pairs.flatten & [ other_inflow.entryable_id, other_cross_currency_inflow.entryable_id ]
+    assert_empty other_family.transfer_match_candidates.to_a
+  end
+
+  test "candidates include an account added after the family's accounts were loaded" do
+    @family.accounts.load
+    new_account = Account.create!(
+      family: Family.find(@family.id), name: "New savings", balance: 0, currency: "USD", accountable: Depository.new
+    )
+    outflow = create_transaction(date: Date.current, account: @depository, amount: 250)
+    inflow = create_transaction(date: Date.current, account: new_account, amount: -250)
+
+    assert_includes candidate_pairs, [ inflow.entryable_id, outflow.entryable_id ]
+  end
+
   test "suggests cross-currency pairs through family currency rates when no direct rate exists" do
     load_family_currency_rates
 
