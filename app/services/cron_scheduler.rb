@@ -89,21 +89,27 @@ class CronScheduler
       # ones but before it writes the schedule, which would bring the old ones back.
       # So stop only once the settings it wrote are still the saved ones.
       def sync_until_settled!
-        Setting.uncached do
-          loop do
-            applied = saved_settings
-            apply(*applied)
-            break if saved_settings == applied
-          end
+        loop do
+          applied = saved_settings
+          apply(*applied)
+          break if saved_settings == applied
         end
       end
 
-      # From the database: a read that overlaps a save can put the old settings
-      # back in the cache.
+      # The same values as current_settings, but straight from the table. Setting
+      # reads a cache shared by all processes, and a read that overlaps a save can
+      # put the old settings back there at any time.
       def saved_settings
-        ensure_settings_readable!
-        Setting.clear_cache
-        current_settings
+        saved = {}
+        if ensure_settings_readable!
+          rows = Setting.uncached { Setting.unscoped.where(var: setting_keys).to_a }
+          saved = rows.to_h { |row| [ row.var, row.value ] }
+        end
+
+        setting_keys.map do |key|
+          field = Setting.defined_fields.find { |defined| defined.key == key }
+          field.deserialize(saved[key].nil? ? field.default_value : saved[key])
+        end
       end
 
       # Subclasses must implement all of the below.
@@ -125,6 +131,11 @@ class CronScheduler
       end
 
       def timezone_setting
+        raise NotImplementedError
+      end
+
+      # The keys of the three settings above, in that order.
+      def setting_keys
         raise NotImplementedError
       end
 

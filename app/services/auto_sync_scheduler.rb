@@ -8,6 +8,7 @@ class AutoSyncScheduler < CronScheduler
       def enabled_log_label = "auto_sync_enabled"
       def time_setting = Setting.auto_sync_time
       def timezone_setting = Setting.auto_sync_timezone
+      def setting_keys = %w[auto_sync_enabled auto_sync_time auto_sync_timezone]
       def default_time = "02:22"
       def schedule_label = "sync"
 

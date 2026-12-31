@@ -52,18 +52,33 @@ class CronSchedulerTest < ActiveSupport::TestCase
     assert_empty schedule_after_disabling_during_the_retry
   end
 
+  # Another process that read the settings before the admin's save can write them
+  # to the shared cache after it, even right after the cache was cleared.
   test "sync_when_database_is_up doesn't trust old settings put back in the cache" do
-    cache = ActiveSupport::Cache::MemoryStore.new
-    RailsSettings.config.stubs(:cache_storage).returns(cache)
     old_settings = { "auto_sync_enabled" => true }.with_indifferent_access
+    cache = ActiveSupport::Cache::MemoryStore.new
+    cache.define_singleton_method(:delete) { |key, *| write(key, old_settings) }
+    RailsSettings.config.stubs(:cache_storage).returns(cache)
 
-    assert_empty(schedule_after_disabling_during_the_retry { cache.write(Setting.cache_key, old_settings) })
+    assert_empty schedule_after_disabling_during_the_retry
+    assert Setting.auto_sync_enabled?, "the cache should still hold the old settings"
+  end
+
+  test "the retry reads the same settings from the table as Setting does" do
+    SCHEDULERS.each do |scheduler|
+      keys = scheduler.send(:setting_keys)
+      Setting.where(var: keys).destroy_all
+      assert_equal scheduler.send(:current_settings), scheduler.send(:saved_settings), "defaults"
+
+      keys.zip([ false, "03:47", "Europe/Berlin" ]) { |key, value| Setting.public_send("#{key}=", value) }
+      assert_equal [ false, "03:47", "Europe/Berlin" ], scheduler.send(:saved_settings)
+      assert_equal scheduler.send(:current_settings), scheduler.send(:saved_settings), "saved"
+    end
   end
 
   test "sync_when_database_is_up writes the settings it compares, not ones saved since" do
     AutoSyncScheduler.stubs(:sleep)
-    Setting.stubs(:auto_sync_time).returns("03:47").then.returns("04:00")
-    Setting.stubs(:auto_sync_timezone).returns("UTC")
+    AutoSyncScheduler.stubs(:saved_settings).returns([ true, "03:47", "UTC" ]).then.returns([ true, "04:00", "UTC" ])
     crons = []
     created = stub(valid?: true)
 
@@ -107,7 +122,6 @@ class CronSchedulerTest < ActiveSupport::TestCase
           disabled = true
           disable_auto_sync_from_another_process
           schedule.clear
-          yield if block_given?
         end
         schedule << name
         created

@@ -32,6 +32,7 @@ class MarketDataScheduler < CronScheduler
       def enabled_log_label = "market_data_sync_enabled"
       def time_setting = Setting.market_data_sync_time
       def timezone_setting = Setting.market_data_sync_timezone
+      def setting_keys = %w[market_data_sync_enabled market_data_sync_time market_data_sync_timezone]
       def default_time = "22:00"
       def schedule_label = "market data sync"
 
