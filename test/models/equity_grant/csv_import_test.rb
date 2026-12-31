@@ -208,6 +208,19 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_equal [ 60 ], saved.vests.reload.map(&:units)
   end
 
+  test "a date missing from the file or the saved grant doesn't rule out that they are the same" do
+    header = "grant_id,ticker,grant_type,grant_date,vest_date,units\n"
+
+    [ [ Date.new(2025, 3, 1), "" ], [ nil, "2025-03-01" ], [ nil, "" ] ].each do |saved_date, given|
+      @account.equity_grants.destroy_all
+      saved = @account.equity_grants.create!(ticker: "ACME", grant_date: saved_date)
+
+      assert_match "A saved grant without an ID could be this one", import(header + "RS1,ACME,rsu,#{given},2026-03-15,60\n").errors.sole
+      assert_equal saved, @account.equity_grants.reload.sole
+      assert_empty import(header + "OP1,ACME,option,#{given},2026-03-15,60\n").errors
+    end
+  end
+
   test "grants with IDs of their own are kept apart, however alike" do
     import("grant_id,ticker,grant_date,vest_date,units\nRS1,ACME,2025-03-01,2026-03-15,60\nRS2,ACME,2025-03-01,2026-03-15,40\n")
 

@@ -144,7 +144,7 @@ class EquityGrant::CsvImport
 
     # The ticker, type and date of each grant to add, by ID: what any of its rows
     # give, or nil if they don't agree or one can't be read. Decided before anything
-    # is saved, so the order of the rows makes no difference.
+    # is saved, so the order of the rows doesn't change them.
     def new_grants(rows)
       by_id = rows.group_by { |row| row.values[:grant_identifier] }.except(nil)
       saved = EquityGrant.where(account: account, grant_identifier: by_id.keys).pluck(:grant_identifier)
@@ -195,9 +195,12 @@ class EquityGrant::CsvImport
     end
 
     # Whether the grant could be one saved without its ID, whose units would then
-    # count twice. Of either type, when the file gives none.
+    # count twice. A type the file leaves out, or a date missing on either side,
+    # could be the same.
     def saved_without_id?(identity)
-      identity[:grant_date].present? && EquityGrant.exists?(account: account, grant_identifier: nil, **identity)
+      alike = EquityGrant.where(account: account, grant_identifier: nil, **identity.except(:grant_date))
+      alike = alike.where(grant_date: [ identity[:grant_date], nil ]) if identity[:grant_date]
+      alike.exists?
     end
 
     def read_date(text)

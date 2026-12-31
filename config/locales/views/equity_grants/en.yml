@@ -26,7 +26,7 @@ en:
       number_unreadable: "Couldn't read the number \"%{value}\"."
       row_error: "Row %{row}: %{message}"
       saved_grant_differs: This row's ticker, type or grant date isn't the one its saved grant has. Edit the saved grant if the file is right.
-      saved_without_id: A saved grant without an ID has this ticker and grant date. Give the saved grant this ID if it's the same one, or its own ID if it isn't.
+      saved_without_id: A saved grant without an ID could be this one. Give the saved grant this ID if it is, or its own ID if it isn't.
       strike_with_sign: "Couldn't use the strike price \"%{value}\". Leave the currency sign out, and give the price in the currency the stock trades in."
       ticker_missing: A ticker is required (in the file or the ticker field).
       too_many_cells: This row has more cells than the header. Put a number with commas in quotes, or leave the commas out.
