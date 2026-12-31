@@ -70,7 +70,8 @@ components:
                     type: string
                     nullable: true
                     description: 'When replacing a split: transaction ID of the child
-                      this one continues, which keeps its attachment links'
+                      this one continues, which keeps its attachment links. Refused
+                      when it is not a current child or is sent twice'
                   name:
                     type: string
                     nullable: true
@@ -10578,7 +10579,9 @@ paths:
         are destroyed, so anything set on them afterwards is not carried over. Send
         each child in full, including its notes, merchant_id and tag_ids. A child
         without a merchant_id takes the parent''s merchant. Attachment links are kept:
-        with the child whose id is sent back, otherwise on the parent.'
+        with the child whose id is sent back, otherwise on the parent. The children
+        get new ids, so repeating a request that sent ids is refused; read the split
+        again first.'
       parameters: []
       responses:
         '200':
@@ -10588,8 +10591,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Split"
         '422':
-          description: a part of the split is linked as a transfer; remove that transfer
-            first
+          description: a part of the split is linked as a transfer (remove that transfer
+            first), or an id is not a current child or is sent twice
       requestBody:
         content:
           application/json:

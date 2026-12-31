@@ -24,6 +24,10 @@ class Entry < ApplicationRecord
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
 
+  # Raised when a split edit names a part that is not one of the split's current
+  # parts, for example in a retried request, or names the same part twice.
+  class SplitPartsChangedError < StandardError; end
+
   attr_accessor :unsplitting
 
   monetize :amount
@@ -777,15 +781,17 @@ class Entry < ApplicationRecord
   # parent. Editing an existing split doesn't re-check whether the parent is pending or a transfer:
   # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
   # A split with the :id of a current part's transaction keeps that part's attachment links; the links
-  # of the other parts go to the parent.
+  # of the other parts go to the parent. Raises SplitPartsChangedError, before anything changes, when an
+  # :id is not a current part or is given twice.
   def resplit!(splits)
     with_split_lock do
       next false unless split_parent?
 
+      continued_ids = continued_split_part_ids(splits)
       links = lock_split_part_links
       unsplit!
       parts = split!(splits)
-      keep_split_part_links(links, splits.zip(parts).to_h { |split, part| [ split[:id], part.entryable_id ] })
+      keep_split_part_links(links, continued_ids.zip(parts.map(&:entryable_id)).to_h)
       true
     end
   end
@@ -1208,6 +1214,20 @@ class Entry < ApplicationRecord
       Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
       Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
+    end
+
+    # The transaction id of the current part each split continues, nil for a new part.
+    def continued_split_part_ids(splits)
+      id_type = Transaction.type_for_attribute(:id)
+      given = splits.map { |split| split[:id].presence }
+      # Casting an id that is no UUID gives nil, which is not a current part either.
+      named = given.compact.map { |id| id_type.cast(id) }
+
+      if named.uniq.size != named.size || (named - split_part_transaction_ids.pluck(:entryable_id)).present?
+        raise SplitPartsChangedError, "Each split id must name a different current part of this split"
+      end
+
+      given.map { |id| id_type.cast(id) }
     end
 
     # The attachment links of the parts, read under the parts' lock so one added

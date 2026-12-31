@@ -145,7 +145,8 @@ RSpec.describe 'API V1 Transaction Split', type: :request do
                   'destroyed, so anything set on them afterwards is not carried over. Send ' \
                   'each child in full, including its notes, merchant_id and tag_ids. A child without a ' \
                   'merchant_id takes the parent\'s merchant. Attachment links are kept: with the child ' \
-                  'whose id is sent back, otherwise on the parent.'
+                  'whose id is sent back, otherwise on the parent. The children get new ids, so repeating a ' \
+                  'request that sent ids is refused; read the split again first.'
       consumes 'application/json'
       produces 'application/json'
       parameter name: :split, in: :body, schema: { '$ref' => '#/components/schemas/SplitRequest' }
@@ -158,7 +159,7 @@ RSpec.describe 'API V1 Transaction Split', type: :request do
         run_test!
       end
 
-      response '422', 'a part of the split is linked as a transfer; remove that transfer first' do
+      response '422', 'a part of the split is linked as a transfer (remove that transfer first), or an id is not a current child or is sent twice' do
         before { split_with_transferred_part }
         run_test!
       end

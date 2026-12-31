@@ -207,6 +207,26 @@ class Api::V1::SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "First half" => [ "https://docs.example.com/1" ], "Second half" => [] }, links)
   end
 
+  test "refuses a repeated update and an id that is no string" do
+    child = @entry.split!([ { name: "A", amount: @entry.amount / 2 }, { name: "B", amount: @entry.amount / 2 } ]).first.transaction
+    child.attach_link(url: "https://docs.example.com/1")
+    params = halves
+    params[:split][:splits].first[:id] = child.id
+    patch api_v1_transaction_split_url(@transaction), params: params, headers: api_headers(@api_key), as: :json
+    assert_response :success
+    lines = @entry.child_entries.order(:id).pluck(:id, :entryable_id)
+
+    [ child.id, [ child.id ] ].each do |id|
+      params[:split][:splits].first[:id] = id
+      patch api_v1_transaction_split_url(@transaction), params: params, headers: api_headers(@api_key), as: :json
+
+      assert_response :unprocessable_entity
+      assert_equal "validation_failed", response.parsed_body["error"]
+      assert_equal lines, @entry.child_entries.order(:id).pluck(:id, :entryable_id)
+    end
+    assert_empty @transaction.attachment_links
+  end
+
   test "returns 404 updating a transaction that is not split" do
     patch api_v1_transaction_split_url(@transaction), params: halves, headers: api_headers(@api_key), as: :json
     assert_response :not_found

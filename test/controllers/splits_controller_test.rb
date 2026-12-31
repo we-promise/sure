@@ -311,6 +311,23 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "https://docs.example.com/1" ], line.transaction.attachment_links.pluck(:url)
   end
 
+  test "saving a form that is out of date changes nothing" do
+    tools, paint = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ]).map(&:transaction)
+    tools.attach_link(url: "https://docs.example.com/1")
+    form = { split: { splits: [
+      { id: tools.id, name: "Tools", amount: "-60" },
+      { id: paint.id, name: "Wall paint", amount: "-40" }
+    ] } }
+    patch transaction_split_path(@entry), params: form
+    line = @entry.child_entries.find_by!(name: "Tools")
+
+    patch transaction_split_path(@entry), params: form
+
+    assert_redirected_to transactions_path
+    assert_equal I18n.t("splits.edit.parts_changed"), flash[:alert]
+    assert_equal [ "https://docs.example.com/1" ], line.reload.transaction.attachment_links.pluck(:url)
+  end
+
   test "update with mismatched amounts rejects" do
     @entry.split!([
       { name: "Part 1", amount: 60, category_id: nil },

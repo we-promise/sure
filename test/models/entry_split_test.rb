@@ -369,6 +369,43 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_equal %w[https://docs.example.com/1 https://docs.example.com/all], @entry.transaction.attachment_links.order(:url).pluck(:url)
   end
 
+  test "resplit! refuses the ids of a request that was already applied" do
+    tools, paint = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ]).map(&:transaction)
+    # The same invoice under two titles: one of them would be lost on the parent.
+    tools.attach_link(url: "https://docs.example.com/all", title: "Tools invoice")
+    paint.attach_link(url: "https://docs.example.com/all", title: "Paint invoice")
+    request = [ { id: tools.id, name: "Tools", amount: 60 }, { id: paint.id, name: "Wall paint", amount: 40 } ]
+    assert @entry.resplit!(request)
+
+    assert_split_unchanged { assert_raises(Entry::SplitPartsChangedError) { @entry.resplit!(request) } }
+
+    titles = @entry.child_entries.reload.to_h { |line| [ line.name, line.transaction.attachment_links.pluck(:title) ] }
+    assert_equal({ "Tools" => [ "Tools invoice" ], "Wall paint" => [ "Paint invoice" ] }, titles)
+    assert_empty @entry.transaction.attachment_links
+  end
+
+  test "resplit! refuses an id that is given twice or is not a part of this split" do
+    tools, paint = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ]).map(&:transaction)
+    tools.attach_link(url: "https://docs.example.com/1", title: "Tools")
+
+    [ [ tools.id, tools.id ], [ tools.id, tools.id.upcase ], [ tools.id, @entry.entryable_id ], [ tools.id, "1" ] ].each do |first, second|
+      assert_split_unchanged do
+        assert_raises(Entry::SplitPartsChangedError, second) do
+          @entry.resplit!([ { id: first, name: "Tools", amount: 60 }, { id: second, name: "Paint", amount: 40 } ])
+        end
+      end
+    end
+  end
+
+  test "resplit! reads an id as the database does and a blank one as a new line" do
+    tools, = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ]).map(&:transaction)
+    receipt = tools.attach_link(url: "https://docs.example.com/1")
+
+    assert @entry.resplit!([ { id: tools.id.upcase, name: "Tools", amount: 60 }, { id: "", name: "Other", amount: 40 } ])
+
+    assert_equal @entry.child_entries.find_by!(name: "Tools").transaction, receipt.reload.linked_transaction
+  end
+
   test "unsplit_once! moves the links of the lines to the restored transaction" do
     tools, paint = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ]).map(&:transaction)
     tools.attach_link(url: "https://docs.example.com/1")
@@ -453,4 +490,11 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_not Entry.exists?(@entry.id)
     assert_not Entry.exists?(part.id)
   end
+
+  private
+    # The lines, the parent and every link stay as they were, ids included.
+    def assert_split_unchanged(&block)
+      state = -> { [ @entry.reload.attributes, @entry.child_entries.order(:id).map(&:attributes), Transaction::AttachmentLink.order(:id).map(&:attributes) ] }
+      assert_no_changes(state, &block)
+    end
 end

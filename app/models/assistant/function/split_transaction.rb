@@ -110,6 +110,8 @@ class Assistant::Function::SplitTransaction < Assistant::Function
     )
   rescue Entry::SplitPartTransferredError => e
     error("split_part_transferred", e.message)
+  rescue Entry::SplitPartsChangedError => e
+    error("split_parts_changed", e.message)
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.presence&.join("; ") || e.message)
   end
