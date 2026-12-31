@@ -94,7 +94,7 @@ class RulesController < ApplicationController
     @active_rules_above_count = rule_ids_above.size
     @unavailable_ai = unavailable_ai_actions(rule_ids_above + [ @rule.id ])
     @quote_ai_cost = quote_ai_cost?([ @rule.id ], @unavailable_ai)
-    @selected_model, @estimated_cost = auto_categorize_estimate(@rule) if @quote_ai_cost
+    quote_ai_cost([ @rule ]) if @quote_ai_cost
   end
 
   def edit
@@ -149,13 +149,7 @@ class RulesController < ApplicationController
     rule_ids = @rules.ids
     @unavailable_ai = unavailable_ai_actions(rule_ids)
     @quote_ai_cost = quote_ai_cost?(rule_ids, @unavailable_ai)
-
-    if @quote_ai_cost
-      @selected_model, @estimated_cost = auto_categorize_estimate(
-        Current.family,
-        transaction_count: @total_affected_count
-      )
-    end
+    quote_ai_cost(@rules) if @quote_ai_cost
   end
 
   def apply_all
@@ -228,25 +222,22 @@ class RulesController < ApplicationController
         unavailable.none? { _1.feature == :categorize }
     end
 
-    # Names the provider that will actually run, and prices against it.
-    #
-    # This previously hardcoded :openai, so an Anthropic install was quoted the
-    # wrong model and a family on Jev was quoted a provider that would not run
-    # at all. LlmUsage has no pricing for Jev, so the cost comes back nil and the
-    # view says so rather than inventing a figure.
-    def auto_categorize_estimate(scope, transaction_count: nil)
-      family = scope.is_a?(Rule) ? scope.family : scope
-      count = transaction_count || scope.affected_resource_count
-      model = Ai.plan(:categorize, family:)&.model&.name
-      return [ nil, nil ] if model.blank?
+    # Sets @ai_transaction_count, the transactions the rules match that their AI actions would send
+    # (those Current.user may categorize, Rule::AiEnrichment), and prices them against the
+    # provider that will actually run. LlmUsage has no pricing for Jev, so the cost comes back nil
+    # and the view says so rather than inventing a figure.
+    def quote_ai_cost(rules)
+      @ai_transaction_count = Rule.total_affected_resource_count(rules) do |scope|
+        Rule::AiEnrichment.scope(scope, family: Current.family, user_id: Current.user.id)
+      end
+      @selected_model = Ai.plan(:categorize, family: Current.family)&.model&.name
+      return if @selected_model.blank?
 
-      cost = LlmUsage.estimate_auto_categorize_cost(
-        transaction_count: count,
-        category_count: family.categories.count,
-        model: model
+      @estimated_cost = LlmUsage.estimate_auto_categorize_cost(
+        transaction_count: @ai_transaction_count,
+        category_count: Current.family.categories.count,
+        model: @selected_model
       )
-
-      [ model, cost ]
     end
 
     # The reset itself happens in a background job, so an enqueue that never

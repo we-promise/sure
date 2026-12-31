@@ -1441,6 +1441,34 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_equal probes.values_at(:shared, :read_only, :admin_private).sort, ai_batch_ids
   end
 
+  # The rule still applies to every match; only its AI actions leave out what the member can't categorize.
+  test "confirm quotes the AI cost for the transactions the AI actions would send" do
+    sign_in users(:family_member)
+    ai_scope_probes
+    rule = ai_scope_rule(active: false)
+    LlmUsage.expects(:estimate_auto_categorize_cost).with(has_entry(transaction_count: 2)).returns(0.0123)
+
+    get confirm_rule_url(rule)
+
+    assert_response :success
+    assert_match I18n.t("rules.confirm.apply_notice_html", count: 4, resource: "transactions"), response.body
+    assert_match I18n.t("rules.confirm.ai_cost_with_estimate_html", count: 2, cost: "0.0123"), response.body
+  end
+
+  test "confirm_all quotes the AI cost for the transactions the AI actions would send" do
+    sign_in users(:family_member)
+    families(:dylan_family).rules.destroy_all
+    ai_scope_probes
+    ai_scope_rule(active: false)
+    LlmUsage.expects(:estimate_auto_categorize_cost).with(has_entry(transaction_count: 2)).returns(0.0123)
+
+    get confirm_all_rules_url
+
+    assert_response :success
+    assert_match I18n.t("rules.apply_all.confirm_message", count: 1, transactions: 4), response.body
+    assert_match I18n.t("rules.apply_all.ai_cost_message", transactions: 2), response.body
+  end
+
   test "member can create rule" do
     sign_in users(:family_member)
 

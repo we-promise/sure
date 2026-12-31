@@ -285,13 +285,16 @@ class Rule < ApplicationRecord
 
   # Calculates total unique resources affected across multiple rules
   # This handles overlapping rules by deduplicating transaction IDs
+  # The block, if given, narrows each rule's matches (e.g. to what its AI actions would send).
   def self.total_affected_resource_count(rules)
     return 0 if rules.empty?
 
     # Collect all unique transaction IDs matched by any rule
     transaction_ids = Set.new
     rules.each do |rule|
-      transaction_ids.merge(rule.matching_scope.pluck(:id))
+      scope = rule.matching_scope
+      scope = yield(scope) if block_given?
+      transaction_ids.merge(scope.pluck(:id))
     rescue Rule::SafeRegex::TimeoutError
       next
     end
