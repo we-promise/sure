@@ -501,7 +501,7 @@ module Security::Provided
           # logo with an unrelated instrument's data.
           if fund_scheme_identifier? &&
               !brand_logo_lookup_matches?(response.data, ticker, by_name: false) &&
-              !brand_logo_name_matches?(response.data, name)
+              !brand_logo_lookup_matches?(response.data, name, by_name: true)
             Rails.logger.warn("Provider returned unrelated metadata for #{ticker}; skipping writes")
             next
           end
@@ -640,7 +640,15 @@ module Security::Provided
       symbol = info.symbol.to_s
       expected_s = expected.to_s.strip
       return false if symbol.blank? || expected_s.blank?
-      return true if symbol.casecmp?(expected_s)
+
+      expected_variants = [ expected_s ]
+      # Yahoo normalizes fund-scheme symbols with the MIC's suffix (e.g.
+      # 0P0000YWL1 -> 0P0000YWL1.BO on XBOM). Accept that canonical form.
+      if exchange_operating_mic.present?
+        yahoo_suffix = Provider::YahooFinance::EXCHANGE_CONFIG.dig(exchange_operating_mic.to_s.upcase, :yahoo_suffix)
+        expected_variants << "#{expected_s}#{yahoo_suffix}" if yahoo_suffix.present?
+      end
+      return true if expected_variants.any? { |variant| symbol.casecmp?(variant) }
 
       # T-Invest strips exchange suffixes before lookup (SBER.ME -> SBER) and
       # returns the canonical ticker. Accept only that canonicalized form.
