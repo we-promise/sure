@@ -76,8 +76,10 @@ module Security::Provided
     # "no such security" — can pass a callback here instead of us changing
     # the return type for all callers (e.g. SecuritiesController just wants
     # the plain result array).
-    def search_provider(symbol, country_code: nil, exchange_operating_mic: nil, technical_failure: nil)
+    def search_provider(symbol, country_code: nil, exchange_operating_mic: nil, technical_failure: nil, family: nil)
       return [] if symbol.blank?
+
+      family ||= Current.family if defined?(Current) && Current.respond_to?(:family)
 
       active_providers = providers.compact
       return [] if active_providers.empty?
@@ -115,7 +117,7 @@ module Security::Provided
         end
 
         if provider_results.is_a?(StandardError)
-          log_security_search_failure(active_providers[idx], symbol, provider_results)
+          log_security_search_failure(active_providers[idx], symbol, provider_results, family: family)
           technical_failure&.call(active_providers[idx])
           next
         end
@@ -213,8 +215,9 @@ module Security::Provided
       # thread and must not open its own database connection for the log row.
       # Limited to one entry per provider per day so the picker, which searches
       # while the user types, cannot write a row per keystroke.
-      def log_security_search_failure(provider, symbol, error)
-        cache_key = "security_search_failure_log:#{provider_key_for(provider)}:#{Date.current}"
+      def log_security_search_failure(provider, symbol, error, family: nil)
+        family_key = family&.id || "global"
+        cache_key = "security_search_failure_log:#{provider_key_for(provider)}:#{family_key}:#{Date.current}"
         return unless Rails.cache.write(cache_key, true, expires_in: 24.hours, unless_exist: true)
 
         DebugLogEntry.capture(
@@ -223,6 +226,7 @@ module Security::Provided
           message: "Security search failed",
           source: "Security.search_provider",
           provider: provider,
+          family: family,
           metadata: { query: symbol, provider_error: error.message }
         )
       end

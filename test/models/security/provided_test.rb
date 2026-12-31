@@ -1154,6 +1154,30 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     security.import_provider_details
   end
 
+  test "search_provider logs one failure per family per day" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+
+    bad_provider = mock("bad_provider")
+    bad_provider.stubs(:class).returns(Provider::YahooFinance)
+    bad_provider.stubs(:search_securities).raises(StandardError, "API down")
+    Security.stubs(:providers).returns([ bad_provider ])
+
+    family_a = families(:dylan_family)
+    family_b = families(:empty)
+
+    assert_difference "DebugLogEntry.where(category: 'security_search').count", 2 do
+      Security.search_provider("AAPL", family: family_a)
+      Security.search_provider("AAPL", family: family_b)
+      Security.search_provider("AAP", family: family_a)
+    end
+
+    assert_equal [ family_a.id, family_b.id ].sort,
+      DebugLogEntry.where(category: "security_search").pluck(:family_id).sort
+  ensure
+    Rails.cache = original_cache
+  end
+
   test "search_provider logs one failure per provider per day" do
     original_cache = Rails.cache
     Rails.cache = ActiveSupport::Cache::MemoryStore.new
