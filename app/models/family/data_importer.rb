@@ -1436,7 +1436,7 @@ class Family::DataImporter
           account: account,
           date: Date.parse(data["date"].to_s),
           amount: data["amount"].to_d,
-          name: "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
+          name: trade.vest? ? Trade.build_name("vest", trade.qty, ticker) : "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
           # The cash moves in the entry's currency, which can differ from the
           # trade's; the export writes it as amount_currency.
           currency: data["amount_currency"].presence || data["currency"] || account.currency
