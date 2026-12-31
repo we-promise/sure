@@ -346,6 +346,35 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
     assert_equal "USD", recorder.calls.first[:currency]
   end
 
+  test "a currency that repeats the symbol is kept only for cash" do
+    rows = [
+      { "id" => "cash", "symbol" => "USD", "description" => "US Dollar", "shares" => "500.25", "market_value" => "500.25", "currency" => "USD" },
+      { "id" => "margin", "symbol" => "USD", "description" => "US Dollar", "shares" => "-40", "market_value" => "-40.00", "currency" => "usd" },
+      { "id" => "amd", "symbol" => "AMD", "description" => "Advanced Micro Devices", "shares" => "10", "market_value" => "2000", "currency" => "AMD" },
+      { "id" => "no-value", "symbol" => "BND", "description" => "Vanguard Total Bond Market ETF", "shares" => "10", "price" => "73", "currency" => "BND" }
+    ]
+
+    currencies = rows.to_h do |row|
+      processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
+      processor.stubs(:holdings_data).returns([ row ])
+      processor.stubs(:account).returns(accounts(:investment))
+      processor.stubs(:resolve_security).returns(securities(:aapl))
+      processor.stubs(:institution_reports_total_basis?).returns(false)
+      processor.stubs(:simplefin_account).returns(
+        stub(id: "sfa-test", name: "Canadian brokerage", account_provider: nil, currency: "CAD")
+      )
+      processor.send(:simplefin_account).stubs(:with_lock).yields
+      recorder = recording_import_adapter
+      processor.stubs(:import_adapter).returns(recorder)
+
+      processor.process
+
+      [ row["id"], recorder.calls.sole[:currency] ]
+    end
+
+    assert_equal({ "cash" => "USD", "margin" => "USD", "amd" => "CAD", "no-value" => "CAD" }, currencies)
+  end
+
   test "a holding in a real ISO currency keeps that currency (#2856)" do
     security = securities(:aapl)
     processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)

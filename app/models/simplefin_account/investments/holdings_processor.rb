@@ -97,10 +97,10 @@ class SimplefinAccount::Investments::HoldingsProcessor
         next if qty.to_d.zero? && computed_amount.to_d.zero?
 
         # SimpleFIN sometimes reports a ticker (e.g. "ETH" for the Grayscale
-        # Ethereum Mini Trust ETF) in the holding currency field. A currency
-        # equal to the symbol is that ticker; fall back to the account's
-        # valuation currency.
-        currency = holding_currency(simplefin_holding["currency"], symbol) || simplefin_account.currency
+        # Ethereum Mini Trust ETF) in the holding currency field. Fall back to
+        # the account's valuation currency for those. Cash ("USD" held in
+        # "USD") repeats the code too, but each unit is worth exactly 1.
+        currency = holding_currency(simplefin_holding["currency"], symbol, cash: market_value == qty) || simplefin_account.currency
         position = positions[[ security.id, currency, holding_date ]] ||= {
           security: security,
           currency: currency,
@@ -235,13 +235,15 @@ class SimplefinAccount::Investments::HoldingsProcessor
       simplefin_account.raw_holdings_payload || []
     end
 
-    # Returns the holding's currency unless the field repeats the ticker.
+    # Returns the holding's currency unless the field repeats the ticker of
+    # something other than cash. Being a real currency code isn't enough to
+    # tell them apart: AMD and BND are both tickers and national currencies.
     # Any currency the app supports is kept, including non-ISO codes such as
     # CNH or JEP.
-    def holding_currency(value, symbol)
+    def holding_currency(value, symbol, cash:)
       code = value.to_s.strip.upcase
       return nil if code.blank?
-      return nil if code == symbol.to_s.strip.upcase
+      return nil if code == symbol.to_s.strip.upcase && !cash
 
       Money::Currency.new(code).iso_code
     rescue Money::Currency::UnknownCurrencyError
