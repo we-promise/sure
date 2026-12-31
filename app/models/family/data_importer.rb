@@ -809,7 +809,8 @@ class Family::DataImporter
           end_after_count: data["end_after_count"],
           weekend_adjust: imported_enum_value(data["weekend_adjust"], RecurringTransaction.weekend_adjusts, "none"),
           holiday_calendar: data["holiday_calendar"],
-          matcher_hints: data["matcher_hints"] || {}
+          matcher_hints: imported_matcher_hints(data["matcher_hints"]),
+          named_account: imported_named_account(data["named_account"])
         )
         # These columns are NOT NULL with database defaults. An export written
         # before they existed omits them, and assigning nil would replace a
@@ -1081,6 +1082,25 @@ class Family::DataImporter
       value.to_s.in?(allowed.keys) ? value.to_s : fallback
     end
 
+    # A recorded account a name refers to (Transfer::NamedAccount), with its id
+    # mapped to the imported account. One the file does not carry, such as an
+    # account deleted before the export, keeps its id, which matches no
+    # account here, so the name stays hidden from all but its recorded readers.
+    def imported_named_account(stored)
+      return unless stored.is_a?(Hash) && stored["account_id"].present?
+
+      stored.merge("account_id" => mapped_id(:accounts, stored["account_id"], record_type: "Account", required: false) || stored["account_id"])
+    end
+
+    # A series' matcher hints, with the account kept for each learned bank
+    # text (RecurringTransaction#alias_named_account) mapped as above.
+    def imported_matcher_hints(hints)
+      learned = hints["alias_named_accounts"] if hints.is_a?(Hash)
+      return hints || {} unless learned.is_a?(Hash)
+
+      hints.merge("alias_named_accounts" => learned.transform_values { |stored| imported_named_account(stored) || stored })
+    end
+
     def recurring_transaction_status_for(status)
       status.to_s.in?(RecurringTransaction.statuses.keys) ? status.to_s : "active"
     end
@@ -1161,6 +1181,8 @@ class Family::DataImporter
           end
           transaction.extra = transaction.extra.merge(extra)
         end
+        named_account = imported_named_account(data["named_account"])
+        transaction.extra = transaction.extra.merge("named_account" => named_account) if named_account
 
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
@@ -1232,7 +1254,8 @@ class Family::DataImporter
           tag_ids_provided: row.key?("tag_ids"),
           kind: row["kind"],
           investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS),
-          rate_data: row.slice("exchange_rate")
+          rate_data: row.slice("exchange_rate"),
+          named_account: imported_named_account(row["named_account"])
         }
       end
     end
@@ -1275,7 +1298,8 @@ class Family::DataImporter
             name: row[:name],
             amount: row[:amount],
             category_id: row[:category_id],
-            excluded: row[:excluded]
+            excluded: row[:excluded],
+            named_account: row[:named_account]
           }
         end
       )
