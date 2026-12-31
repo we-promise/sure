@@ -1917,56 +1917,53 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 2, adapter.skipped_entries.count { |skipped| skipped[:id] == tax.id }
   end
 
-  test "a pending copy of an upcoming vest's tax stays on it when the booked version arrives" do
+  test "a pending copy of a vest's tax is left out until it books" do
     account = accounts(:investment)
-    vest_date = 2.days.ago.to_date
-    vest = travel_to(10.days.ago) { create_vest(account, date: vest_date) }
+    vest = create_vest(account, date: Date.current)
     tax = vest.vest_parts.find { |part| part.amount.positive? }
     adapter = Account::ProviderImportAdapter.new(account)
-    booking = { currency: "USD", name: "TAX WITHHELD", source: "plaid", investment_activity_label: "Transfer" }
+    booking = { amount: 300, currency: "USD", name: "TAX WITHHELD", source: "simplefin" }
 
     assert_no_difference "account.entries.count" do
-      adapter.import_transaction(external_id: "tax_pending", amount: 300, date: 1.day.ago.to_date, extra: { "plaid" => { "pending" => true } }, **booking)
-      adapter.import_transaction(external_id: "tax_posted", amount: 301, date: Date.current, pending_transaction_id: "tax_pending", **booking)
-    end
+      assert_equal tax, adapter.import_transaction(external_id: "tax_pending", date: Date.current, extra: { "simplefin" => { "pending" => true } }, **booking)
+      assert_nil tax.reload.external_id
+      assert_not tax.transaction.pending?
 
+      assert_equal tax, adapter.import_transaction(external_id: "tax_posted", date: 7.days.from_now.to_date, **booking)
+    end
     assert_equal [ "tax_posted", vest.date, 300 ], [ tax.reload.external_id, tax.date, tax.amount ]
-    assert_not tax.transaction.pending?
   end
 
-  test "another charge of a vest's tax's amount keeps its own entry once the tax is linked" do
+  test "a vest's tax is matched within a week, by exact amount and currency" do
     account = accounts(:investment)
-    vest = create_vest(account, date: Date.current)
-    tax = vest.vest_parts.find { |part| part.amount.positive? }
+    tax = create_vest(account, date: Date.current).vest_parts.find { |part| part.amount.positive? }
     adapter = Account::ProviderImportAdapter.new(account)
-    booking = { amount: 300, currency: "USD", date: Date.current, source: "simplefin" }
-    import_tax = ->(pending) { adapter.import_transaction(external_id: "tax", name: "TAX WITHHELD", extra: { "simplefin" => { "pending" => pending } }, **booking) }
+    booking = { amount: 300, currency: "USD", date: Date.current, name: "OTHER", source: "simplefin" }
 
-    # The withdrawal books while the tax is still pending, then the tax books under its own id.
-    import_tax.call(true)
-    withdrawal = adapter.import_transaction(external_id: "withdrawal", name: "WITHDRAWAL", **booking)
-    import_tax.call(false)
-
-    assert_equal "tax", tax.reload.external_id
-    assert_nil withdrawal.reload.vest_entry_id
-
-    vest.reload.destroy!
-    assert Entry.exists?(withdrawal.id), "deleting the vest leaves the other charge"
+    [ { date: 8.days.from_now.to_date }, { amount: 301 }, { currency: "EUR" } ].each_with_index do |other, index|
+      [ true, false ].each do |pending|
+        assert_difference "account.entries.count", 1, "#{other} pending=#{pending}" do
+          adapter.import_transaction(external_id: "other_#{index}_#{pending}", extra: { "simplefin" => { "pending" => pending } },
+            allow_heuristic_matching: true, **booking, **other)
+        end
+        account.entries.find_by!(external_id: "other_#{index}_#{pending}").destroy!
+      end
+    end
+    assert_nil tax.reload.external_id
   end
 
-  test "a pending copy sent again doesn't mark a vest's tax as pending" do
+  test "a pending charge imported before its vest was recorded stays a charge of its own" do
     account = accounts(:investment)
-    vest = create_vest(account, date: Date.current)
-    tax = vest.vest_parts.find { |part| part.amount.positive? }
+    adapter = Account::ProviderImportAdapter.new(account)
+    booking = { external_id: "tax", amount: 300, currency: "USD", date: Date.current, name: "TAX WITHHELD", source: "simplefin" }
+    charge = adapter.import_transaction(extra: { "simplefin" => { "pending" => true } }, **booking)
+    tax = create_vest(account, date: Date.current).vest_parts.find { |part| part.amount.positive? }
 
-    # Synced twice, as each sync sends the pending copy again.
-    2.times do
-      Account::ProviderImportAdapter.new(account).import_transaction(external_id: "tax", amount: 300, currency: "USD", date: Date.current, name: "TAX WITHHELD",
-        source: "plaid", extra: { "plaid" => { "pending" => true } }, replace_extra_namespaces: [ "plaid" ])
+    assert_no_difference "account.entries.count" do
+      [ true, false ].each { |pending| assert_equal charge, adapter.import_transaction(extra: { "simplefin" => { "pending" => pending } }, **booking) }
     end
-
-    assert_equal "tax", tax.reload.external_id
-    assert_not tax.transaction.pending?
+    assert_not charge.reload.transaction.pending?
+    assert_nil tax.reload.external_id
   end
 
   test "a provider's copy of a restored vest's tax changes nothing on it" do

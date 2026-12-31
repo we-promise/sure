@@ -54,7 +54,7 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      return link_vest_part!(entry) if entry.persisted? && entry.vest_entry_id?
+      return skip_vest_part(entry) if entry.vest_entry_id?
 
       # Determine early whether the incoming transaction is pending — needed by both
       # the protection check (pending→booked bypass) and the auto-claim path below.
@@ -126,8 +126,14 @@ class Account::ProviderImportAdapter
       if entry.new_record? && allow_heuristic_matching
         scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
         duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency) unless scheduled
+        match = scheduled || duplicate || find_vest_part(date: date, amount: amount, currency: currency, linked: incoming_pending)
 
-        if scheduled
+        # A vest's income or tax waits for the booked charge. A pending copy can book
+        # under another id, so it is neither linked nor imported.
+        if match&.vest_entry_id?
+          match.update!(external_id: external_id, source: source) unless incoming_pending
+          return skip_vest_part(match)
+        elsif scheduled
           # A bill or paycheck the user entered ahead of time has now been
           # booked. Claim it even when the user's edits protect it: the
           # enrichment below still respects their locks (name, category, notes),
@@ -192,8 +198,6 @@ class Account::ProviderImportAdapter
           end
         end
       end
-
-      return link_vest_part!(entry) if entry.vest_entry_id?
 
       # Pending→booked for same-external-id providers (non-protected path).
       # For ASPSPs like Revolut Italy that reuse the same transaction_id for pending and
@@ -1285,12 +1289,20 @@ class Account::ProviderImportAdapter
       transfers.where(inflow_transaction_id: transaction_id).or(transfers.where(outflow_transaction_id: transaction_id)).first
     end
 
-    # A vest's income or tax changes only with its vest, so the provider's copy
-    # of one is linked to it and changes nothing else, however it was matched.
-    def link_vest_part!(entry)
-      entry.restore_attributes([ "date" ])
-      entry.save!
-      entry.transaction.save! if entry.transaction.changed?
+    # A vest's income or tax the provider's charge is a copy of, by exact amount and
+    # currency within the days a scheduled transaction gets, however it was entered.
+    # `linked` also finds one that already has its charge.
+    def find_vest_part(date:, amount:, currency:, linked:)
+      date = Date.parse(date.to_s) unless date.is_a?(Date)
+
+      parts = account.entries.where.not(vest_entry_id: nil).where(amount: amount, currency: currency)
+        .where(date: (date - SCHEDULED_MATCH_WINDOW_DAYS.days)..(date + SCHEDULED_MATCH_WINDOW_DAYS.days))
+      parts = parts.where(external_id: nil) unless linked
+      parts.min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
+    end
+
+    # A vest's income or tax changes only with its vest.
+    def skip_vest_part(entry)
       record_skip(entry, determine_skip_reason(entry) || "protected")
       entry
     end
