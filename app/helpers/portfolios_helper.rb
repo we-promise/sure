@@ -42,12 +42,14 @@ module PortfoliosHelper
   end
 
   # A sortable holdings column's header: a link to its next sort, with the
-  # direction's chevron on the active column.
-  def holdings_sort_header(label, key, active_sort:, active_dir:, by:)
+  # direction's chevron on the active column. Not loaded on hover, because it
+  # recomputes the whole page.
+  def holdings_sort_header(label, key, active_sort:, active_dir:, by: nil)
     active = active_sort == key
 
     link_to holdings_sort_link(key, active_sort: active_sort, active_dir: active_dir, by: by),
-            class: class_names("inline-flex items-center gap-1 hover:text-primary focus-ring rounded", "text-primary" => active) do
+            class: class_names("inline-flex items-center gap-1 hover:text-primary focus-ring rounded", "text-primary" => active),
+            data: { turbo_prefetch: false } do
       safe_join([ label, (icon(active_dir == "asc" ? "chevron-up" : "chevron-down", size: "xs") if active) ].compact)
     end
   end
@@ -187,6 +189,12 @@ module PortfoliosHelper
   # A stored weight or band as a number input's value: 60, not 60.0.
   def target_input_value(number)
     number && number == number.to_i ? number.to_i : number
+  end
+
+  # A limit as a number input's value: 72.5, not 0.725e2. What a refused form
+  # sent goes back as it was typed.
+  def x_ray_input_value(limit)
+    limit.is_a?(Numeric) ? target_input_value(limit) : limit
   end
 
   X_RAY_VERDICT_TONES = { pass: :success, fail: :warning, no_data: :neutral }.freeze

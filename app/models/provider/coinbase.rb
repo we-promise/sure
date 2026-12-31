@@ -1,5 +1,6 @@
 class Provider::Coinbase
   include HTTParty
+  include SameOriginRedirects
   extend SslConfigurable
 
   class Error < StandardError; end

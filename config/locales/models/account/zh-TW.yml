@@ -2,10 +2,10 @@
 zh-TW:
   account_order:
     balance_asc:
-      label: 餘額（低到高）
+      label: 餘額（從低到高）
       label_short: 餘額 ↑
     balance_desc:
-      label: 餘額（高到低）
+      label: 餘額（從高到低）
       label_short: 餘額 ↓
     manual:
       label: 手動（拖曳以重新排序）
@@ -25,7 +25,7 @@ zh-TW:
         family_id: '%{moniker}'
         logo: 圖示
         name: 名稱
-        subtype: 次類型
+        subtype: 子類型
       depository:
         subtype: 帳戶類型
       investment:
@@ -49,5 +49,5 @@ zh-TW:
       account/loan: 貸款
       account/other_asset: 其他資產
       account/other_liability: 其他負債
-      account/property: 房產
+      account/property: 不動產
       account/vehicle: 車輛

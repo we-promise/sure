@@ -703,6 +703,15 @@ class BudgetTest < ActiveSupport::TestCase
     assert_equal 100, budget.surplus_percent
   end
 
+  test "expects_income? is false only for a blank or a zero" do
+    budget = budgets(:one)
+
+    { nil => false, 0 => false, BigDecimal("0.01") => true, 7_000 => true, -100 => true }.each do |amount, expected|
+      budget.expected_income = amount
+      assert_equal expected, budget.expects_income?, amount.inspect
+    end
+  end
+
   test "surplus_percent is 100 when nothing was expected and income came in" do
     budget = budgets(:one)
     budget.update!(expected_income: 0)

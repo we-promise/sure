@@ -9,6 +9,7 @@ id:
     expand: "Perluas"
   mcp:
     errors:
+      insufficient_scope: "Hapus lalu tambahkan kembali konektor ini untuk memulihkan akses MCP. Jika konektor sudah mendukung mcp:read_write, Anda dapat mengotorisasi ulang dengan cakupan tersebut."
       invalid_session_id: "ID sesi MCP tidak valid"
       unsupported_protocol_version: "Versi protokol MCP tidak didukung: %{version}"
   oauth:

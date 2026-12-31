@@ -13,7 +13,7 @@ zh-TW:
           other: '%{count} 個標籤'
         search: 搜尋標籤
         apply: 套用
-      section_aria: 「%{title}」區塊。按 Enter 鍵或空白鍵選取以重新排序，再用方向鍵移動。
+      section_aria: 「%{title}」區塊。按 Enter 鍵或空白鍵選取，再用方向鍵移動。
       sections_aria: 報表區塊
       built_at: '%{time}前更新'
       updating: 正在背景更新
@@ -21,10 +21,10 @@ zh-TW:
       periods:
         monthly: 按月
         quarterly: 按季
-        ytd: 年初至今 (YTD)
-        last_6_months: 過去 6 個月
-        last_12_months: 過去 12 個月
-        all_time: 所有時間
+        ytd: 按年
+        last_6_months: 最近 6 個月
+        last_12_months: 最近 12 個月
+        all_time: 全部期間
         custom: 自訂範圍
       date_range:
         from: 開始
@@ -70,7 +70,7 @@ zh-TW:
       status:
         good: 正常
         warning: 接近上限
-        over: 超預算
+        over: 超支
     trends:
       title: 趨勢與洞察
       category_trend:
@@ -162,14 +162,14 @@ zh-TW:
         income: 收入
         uncategorized: 未分類
         entries:
-          one: '%{count} 筆項目'
-          other: '%{count} 筆項目'
-        percentage: 佔總計 %
+          one: '%{count} 筆'
+          other: '%{count} 筆'
+        percentage: 占總計 %
         transactions: 筆交易
       pagination:
         showing:
-          one: 顯示 %{count} 筆項目
-          other: 顯示 %{count} 筆項目
+          one: 顯示 %{count} 筆
+          other: 顯示 %{count} 筆
         previous: 上一頁
         next: 下一頁
     net_worth:
@@ -201,7 +201,7 @@ zh-TW:
         more_no_percent: 比平常多 %{amount}
         less_no_percent: 比平常少 %{amount}
         no_normal: 沒有先前的歷史資料可供比較
-        open: 選取以查看這些交易
+        open: 選擇以查看這些交易
       legend:
         less: 少 50–100%
         slightly_less: 少 15–50%
@@ -243,20 +243,20 @@ zh-TW:
       and_more: 另有 %{count} 筆
     investment_flows:
       title: 投資資金流
-      description: 追蹤透過投入與提領流進與流出您投資帳戶的資金。
+      description: 追蹤您投入投資帳戶，以及從中提領的資金。
       contributions: 投入
-      contributions_description: 投入到投資中的資金
+      contributions_description: 投入投資的資金
       withdrawals: 提領
       withdrawals_description: 從投資中提領的資金
       net_flow: 淨流量
       net_flow_description: 淨變動總額
     google_sheets_instructions:
       title_no_key: 需要 API 金鑰
-      need_key: 若要將資料匯入 Google 試算表，您需要一個 API 金鑰。
-      step1: 前往「設定」→「API 金鑰」
-      step2: 建立一個具備「讀取」權限的新 API 金鑰
-      step3: 複製該 API 金鑰
-      step4: 將其加入此 URL 結尾：&api_key=您的金鑰
+      need_key: 若要將資料匯入 Google 試算表，您需要一組 API 金鑰。
+      step1: 前往「設定 → API 金鑰」
+      step2: 建立一組具備「讀取」權限的新 API 金鑰
+      step3: 複製 API 金鑰
+      step4: 將其加到這個網址的結尾：&api_key=您的金鑰
       example: 範例
       then_use: 接著在 Google 試算表中使用帶有 =IMPORTDATA() 的完整連結。
       go_to_api_keys: 前往 API 金鑰設定
@@ -272,7 +272,7 @@ zh-TW:
         net_savings: 淨儲蓄
         budget: 預算
         vs_prior: 與前期相比 %{percent}%
-        of_income: 佔收入 %{percent}%
+        of_income: 占收入 %{percent}%
         used: 已使用
       net_worth:
         title: 淨資產

@@ -2,7 +2,7 @@ require "test_helper"
 require "ostruct"
 
 class MarketDataImporterTest < ActiveSupport::TestCase
-  include ProviderTestHelper
+  include ActiveJob::TestHelper, ProviderTestHelper
 
   SECURITY_PRICE_BUFFER     = Security::Price::Importer::PROVISIONAL_LOOKBACK_DAYS.days
   EXCHANGE_RATE_BUFFER      = 5.days
@@ -462,6 +462,14 @@ class MarketDataImporterTest < ActiveSupport::TestCase
     family.watchlist_items.create!(security: followed_only)
 
     assert_equal [ sold, followed_only ].map(&:ticker), price_requests.keys
+  end
+
+  test "looks up again the grants that still have no security" do
+    account = Family.create!(name: "Smith", currency: "USD").accounts.create!(name: "Plan", currency: "USD", balance: 0, accountable: Investment.new(subtype: "stock_plan"))
+    grant = account.equity_grants.create!(ticker: "ACME")
+    clear_enqueued_jobs
+
+    assert_enqueued_with(job: EquityGrantSecurityJob, args: [ grant ]) { price_requests }
   end
 
   test "an offline followed security is not imported" do

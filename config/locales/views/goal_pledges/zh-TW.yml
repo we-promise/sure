@@ -8,7 +8,7 @@ zh-TW:
       account_label: 存入帳戶
       submit: 記錄投入
       preview_zero: 目前已存 {current}，目標 {target}。
-      preview_nonzero: 可達到 {percent}%，目標 {target} 中的 {newTotal}。
+      preview_nonzero: 會達到 {percent}%（目標 {target}，累積 {newTotal}）。
       preview_reached: 會達到您 {target} 的目標，目標達成。
     create:
       success: 投入已記錄。Sure 會在下次同步時確認。
