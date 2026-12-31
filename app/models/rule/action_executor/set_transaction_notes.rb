@@ -25,7 +25,7 @@ class Rule::ActionExecutor::SetTransactionNotes < Rule::ActionExecutor
     value.to_s.strip.present?
   end
 
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, &on_modified)
     text = value.to_s.strip
     return 0 if text.blank?
 
@@ -37,7 +37,7 @@ class Rule::ActionExecutor::SetTransactionNotes < Rule::ActionExecutor
       )
     end
 
-    count_modified_resources(scope) do |txn|
+    count_modified_resources(scope, on_modified:) do |txn|
       txn.entry.enrich_attribute(
         :notes,
         text,

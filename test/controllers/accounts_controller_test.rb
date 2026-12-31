@@ -3102,7 +3102,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       due_date_label = I18n.l(Date.new(2026, 11, 26), format: :long)
-      assert_match due_date_label, response.body
+      assert_select "summary p.uppercase span", text: Date.new(2026, 11, 26).strftime(@user.family.date_format)
       assert_select '[data-testid="credit-card-summary-grid"]', count: 1 do |summary|
         assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), summary.text
         assert_no_match due_date_label, summary.text
