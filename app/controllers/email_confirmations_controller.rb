@@ -4,7 +4,8 @@ class EmailConfirmationsController < ApplicationController
 
   def new
     # Returns nil if the token is invalid OR expired
-    @user = User.find_by_token_for(:email_confirmation, params[:token])
+    token = params[:token].is_a?(String) ? params[:token] : nil
+    @user = User.find_by_token_for(:email_confirmation, token)
 
     if @user&.unconfirmed_email && @user&.update(
       email: @user.unconfirmed_email,

@@ -15,6 +15,17 @@ class Security::Price::FollowedWindowsTest < ActiveSupport::TestCase
     assert_equal [ aapl.id, msft.id ].sort, windows.keys.sort
   end
 
+  test "covers a stock plan grant's security that nobody holds, and skips a grant without one" do
+    account = accounts(:investment)
+    account.investment.update!(subtype: "stock_plan")
+    security = Security.create!(ticker: "GRNT")
+    account.equity_grants.create!(ticker: "GRNT", security: security)
+    account.equity_grants.create!(ticker: "NONE")
+
+    assert_equal [ security.id ], windows.keys
+    assert_equal Date.current, windows(security_id: security.id).fetch(security.id).end_date
+  end
+
   private
     def windows(**)
       Security::Price::FollowedWindows.new(today: Date.current, **).to_h

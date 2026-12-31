@@ -38,6 +38,16 @@ class Assistant::Function::PrepareTradeImportTest < ActiveSupport::TestCase
     assert_equal comparable.call(manual), comparable.call(tool_import)
   end
 
+  test "a hidden account's name counts as an account to create, like an unknown one" do
+    tool = Assistant::Function::PrepareTradeImport.new(users(:family_member))
+    counts = [ accounts(:investment).name, "No Such Account" ].map do |name|
+      csv = BROKER_CSV.lines.map.with_index { |line, i| "#{line.chomp},#{i.zero? ? "Account" : name}\n" }.join
+      tool.call("csv_content" => csv, "column_mapping" => { "account" => "Account" })[:accounts_to_create]
+    end
+
+    assert_equal [ 1, 1 ], counts
+  end
+
   test "a broker's headers are mapped to the import's columns" do
     result = @fn.call("csv_content" => BROKER_CSV, "account_id" => @account.id)
 
