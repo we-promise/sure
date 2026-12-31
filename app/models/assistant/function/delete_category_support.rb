@@ -52,7 +52,7 @@ module Assistant::Function::DeleteCategorySupport
         subcategories: category.subcategories.order(:name).pluck(:name),
         budget_allocations: category.budget_categories.count,
         uncategorized_bill_count: bills.count,
-        uncategorized_bills: bills.accessible_by(user).includes(:merchant).order(:id).map { |bill| { id: bill.id, name: bill.display_name } }
+        uncategorized_bills: bills.accessible_by(user).includes(:merchant).order(:id).map { |bill| { id: bill.id, name: series_name(bill) } }
       }
     end
 

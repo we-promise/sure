@@ -135,6 +135,18 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
     assert_not_includes preview.to_json, "Secret rent"
   end
 
+  test "names a bill made from a transfer fee as the user may read it, outside a request too" do
+    Current.reset
+    series = create_series_from_transfer_fee_to_hidden_account
+    series.update!(category: @category)
+
+    owner = @preview.call("id" => @category.id)[:preview][:uncategorized_bills]
+    member = Assistant::Function::PreviewDeleteCategory.new(users(:family_member)).call("id" => @category.id)[:preview][:uncategorized_bills]
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings", owner.find { |bill| bill[:id] == series.id }[:name]
+    assert_equal "Transfer fee — Transfer to another account", member.find { |bill| bill[:id] == series.id }[:name]
+  end
+
   test "refuses a forged token, another category's token, another user's token, another tool's token and an expired one" do
     other_token = @preview.call("id" => categories(:income).id)[:preview_token]
     member_token = Assistant::Function::PreviewDeleteCategory.new(users(:family_member)).call("id" => @category.id)[:preview_token]
