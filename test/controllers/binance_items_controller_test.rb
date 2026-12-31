@@ -52,6 +52,17 @@ class BinanceItemsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "connecting Binance does not refresh market data when the environment keeps crypto prices off" do
+    with_self_hosting do
+      with_env_overrides("SECURITIES_PROVIDERS" => "twelve_data") do
+        post binance_items_url, params: { binance_item: { api_key: "key", api_secret: "secret" } }
+
+        assert_not Onchain::SecurityResolver.price_provider_enabled?
+        assert_no_enqueued_jobs only: MarketDataRefreshJob
+      end
+    end
+  end
+
   test "connecting Binance on a managed instance leaves the price providers to the operator" do
     Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
     with_env_overrides("SECURITIES_PROVIDERS" => nil) do

@@ -58,7 +58,8 @@ class Onchain::SecurityResolver
       return false if price_provider_enabled?
 
       Setting.securities_providers = (Setting.enabled_securities_providers + [ PRICE_PROVIDER ]).uniq.join(",")
-      true
+      # SECURITIES_PROVIDERS in the environment overrides the saved setting.
+      price_provider_enabled?
     end
   end
 
