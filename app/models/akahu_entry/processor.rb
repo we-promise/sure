@@ -107,7 +107,10 @@ class AkahuEntry::Processor
 
     def existing_pending_entry?(external_id)
       existing_entry = account&.entries&.find_by(external_id: external_id, source: "akahu")
-      existing_entry&.entryable.is_a?(Transaction) && existing_entry.entryable.pending?
+      return false unless existing_entry&.entryable.is_a?(Transaction)
+
+      # A vest's tax or income doesn't carry the pending flag of the copy linked to it.
+      existing_entry.entryable.pending? || existing_entry.vest_entry_id?
     end
 
     def entry_exists_with_external_id?(external_id)
