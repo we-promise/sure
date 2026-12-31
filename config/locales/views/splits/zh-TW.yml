@@ -46,6 +46,6 @@ zh-TW:
       success: 拆分更新成功
     child:
       title: 拆分的一部分
-      description: 這筆項目屬於某筆拆分交易的一部分。
+      description: 這個項目是某筆拆分交易的一部分。
       edit_split: 編輯拆分
       unsplit: 取消拆分

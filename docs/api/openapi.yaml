@@ -4092,8 +4092,8 @@ components:
         savings_rate:
           type: string
           nullable: true
-          description: Percentage points; null when income is nonpositive. May be
-            negative.
+          description: Percentage points, rounded to 4 decimal places; null when income
+            is nonpositive. May be negative.
         spending_comparison:
           type: object
           required:
@@ -5636,8 +5636,9 @@ paths:
                         type: string
                 - "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: 'registration refused: the instance is closed to new registrations,
-            or an invite code is required or invalid'
+          description: 'registration refused: local account creation is disabled (SSO-only),
+            the instance is closed to new registrations, or an invite code is required
+            or invalid'
           content:
             application/json:
               schema:
