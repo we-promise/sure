@@ -1954,6 +1954,21 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert Entry.exists?(withdrawal.id), "deleting the vest leaves the other charge"
   end
 
+  test "a pending copy sent again doesn't mark a vest's tax as pending" do
+    account = accounts(:investment)
+    vest = create_vest(account, date: Date.current)
+    tax = vest.vest_parts.find { |part| part.amount.positive? }
+
+    # Synced twice, as each sync sends the pending copy again.
+    2.times do
+      Account::ProviderImportAdapter.new(account).import_transaction(external_id: "tax", amount: 300, currency: "USD", date: Date.current, name: "TAX WITHHELD",
+        source: "plaid", extra: { "plaid" => { "pending" => true } }, replace_extra_namespaces: [ "plaid" ])
+    end
+
+    assert_equal "tax", tax.reload.external_id
+    assert_not tax.transaction.pending?
+  end
+
   test "a provider's copy of a restored vest's tax changes nothing on it" do
     account = accounts(:investment)
     vest = create_vest(account, date: Date.current)
