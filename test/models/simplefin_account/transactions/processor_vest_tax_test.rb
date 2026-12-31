@@ -42,6 +42,16 @@ class SimplefinAccount::Transactions::ProcessorVestTaxTest < ActiveSupport::Test
     assert_nil @account.entries.find_by!(external_id: "simplefin_withdrawal").vest_entry_id
   end
 
+  test "a vest's tax whose pending copy is gone goes to the booking that reads the same" do
+    2.times { sync(row("withdrawal"), row("tax_booked", description: "tax")) }
+
+    assert_equal "simplefin_tax_booked", @tax.reload.external_id
+    assert_nil links.fetch("simplefin_withdrawal")
+
+    @vest.reload.destroy_unless_split_part_transferred!
+    assert_includes charges.pluck(:external_id), "simplefin_withdrawal"
+  end
+
   test "an older payment that reads the same as a vest's pending tax doesn't let another charge take it" do
     sync(row("older", description: "tax", posted: 30.days.ago), row("withdrawal"), row("tax", pending: true))
 
