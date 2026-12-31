@@ -52,6 +52,14 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_equal "1.23", @builder.money_field_text(BigDecimal("1.23456"), usd, step: "any", precision: 2)
   end
 
+  test "a money field shows an amount that isn't a number as typed" do
+    usd = Money::Currency.new("USD")
+
+    assert_equal "12,5O", @builder.money_field_text("12,5O", usd)
+    assert_equal "abc", @builder.money_field_text("abc", usd, step: "any", blank_zero: true)
+    assert_equal "12.50", @builder.money_field_text("12.5", usd)
+  end
+
   test "blank_zero leaves a zero money field empty" do
     usd = Money::Currency.new("USD")
 

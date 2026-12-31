@@ -1,0 +1,37 @@
+<%# locals: (form:, line:, index:, categories:, currency:, removable: true) %>
+
+<%# Category first: picking it fills in the name, which can then be changed. %>
+<div class="p-3 rounded-lg border border-secondary bg-container space-y-2" data-vest-form-target="row">
+  <%= form.fields_for :tax_lines, line, index: index do |tax| %>
+    <%= tax.hidden_field :id %>
+    <div class="flex flex-wrap md:flex-nowrap items-center gap-2">
+      <div class="category-select-container w-full md:flex-1 min-w-0">
+        <%= tax.collection_select :category_id,
+              categories,
+              :id,
+              :display_name,
+              { include_blank: t("vests.form.no_category"), label: t("vests.form.tax_category"),
+                variant: :badge, searchable: true, scoped_ids: true } %>
+      </div>
+      <%= tax.money_field :amount,
+            label: t("vests.form.tax_amount"),
+            step: "any", precision: (4 unless form.object.persisted?), min: 0,
+            default_currency: currency, hide_currency: true,
+            currency_source: "select[name='vest[currency]']",
+            value: tax.object.amount_text,
+            container_class: "flex-1 md:flex-none md:w-40" %>
+      <% if removable %>
+        <%= icon "x",
+                  size: "sm",
+                  as_button: true,
+                  aria: { label: t("vests.form.remove_tax_line") },
+                  data: { action: "click->vest-form#removeRow" } %>
+      <% end %>
+    </div>
+
+    <%= tax.text_field :name,
+          label: t("vests.form.tax_name"),
+          placeholder: t("vests.form.tax_name_placeholder"),
+          autocomplete: "off" %>
+  <% end %>
+</div>
