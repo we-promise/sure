@@ -923,10 +923,12 @@ class Import < ApplicationRecord
       end
 
       # Write ".50" as "0.50". A separator right after a letter belongs to a currency
-      # abbreviation such as "Rs.500", so that value stays invalid.
+      # abbreviation such as "Rs.500", and a Unicode minus is dropped further down,
+      # which would flip the sign. Both stay invalid.
       if format[:separator].present?
         separator = Regexp.escape(format[:separator])
-        sanitized = sanitized.sub(/\A(?:[^\d#{separator}]*[^\p{L}\d#{separator}])?\K#{separator}(?=\d)/) { |match| "0#{match}" }
+        skipped = "\\d#{separator}\u2010-\u2015\u2212"
+        sanitized = sanitized.sub(/\A(?:[^#{skipped}]*[^\p{L}#{skipped}])?\K#{separator}(?=\d)/) { |match| "0#{match}" }
       end
 
       # Handle French/Scandinavian format specially

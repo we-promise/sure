@@ -168,6 +168,13 @@ module ImportInterfaceTest
     assert_equal "", imported_amount("Rs.500", number_format: "1,234.56")
   end
 
+  test "does not turn a Unicode minus without a leading zero into a positive amount" do
+    [ [ "1,234.56", "\u2212.50" ], [ "1,234.56", "$\u2212.50" ], [ "1.234,56", "\u2212,50" ], [ "1 234,56", "\u2212,50" ] ].each do |number_format, value|
+      assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
+      assert_equal "-0.50", imported_amount(value.tr("\u2212", "-"), number_format: number_format)
+    end
+  end
+
   test "parses French/Scandinavian number format correctly" do
     import = imports(:transaction)
     import.update!(
