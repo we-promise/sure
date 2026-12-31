@@ -109,19 +109,11 @@ class EnableBankingAccount::Transactions::Processor
                                   .compact
                                   .to_set
 
-      # Amount and date can match a booking to another charge's pending entry. If that
-      # charge then books under its own id, it is a charge of its own (#7000), unless it has
-      # the claiming row's entry_reference. That is read from the payload too: entries can
-      # be stored without it.
-      row_references = external_ids.zip(enable_banking_account.raw_transactions_payload.map { |row| row["entry_reference"].presence }).to_h
       claims_by_id = auto_claims.group_by(&:first).except(*manually_merged_ids, *superseded_ids)
-      claim_references = claims_by_id.transform_values do |claims|
-        claims.flat_map { |_, reference, claiming_id| [ reference, row_references[claiming_id] ] }.compact
-      end
 
       manually_merged_ids | auto_claimed_ids | superseded_ids
     else
-      claim_references = {}
+      claims_by_id = {}
       Set.new
     end
 
@@ -131,11 +123,7 @@ class EnableBankingAccount::Transactions::Processor
       begin
         ext_id = external_ids[index]
 
-        own_booking = claim_references.key?(ext_id) &&
-          claim_references[ext_id].exclude?(transaction_data["entry_reference"]) &&
-          !EnableBankingEntry::Processor.pending_payload?(transaction_data)
-
-        if ext_id && excluded_ids.include?(ext_id) && !own_booking
+        if ext_id && excluded_ids.include?(ext_id) && !own_booking?(transaction_data, ext_id, claims_by_id[ext_id])
           Rails.logger.info("EnableBankingAccount::Transactions::Processor - Skipping re-import of manually merged pending transaction: #{ext_id}")
           skipped_count += 1
           next
@@ -208,6 +196,35 @@ class EnableBankingAccount::Transactions::Processor
   end
 
   private
+
+    # Amount and date can match a booking to another charge's pending entry. If that charge
+    # then books under its own id, it is a charge of its own (#7000), unless the claiming
+    # row is the same booking: it has the row's entry_reference, or the same content when
+    # the claimed id was made from it.
+    #
+    # @param claims [Array<Array(String, String, String)>, nil] claimed id, stored
+    #   entry_reference, and external id of each entry that claimed ext_id
+    def own_booking?(transaction_data, ext_id, claims)
+      return false if claims.blank? || EnableBankingEntry::Processor.pending_payload?(transaction_data)
+
+      row_ids = [ ext_id, reference_id(transaction_data["entry_reference"]) ].compact
+      claims.none? do |_, reference, claiming_id|
+        # Entries can be stored without their row's reference, so the row is read too.
+        claiming_row = booked_rows_by_id[claiming_id]
+        claiming_ids = [ reference_id(reference) ]
+        claiming_ids.push(reference_id(claiming_row["entry_reference"]), EnableBankingEntry::Processor.content_external_id(claiming_row)) if claiming_row
+        row_ids.intersect?(claiming_ids)
+      end
+    end
+
+    def reference_id(entry_reference)
+      "enable_banking_#{entry_reference}" if entry_reference.present?
+    end
+
+    def booked_rows_by_id
+      @booked_rows_by_id ||= external_ids.zip(enable_banking_account.raw_transactions_payload)
+        .reject { |_, row| EnableBankingEntry::Processor.pending_payload?(row) }.to_h
+    end
 
     def external_ids
       @external_ids ||= EnableBankingEntry::Processor.external_ids_for(
