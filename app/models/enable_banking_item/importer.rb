@@ -28,6 +28,12 @@ class EnableBankingItem::Importer
   # still not linked this long after that fetch.
   UNLINKED_TRANSACTIONS_RETENTION = 7.days
 
+  # How far back a pending (PDNG) fetch asks for. Card holds live for a few
+  # days, and a hold placed yesterday is still active today, so the window is a
+  # fixed recent span rather than the incremental booked cutoff. Asking for
+  # more would only return rows the ASPSP has already booked.
+  PENDING_LOOKBACK = 30.days
+
   # Prefer booked ledger balances for net worth/current_balance. Available balances
   # can include an arranged overdraft facility for some ASPSPs (for example CGD PT),
   # so they are only a last-resort fallback.
@@ -1282,9 +1288,13 @@ class EnableBankingItem::Importer
           # balance fetched later can prove the holds are from the same
           # observation (see pending_observation_consistent?).
           pending_observation_at_by_account[enable_banking_account.id] ||= Time.current
+          # The window is never bounded by the incremental sync cutoff: a hold
+          # made yesterday is still active today, and leaving it out would
+          # understate the pending total the balance is adjusted by and the
+          # holds a credit limit is inferred from.
           pending_transactions, pending_truncated = fetch_paginated_transactions(
             enable_banking_account,
-            start_date: start_date || 30.days.ago.to_date,
+            start_date: pending_sync_start_date(start_date),
             transaction_status: "PDNG",
             psu_headers: enable_banking_item.build_psu_headers
           )
@@ -1930,6 +1940,17 @@ class EnableBankingItem::Importer
         family: enable_banking_item.family,
         metadata: metadata
       )
+    end
+
+    # The start of the window a pending (PDNG) fetch asks for. Active holds can
+    # be older than the incremental cutoff — a hold placed yesterday is still
+    # pending today — so the pending window is always a fixed recent span
+    # instead of the booked fetch's start date. It is never later than the
+    # booked window's start, so a first fetch that asks for longer history still
+    # asks for at least as much pending history.
+    def pending_sync_start_date(booked_start_date)
+      window_start = PENDING_LOOKBACK.ago.to_date
+      booked_start_date ? [ booked_start_date, window_start ].min : window_start
     end
 
     def determine_sync_start_date(enable_banking_account)

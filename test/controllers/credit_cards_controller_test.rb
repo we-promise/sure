@@ -478,7 +478,7 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Still works", @account.reload.name
   end
 
-  test "the balance is available credit toggles say the credit limit field does not change the debt" do
+  test "the balance is available credit toggles point at the credit limit field" do
     create_linked_enable_banking_account
     create_linked_lunchflow_account
 
@@ -488,6 +488,10 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     enable_banking_note = I18n.t("credit_cards.form.treat_balance_as_available_credit_limit_note")
     lunchflow_note = I18n.t("credit_cards.form.treat_balance_as_available_credit_lunchflow_limit_note")
     assert_no_match(/bank/i, lunchflow_note)
+    # The debt is derived from the credit limit, so the instruction must send
+    # the user to that field rather than Available credit.
+    assert_match(/Credit limit/, enable_banking_note)
+    assert_match(/Credit limit/, lunchflow_note)
     assert_select "div:has(> #enable_banking_balance_toggle_label)" do
       assert_select "p", text: enable_banking_note, count: 1
       assert_select "p", text: lunchflow_note, count: 0

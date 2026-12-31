@@ -21,6 +21,97 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     AccountProvider.create!(account: @account, provider: @enable_banking_account)
   end
 
+  test "available credit mode uses a legacy manual total kept in available_credit" do
+    cc_account = accounts(:credit_card)
+    # Cards set up before the credit_limit field existed kept the total here.
+    cc_account.accountable.update!(available_credit: 10_000.00, credit_limit: nil)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 7_000.00,
+      credit_limit: nil,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    # 10,000 total less 7,000 remaining is 3,000 owed.
+    assert_equal 3_000.0, cc_account.reload.cash_balance
+    assert_equal 10_000.0, cc_account.accountable.reload.credit_limit
+  end
+
+  test "available credit mode does not promote remaining credit from the default mode to a total" do
+    cc_account = accounts(:credit_card)
+    # A provider already wrote a limit once, so this available_credit is
+    # remaining credit from the default mode, not a legacy total.
+    cc_account.accountable.update!(available_credit: 7_000.00, credit_limit: nil)
+    cc_account.accountable.data_enrichments.create!(
+      attribute_name: "credit_limit", source: "enable_banking", value: "10000"
+    )
+    relink_provider_to(cc_account)
+
+    balance_before = cc_account.cash_balance
+    @enable_banking_account.update!(
+      current_balance: 7_000.00,
+      credit_limit: nil,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal balance_before, cc_account.reload.cash_balance
+    assert_nil cc_account.accountable.reload.credit_limit
+  end
+
+  test "available credit mode does not promote provider-synced remaining credit after a mode switch" do
+    cc_account = accounts(:credit_card)
+    # Debt-mode sync stored remaining credit in available_credit.
+    cc_account.accountable.update!(available_credit: 7_000.00, credit_limit: nil)
+    cc_account.accountable.data_enrichments.create!(
+      attribute_name: "available_credit", source: "enable_banking", value: "7000"
+    )
+    relink_provider_to(cc_account)
+
+    balance_before = cc_account.cash_balance
+    @enable_banking_account.update!(
+      current_balance: 7_000.00,
+      credit_limit: nil,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal balance_before, cc_account.reload.cash_balance
+    assert_nil cc_account.accountable.reload.credit_limit
+    assert_equal 7_000.0, cc_account.accountable.reload.available_credit
+  end
+
+  test "available credit mode derives debt from a limit edited while the sync was running" do
+    cc_account = accounts(:credit_card)
+    cc_account.accountable.update!(credit_limit: 10_000.00)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 7_000.00,
+      credit_limit: nil,
+      treat_balance_as_available_credit: true
+    )
+
+    # Hand the processor an account whose accountable is already loaded, then
+    # commit a manual limit edit from another instance. Reading the cached
+    # accountable would derive the debt from the old limit.
+    stale = Account.find(cc_account.id)
+    stale.accountable
+    CreditCard.find(cc_account.accountable_id).update!(credit_limit: 12_000.00)
+    @enable_banking_account.stubs(:current_account).returns(stale)
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    # 12,000 total less 7,000 remaining is 5,000 owed, not 3,000.
+    assert_equal 5_000.0, cc_account.reload.cash_balance
+    assert_equal 12_000.0, cc_account.accountable.reload.credit_limit
+  end
+
   test "calls set_current_balance instead of direct account update" do
     EnableBankingAccount::Processor.new(@enable_banking_account).process
 

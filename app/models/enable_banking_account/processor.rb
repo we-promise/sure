@@ -119,16 +119,25 @@ class EnableBankingAccount::Processor
       if account.accountable_type == "Loan" || account.accountable_type == "CreditCard"
         # Standardize the raw balance to an absolute positive debt
         balance = balance.abs
-
-        if account.accountable_type == "CreditCard"
-          balance, available_credit, skip_balance_update = interpret_credit_card_balance(account, balance)
-        end
       end
 
       currency = parse_currency(enable_banking_account.currency) || account.currency || "EUR"
 
       # Wrap both writes in a transaction so a failure on either rolls back both.
       ActiveRecord::Base.transaction do
+        if account.accountable_type == "CreditCard"
+          # Lock the card before the balance is interpreted: the debt in
+          # available-credit mode is derived from the card's stored limit, so a
+          # manual limit edit committed since the card was loaded must be the
+          # one used. Locking also keeps a concurrent edit from being
+          # overwritten by the enrichment below.
+          card = account.accountable
+          card.lock! if card&.persisted?
+
+          balance, available_credit, skip_balance_update =
+            interpret_credit_card_balance(account, balance, card: card)
+        end
+
         if account.accountable.present? && account.accountable.respond_to?(:available_credit=)
           attributes = {}
           # A nil here means the value could not be stored (a provider limit
@@ -145,11 +154,7 @@ class EnableBankingAccount::Processor
             attributes[:credit_limit] = explicit_limit if explicit_limit
           end
 
-          # Reload the card under its row lock before enriching: a manual edit
-          # committed since the card was loaded must stay authoritative for
-          # the fields it locked, while unlocked fields still enrich.
-          card = account.accountable
-          card.lock!
+          card ||= account.accountable
           card.enrich_attributes(attributes, source: "enable_banking")
           raise ActiveRecord::RecordInvalid.new(card) if card.errors.any?
         end
@@ -165,21 +170,28 @@ class EnableBankingAccount::Processor
     end
 
     # Interprets the reported credit card balance based on the
-    # treat_balance_as_available_credit flag.
+    # treat_balance_as_available_credit flag. `card` is the accountable, read
+    # under its row lock so the limit it holds is the one a concurrent edit
+    # left behind.
     # Returns [balance, available_credit, skip_balance_update].
-    def interpret_credit_card_balance(account, reported_balance)
+    def interpret_credit_card_balance(account, reported_balance, card: account.accountable)
       if enable_banking_account.treat_balance_as_available_credit?
         # In this mode the API reports remaining credit as the balance. Debt is
         # derived from a known limit. The limit lives in credit_limit (or the
         # API-provided limit); available_credit stores remaining credit in the
         # default mode and must not be treated as a limit after a mode switch.
         provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
-        credit_limit = provider_limit ||
-                       positive_credit_limit(account.accountable&.credit_limit)
+        credit_limit = provider_limit || positive_credit_limit(card&.credit_limit)
 
-        unless account.accountable.present?
+        unless card.present?
           capture_debug_log("CreditCard accountable missing for account", account)
         end
+
+        # Cards set up before the credit-limit field existed keep their total in
+        # available_credit. That value is only a total when the card is still
+        # linked to this account and the stored limit is blank; anything else
+        # could be remaining credit from the default mode.
+        credit_limit ||= legacy_available_credit_limit(card)
 
         if credit_limit.present?
           # The API returns the available credit as the current balance, so the
@@ -206,23 +218,35 @@ class EnableBankingAccount::Processor
       else
         # Default behavior: API returns outstanding debt
         provider_credit_limit = positive_credit_limit(enable_banking_account.credit_limit)
-        stored_limit = positive_credit_limit(account.accountable&.credit_limit)
+        stored_limit = positive_credit_limit(card&.credit_limit)
         available_credit = if provider_credit_limit
           remaining = [ provider_credit_limit - reported_balance, 0 ].max
-          remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : account.accountable&.available_credit
+          remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : card&.available_credit
         elsif stored_limit
           # A stored credit limit (for example one entered while in
           # available-credit mode) still lets us derive remaining credit.
           remaining = [ stored_limit - reported_balance, 0 ].max
-          remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : account.accountable&.available_credit
+          remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : card&.available_credit
         else
           # In this mode available_credit is the actual remaining credit, not a
           # limit, so zero is valid and must be preserved intentionally.
-          account.accountable&.available_credit
+          card&.available_credit
         end
 
         [ reported_balance, available_credit, false ]
       end
+    end
+
+    # The total a card kept in available_credit before the credit_limit field
+    # existed, or nil. Only a manual pre-credit-limit total is safe to read:
+    # a provider-written available_credit is remaining credit from debt mode
+    # (or was already promoted to credit_limit), so it must not be promoted.
+    def legacy_available_credit_limit(card)
+      return nil if card.nil? || card.credit_limit.present?
+      return nil if card.data_enrichments.where(attribute_name: "credit_limit").exists?
+      return nil if card.data_enrichments.where(attribute_name: "available_credit").exists?
+
+      positive_credit_limit(card.available_credit)
     end
 
     # Credit limits must be positive. Non-positive provider or manual values
