@@ -16,7 +16,7 @@ class Entry < ApplicationRecord
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
   # Set beside AUTO_EXCLUDED_PENDING_KEY: true while a booking can still match the entry
-  # (see #beside_booking?), false once it is stale.
+  # (see #beside_booking?), false once it is stale or a cleanup settled it.
   BESIDE_BOOKING_KEY = "pending_beside_booking".freeze
 
   # Key in transactions.extra marking an exclusion the user made by hand.
@@ -329,7 +329,7 @@ class Entry < ApplicationRecord
     auto_excluded_pending? && entryable.extra[BESIDE_BOOKING_KEY] == true
   end
 
-  # The same, whether or not the entry has since become too old to match.
+  # The same, whether or not a booking can still match the entry.
   def left_beside_booking?
     auto_excluded_pending? && entryable.extra.key?(BESIDE_BOOKING_KEY)
   end
@@ -362,9 +362,10 @@ class Entry < ApplicationRecord
     with_split_lock do |txn|
       next false if (excluded? && !beside_booking?) || !txn&.pending?
 
+      beside = beside_booking if beside_booking || left_beside_booking?
       # Mark last: writing `excluded` clears the mark.
       update!(excluded: true)
-      marks = { AUTO_EXCLUDED_PENDING_KEY => true, BESIDE_BOOKING_KEY => (true if beside_booking) }.compact
+      marks = { AUTO_EXCLUDED_PENDING_KEY => true, BESIDE_BOOKING_KEY => beside }.compact
       txn.update!(extra: txn.extra.except(BESIDE_BOOKING_KEY).merge(marks))
     end
   end
