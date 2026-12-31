@@ -1,4 +1,5 @@
 import '../utils/json_parsing.dart';
+import '../utils/split_math.dart';
 
 class Account {
   final String id;
@@ -68,10 +69,40 @@ class Account {
   bool get isLiability => classification == 'liability';
 
   double get balanceAsDouble {
+    // Prefer the minor units the API sends: the formatted string uses the
+    // currency's own separators (e.g. COP "450.300,50"), which a plain
+    // parse reads as 450.3005.
+    final cents = balanceCents;
+    if (cents != null) {
+      final decimals = SplitMath.currencyDecimals(currency);
+      var divisor = 1.0;
+      for (var i = 0; i < decimals; i++) {
+        divisor *= 10;
+      }
+      return cents / divisor;
+    }
+    return _parseFormattedBalance(balance);
+  }
+
+  static double _parseFormattedBalance(String value) {
     try {
-      // Remove commas and any other non-numeric characters except dots and minus signs
-      final cleanedBalance = balance.replaceAll(RegExp(r'[^\d.-]'), '');
-      return double.parse(cleanedBalance);
+      var cleaned = value.replaceAll(RegExp(r'[^\d.,-]'), '');
+      final lastDot = cleaned.lastIndexOf('.');
+      final lastComma = cleaned.lastIndexOf(',');
+      if (lastDot >= 0 && lastComma >= 0) {
+        // The last separator is the decimal mark, the other groups thousands.
+        if (lastComma > lastDot) {
+          cleaned = cleaned.replaceAll('.', '').replaceAll(',', '.');
+        } else {
+          cleaned = cleaned.replaceAll(',', '');
+        }
+      } else if (lastComma >= 0) {
+        cleaned = cleaned.replaceAll(',', '');
+      } else if (cleaned.indexOf('.') != lastDot) {
+        // Several dots can only be thousands separators.
+        cleaned = cleaned.replaceAll('.', '');
+      }
+      return double.parse(cleaned);
     } catch (e) {
       return 0.0;
     }
