@@ -91,6 +91,7 @@ id:
       group_hint: Grup hanya mengatur daftar. Aturan dalam grup berjalan sesuai urutan grup dalam daftar.
       apply_immediately_label: "Terapkan segera ke transaksi baru dan yang diubah"
       apply_immediately_description: "Berjalan tepat setelah transaksi dibuat atau diedit secara manual, dalam edit massal, di Kategorikan, melalui API, atau oleh asisten, dan tetap berjalan setiap malam."
+      unavailable_selection: "Pilihan tidak lagi tersedia"
     index:
       page_title: Aturan
       delete_all_rules: Hapus semua aturan
@@ -107,6 +108,7 @@ id:
       reorder_rule: "Pindahkan aturan %{name}. Tekan Enter atau Spasi untuk mengambilnya, lalu gunakan tombol panah untuk memindahkannya."
       no_rules_title: Belum ada aturan
       no_rules_description: Siapkan aturan untuk melakukan tindakan pada transaksi Anda dan data lainnya pada setiap sinkronisasi akun.
+      rule_health: "Kesehatan aturan"
     confirm:
       title: Konfirmasi perubahan
       title_with_name: "Konfirmasi perubahan pada \"%{name}\""
@@ -215,7 +217,59 @@ id:
       append_transaction_notes: "Tambahkan baris ke catatan transaksi"
       set_transaction_notes: "Tetapkan catatan transaksi"
     ai_unavailable:
-      title: "Tindakan AI tidak akan berjalan"
+      title: "AI tidak akan berjalan untuk: %{features}"
+    health:
+      attributes:
+        category_id: "kategori"
+        excluded: "dikecualikan"
+        investment_activity_label: "label aktivitas"
+        merchant_id: "merchant"
+        name: "nama"
+        notes: "catatan"
+        transfer: "transfer atau pembayaran"
+      conflicts:
+        blocked_html: "Tidak ada aturan yang menang di grup ini. Aturan sebelumnya diprioritaskan (%{rules})."
+        entry_html: "%{rules} memiliki kondisi yang sama tetapi menetapkan %{attribute} secara berbeda."
+        no_winner: "Tidak ada aturan ini yang aktif, sehingga tidak ada yang berjalan saat sinkronisasi."
+        title: "Konflik"
+        uncertain: "Transaksi yang cocok tidak pasti, sehingga pemenangnya dapat berubah-ubah."
+        wins_order_html: "%{rule} menang: aturan ini berjalan lebih dulu."
+        wins_stop_html: "%{rule} menang: aturan ini berjalan lebih dulu dan menghentikan aturan di bawahnya."
+      description: "Aturan berjalan dari atas ke bawah. Laporan ini memeriksa duplikat, konflik, dan aturan yang tidak berpengaruh. Hanya menghitung kecocokan di rekening yang dapat Anda lihat."
+      duplicates:
+        entry_html: "%{rules} memiliki kondisi, tanggal mulai, dan tindakan yang sama."
+        title: "Duplikat"
+      failed:
+        title: "Tidak dapat diperiksa"
+      inactive: "(nonaktif)"
+      loading: "Memeriksa aturan Anda…"
+      match_nothing:
+        title: "Tidak cocok dengan apa pun hari ini"
+      no_findings: "Tidak ditemukan aturan yang duplikat, berkonflik, atau tertutupi."
+      overlaps:
+        entry_html: "%{rule} dan %{other}, yang berjalan lebih dulu, sama-sama menetapkan %{attributes}."
+        same_text: "Kondisinya menyebut teks yang sama atau saling memuat."
+        shared:
+          one: "%{count} dari %{total} kecocokannya juga dicocokkan oleh aturan di atas."
+          other: "%{count} dari %{total} kecocokannya juga dicocokkan oleh aturan di atas."
+        title: "Tumpang tindih"
+      page_title: "Kesehatan aturan"
+      rule_label: "#%{position} %{name}"
+      shadowed:
+        claimed_html: "%{rule} tidak mengubah apa pun: %{attributes} sudah ditetapkan oleh %{by} pada semua %{count} kecocokannya."
+        stopped_html: "%{rule} tidak mengubah apa pun: %{by} menghentikan pemrosesan pada semua %{count} kecocokannya."
+        title: "Tertutupi"
+    similar_rules:
+      cancel: "Batal"
+      save_anyway: "Tetap simpan"
+      shared:
+        one: "Kedua aturan cocok dengan 1 transaksi di rekening yang dapat Anda lihat."
+        other: "Kedua aturan cocok dengan %{count} transaksi di rekening yang dapat Anda lihat."
+      title:
+        one: "Aturan serupa sudah ada"
+        other: "Aturan serupa sudah ada"
+      wins: "Aturan tersebut berjalan lebih dulu daripada aturan ini, sehingga pada transaksi yang sama-sama cocok, aturan tersebut yang menang."
+    unsupported_action: "Tindakan tidak didukung"
   rule:
     conditions:
       condition_group:

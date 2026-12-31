@@ -269,6 +269,29 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_nil @grant.reload.security_id
   end
 
+  test "a grant added while every provider is off is looked up once one is on" do
+    @account.family.update!(country: nil)
+    grant = @account.equity_grants.create!(ticker: "ZZGAP")
+    Security.stubs(:providers).returns([])
+
+    assert_no_difference("Security.count") { assert_nil grant.resolve_security! }
+    assert_nil grant.reload.security_id
+
+    Security.unstub(:providers)
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "ZZGAP", name: "Gap Co", exchange_operating_mic: "XNAS", country_code: "US") ])
+    perform_enqueued_jobs(only: EquityGrantSecurityJob) { EquityGrant.resolve_missing_securities_later }
+    assert_equal [ "XNAS", false ], grant.reload.security.then { |security| [ security.exchange_operating_mic, security.offline ] }
+  end
+
+  test "a listing already stored is found while every provider is off" do
+    stored = Security.create!(ticker: "ZZGAP", name: "Gap Co", exchange_operating_mic: "XNAS")
+    grant = @account.equity_grants.create!(ticker: "ZZGAP")
+    Security.stubs(:providers).returns([])
+
+    grant.resolve_security!
+    assert_equal stored, grant.reload.security
+  end
+
   test "a listing already stored in the family's country is found without a provider" do
     @account.family.update!(country: "US")
     Security.expects(:search_provider).never

@@ -207,13 +207,28 @@ class SyncTest < ActiveSupport::TestCase
     end
   end
 
+  test "a standalone provider sync looks for changed transactions only when the family has apply-immediately rules" do
+    family = families(:dylan_family)
+    family.rules.update_all(active: true, apply_immediately: false)
+
+    sync = Sync.create!(syncable: plaid_items(:one))
+    Sync.create!(syncable: accounts(:depository), parent: sync, status: :completed)
+    expect_standalone_provider_sync(sync)
+
+    queries = capture_sql_queries { sync.perform }
+
+    assert sync.reload.completed?
+    assert_empty queries.grep(/FROM "transactions"/)
+  end
+
   test "a standalone provider sync still broadcasts completion when the rules fail to schedule" do
+    families(:dylan_family).rules.first.update!(active: true, apply_immediately: true)
     sync = Sync.create!(syncable: plaid_items(:one))
     Sync.create!(syncable: accounts(:depository), parent: sync, status: :completed)
     sync.syncable.expects(:perform_sync).with(sync).once
     PlaidItem.any_instance.stubs(:perform_post_sync)
     PlaidItem.any_instance.expects(:broadcast_sync_complete).once
-    Rule.stubs(:apply_immediately_later).raises(StandardError.new("queue down"))
+    Rule.expects(:apply_immediately_later).raises(StandardError.new("queue down"))
 
     sync.perform
 
@@ -407,6 +422,75 @@ class SyncTest < ActiveSupport::TestCase
     # parent hangs in syncing until the 24h sweep.
     assert_equal "stale", child.reload.status
     assert_equal "completed", parent.reload.status
+  end
+
+  test "a family sync matches transfers once for all of its accounts" do
+    family = families(:dylan_family)
+    family_sync = Sync.create!(syncable: family, status: :syncing)
+    syncs = [ accounts(:depository), accounts(:credit_card) ].map do |account|
+      Sync.create!(syncable: account, parent: family_sync, status: :syncing)
+    end
+
+    Family.any_instance.expects(:auto_match_transfers!).with().once
+
+    syncs.each(&:finalize_if_all_children_finalized)
+
+    assert_equal "completed", family_sync.reload.status
+  end
+
+  test "a family sync cancelled after an account finished still matches transfers" do
+    family = families(:dylan_family)
+    family_sync = Sync.create!(syncable: family, status: :syncing)
+    finished = Sync.create!(syncable: accounts(:depository), parent: family_sync, status: :syncing)
+    Sync.create!(syncable: accounts(:credit_card), parent: family_sync, status: :pending)
+
+    Family.any_instance.expects(:auto_match_transfers!).never
+    finished.finalize_if_all_children_finalized
+
+    assert_enqueued_with(job: AutoMatchTransfersJob, args: [ family ]) do
+      assert family_sync.request_cancel!
+    end
+    assert_equal "stale", family_sync.reload.status
+  end
+
+  test "a family sync matches a transfer between two of its accounts when it finishes" do
+    family = families(:dylan_family)
+    outflow, inflow = [ [ accounts(:depository), 432.10 ], [ accounts(:credit_card), -432.10 ] ].map do |account, amount|
+      account.entries.create!(name: "Card payment", amount: amount, currency: "USD", date: Date.current,
+        entryable: Transaction.new)
+    end
+    family_sync = Sync.create!(syncable: family, status: :syncing)
+    first, last = [ outflow, inflow ].map do |entry|
+      Sync.create!(syncable: entry.account, parent: family_sync, status: :syncing)
+    end
+    transfer = Transfer.where(inflow_transaction_id: inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+
+    first.finalize_if_all_children_finalized
+    assert_not transfer.exists?
+
+    last.finalize_if_all_children_finalized
+    assert transfer.exists?
+  end
+
+  test "clean queues one transfer match for a family sync stuck on a lost account sync" do
+    family = families(:dylan_family)
+    started_at = Sync::STALE_AFTER.ago - 1.hour
+    family_sync = Sync.create!(syncable: family, status: :syncing, created_at: started_at)
+    Sync.create!(syncable: accounts(:depository), parent: family_sync, status: :completed, created_at: started_at)
+    lost = Sync.create!(syncable: accounts(:credit_card), parent: family_sync, status: :syncing, created_at: started_at)
+
+    assert_enqueued_jobs(1, only: AutoMatchTransfersJob) { Sync.clean }
+
+    assert_enqueued_with(job: AutoMatchTransfersJob, args: [ family ])
+    assert_equal %w[stale stale], [ family_sync, lost ].map { |sync| sync.reload.status }
+  end
+
+  test "a stale family sync that synced nothing queues no transfer matching" do
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :pending)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      assert family_sync.request_cancel!
+    end
   end
 
   test "a late provider complete! cannot resurrect a cancelled sync" do
