@@ -43,7 +43,7 @@ class LunchflowEntry::Processor
     # If this is a pending transaction with a temporary ID, check if a posted version already exists.
     # This prevents duplicate entries when posted transactions arrive before pending ones, or when
     # a stored hold snapshot is re-processed after a posted transaction has claimed it.
-    if is_pending? && external_id.start_with?("lunchflow_pending_")
+    if pending? && external_id.start_with?("lunchflow_pending_")
       existing_posted = find_existing_posted_version
       if existing_posted
         Rails.logger.info "LunchflowEntry::Processor - Skipping pending transaction (posted version already exists): pending=#{external_id}, posted=#{existing_posted.external_id}"
@@ -87,6 +87,15 @@ class LunchflowEntry::Processor
     entry
   end
 
+  def external_id
+    @external_id ||= calculate_external_id
+  end
+
+  # Whether Lunchflow marks this transaction as pending
+  def pending?
+    unidentified_hold? || ActiveModel::Type::Boolean.new.cast(data[:isPending])
+  end
+
   private
     attr_reader :lunchflow_transaction, :lunchflow_account, :occurrence
 
@@ -100,10 +109,6 @@ class LunchflowEntry::Processor
 
     def data
       @data ||= lunchflow_transaction.with_indifferent_access
-    end
-
-    def external_id
-      @external_id ||= calculate_external_id
     end
 
     def calculate_external_id
@@ -224,15 +229,10 @@ class LunchflowEntry::Processor
 
       # Store pending status from Lunchflow API when present or when an unidentified hold
       if data.key?(:isPending) || unidentified_hold?
-        metadata[:lunchflow] = { pending: is_pending? }
+        metadata[:lunchflow] = { pending: pending? }
       end
 
       metadata
-    end
-
-    # Check if this transaction is marked as pending
-    def is_pending?
-      unidentified_hold? || ActiveModel::Type::Boolean.new.cast(data[:isPending])
     end
 
     # Find an existing posted version of this pending transaction

@@ -113,13 +113,29 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
     assert_equal({ "lunchflow_booked" => @vest.id, "lunchflow_other" => nil }, links)
   end
 
-  test "Lunchflow: a tax pending without an id is still found when it books with one, under other text" do
-    # Lunchflow keeps the stored pending row after its booked copy comes with an id.
+  test "Lunchflow: a tax whose pending copy is gone is found when it books with a new id and other text" do
+    [ lunchflow_row("tax", isPending: true), lunchflow_row("tax", isPending: true).except(:id) ].each_with_index do |pending_tax, index|
+      sync_lunchflow(pending_tax)
+      2.times { sync_lunchflow(lunchflow_row("booked_#{index}", merchant: "Tax withheld")) }
+
+      assert_equal @vest.id, links["lunchflow_booked_#{index}"]
+      assert_equal index + 1, links.size, "the pending copy isn't a charge of its own"
+
+      @tax.reload.update!(external_id: nil, source: nil)
+    end
+  end
+
+  test "Lunchflow: another charge doesn't take a tax still listed as pending without an id" do
     pending_tax = lunchflow_row("tax", isPending: true).except(:id)
     sync_lunchflow(pending_tax)
-    sync_lunchflow(lunchflow_row("booked", merchant: "Tax withheld"), pending_tax)
+    linked_id = @tax.reload.external_id
 
-    assert_equal @vest.id, @account.entries.find_by!(external_id: "lunchflow_booked").vest_entry_id
+    2.times { sync_lunchflow(lunchflow_row("withdrawal"), pending_tax) }
+    assert_equal({ linked_id => @vest.id, "lunchflow_withdrawal" => nil }, links)
+
+    2.times { sync_lunchflow(lunchflow_row("withdrawal"), lunchflow_row("booked")) }
+    assert_equal({ "lunchflow_booked" => @vest.id, "lunchflow_withdrawal" => nil }, links)
+    assert_deleting_the_vest_leaves "lunchflow_withdrawal"
   end
 
   private
@@ -140,7 +156,12 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
     def sync_lunchflow(*rows)
       @lunchflow_account ||= link(LunchflowAccount.create!(name: "Brokerage", account_id: "lf_vest", currency: "USD",
         lunchflow_item: LunchflowItem.create!(family: @family, name: "Lunchflow", api_key: "key")))
-      sync(@lunchflow_account, rows)
+      Rails.configuration.x.lunchflow.stubs(:include_pending).returns(true)
+      # Through the importer, which decides which stored rows outlive a response.
+      result = LunchflowItem::Importer.new(@lunchflow_account.lunchflow_item, lunchflow_provider: stub(get_account_transactions: { transactions: rows }, get_account_holdings: { holdings: [] }, get_account_balance: {}))
+        .send(:fetch_and_store_transactions, @lunchflow_account.reload)
+      assert result[:success], result[:error]
+      process(@lunchflow_account)
     end
 
     def link(provider_account)
@@ -150,6 +171,10 @@ class Account::VestTaxSyncTest < ActiveSupport::TestCase
 
     def sync(provider_account, rows)
       provider_account.update!(raw_transactions_payload: rows)
+      process(provider_account)
+    end
+
+    def process(provider_account)
       result = provider_account.class::Transactions::Processor.new(provider_account.class.find(provider_account.id)).process
       assert_empty result[:errors]
     end
