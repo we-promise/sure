@@ -270,6 +270,45 @@ class Provider::PlaidTest < ActiveSupport::TestCase
     end
   end
 
+  test "returns holdings without investment transactions while Plaid prepares their history" do
+    security = OpenStruct.new(security_id: "sec_1")
+    @plaid.client.expects(:investments_holdings_get).returns(OpenStruct.new(holdings: [ "holding" ], securities: [ security ]))
+    @plaid.client.expects(:investments_transactions_get).raises(
+      Plaid::ApiError.new(code: 400, response_body: { error_code: "PRODUCT_NOT_READY" }.to_json)
+    )
+    DebugLogEntry.expects(:capture).with(
+      category: "provider_sync",
+      level: "info",
+      message: "Plaid investment transactions are not ready yet; importing holdings without them",
+      source: "Provider::PlaidSandbox",
+      provider_key: "plaid",
+      metadata: { error_code: "PRODUCT_NOT_READY" }
+    )
+
+    result = @plaid.get_item_investments("access-token")
+
+    assert_equal [ "holding" ], result.holdings
+    assert_empty result.transactions
+    assert_equal [ security ], result.securities
+  end
+
+  {
+    "unrelated Plaid error" => { error_code: "ITEM_LOGIN_REQUIRED" }.to_json,
+    "unsupported product" => { error_code: "PRODUCTS_NOT_SUPPORTED" }.to_json,
+    "malformed error body" => "not json"
+  }.each do |description, body|
+    test "raises investment transaction errors for #{description}" do
+      error = Plaid::ApiError.new(code: 400, response_body: body)
+      @plaid.client.stubs(:investments_holdings_get).returns(OpenStruct.new(holdings: [], securities: []))
+      @plaid.client.expects(:investments_transactions_get).raises(error)
+      DebugLogEntry.expects(:capture).never
+
+      raised = assert_raises(Plaid::ApiError) { @plaid.get_item_investments("access-token") }
+
+      assert_same error, raised
+    end
+  end
+
   test "gets item liabilities" do
     VCR.use_cassette("plaid/get_item_liabilities") do
       access_token = get_access_token

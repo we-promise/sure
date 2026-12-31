@@ -18,7 +18,7 @@ class PlaidItem::WebhookProcessor
     case [ webhook_type, webhook_code ]
     when [ "TRANSACTIONS", "SYNC_UPDATES_AVAILABLE" ]
       plaid_item.sync_later
-    when [ "INVESTMENTS_TRANSACTIONS", "DEFAULT_UPDATE" ]
+    when [ "INVESTMENTS_TRANSACTIONS", "DEFAULT_UPDATE" ], [ "INVESTMENTS_TRANSACTIONS", "HISTORICAL_UPDATE" ]
       plaid_item.sync_later
     when [ "HOLDINGS", "DEFAULT_UPDATE" ]
       plaid_item.sync_later
