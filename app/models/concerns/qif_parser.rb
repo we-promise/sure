@@ -71,7 +71,7 @@ module QifParser
   MAX_YEARS_AHEAD = 50
 
   # Sections that hold lists rather than an account's transactions.
-  NON_ACCOUNT_TYPES = %w[Tag Cat Class Security Prices Memorized].freeze
+  NON_ACCOUNT_TYPES = %w[Tag Cat Class Security Prices Memorized Budget].freeze
 
   # Account sections of a type outside TRANSACTION_TYPES are read as this type.
   FALLBACK_ACCOUNT_TYPE = "Bank"

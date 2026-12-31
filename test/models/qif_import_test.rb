@@ -2429,6 +2429,36 @@ class QifImportTest < ActiveSupport::TestCase
     assert_equal %w[04.06.2020 29.03.2021], QifParser.extract_raw_dates(content)
   end
 
+  test "extract_raw_dates skips Budget sections, where D is a description" do
+    content = <<~QIF
+      !Type:Budget
+      NFood
+      DMonthly food budget
+      ^
+      !Type:Bank
+      D2/3/99
+      ^
+    QIF
+
+    assert_equal %w[2/3/1999], QifParser.extract_raw_dates(content)
+  end
+
+  test "valid_date_formats_with_preview skips an unusable first date" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Type:Bank
+      D2/31/99
+      T-10.00
+      ^
+      D12/1/00
+      T-20.00
+      ^
+    QIF
+
+    formats = @import.valid_date_formats_with_preview
+
+    assert_includes formats.map { |f| f[:format] }, "%m/%d/%Y"
+  end
+
   test "valid_date_formats_with_preview offers month-first dotted dates" do
     @import.update!(raw_file_str: MDY_DOT_QIF)
     formats = @import.valid_date_formats_with_preview

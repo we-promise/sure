@@ -781,16 +781,21 @@ class Import < ApplicationRecord
   # Result: array of { label:, format:, preview: } hashes.
   # Subclasses should override #raw_date_samples to provide date strings.
   def valid_date_formats_with_preview
-    first_sample = raw_date_samples.find(&:present?)
-    return [] if first_sample.blank?
+    # A single bad sample (an invalid date, or one before the reasonable
+    # range) must not hide every format when later samples parse fine, so
+    # use the first sample that yields at least one format.
+    raw_date_samples.select(&:present?).first(50).each do |sample|
+      formats = date_format_options.filter_map do |label, fmt|
+        parsed = try_parse_date_sample(sample, format: fmt)
+        next unless parsed
+        next unless self.class.reasonable_date_range.cover?(Date.parse(parsed))
 
-    date_format_options.filter_map do |label, fmt|
-      parsed = try_parse_date_sample(first_sample, format: fmt)
-      next unless parsed
-      next unless self.class.reasonable_date_range.cover?(Date.parse(parsed))
-
-      { label: label, format: fmt, preview: parsed }
+        { label: label, format: fmt, preview: parsed }
+      end
+      return formats if formats.any?
     end
+
+    []
   end
 
   # [label, strptime format] pairs offered by #valid_date_formats_with_preview.
