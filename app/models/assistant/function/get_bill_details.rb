@@ -11,9 +11,9 @@ class Assistant::Function::GetBillDetails < Assistant::Function
 
     def description
       <<~INSTRUCTIONS
-        Get one bill's complete story: full configuration, every open occurrence, the last
-        #{HISTORY_LIMIT} settled occurrences with their payments, upcoming due dates, price-change
-        history, and cost analytics.
+        Get one bill's complete story: full configuration, every current open occurrence, the
+        last #{HISTORY_LIMIT} cycles (settled and backdated) with their payments, upcoming due
+        dates, price-change history, and cost analytics.
 
         Analytics are null until at least one paid occurrence has a confirmed payment.
         average_paid, lowest_paid and highest_paid use confirmed payment totals per paid
@@ -22,7 +22,7 @@ class Assistant::Function::GetBillDetails < Assistant::Function
         paid_this_year sums all confirmed payments dated on or after January 1 of the
         current year, including partial payments on open occurrences.
 
-        history is capped at the last #{HISTORY_LIMIT} settled cycles and price_changes at
+        history is capped at the last #{HISTORY_LIMIT} cycles and price_changes at
         #{PRICE_CHANGE_LOOKBACK_MONTHS} months. history_window and price_change_window report
         the real totals, so do not sum the rows and present the result as a lifetime figure.
 
@@ -46,9 +46,9 @@ class Assistant::Function::GetBillDetails < Assistant::Function
     series, error = find_series(params["bill_id"])
     return error if error
 
-    open_occurrences = series.recurring_occurrences.open_status.order(:due_on).to_a
-    closed = series.recurring_occurrences.closed
-    history = closed.order(due_on: :desc).limit(HISTORY_LIMIT).includes(allocations: :entry).to_a
+    open_occurrences = series.recurring_occurrences.current_open.order(:due_on).to_a
+    history_scope = series.recurring_occurrences.history
+    history = history_scope.order(due_on: :desc).limit(HISTORY_LIMIT).includes(allocations: :entry).to_a
     preload_allocation_sums(open_occurrences + history)
 
     changes = price_changes(series)
@@ -58,7 +58,7 @@ class Assistant::Function::GetBillDetails < Assistant::Function
       analytics: analytics(series),
       open_occurrences: open_occurrences.map { |occurrence| serialize_occurrence(occurrence) },
       history: history.map { |occurrence| serialize_history_row(occurrence) },
-      history_window: truncation(history.size, closed.count),
+      history_window: truncation(history.size, history_scope.count),
       upcoming_due_dates: series.schedule.occurrences_between(Date.current + 1, Date.current + 400).first(3).map(&:iso8601),
       price_changes: changes,
       price_change_window: { months: PRICE_CHANGE_LOOKBACK_MONTHS, count: changes.size }
@@ -74,6 +74,7 @@ class Assistant::Function::GetBillDetails < Assistant::Function
         end_on: series.end_on&.iso8601,
         end_after_count: series.end_after_count,
         anchor_date: series.anchor_date&.iso8601,
+        started_on: series.started_on&.iso8601,
         notes: series.notes,
         notify_days_before: series.notify_days_before,
         overdue_grace_days: series.overdue_grace_days,
@@ -147,7 +148,7 @@ class Assistant::Function::GetBillDetails < Assistant::Function
             paid_on: allocation.paid_on&.iso8601,
             source: allocation.source,
             state: allocation.state,
-            transaction_name: allocation.entry&.name
+            transaction_name: accessible_entry?(allocation.entry) ? allocation.entry.name : nil
           }.compact
         end
       )

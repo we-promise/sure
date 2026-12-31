@@ -494,6 +494,28 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_equal @occurrence.expected_amount, @occurrence.allocations.sum(:allocated_amount)
   end
 
+  test "mark_paid records a past cycle on the day it was marked" do
+    past = @series.recurring_occurrences.create!(
+      family: @family, original_due_on: 2.months.ago.to_date, due_on: 2.months.ago.to_date,
+      currency: "USD", historical: true
+    )
+
+    post mark_paid_recurring_occurrence_url(past)
+
+    assert_equal Date.current, past.reload.allocations.sole.paid_on
+  end
+
+  test "the manual payment form defaults to today" do
+    past = @series.recurring_occurrences.create!(
+      family: @family, original_due_on: 2.months.ago.to_date, due_on: 2.months.ago.to_date,
+      currency: "USD", historical: true
+    )
+
+    get recurring_occurrence_url(past), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_select "input[name=paid_on][value=?]", Date.current.iso8601
+  end
+
   test "skip and reopen round trip" do
     post skip_recurring_occurrence_url(@occurrence)
     assert @occurrence.reload.skipped?
@@ -652,6 +674,59 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
 
     assert_not RecurringAllocation.exists?(other.id)
     assert RecurringMatchRejection.exists?(recurring_transaction: @series, entry: entry)
+  end
+
+  test "a linked payment on an account the viewer cannot reach is shown as manual" do
+    paid_on = Date.current - 47.days
+    hidden_entry = accounts(:investment).entries.create!(
+      date: paid_on, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    @occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 61, paid_on: paid_on,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    @occurrence.close!("paid", source: "user")
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get recurring_occurrence_url(@occurrence), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_no_match "$61.00", response.body, "a hidden payment's allocation amount must not show through"
+    assert_no_match I18n.l(paid_on, format: :short_with_year), response.body
+    assert_match I18n.t("recurring_occurrences.show.manual_payment"), response.body
+    assert_match I18n.t("recurring_occurrences.show.settled"), response.body
+    assert_match I18n.t("recurring_occurrences.show.paid_of", paid: "$0.00", expected: "$15.99"), response.body
+  end
+
+  test "a pending suggestion on an account the viewer cannot reach hides its amount and date" do
+    due_on = @occurrence.due_on
+    paid_on = Date.current - 47.days
+    hidden_entry = accounts(:investment).entries.create!(
+      date: paid_on, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    @occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 61, paid_on: paid_on,
+      currency: "USD", source: "auto_matched", state: "suggested",
+      match_confidence: 0.7, match_signals: { name: 0.35, reference: "SECRET-REF-991" }
+    )
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get recurring_occurrence_url(@occurrence), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_no_match "$61.00", response.body, "a hidden suggestion's amount must not show through"
+    assert_no_match I18n.l(paid_on, format: :short_with_year), response.body
+    assert_no_match "SECRET-REF-991", response.body
+    assert_match I18n.t("recurring_occurrences.show.manual_payment"), response.body
+    assert_equal due_on, @occurrence.due_on
   end
 
   test "unlinking a payment reopens an auto-closed occurrence" do

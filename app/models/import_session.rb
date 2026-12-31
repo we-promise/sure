@@ -150,12 +150,54 @@ class ImportSession < ApplicationRecord
   end
   private_class_method :normalize_positive_integer
 
+  # A chunk from a version 3 export may carry started_on/historical without the
+  # leading marker that lived in the export's first chunk. Stamp the marker on
+  # every such stored chunk so an older worker refuses it instead of dropping
+  # the fields, even when the marker-bearing chunk was already completed.
+  VERSION_SENSITIVE_FIELDS = {
+    "RecurringTransaction" => "started_on",
+    "RecurringOccurrence" => "historical"
+  }.freeze
+
+  def self.normalize_chunk_content(content)
+    return content if content.blank?
+
+    has_marker = false
+    version_sensitive = false
+
+    content.each_line do |line|
+      next if line.strip.empty?
+
+      begin
+        record = JSON.parse(line)
+      rescue JSON::ParserError
+        next
+      end
+
+      if Family::DataExporter.version_marker?(record)
+        has_marker = true
+      elsif record.is_a?(Hash) && (field = VERSION_SENSITIVE_FIELDS[record["type"]])
+        data = record["data"]
+        version_sensitive ||= data.is_a?(Hash) && data.key?(field)
+      end
+
+      break if has_marker && version_sensitive
+    end
+
+    return content if has_marker || !version_sensitive
+
+    "#{Family::DataExporter.version_marker.to_json}\n#{content}"
+  end
+
   def attach_chunk!(sequence:, content:, filename:, content_type:, client_chunk_id: nil)
     sequence = self.class.send(:normalize_positive_integer, sequence)
     raise ConflictError, "sequence must be a positive integer" unless sequence.positive?
     raise ConflictError, "sequence exceeds expected_chunks" if expected_chunks.present? && sequence > expected_chunks
 
+    raw_checksum = Digest::SHA256.hexdigest(content)
+    content = self.class.normalize_chunk_content(content)
     checksum = Digest::SHA256.hexdigest(content)
+    legacy_checksum = raw_checksum == checksum ? nil : raw_checksum
     normalized_client_chunk_id = client_chunk_id.presence
     chunk_needs_finalization = false
 
@@ -165,7 +207,8 @@ class ImportSession < ApplicationRecord
       existing = existing_chunk_for!(
         sequence: sequence,
         client_chunk_id: normalized_client_chunk_id,
-        checksum: checksum
+        checksum: checksum,
+        legacy_checksum: legacy_checksum
       )
 
       if existing
@@ -197,7 +240,8 @@ class ImportSession < ApplicationRecord
     existing = existing_chunk_for!(
       sequence: sequence,
       client_chunk_id: normalized_client_chunk_id,
-      checksum: checksum
+      checksum: checksum,
+      legacy_checksum: legacy_checksum
     )
     return prepare_and_finalize_existing_chunk!(
       existing,
@@ -236,6 +280,7 @@ class ImportSession < ApplicationRecord
     with_lock do
       return if complete? || importing?
 
+      normalize_stored_chunks!
       validate_publishable_chunks!
 
       previous_status = status
@@ -272,6 +317,7 @@ class ImportSession < ApplicationRecord
     # A property and its cost tag can arrive in different chunks, so the links
     # are restored again once every tag is in.
     chunks.each { |import| import.link_property_cost_tags!(import_session: self) }
+    finalize_recurring_occurrences!
 
     update!(status: :complete, summary: aggregate_chunk_summaries, error_details: {})
     enqueue_family_sync
@@ -293,12 +339,25 @@ class ImportSession < ApplicationRecord
   end
 
   private
+    # Rules can land in a later chunk than their series; build the occurrence
+    # stream only once every chunk is in so no implicit fallback schedule leaks
+    # into the restored history.
+    def finalize_recurring_occurrences!
+      series_ids = ImportSourceMapping.where(
+        import_session_id: id, source_type: "RecurringTransaction"
+      ).select(:target_id)
+      Family::DataImporter.finalize_recurring_occurrences!(
+        family.recurring_transactions.where(id: series_ids)
+      )
+    end
+
     def prepare_for_publish!
       sync_chunk_row_counts!
 
       with_lock do
         return false if complete?
 
+        normalize_stored_chunks!
         validate_publishable_chunks!
 
         update!(status: :importing, error_details: {}) unless importing?
@@ -315,7 +374,7 @@ class ImportSession < ApplicationRecord
       )
     end
 
-    def existing_chunk_for!(sequence:, client_chunk_id:, checksum:)
+    def existing_chunk_for!(sequence:, client_chunk_id:, checksum:, legacy_checksum: nil)
       sequence_match = imports.find_by(sequence: sequence)
       client_chunk_match = imports.find_by(client_chunk_id: client_chunk_id) if client_chunk_id.present?
 
@@ -334,7 +393,8 @@ class ImportSession < ApplicationRecord
         raise ConflictError, "sequence already exists with a different client_chunk_id"
       end
 
-      raise ConflictError, "chunk already exists with different content" unless existing.checksum == checksum
+      accepted_checksums = [ checksum, legacy_checksum ].compact
+      raise ConflictError, "chunk already exists with different content" unless accepted_checksums.include?(existing.checksum)
 
       existing
     end
@@ -363,6 +423,7 @@ class ImportSession < ApplicationRecord
         filename: filename,
         content_type: content_type
       )
+      chunk.update_columns(checksum: checksum, updated_at: Time.current) unless chunk.checksum == checksum
       true
     end
 
@@ -378,8 +439,39 @@ class ImportSession < ApplicationRecord
 
     def chunk_ready_for_retry?(chunk, checksum)
       chunk.ndjson_file.attached? &&
-        chunk.rows_count.to_i.positive? &&
-        chunk_content_checksum(chunk) == checksum
+        chunk_content_checksum(chunk) == checksum &&
+        (chunk.rows_count.to_i.positive? || marker_only_chunk?(chunk))
+    end
+
+    def marker_only_chunk?(chunk)
+      records = chunk.ndjson_file.download.force_encoding(Encoding::UTF_8).each_line.filter_map do |line|
+        next if line.strip.empty?
+
+        JSON.parse(line)
+      end
+
+      records.any? && records.all? { |record| Family::DataExporter.version_marker?(record) }
+    rescue JSON::ParserError, ActiveStorage::FileNotFoundError
+      false
+    end
+
+    def normalize_stored_chunks!
+      imports.find_each do |chunk|
+        next unless chunk.ndjson_file.attached?
+
+        content = chunk.ndjson_file.download.force_encoding(Encoding::UTF_8)
+        normalized = self.class.normalize_chunk_content(content)
+        next if normalized == content
+
+        chunk.ndjson_file.attach(
+          io: StringIO.new(normalized),
+          filename: chunk.ndjson_file.filename.to_s.presence || "chunk-#{chunk.sequence}.ndjson",
+          content_type: chunk.ndjson_file.content_type.to_s.presence || "application/x-ndjson"
+        )
+        chunk.update_columns(checksum: Digest::SHA256.hexdigest(normalized), updated_at: Time.current)
+      end
+    rescue ActiveStorage::FileNotFoundError
+      raise ConflictError, "import session chunks are incomplete"
     end
 
     def chunk_content_checksum(chunk)

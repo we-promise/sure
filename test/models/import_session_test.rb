@@ -485,6 +485,129 @@ class ImportSessionTest < ActiveSupport::TestCase
     assert_equal 1, result.rows_count
   end
 
+  test "marker-only chunks upload and retry as ready" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    marker = Family::DataExporter.version_marker.to_json
+
+    chunk = session.attach_chunk!(
+      sequence: 1,
+      content: marker,
+      filename: "version.ndjson",
+      content_type: "application/x-ndjson"
+    )
+
+    assert chunk.ndjson_file.attached?
+    assert_equal 0, chunk.reload.rows_count, "the marker is not a data row"
+    assert_equal chunk.id, session.attach_chunk!(
+      sequence: 1,
+      content: marker,
+      filename: "version.ndjson",
+      content_type: "application/x-ndjson"
+    ).id
+  end
+
+  test "v3 sensitive chunks get a leading marker before storage" do
+    session = @family.import_sessions.create!(expected_chunks: 3)
+    marker_line = Family::DataExporter.version_marker.to_json
+
+    series_content = build_ndjson([
+      { type: "RecurringTransaction", data: { id: "rt-1", started_on: "2025-01-15" } }
+    ])
+    occurrence_content = build_ndjson([
+      { type: "RecurringOccurrence", data: { id: "occ-1", historical: true } }
+    ])
+    marked_content = build_ndjson([
+      Family::DataExporter.version_marker(2),
+      { type: "RecurringTransaction", data: { id: "rt-2", started_on: "2025-02-01" } }
+    ])
+
+    series_chunk = session.attach_chunk!(sequence: 1, content: series_content,
+                                         filename: "series.ndjson", content_type: "application/x-ndjson")
+    occurrence_chunk = session.attach_chunk!(sequence: 2, content: occurrence_content,
+                                             filename: "occurrences.ndjson", content_type: "application/x-ndjson")
+    marked_chunk = session.attach_chunk!(sequence: 3, content: marked_content,
+                                         filename: "marked.ndjson", content_type: "application/x-ndjson")
+
+    assert_equal marker_line, series_chunk.ndjson_file.download.force_encoding(Encoding::UTF_8).lines.first.strip
+    assert_equal 1, series_chunk.reload.rows_count
+    assert_equal marker_line, occurrence_chunk.ndjson_file.download.force_encoding(Encoding::UTF_8).lines.first.strip
+    assert_equal 1, occurrence_chunk.reload.rows_count
+    assert_equal marked_content, marked_chunk.ndjson_file.download.force_encoding(Encoding::UTF_8),
+      "an existing marker, including a newer version, is left for preflight to reject"
+  end
+
+  test "v3 sensitive detection survives later non-sensitive records in the same chunk" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    content = build_ndjson([
+      { type: "RecurringTransaction", data: { id: "rt-1", started_on: "2025-01-15" } },
+      { type: "RecurringTransaction", data: { id: "rt-2", name: "Rent" } }
+    ])
+
+    chunk = session.attach_chunk!(sequence: 1, content: content,
+                                  filename: "series.ndjson", content_type: "application/x-ndjson")
+
+    assert chunk.ndjson_file.download.force_encoding(Encoding::UTF_8)
+               .start_with?("#{Family::DataExporter.version_marker.to_json}\n")
+    assert_equal 2, chunk.reload.rows_count
+  end
+
+  test "chunk retry normalizes legacy unmarked v3 content and checksum" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    content = build_ndjson([
+      { type: "RecurringTransaction", data: { id: "rt-1", started_on: "2025-01-15" } }
+    ])
+    chunk = session.imports.create!(
+      family: @family,
+      type: "SureImport",
+      sequence: 1,
+      checksum: Digest::SHA256.hexdigest(content)
+    )
+    chunk.ndjson_file.attach(
+      io: StringIO.new(content),
+      filename: "series.ndjson",
+      content_type: "application/x-ndjson"
+    )
+
+    result = session.attach_chunk!(
+      sequence: 1,
+      content: content,
+      filename: "series.ndjson",
+      content_type: "application/x-ndjson"
+    )
+
+    assert_equal chunk.id, result.id
+    stored = result.reload.ndjson_file.download.force_encoding(Encoding::UTF_8)
+    assert stored.start_with?("#{Family::DataExporter.version_marker.to_json}\n")
+    assert_equal Digest::SHA256.hexdigest(stored), result.checksum
+    assert_equal 1, result.rows_count
+  end
+
+  test "publishing normalizes already stored unmarked v3 chunks" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    content = build_ndjson([
+      { type: "RecurringOccurrence", data: { id: "occ-1", historical: true } }
+    ])
+    chunk = session.imports.create!(
+      family: @family,
+      type: "SureImport",
+      sequence: 1,
+      checksum: Digest::SHA256.hexdigest(content)
+    )
+    chunk.ndjson_file.attach(
+      io: StringIO.new(content),
+      filename: "occurrences.ndjson",
+      content_type: "application/x-ndjson"
+    )
+
+    ImportSessionJob.stubs(:perform_later)
+    session.publish_later
+
+    stored = chunk.reload.ndjson_file.download.force_encoding(Encoding::UTF_8)
+    assert stored.start_with?("#{Family::DataExporter.version_marker.to_json}\n")
+    assert_equal Digest::SHA256.hexdigest(stored), chunk.checksum
+    assert session.reload.importing?
+  end
+
   test "chunk upload rejects inconsistent sequence and client chunk keys" do
     session = @family.import_sessions.create!
     session.attach_chunk!(

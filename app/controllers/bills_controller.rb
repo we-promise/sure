@@ -164,7 +164,10 @@ class BillsController < ApplicationController
     # bill costs no more than its summary, and the aggregates behind the chart
     # and the per-year totals run only once it is scrolled to.
     if params[:display] == "history"
-      @history = @series.recurring_occurrences.closed.order(due_on: :desc).limit(12).includes(allocations: :entry)
+      # The last 12 cycles, including backdated open months. Historical rows
+      # are past cycles the user can still link a payment to; closed rows are
+      # the settled history this list has always shown.
+      @history = @series.recurring_occurrences.history.order(due_on: :desc).limit(12).includes(allocations: :entry)
       @upcoming = @series.schedule.occurrences_between(Date.current + 1, Date.current + 400).first(3)
       @analytics = paid_analytics
       load_deep_extras
@@ -284,8 +287,11 @@ class BillsController < ApplicationController
         { year: year.to_date.year, total: Money.new(total, @series.currency), average: Money.new(total / count, @series.currency) }
       end.sort_by { |row| -row[:year] }.first(4)
 
-      last_allocation = confirmed.where.not(entry_id: nil).includes(entry: :account).order(paid_on: :desc, created_at: :desc).first
-      @last_account = last_allocation&.entry&.account
+      last_allocation = confirmed.where.not(entry_id: nil)
+                                 .includes(entry: :account)
+                                 .order(paid_on: :desc, created_at: :desc)
+                                 .first
+      @last_account = last_allocation&.entry&.account if last_allocation && Current.accessible_entry?(last_allocation.entry)
     end
 
     def confirmed_allocations
@@ -442,7 +448,7 @@ class BillsController < ApplicationController
       materialize_for_calendar(@grid_end) if @grid_end > today + 89
 
       occurrences = Current.family.recurring_occurrences
-                           .where(recurring_transaction_id: payable_series_ids)
+                           .where(recurring_transaction_id: payable_series_ids, historical: false)
                            .due_between(@grid_start, @grid_end)
                            .includes(recurring_transaction: { merchant: { logo_attachment: :blob } })
                            .to_a
@@ -491,6 +497,9 @@ class BillsController < ApplicationController
       # snoozed date, the one index lists them by.
       Current.family.recurring_occurrences
              .where(recurring_transaction_id: payable_series_ids)
+             # Backdated cycles stay out of the worklist and current-cycle
+             # figures even when they have been paid.
+             .where(historical: false)
              .where("#{RecurringOccurrence::EFFECTIVE_DUE_ON_SQL} >= ? OR status = 'scheduled'", Date.current.beginning_of_month)
              .where("due_on <= ?", Date.current + 90)
              .includes(recurring_transaction: [ { merchant: { logo_attachment: :blob } }, :recurring_price_changes, :recurrence_rules ])

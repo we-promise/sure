@@ -762,6 +762,22 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal cycle.id, RecurringAllocation.find_by!(entry_id: entry.id).recurring_occurrence_id
   end
 
+  test "a paused series's historical cycles are not auto-matched during backfill" do
+    paused = create_series(name: "CITY WATER", amount: 80, day_offset: -10)
+    paused.recurring_occurrences.destroy_all
+    cycle = paused.recurring_occurrences.create!(
+      family: @family, original_due_on: Date.current - 40, due_on: Date.current - 40,
+      currency: "USD", status: "scheduled", historical: true
+    )
+    entry = create_entry(amount: 80, date: cycle.due_on, name: "CITY WATER")
+    paused.update_columns(status: "paused")
+
+    @matcher.run_backfill!
+
+    assert_nil RecurringAllocation.find_by(entry_id: entry.id),
+      "backfill must not confirm payments onto a paused bill's historical cycles"
+  end
+
   # --- Bank reference (Verwendungszweck) -------------------------------------
 
   test "a bank reference lets a variable bill link although the amount is outside tolerance" do
@@ -1460,6 +1476,53 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
 
   # --- review follow-ups -----------------------------------------------------
 
+  test "a live run leaves a historical reference allocation on its historical cycle" do
+    travel_to Date.new(2026, 11, 2) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+      series.recurring_occurrences.destroy_all
+      historical = series.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 10, 1), due_on: Date.new(2026, 10, 1),
+        currency: "USD", status: "scheduled", historical: true
+      )
+      current = series.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 11, 1), due_on: Date.new(2026, 11, 1),
+        currency: "USD", status: "scheduled", historical: false
+      )
+      entry = create_entry(amount: 80, date: Date.new(2026, 10, 20), name: "CITY WATER", notes: "VN 4711")
+      allocation = RecurringTransaction::Allocator.new(historical).allocate_matched!(
+        entry: entry, state: "confirmed", confidence: 1, signals: { reference: "VN 4711" }
+      )
+
+      @matcher.run!
+
+      assert_equal historical.id, allocation.reload.recurring_occurrence_id,
+        "live reconciliation must not pull a historical payment into a current cycle"
+      assert_empty current.allocations
+    end
+  end
+
+  test "a live run does not close a historical cycle settled by a reference allocation" do
+    travel_to Date.new(2026, 11, 2) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+      series.recurring_occurrences.destroy_all
+      historical = series.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 11, 1), due_on: Date.new(2026, 11, 1),
+        currency: "USD", status: "scheduled", historical: true
+      )
+      entry = create_entry(amount: 80, date: Date.new(2026, 11, 1), name: "CITY WATER", notes: "VN 4711")
+      RecurringTransaction::Allocator.new(historical).allocate_matched!(
+        entry: entry, state: "confirmed", confidence: 1, signals: { reference: "VN 4711" }
+      )
+      historical.update_columns(status: "scheduled", closed_at: nil, closed_source: nil)
+
+      @matcher.run!
+      assert historical.reload.scheduled?, "live reconciliation must not close historical cycles"
+
+      @matcher.run_backfill!
+      assert historical.reload.paid?, "backfill still settles historical cycles"
+    end
+  end
+
   test "a future-dated entry carrying the reference settles nothing in a live run" do
     series = create_series(name: "Strom", amount: 80, day_offset: 2, hints: { "bank_reference" => "VN 4711" })
     create_entry(amount: 80, date: Date.current + 5, name: "Example Energy", notes: "VN 4711")
@@ -1552,14 +1615,61 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal close.id, RecurringAllocation.find_by!(entry_id: entry.id).recurring_occurrence.recurring_transaction_id
   end
 
+  test "an accountless bill does not match entries on accounts hidden from another member" do
+    series = create_series(name: "Broker fee", amount: 60, day_offset: 0, account: nil)
+    accounts(:investment).entries.create!(
+      date: Date.current, amount: 60, currency: "USD", name: "Broker fee",
+      entryable: Transaction.new
+    )
+
+    assert_equal 0, @matcher.run!
+    assert_empty first_occurrence(series).allocations
+
+    visible = create_entry(amount: 60, date: Date.current, name: "Broker fee")
+    assert_equal 1, @matcher.run!
+    assert_equal visible.id, first_occurrence(series).allocations.sole.entry_id
+  end
+
+  test "explain keeps showing an accountless bill an entry on the user's own account" do
+    series = create_series(name: "Broker fee", amount: 60, day_offset: 0, account: nil)
+    entry = accounts(:investment).entries.create!(
+      date: Date.current, amount: 60, currency: "USD", name: "Broker fee",
+      entryable: Transaction.new
+    )
+
+    assert_not_nil @matcher.explain(first_occurrence(series), entry)
+  end
+
+  test "orphan repair skips hidden replacements for an accountless bill" do
+    series = create_series(name: "Broker fee", amount: 60, day_offset: 2, account: nil)
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 60, date: Date.current, name: "Broker fee")
+    @matcher.run!
+    allocation = occurrence.allocations.sole
+
+    original.destroy!
+    assert_nil allocation.reload.entry_id
+
+    accounts(:investment).entries.create!(
+      date: allocation.paid_on, amount: 60, currency: "USD", name: "Broker fee",
+      entryable: Transaction.new
+    )
+    @matcher.repair_orphans!
+    assert_nil allocation.reload.entry_id
+
+    replacement = create_entry(amount: 60, date: allocation.paid_on, name: "Broker fee")
+    @matcher.repair_orphans!
+    assert_equal replacement.id, allocation.reload.entry_id
+  end
+
   private
-    def create_series(amount:, day_offset:, name: nil, merchant: nil, dedup_scope: "", preset: "monthly", bill_type: "bill", destination: nil, hints: {})
+    def create_series(amount:, day_offset:, name: nil, merchant: nil, dedup_scope: "", preset: "monthly", bill_type: "bill", destination: nil, hints: {}, account: @account)
       due = Date.current + day_offset
 
       series = @family.recurring_transactions.create!(
         name: name,
         merchant: merchant,
-        account: @account,
+        account: account,
         destination_account: destination,
         amount: amount,
         currency: "USD",

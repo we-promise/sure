@@ -370,6 +370,57 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.text-xs.text-secondary", text: I18n.t("bills.detail.rule_detected", name: "NETFLIX.COM"), count: 0
   end
 
+  test "backdated open cycles show in history and stay out of the bills page" do
+    travel_to Date.new(2026, 8, 10) do
+      bill = create_bill(
+        name: "Backdated water", amount: 80, manual: true,
+        anchor_date: Date.new(2026, 8, 9), expected_day_of_month: 9,
+        next_expected_date: Date.new(2026, 8, 9)
+      )
+      historical = bill.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 7, 9), due_on: Date.new(2026, 7, 9),
+        currency: "USD", status: "scheduled", historical: true, expected_amount: 80
+      )
+
+      get bills_url
+      current = bill.current_occurrence
+      assert current, "premise: the August 9 cycle is the bill's current cycle"
+      assert_includes response.body, recurring_occurrence_path(current)
+      assert_not_includes response.body, recurring_occurrence_path(historical)
+
+      get_bill_history(bill)
+      assert_response :success
+      assert_select "p", text: I18n.t("bills.detail.no_payment"), count: 1
+      assert_select "a[href='#{recurring_occurrence_path(historical)}']"
+      assert_includes response.body, "$80.00"
+
+      get recurring_occurrence_url(historical)
+      assert_response :success
+      assert_select "p", text: I18n.t("bills.due_label.historical", date: ApplicationController.helpers.bills_upcoming_date(historical.due_on))
+    end
+  end
+
+  test "a paid historical cycle stays out of the overview and paid KPI" do
+    travel_to Date.new(2026, 8, 10) do
+      bill = create_bill(
+        name: "Backdated paid", amount: 80, manual: true,
+        anchor_date: Date.new(2026, 8, 9), expected_day_of_month: 9,
+        next_expected_date: Date.new(2026, 8, 9)
+      )
+      historical = bill.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 8, 5), due_on: Date.new(2026, 8, 5),
+        currency: "USD", status: "scheduled", historical: true, expected_amount: 80
+      )
+      pay(historical)
+      assert historical.reload.paid?, "premise: the historical cycle is paid"
+
+      get bills_url
+
+      assert_not_includes @controller.view_assigns["month_rows"].map(&:id), historical.id
+      assert_nil @controller.view_assigns["paid_this_month_total"]
+    end
+  end
+
   # The row drops Autopay once a bill is paused, and the drawer's schedule
   # line still claimed it.
   test "a paused bill's drawer schedule leaves out autopay" do
@@ -2816,6 +2867,100 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     get bills_url(view: "all", q: { bill_type: "subscription" })
     assert_response :success
     assert_no_match "Hidden brokerage sub", response.body
+  end
+
+  test "the review strip hides a linked entry from an account the member cannot reach" do
+    bill = create_bill(name: "Shared water", amount: 60)
+    occurrence = bill.recurring_occurrences.open_status.order(:due_on).first
+    paid_on = Date.current - 123.days
+    hidden_entry = accounts(:investment).entries.create!(
+      date: paid_on, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 61, paid_on: paid_on,
+      currency: "USD", source: "auto_matched", state: "suggested",
+      match_confidence: 0.7, match_signals: { name: 0.35, reference: "SECRET-REF-991" }
+    )
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get bills_url
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_no_match "$61.00", response.body, "the hidden entry's actual amount must not show through"
+    assert_no_match I18n.l(paid_on, format: :short_with_year), response.body,
+      "the suggestion's payment date comes from the hidden entry"
+    assert_no_match "SECRET-REF-991", response.body
+    assert_match I18n.t("bills.index.suggestion_unknown_entry"), response.body
+  end
+
+  test "bill history does not fall back to an older account when the latest payment is hidden" do
+    bill = create_bill(name: "Shared water", amount: 60)
+    older_due = 4.months.ago.to_date
+    newer_due = 2.months.ago.to_date
+    older = bill.recurring_occurrences.create!(
+      family: @family, original_due_on: older_due, due_on: older_due, currency: "USD"
+    )
+    newer = bill.recurring_occurrences.create!(
+      family: @family, original_due_on: newer_due, due_on: newer_due, currency: "USD"
+    )
+    visible_entry = accounts(:depository).entries.create!(
+      date: older_due, amount: 60, currency: "USD", name: "Visible water payment",
+      entryable: Transaction.new
+    )
+    hidden_entry = accounts(:investment).entries.create!(
+      date: newer_due, amount: 60, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    older.allocations.create!(
+      entry: visible_entry, allocated_amount: 60, paid_on: older_due,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    older.close!("paid", source: "user")
+    newer.allocations.create!(
+      entry: hidden_entry, allocated_amount: 60, paid_on: newer_due,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    newer.close!("paid", source: "user")
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get_bill_history(bill)
+
+    assert_response :success
+    assert_no_match I18n.t("bills.detail.last_account"), response.body
+    assert_no_match accounts(:investment).name, response.body
+  end
+
+  test "bill history hides a linked entry and last account the member cannot reach" do
+    bill = create_bill(name: "Shared water", amount: 60)
+    due = 2.months.ago.to_date
+    occurrence = bill.recurring_occurrences.create!(
+      family: @family, original_due_on: due, due_on: due, currency: "USD"
+    )
+    hidden_entry = accounts(:investment).entries.create!(
+      date: due, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 60, paid_on: due,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    occurrence.close!("paid", source: "user")
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get_bill_history(bill)
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_no_match accounts(:investment).name, response.body
+    assert_match I18n.t("bills.detail.manual_payment"), response.body
   end
 
   test "the suggested strip only shows series on accounts the member can reach" do
