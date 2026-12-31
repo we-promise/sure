@@ -35,6 +35,8 @@ class Transactions::CategorizesTest < ApplicationSystemTestCase
         assert_selector "button[name='category_id']", text: categories(:food_and_drink).display_name
 
         layout = measure_layout
+        assert_equal width, layout["innerWidth"],
+          "expected phone CSS viewport width #{width}px: #{layout.inspect}"
         assert_equal %w[categorize-rule-card categorize-category-picker categorize-transaction-list-card],
           layout["domOrder"],
           "expected mobile DOM order to match visual order at #{width}x#{height}: #{layout.inspect}"
@@ -58,6 +60,7 @@ class Transactions::CategorizesTest < ApplicationSystemTestCase
     # Opt out of the default-on rule toggle at phone width and verify no rule is saved
     with_viewport(360, 780, mobile: true) do
       visit transactions_categorize_path
+      assert_equal 360, page.evaluate_script("window.innerWidth"), "expected phone CSS viewport width 360px"
 
       rule_checkbox = find("input[data-categorize-target='createRuleCheckbox']")
       assert rule_checkbox.checked?, "expected create_rule to default on when multiple entries are grouped"
@@ -88,6 +91,8 @@ class Transactions::CategorizesTest < ApplicationSystemTestCase
         assert_selector "h2", text: "VeryLongUnbrokenMerchantNameForOverflowCheck1234567890"
 
         layout = measure_layout
+        assert_operator layout["innerWidth"], :>=, 1024,
+          "expected desktop CSS viewport width >= 1024px: #{layout.inspect}"
         assert_operator layout["mainScrollWidth"], :<=, layout["mainClientWidth"],
           "expected no horizontal overflow in #main on desktop (ai_sidebar=#{show_ai_sidebar}): #{layout.inspect}"
         assert_operator layout["docScrollWidth"], :<=, layout["docClientWidth"],
@@ -122,14 +127,6 @@ class Transactions::CategorizesTest < ApplicationSystemTestCase
         page.current_window.resize_to(width, height)
       end
 
-      if mobile
-        assert_equal width, page.evaluate_script("window.innerWidth"),
-          "expected phone CSS viewport width #{width}px"
-      else
-        assert_operator page.evaluate_script("window.innerWidth"), :>=, 1024,
-          "expected desktop CSS viewport width >= 1024px"
-      end
-
       yield
     ensure
       browser.execute_cdp("Emulation.clearDeviceMetricsOverride") if emulate
@@ -155,6 +152,7 @@ class Transactions::CategorizesTest < ApplicationSystemTestCase
           ).map((el) => el.dataset.testid);
           return {
             domOrder,
+            innerWidth: window.innerWidth,
             mainScrollTop: main.scrollTop,
             mainClientWidth: main.clientWidth,
             mainScrollWidth: main.scrollWidth,
