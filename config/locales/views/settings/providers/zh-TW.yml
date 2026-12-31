@@ -37,7 +37,7 @@ zh-TW:
           other: '%{count} 個已連結的帳戶'
         status:
           active: 同步正常
-          repair_required: 需要修復 — 請開啟 Sure iOS 應用程式
+          repair_required: 需要修復，請開啟 Sure iOS 應用程式
         last_accepted_at: Sure 最近接收的時間
         last_imported_at: 最近匯入您家庭的時間
         not_yet: 尚未
@@ -187,7 +187,7 @@ zh-TW:
         api_secret_placeholder: 貼上您的 CoinSpot API Secret
         keep_api_secret_placeholder: 留白即保留現有的 API Secret
         setup_accounts: 設定帳戶
-        syncing: 同步中…
+        syncing: 同步中...
         sync: 同步
         disconnect: 中斷連線
         disconnect_confirm: 確定要中斷 %{name} 的連線嗎？
@@ -236,7 +236,7 @@ zh-TW:
         add_connection: 新增連線
         syncing: 正在同步
         select_country: 選擇國家...
-        country_label: 國家/地區
+        country_label: 國家／地區
       lunchflow_panel:
         step_1_html: 前往 %{link} 並建立一組 API 金鑰。
         step_2: 將您的金鑰貼到下方並連線。
@@ -258,7 +258,7 @@ zh-TW:
         step_3: 將 Token 貼到下方並儲存，然後連結您已同步的帳戶。
       monobank_panel:
         step_1_html: 前往 %{link}，使用 Monobank 應用程式登入並產生個人 Token。
-        step_2: 複製該 Token — 它只會顯示一次。
+        step_2: 複製該 Token，它只會顯示一次。
         step_3: 將 Token 貼到下方並儲存，然後連結您想追蹤的卡片與存錢罐。
       fio_panel:
         step_1_html: 登入 %{link} 網路銀行，並開啟「Settings → API」。
@@ -287,7 +287,7 @@ zh-TW:
         disconnect_confirm_named: 確定要中斷 %{name} 的連線嗎？
         setup_accounts: 設定帳戶
         steps:
-          step_1: 在您的 IBKR Client Portal 中，前往「Performance & Reports」>「Flex Queries」。
+          step_1: 在您的 IBKR Client Portal 中，前往「Performance & Reports」→「Flex Queries」。
           step_2: 點選「Activity Flex Query」區塊中的「+」圖示，建立一個新查詢。
           step_3: 為查詢命名（例如「Sure Sync」），然後對照下方的 Flex Query 明細，啟用列出的區塊、欄位與設定選項。
           step_4: 儲存查詢並記下您的「Query ID」，再用「Flex Web Service Configuration」區塊中的齒輪圖示產生 Access Token。
@@ -371,7 +371,7 @@ zh-TW:
         qr_login: 使用 QR Code 登入
         qr_cancel: 取消 QR Code 登入
         qr_back_to_credentials: 返回電話號碼與 PIN 或密碼
-        qr_loading: 正在準備 QR Code …
+        qr_loading: 正在準備 QR Code...
         qr_instruction: 使用手機相機掃描 QR Code，然後在 Trade Republic 應用程式中核准登入。
         qr_success: 登入已核准。Sure 正在重新整理供應商頁面。
         qr_error: 無法開始 QR Code 登入，請再試一次。
@@ -381,7 +381,7 @@ zh-TW:
         save_configuration: 儲存並開始登入
         update_configuration: 更新設定
         sync: 同步
-        syncing: 同步中…
+        syncing: 同步中...
         disconnect: 中斷 Trade Republic 連線
         disconnect_confirm: 要中斷 Trade Republic 連線嗎？您已同步的帳戶將變成手動帳戶。
         disconnect_confirm_with_identifier: 要中斷結尾為 %{last4} 的 Trade Republic 連線嗎？您已同步的帳戶將變成手動帳戶。
@@ -414,7 +414,7 @@ zh-TW:
       trading212_panel:
         steps:
           step_1: 前往 Trading 212 → Settings → API（網頁版或行動應用程式）。
-          step_2: 產生新的 API 金鑰 — Trading 212 會顯示 API ID 與 Secret Key。
+          step_2: 產生新的 API 金鑰，Trading 212 會顯示 API ID 與 Secret Key。
           step_3: 將兩者貼到下方，選擇環境與帳戶幣別，然後儲存。
         api_key_label: API ID
         api_key_placeholder_new: 貼上您的 Trading 212 API ID

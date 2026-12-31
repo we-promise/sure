@@ -39,7 +39,7 @@ zh-TW:
         only_manual: 只能連結手動帳戶
         invalid_enable_banking_account: 所選的 Enable Banking 帳戶無效
     enable_banking_item:
-      deletion_in_progress: 正在刪除
+      deletion_in_progress: 正在刪除...
       provider_name: Enable Banking
       syncing: 同步中...
       reconnect: 重新連線
@@ -106,7 +106,7 @@ zh-TW:
       check_country: 請檢查您的國家代碼設定。
       credentials_required: 請先設定您的 Enable Banking 憑證。
       description: 選擇您要連結的銀行。
-      no_banks: 這個國家/地區目前沒有可用的銀行。
+      no_banks: 這個國家／地區目前沒有可用的銀行。
       no_search_results: 沒有符合您搜尋條件的銀行。
       search_label: 搜尋您的銀行
       search_placeholder: 搜尋您的銀行...

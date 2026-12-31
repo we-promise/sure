@@ -53,7 +53,7 @@ zh-TW:
       success: 連線刪除成功，釋出一個名額。
       failed: 刪除連線失敗：%{message}
       missing_authorization_id: 缺少授權 ID
-      api_deletion_failed: 無法從 SnapTrade 刪除這個連線 - 這個項目未經授權。該連線可能仍存在於您的 SnapTrade 帳戶中。
+      api_deletion_failed: 無法從 SnapTrade 刪除這個連線：這個項目未經授權。該連線可能仍存在於您的 SnapTrade 帳戶中。
     setup_accounts:
       title: 設定 SnapTrade 帳戶
       header: 設定您的 SnapTrade 帳戶

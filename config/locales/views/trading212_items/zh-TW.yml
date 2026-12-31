@@ -9,7 +9,7 @@ zh-TW:
     defaults:
       name: Trading 212
     trading212_item:
-      deletion_in_progress: 正在刪除
+      deletion_in_progress: 正在刪除...
       environment_label_live: 正式帳戶
       environment_label_demo: 模擬帳戶
       syncing: 正在同步
@@ -76,7 +76,7 @@ zh-TW:
     select_existing_account:
       title: 連結 Trading 212 帳戶
       no_accounts_available: 目前沒有未連結的 Trading 212 帳戶。
-      run_sync_hint: 儲存 API 金鑰後，請從「設定 > 供應商」執行一次同步。
+      run_sync_hint: 儲存 API 金鑰後，請從「設定 → 供應商」執行一次同步。
       wait_for_sync: 請等待帳戶偵測同步完成。
       balance: 餘額
       link: 連結

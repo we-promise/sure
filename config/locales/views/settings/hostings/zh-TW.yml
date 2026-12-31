@@ -57,11 +57,11 @@ zh-TW:
         requires_api_key: 需要 API 金鑰
         requires_api_key_eodhd: 需要 API 金鑰，每天上限 20 次呼叫
         requires_api_key_alpha_vantage: 需要 API 金鑰，每天上限 25 次呼叫
-        mfapi_hint: 免費，不需要 API 金鑰 - 僅限印度共同基金
-        binance_public_hint: 免費，不需要 API 金鑰 - 僅限加密貨幣（BTC、ETH 等）
-        moex_public_hint: 免費，不需要 API 金鑰 - 俄羅斯股票、基金與債券（MOEX），含盧布匯率
-        tinkoff_invest_hint: 需要唯讀 Token - 俄羅斯股票/基金/債券價格 + 品牌標誌
-        requires_api_key_mansa: 需要 API 金鑰，免費方案每天 100 次呼叫 -- 非洲交易所（NGX、JSE、NSE、GSE、BRVM 等）
+        mfapi_hint: 免費，不需要 API 金鑰，僅限印度共同基金
+        binance_public_hint: 免費，不需要 API 金鑰，僅限加密貨幣（BTC、ETH 等）
+        moex_public_hint: 免費，不需要 API 金鑰，俄羅斯股票、基金與債券（MOEX），含盧布匯率
+        tinkoff_invest_hint: 需要唯讀 Token，俄羅斯股票／基金／債券價格與品牌標誌
+        requires_api_key_mansa: 需要 API 金鑰，免費方案每天 100 次呼叫，非洲交易所（NGX、JSE、NSE、GSE、BRVM 等）
         providers:
           twelve_data: Twelve Data
           yahoo_finance: Yahoo Finance
@@ -190,7 +190,7 @@ zh-TW:
         jev_not_configured: 已選擇 Jev，但尚未設定 API 金鑰。在下方加入金鑰之前，分類會繼續使用 AI 供應商。
         data_retention_heading: 資料分享
         data_retention_direct: 交易描述、金額與您的分類名稱會傳送到 TypeSafe 進行分類。在真實資料上啟用之前，請先查看其資料保留政策。
-        data_retention_proxied: 交易描述、金額與您的分類名稱會傳送到 %{host}。它是否會再轉傳、以及轉傳給誰，取決於其營運者 — 在真實資料上啟用之前，請先查看該營運者的資料保留政策。
+        data_retention_proxied: 交易描述、金額與您的分類名稱會傳送到 %{host}。它是否會再轉傳、以及轉傳給誰，取決於其營運者。在真實資料上啟用之前，請先查看該營運者的資料保留政策。
         confidence_threshold_label: 最低信心水準（0–1）
         confidence_threshold_help: 低於此信心水準時不會套用分類，交易會保持未分類，讓後續執行可以再試。沒有任何資料會被丟棄。設定為 0 可套用每個答案。
         confidence_threshold_env_notice: 已由 CATEGORIZATION_CONFIDENCE_THRESHOLD 環境變數鎖定。
@@ -231,14 +231,14 @@ zh-TW:
         model_required_help: 設定了 API Base URL 時必填：填寫您的伺服器使用的模型名稱，例如 Ollama 的 llama3.1。
         json_mode_label: JSON 模式
         json_mode_auto: 自動（建議）
-        json_mode_strict: 嚴格 (Strict) - 最適合思考模型
-        json_mode_none: 無 (None) - 最適合標準模型
+        json_mode_strict: 嚴格 (Strict)：最適合思考模型
+        json_mode_none: 無 (None)：最適合標準模型
         json_mode_json_object: JSON 物件 (JSON Object)
         json_mode_help: 「嚴格 (Strict)」最適合思考模型（qwen-thinking、deepseek-reasoner）；「無 (None)」最適合標準模型（llama、mistral、gpt-oss）。
         budget_heading: Token 預算
         budget_description: 適用於 OpenAI 相容的呼叫（對話、自動分類、商家偵測與 PDF 處理）。預設值是為了小上下文的本機模型而保守設定的。若使用上下文視窗較大的雲端模型，請把數值調高。
         context_window_label: 上下文視窗（選填）
-        context_window_help: 模型可接受的 Token 總數。預設值：2048 - 使用雲端 OpenAI 或大上下文的本機模型時請提高到 8192 以上。
+        context_window_help: 模型可接受的 Token 總數。預設值：2048。使用雲端 OpenAI 或大上下文的本機模型時請提高到 8192 以上。
         max_response_tokens_label: 回應 Token 數上限（選填）
         max_response_tokens_help: 保留給模型回覆的 Token 數。預設值：512。調低可以空出更多空間給較長的對話紀錄。
         timeout_heading: 逾時
@@ -271,14 +271,14 @@ zh-TW:
         env_configured_message: 已透過 RENTCAST_API_KEY 環境變數成功設定。
         label: API 金鑰
         placeholder: 在此輸入您的 RentCast API 金鑰
-        usage: 本月已使用 %{used} / %{limit} 次請求
+        usage: 本月已使用 %{used}/%{limit} 次請求
       realie_settings:
         title: Realie
         description: 輸入您的 Realie API 金鑰，即可在新增不動產時查詢美國不動產的詳細資料與估價。免費方案每月限 25 次 API 請求，由不動產查詢與每日估價更新共用。付費方案可用 REALIE_MAX_REQUESTS_PER_MONTH 環境變數提高上限。
         env_configured_message: 已透過 REALIE_API_KEY 環境變數成功設定。
         label: API 金鑰
         placeholder: 在此輸入您的 Realie API 金鑰
-        usage: 本月已使用 %{used} / %{limit} 次請求
+        usage: 本月已使用 %{used}/%{limit} 次請求
       chimnie_settings:
         title: Chimnie
         description: 輸入您的 Chimnie API 金鑰，以 UPRN 為英國住宅估值。在 dashboard.chimnie.com 建立免費金鑰（註冊需要企業或自訂網域電子郵件地址；不接受 Gmail、Outlook 等類似地址）。UPRN 估值免費且每月更新；Sure 將其上限設為每月 1,000 次請求，您可以使用 CHIMNIE_MAX_REQUESTS_PER_MONTH 環境變數變更。
@@ -326,14 +326,14 @@ zh-TW:
         rate_limit_warning: EODHD 免費方案每天限用 20 次 API 呼叫，且只提供 1 年的歷史資料。付費方案才需要設定：請將 EODHD_MAX_REQUESTS_PER_DAY 設為您方案的每日上限，這樣也會解除歷史資料的限制。
       mansa_settings:
         title: Mansa
-        description: 輸入 Mansa API 的 API 金鑰。支援 20 家非洲證券交易所，包括 NGX（奈及利亞交易所）、JSE、NSE（肯亞）、GSE（迦納）與 BRVM -- 其中數家是此處其他供應商未涵蓋的。
+        description: 輸入 Mansa API 的 API 金鑰。支援 20 家非洲證券交易所，包括 NGX（奈及利亞交易所）、JSE、NSE（肯亞）、GSE（迦納）與 BRVM，其中數家是此處其他供應商未涵蓋的。
         env_configured_message: 已透過 MANSA_API_KEY 環境變數成功設定。
         label: API 金鑰
         placeholder: 在此輸入您的 Mansa API 金鑰
         show_details: （顯示詳細資料）
-        step_1_html: 前往 <a href="https://mansaapi.com" target="_blank" rel="noopener noreferrer" class="underline">mansaapi.com</a> 並領取您的免費 API 金鑰 -- 不需要信用卡。
+        step_1_html: 前往 <a href="https://mansaapi.com" target="_blank" rel="noopener noreferrer" class="underline">mansaapi.com</a> 並領取您的免費 API 金鑰，不需要信用卡。
         step_2: 複製您的 API 金鑰並貼到下方。
-        rate_limit_warning: Mansa 的免費方案限制為每天 100 次 API 呼叫，且僅提供目前報價 -- 歷史價格需要付費方案。
+        rate_limit_warning: Mansa 的免費方案限制為每天 100 次 API 呼叫，且僅提供目前報價；歷史價格需要付費方案。
       alpha_vantage_settings:
         title: Alpha Vantage
         description: 輸入 Alpha Vantage 的 API 金鑰。支援倫敦證券交易所、XETRA 與其他交易所的歐洲 ETF。
@@ -346,7 +346,7 @@ zh-TW:
         rate_limit_warning: Alpha Vantage 免費方案每天限用 25 次 API 呼叫，最適合當作補充用的供應商，處理其他供應商查不到的歐洲 ETF。
         no_health_check_note: 由於這個供應商的用量限制很嚴格，因此不做連線健康檢查。
       twelve_data_settings:
-        api_calls_used: 每日 API 呼叫已使用 %{used} / %{limit} (%{percentage})
+        api_calls_used: 每日 API 呼叫已使用 %{used}/%{limit} (%{percentage})
         description: 輸入 Twelve Data 提供的 API 金鑰
         env_configured_message: 已透過 TWELVE_DATA_API_KEY 環境變數成功設定。
         label: API 金鑰

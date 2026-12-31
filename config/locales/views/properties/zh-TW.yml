@@ -17,7 +17,7 @@ zh-TW:
       none: 無
       postal_code: 郵遞區號
       postal_code_placeholder: '100'
-      region: 縣市/省份
+      region: 縣市／省份
       region_placeholder: 台北市
       subtype_prompt: 選擇不動產類型
       year_built: 建築年份

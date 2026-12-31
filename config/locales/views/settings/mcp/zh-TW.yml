@@ -11,7 +11,7 @@ zh-TW:
         how_to_connect_title: 如何連結 Claude
         step_1: 開啟 Claude.ai，前往 Settings → Customize → Connectors。
         step_2: 點選「Add connector」，貼上上方的 MCP 伺服器網址。
-        step_3: 點選 Connect — 您會被導向 Sure 登入並授權存取。
+        step_3: 點選 Connect，您會被導向 Sure 登入並授權存取。
         step_4: 授權完成後，Claude 就能讀取您的帳戶、交易與餘額資料。
         connected_title: 已連結的用戶端
         connected_subtitle: 這些應用程式目前可以存取您的 Sure 資料。不再使用的請撤銷。

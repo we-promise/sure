@@ -62,13 +62,13 @@ zh-TW:
         strategy_google_oauth2: Google OAuth2
         strategy_github: GitHub
         name_label: 名稱
-        name_placeholder: 例如 keycloak、authentik
+        name_placeholder: 例如：keycloak、authentik
         name_help: 唯一識別碼（僅限小寫字母、數字與底線）
         label_label: 按鈕文字
-        label_placeholder: 例如「使用 Keycloak 登入」
+        label_placeholder: 例如：使用 Keycloak 登入
         label_help: 顯示給使用者看的按鈕文字
         icon_label: 圖示（選填）
-        icon_placeholder: 例如 key、shield
+        icon_placeholder: 例如：key、shield
         icon_help: 登入按鈕要用的 Lucide 圖示名稱
         enabled_label: 啟用這個供應商
         enabled_help: 啟用後，使用者就能用這個供應商登入

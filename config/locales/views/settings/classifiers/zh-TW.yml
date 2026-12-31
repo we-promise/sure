@@ -64,12 +64,12 @@ zh-TW:
         reset_confirm: 要將所有分類器設定重設為預設值，並加以測試嗎？
         right_wrong: 每個儲存格為正確／錯誤。
         run: 測試我的設定
-        running: 測試中…完成後此區段會更新。
+        running: 測試中...完成後此區段會更新。
         short_history: 歷史資料還不足以調校交易分類器。這需要約 %{months} 個月的已分類交易，因此「套用」暫時不會更動它的設定。
         similarity: 相似度
         stale: 自上次測試以來，設定已變更。
         threshold: 門檻
-        trying: 正在嘗試 %{changes}…
+        trying: 正在嘗試 %{changes}...
         uncategorized: 最常見的未分類：%{column}（門檻 %{threshold}）
         unfilled: 最常見的未填入：%{column}（相似度 %{similarity}）
         weight: 一次錯誤的代價

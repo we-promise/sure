@@ -99,7 +99,7 @@ zh-TW:
       account_type_label: 帳戶類型
       account_types:
         skip: 跳過
-        depository: 現金/存款
+        depository: 現金／存款
         credit_card: 信用卡
         investment: 投資帳戶
         loan: 貸款
@@ -113,7 +113,7 @@ zh-TW:
       no_accounts: 未選擇任何 Akahu 帳戶。
       creation_failed: 無法建立 Akahu 帳戶。
     akahu_item:
-      deletion_in_progress: 正在刪除
+      deletion_in_progress: 正在刪除...
       syncing: 正在同步
       error: 錯誤
       status: '%{timestamp}前已同步'

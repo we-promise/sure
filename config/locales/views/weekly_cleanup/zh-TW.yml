@@ -1,9 +1,9 @@
 ---
 zh-TW:
   weekly_cleanup:
-    chat_title: "每週整理 — %{date} 當週"
+    chat_title: "每週整理：%{date} 當週"
     intro: "這是您的每週整理報告。我找到 %{count} 個值得看一下的地方。以下內容都是唯讀，沒有變更任何資料。"
-    clean: "這週沒有需要整理的地方 — 帳目看起來很整齊。"
+    clean: "這週沒有需要整理的地方，帳目看起來很整齊。"
     outro: "如果想深入處理其中任何一項，直接在這裡回覆，我可以幫您分類、合併商家，或檢查重複項目。"
     detectors:
       uncategorized_transactions:

@@ -87,8 +87,8 @@ zh-TW:
       search_security_placeholder: 以代號或名稱搜尋
       cancel: 取消
       remap_security: 儲存
-      provider_disabled_warning: 價格更新已暫停 - %{provider} 供應商已停用。請在下方改用其他供應商，或到設定中重新啟用它。
-      truncated_history_warning: 價格歷史只有 %{date}之後的資料。更早的日期在所選供應商那裡沒有資料 - 可能是這檔資產在您的交易日之後才掛牌，也可能是該供應商目前的方案只提供有限的歷史區間。
+      provider_disabled_warning: 價格更新已暫停：%{provider} 供應商已停用。請在下方改用其他供應商，或到設定中重新啟用它。
+      truncated_history_warning: 價格歷史只有 %{date}之後的資料。更早的日期在所選供應商那裡沒有資料，可能是這檔資產在您的交易日之後才掛牌，也可能是該供應商目前的方案只提供有限的歷史區間。
       switch_provider_label: 切換供應商
       switch_provider_description: '%{provider} 已停用。請從另一個已啟用的供應商搜尋這檔證券。'
       switch_provider_button: 切換

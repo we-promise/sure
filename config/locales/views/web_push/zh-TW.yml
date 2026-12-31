@@ -12,7 +12,7 @@ zh-TW:
       body: 有一則新的財務提醒。請開啟 Sure 查看。
       test_body: 您的測試通知已送達。請開啟 Sure 繼續。
     status:
-      checking: 正在檢查這部裝置…
+      checking: 正在檢查這部裝置...
       enabled: 已為這部裝置啟用通知。
       disabled: 這部裝置的通知已停用。
       denied: 通知已在瀏覽器設定中遭到封鎖。請先在瀏覽器設定中允許通知，再重新啟用這部裝置。

@@ -66,7 +66,7 @@ zh-TW:
           other: '%{count} 筆交易 • 最近一筆 %{when}'
         dormant: '%{days} 天內沒有任何活動'
         empty: 還沒有匯入任何交易
-        likely_closed: 近期沒有活動且餘額為零 - 這張卡可能已經關閉或被換發
+        likely_closed: 近期沒有活動且餘額為零，這張卡可能已經關閉或被換發
         today: 今天
         yesterday: 昨天
         days_ago:
@@ -122,7 +122,7 @@ zh-TW:
       stale_pending_note: （不列入預算）
       stale_pending_accounts: 位於：%{accounts}
       reconciled_details_note: （詳情請見同步摘要）
-      duplicate_accounts_skipped: 有些帳戶因為重複而被跳過 - 請用「連結現有帳戶」來合併。
+      duplicate_accounts_skipped: 有些帳戶因為重複而被跳過，請用「連結現有帳戶」來合併。
     select_existing_account:
       title: 將 %{account_name} 連結到 SimpleFIN
       description: 選擇一個 SimpleFIN 帳戶，連結到您現有的帳戶

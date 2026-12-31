@@ -112,7 +112,7 @@ zh-TW:
         positive: 看起來正確
         negative: 有地方看起來不對
         feedback_title: 現金流圖表意見回饋
-        feedback_loading: 正在載入意見回饋表單…
+        feedback_loading: 正在載入意見回饋表單...
         feedback_unavailable: 目前無法提供意見回饋，請稍後再試。
         feedback_thanks: 感謝您協助改善這張圖表！
         feedback_privacy: 您的回覆會傳送給 PostHog。描述問題時請勿包含帳號、餘額或其他私人財務資料。
@@ -122,7 +122,7 @@ zh-TW:
         sort_ascending: 由小到大
         sort_descending: 由大到小
       cashflow_sankey:
-        loading: 正在載入現金流…
+        loading: 正在載入現金流...
         load_error: 無法載入現金流，請再試一次。
         retry: 再試一次
         title: 現金流
@@ -180,7 +180,7 @@ zh-TW:
         no_investments: 沒有投資帳戶
         add_investment: 新增一個投資帳戶來追蹤您的投資組合
       money_flow:
-        title: 資金流入 / 流出
+        title: 資金流入／流出
         date_range: '%{start_date} 至 %{end_date}'
         month_picker_aria_label: 選擇月份
         filter_accounts: 篩選帳戶 (%{count})

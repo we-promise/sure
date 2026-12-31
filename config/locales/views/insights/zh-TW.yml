@@ -13,7 +13,7 @@ zh-TW:
         description: 當您的帳戶累積足夠的活動後，洞察就會出現在這裡，並在每晚自動更新。
     refresh:
       queued: 正在產生新的洞察，請稍候一分鐘再回來查看。
-      checking: 檢查中…
+      checking: 檢查中...
     card:
       acknowledge: 我知道了
       acknowledge_title: 在數字變動前先隱藏這則

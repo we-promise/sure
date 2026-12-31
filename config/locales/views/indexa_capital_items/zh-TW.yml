@@ -109,10 +109,10 @@ zh-TW:
       accounts_selected: 個帳戶已選擇
       api_error: API 錯誤：%{message}
       cancel: 取消
-      configure_name_in_provider: 無法匯入 - 請先在 IndexaCapital 中設定帳戶名稱
+      configure_name_in_provider: 無法匯入，請先在 IndexaCapital 中設定帳戶名稱
       description: 選擇您想要連結到 %{product_name} 的帳戶。
       link_accounts: 連結所選帳戶
-      no_accounts_found: 找不到任何帳戶，請檢查您的 IndexaCapital 憑證。
+      no_accounts_found: 找不到任何帳戶。請檢查您的 IndexaCapital 憑證。
       no_api_key: 尚未設定 IndexaCapital 憑證，請前往「設定」完成設定。
       no_credentials_configured: 請先在供應商設定中設定您的 IndexaCapital 憑證。
       no_name_placeholder: （無名稱）
@@ -124,7 +124,7 @@ zh-TW:
       balance_label: 餘額：
       cancel: 取消
       cancel_button: 取消
-      configure_name_in_provider: 無法匯入 - 請先在 IndexaCapital 中設定帳戶名稱
+      configure_name_in_provider: 無法匯入，請先在 IndexaCapital 中設定帳戶名稱
       connect_hint: 連結一個 IndexaCapital 帳戶即可啟用自動同步。
       description: 選擇一個要連結到這個帳戶的 IndexaCapital 帳戶。交易會自動同步，重複的不會再匯入。
       header: 連結到 IndexaCapital
@@ -133,7 +133,7 @@ zh-TW:
       linking_to: 正在連結到：
       no_account_specified: 未指定帳戶
       no_accounts: 找不到未連結的 IndexaCapital 帳戶。
-      no_accounts_found: 找不到任何 IndexaCapital 帳戶，請檢查您的憑證。
+      no_accounts_found: 找不到任何 IndexaCapital 帳戶。請檢查您的憑證。
       no_api_key: 尚未設定 IndexaCapital 憑證，請前往「設定」完成設定。
       no_credentials_configured: 請先在供應商設定中設定您的 IndexaCapital 憑證。
       no_name_placeholder: （無名稱）
@@ -162,7 +162,7 @@ zh-TW:
       instructions: 選擇您想從 IndexaCapital 匯入的帳戶，可以複選。
       no_accounts: 此 IndexaCapital 連線中找不到未連結的帳戶。
       no_accounts_to_setup: 沒有需要設定的帳戶
-      no_api_key: 尚未設定 IndexaCapital 憑證，請檢查您的連線設定。
+      no_api_key: 尚未設定 IndexaCapital 憑證。請檢查您的連線設定。
       select_all: 全選
       account_types:
         skip: 跳過此帳戶

@@ -61,7 +61,7 @@ zh-TW:
       pending: 儲存後套用
       remove: 移除
       removal: 儲存後移除，並恢復使用自動圖示
-      searching: 搜尋中…
+      searching: 搜尋中...
     logo_options:
       size: '%{size} px'
       sources:
@@ -237,7 +237,7 @@ zh-TW:
       loan: 貸款
       other_liability: 其他負債
     types_plural:
-      depository: 現金/存款
+      depository: 現金／存款
       investment: 投資
       crypto: 加密貨幣
       property: 不動產

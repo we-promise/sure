@@ -176,7 +176,7 @@ zh-TW:
       no_upcoming_income: 之後沒有已排定的收入。
       empty:
         title: 設定您的收入時程
-        description: 新增您的收入，即可查看每個發薪日需要支付哪些款項。偵測到的入帳絕不會自行設定您的發薪日——由您決定。
+        description: 新增您的收入，即可查看每個發薪日需要支付哪些款項。偵測到的入帳絕不會自行設定您的發薪日，由您決定。
         action: 新增收入
       all_clear:
         title: 沒有需要支付的款項

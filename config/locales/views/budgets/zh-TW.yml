@@ -109,7 +109,7 @@ zh-TW:
         different_budgets: 兩個分類必須屬於同一份預算。
         insufficient_funds: 這超過了此分類已分配的金額。
         non_positive_amount: 請輸入大於零的金額。
-        parent_child: 金額無法在分類與其子分類之間移動——請直接調整子分類。
+        parent_child: 金額無法在分類與其子分類之間移動，請直接調整子分類。
         same_category: 請選擇另一個分類來接收這筆金額。
         uncategorized: 「未分類」不是真正的預算分類，因此無法移入或移出金額。
     no_categories:

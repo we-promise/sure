@@ -160,5 +160,5 @@ zh-TW:
       at_age: '%{age} 歲'
       no_confident_year: 在 %{end_age} 歲之前，沒有任何退休年份能達到目標。
       heatmap: 依預期報酬率（列）與儲蓄率（欄）顯示的成功機率
-      heatmap_axes: 報酬率 / 儲蓄率
+      heatmap_axes: 報酬率／儲蓄率
       assumptions: 每年報酬以 %{volatility} 的波動度圍繞預期報酬率變動，各年彼此獨立。皆為稅前金額。

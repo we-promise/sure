@@ -11,7 +11,7 @@ zh-TW:
     defaults:
       name: Interactive Brokers
     ibkr_item:
-      deletion_in_progress: 正在刪除
+      deletion_in_progress: 正在刪除...
       flex_web_service: Flex Web Service
       syncing: 正在同步
       requires_update: 憑證需要處理

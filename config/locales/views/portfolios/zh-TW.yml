@@ -20,7 +20,7 @@ zh-TW:
         unrealized: 未實現損益
         value: 市值
         weight: 占比
-      day_change_partial: 涵蓋 %{covered} / %{total} 筆持股
+      day_change_partial: 涵蓋 %{covered}/%{total} 筆持股
       label: 持股
       missing_cost_basis: 沒有成本基礎
       missing_cost_basis_hint: 至少有一筆持股沒有已知的成本。平均成本與報酬率只涵蓋有成本資料的持股。
@@ -35,7 +35,7 @@ zh-TW:
     kpi_row:
       as_of: 截至 %{date}
       day_change: 當日漲跌
-      day_change_partial: 涵蓋 %{covered} / %{total} 筆持股
+      day_change_partial: 涵蓋 %{covered}/%{total} 筆持股
       income: 收益
       income_hint: 股息與利息
       net_contributions: 淨投入
@@ -65,7 +65,7 @@ zh-TW:
       max_drawdown_hint: 期間內從高點到低點的最大跌幅。
       mwr: 資金加權報酬率（期間）
       mwr_ambiguous_hint: 這段期間資金有進有出，算出來的報酬率可能不只一個，這裡顯示的是其中之一。
-      mwr_hint: 期間內的資金加權報酬率。它反映資金投入的時間點，因此期間中途投入的資金會以整個期間來表示——這也是它可能與券商的持有期間報酬率不同的原因。
+      mwr_hint: 期間內的資金加權報酬率。它反映資金投入的時間點，因此期間中途投入的資金會以整個期間來表示，這也是它可能與券商的持有期間報酬率不同的原因。
       rate_missing: 這段期間有部分時間缺少匯率，因此受影響的資料不予顯示，而不會以 1:1 換算。
       suppressed_days:
         one: 有 1 天無法計算報酬，因此當作 0% 計入。

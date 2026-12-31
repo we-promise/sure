@@ -253,7 +253,7 @@ zh-TW:
     google_sheets_instructions:
       title_no_key: 需要 API 金鑰
       need_key: 若要將資料匯入 Google 試算表，您需要一組 API 金鑰。
-      step1: 前往「設定」→「API 金鑰」
+      step1: 前往「設定 → API 金鑰」
       step2: 建立一組具備「讀取」權限的新 API 金鑰
       step3: 複製 API 金鑰
       step4: 將其加到這個網址的結尾：&api_key=您的金鑰
