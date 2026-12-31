@@ -2363,14 +2363,33 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   end
 
   test "a file that lists one transaction under two vests is refused" do
-    records = vest_export.split("\n").map { |line| JSON.parse(line) }
-    vest = records.find { |record| record["type"] == "Trade" && record.dig("data", "vest_part_transaction_ids").present? }
-    second = vest.deep_dup.tap { |record| record["data"].merge!("id" => SecureRandom.uuid, "entry_id" => SecureRandom.uuid) }
+    export = vest_export
     session = @family.import_sessions.create!(expected_chunks: 1)
 
     assert_raises(Family::DataImporter::InvalidRecordError) do
-      Family::DataImporter.new(@family, (records + [ second ]).map(&:to_json).join("\n"), import_session: session).import!
+      Family::DataImporter.new(@family, [ export, second_vest(export) ].join("\n"), import_session: session).import!
     end
+  end
+
+  test "a vest can't take another vest's income and tax in a later chunk, and the first can be sent again" do
+    export = vest_export
+    session = @family.import_sessions.create!(expected_chunks: 3)
+    2.times { Family::DataImporter.new(@family, export, import_session: session).import! }
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, second_vest(export), import_session: session).import!
+    end
+
+    vest = @family.entries.find_by!(entryable_type: "Trade")
+    assert_equal [ -1000, 300 ], vest.vest_parts.map(&:amount).sort
+  end
+
+  test "importing one transaction under two vests without a session leaves it with the first" do
+    export = vest_export
+    Family::DataImporter.new(@family, [ export, second_vest(export) ].join("\n")).import!
+
+    vests = @family.entries.where(entryable_type: "Trade").order(:created_at)
+    assert_equal [ [ -1000, 300 ], [] ], vests.map { |vest| vest.vest_parts.map(&:amount).sort }
   end
 
   test "a file that lists parts under a trade that isn't a vest is refused, naming one of them" do
@@ -5392,6 +5411,13 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       imported = target.accounts.find_by!(name: "Order Round Trip")
       Holding::Materializer.new(imported, strategy: :forward).materialize_holdings
       imported.holdings.where(date: day).sole.cost_basis
+    end
+
+    # The exported vest again under another id, listing the same income and tax.
+    def second_vest(ndjson)
+      vest = ndjson.split("\n").map { |line| JSON.parse(line) }.find { |record| record["type"] == "Trade" }
+      vest["data"].merge!("id" => SecureRandom.uuid, "entry_id" => SecureRandom.uuid)
+      vest.to_json
     end
 
     def edit_trades(ndjson)
