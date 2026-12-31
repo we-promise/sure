@@ -57,6 +57,11 @@ module Security::Provided
     # Cache duration for search results (avoids burning through provider rate limits)
     SEARCH_CACHE_TTL = 5.minutes
 
+    # How long a negative metadata/brand-logo stamp suppresses retries. Keeps a
+    # failed or empty provider answer from being retried on every sync while
+    # still allowing recovery after a transient outage or a later data change.
+    NEGATIVE_CACHE_TTL = 7.days
+
     # Maximum number of results returned to the combobox dropdown
     MAX_SEARCH_RESULTS = 30
 
@@ -412,7 +417,8 @@ module Security::Provided
     # If this provider was already asked for details and returned nothing
     # better (e.g. MFAPI returns no website/logo for a fund-scheme lettermark),
     # do not ask again on every sync. Failed responses are not stamped.
-    details_already_tried = details_fetched_at.present? && details_fetched_from == provider_key && !clear_cache
+    details_already_tried = details_fetched_at.present? && details_fetched_from == provider_key && !clear_cache &&
+      details_fetched_at > NEGATIVE_CACHE_TTL.ago
     needs_details = !has_metadata && !details_already_tried
     # A provider is asked for a classification only when it can give one and
     # nothing is known yet:
@@ -490,6 +496,16 @@ module Security::Provided
         # it holds now: a manual classification, a sector or a lock written
         # while the provider was answering is not overwritten.
         with_lock do
+          # Verify the provider's answer is actually this security before
+          # writing: a fuzzy T-Invest hit must not overwrite a fund's name or
+          # logo with an unrelated instrument's data.
+          if fund_scheme_identifier? &&
+              !brand_logo_lookup_matches?(response.data, ticker, by_name: false) &&
+              !brand_logo_name_matches?(response.data, name)
+            Rails.logger.warn("Provider returned unrelated metadata for #{ticker}; skipping writes")
+            next
+          end
+
           # Only overwrite fields the provider actually returned, so providers that
           # don't support metadata (e.g. Alpha Vantage) won't blank existing values.
           attrs = {}
@@ -562,7 +578,8 @@ module Security::Provided
     # Key the stamp by the attempted name too: a ticker-only miss before the
     # name was known must not suppress the later name fallback.
     attempt_key = [ provider_key, lookup_name ].compact.join(":")
-    return if !clear_cache && brand_logo_fetched_at.present? && brand_logo_fetched_from == attempt_key
+    return if !clear_cache && brand_logo_fetched_at.present? && brand_logo_fetched_from == attempt_key &&
+      brand_logo_fetched_at > NEGATIVE_CACHE_TTL.ago
 
     failed = false
     # A ticker-shaped identifier does not always resolve — mutual-fund scheme
@@ -609,6 +626,14 @@ module Security::Provided
   def brand_logo_lookup_matches?(info, expected, by_name:)
     return false if info.blank?
 
+    # Reject contradictory ISINs before either lookup branch: a result whose
+    # identifier disagrees with this security's cannot be trusted, even when
+    # its name happens to match.
+    if info.isin.present? && security_isin_for_logo.present? &&
+        !info.isin.to_s.casecmp?(security_isin_for_logo)
+      return false
+    end
+
     if by_name
       brand_logo_name_matches?(info, expected)
     else
@@ -642,7 +667,12 @@ module Security::Provided
   def isin_identifier?(value)
     value.to_s.match?(/\A[A-Z]{2}[A-Z0-9]{9}[0-9]\z/i)
   end
-  private :brand_logo_lookup_matches?, :brand_logo_name_matches?, :normalize_brand_logo_name, :isin_identifier?
+
+  def security_isin_for_logo
+    search_isin.presence || (ticker if isin_identifier?(ticker))
+  end
+  private :brand_logo_lookup_matches?, :brand_logo_name_matches?, :normalize_brand_logo_name, :isin_identifier?,
+    :security_isin_for_logo
 
   # A Brandfetch URL written by the ticker-based fallback carries
   # `/icon/fallback/lettermark/`, which is also how Brandfetch serves a real
