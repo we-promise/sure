@@ -34,6 +34,19 @@ module EntriesTestHelper
     Entry.create! entry_defaults.merge(entry_attributes)
   end
 
+  # Splits `entry` in two as soon as the block has loaded entries, the way a user
+  # can while a sync works through the entries it just read.
+  def split_once_loaded(entry)
+    split = false
+    split_entry = ->(*, payload) do
+      next if split || payload[:class_name] != "Entry"
+
+      split = true
+      Entry.find(entry.id).split!([ { name: "A", amount: entry.amount - 1 }, { name: "B", amount: 1 } ])
+    end
+    ActiveSupport::Notifications.subscribed(split_entry, "instantiation.active_record") { yield }
+  end
+
   # Links a split part to a loan as the outflow leg of a loan payment.
   def link_split_part_to_loan(part, loan_account: accounts(:loan), status: "confirmed")
     loan_entry = create_transaction(account: loan_account, amount: -part.amount, currency: part.currency, name: "Payment")

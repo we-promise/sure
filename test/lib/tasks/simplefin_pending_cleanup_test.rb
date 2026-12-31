@@ -5,6 +5,8 @@ require "test_helper"
 RakeTaskTestHelper.load_task("simplefin:pending_restore", "simplefin_pending_cleanup")
 
 class SimplefinPendingCleanupTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     RakeTaskTestHelper.prepare("simplefin:pending_restore", "simplefin:pending_cleanup", "simplefin:pending_list")
     @family = families(:empty)
@@ -72,6 +74,33 @@ class SimplefinPendingCleanupTest < ActiveSupport::TestCase
     assert_not_includes output, "Posted:  ID=#{posted_no.id}"
     assert_includes output, "Summary: 2 duplicate pending transactions found"
     assert_equal 9, @account.entries.count, "dry run must not delete anything"
+  end
+  test "cleanup and restore leave a pending split alone" do
+    ENV["DRY_RUN"] = "false"
+    split = create_entry("simplefin", true, 40)
+    parts = split.split!([ { name: "A", amount: 30 }, { name: "B", amount: 10, excluded: true } ])
+
+    capture_io { Rake::Task["simplefin:pending_restore"].invoke }
+    assert split.reload.excluded?, "restoring the parent would count the charge twice"
+    assert parts.last.reload.excluded?
+
+    create_entry("simplefin", false, 40, date: 9.days.ago.to_date)
+    assert_no_difference "Entry.count" do
+      capture_io { Rake::Task["simplefin:pending_cleanup"].invoke }
+    end
+  end
+
+  test "cleanup reports an entry split while it runs as skipped" do
+    ENV["DRY_RUN"] = "false"
+    entry = create_entry("simplefin", true, 41)
+    create_entry("simplefin", false, 41, date: 9.days.ago.to_date)
+
+    output, = capture_io do
+      split_once_loaded(entry) { Rake::Task["simplefin:pending_cleanup"].invoke }
+    end
+
+    assert_includes output, "Deleted: 0, skipped (split or booked in the meantime): 1"
+    assert_equal 2, entry.reload.child_entries.count
   end
 
   private

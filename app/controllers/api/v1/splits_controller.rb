@@ -44,7 +44,7 @@ class Api::V1::SplitsController < Api::V1::BaseController
     render_split status: :created
   rescue NotSplittable
     # Reload so the reason reflects what the other caller or a sync did in the meantime
-    # (split, excluded, pending, transfer), not the state checked before the lock.
+    # (split, excluded, transfer), not the state checked before the lock.
     @entry.reload
     @transaction.reload
     render_unprocessable("Transaction cannot be split", [ @transaction.not_splittable_reason ])

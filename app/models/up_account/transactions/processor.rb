@@ -99,10 +99,9 @@ class UpAccount::Transactions::Processor
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
         .where(source: "up")
         .where(Transaction.pending_sql("transactions", providers: [ "up" ]))
+        .excluding_split_parents # destroying one would take the user's split with it
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
-      count = stale_pending_entries.count
-      stale_pending_entries.find_each(&:destroy!) if count.positive?
-      count
+      stale_pending_entries.find_each.count { |entry| entry.if_unsplit_pending(&:destroy!) }
     end
 end

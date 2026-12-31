@@ -60,13 +60,15 @@ settles, Monobank may issue the settled record under a different id, so the sett
 record is matched to the pending entry by amount and date, and inherits it.
 
 A hold that simply disappears from the statement — cancelled rather than settled — has
-its pending entry removed. Two things are never removed:
+its pending entry removed. These are never removed:
 
 - A hold the statement request did not actually reach, so it stays visible while the
   funds are still blocked. Pre-authorizations for hotels, car hire and fuel routinely
   outlive the few days a sync re-reads by default.
-- An entry you have taken over yourself (excluded, edited, or split). It only loses its
-  pending badge, so your edits, splits and transfers survive.
+- An entry you have taken over yourself (excluded or edited). It only loses its pending
+  badge, so your edits and transfers survive. A pending entry you split keeps its badge
+  and stays out of your totals until it settles for the same amount; delete it if the
+  hold was cancelled.
 
 To import only settled transactions:
 

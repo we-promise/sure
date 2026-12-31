@@ -31,9 +31,9 @@ class Assistant::Function::SplitTransaction < Assistant::Function
 
         Passing the id of a part works on the whole split. A transaction that is
         already split is only re-split when replace_existing is true; the parts
-        are then replaced, so send the complete set you want. Transfers,
-        pending and excluded transactions can't be split. Undo with
-        unsplit_transaction.
+        are then replaced, so send the complete set you want. Transfers and
+        excluded transactions can't be split. The parts of a pending
+        transaction stay pending until it books. Undo with unsplit_transaction.
       INSTRUCTIONS
     end
   end

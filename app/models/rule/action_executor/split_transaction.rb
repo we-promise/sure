@@ -62,7 +62,8 @@ class Rule::ActionExecutor::SplitTransaction < Rule::ActionExecutor
     skipped = []
 
     modified_count = count_modified_resources(scope) do |txn|
-      next false unless txn.splittable?
+      # The amount of a pending charge can still change; the rule splits it once it books.
+      next false if txn.pending? || !txn.splittable?
 
       entry = txn.entry
       splits = self.class.build_splits(config, entry.amount, references, precision: self.class.amount_precision(entry.currency))
