@@ -630,7 +630,8 @@ class Trade::VestFormTest < ActiveSupport::TestCase
 
   test "looking a close up leaves an old exchange code for the save to update" do
     day = Date.current
-    security = Security.create!(ticker: "VGER", name: "Vest Xetra", exchange_operating_mic: "GER")
+    security = Security.create!(ticker: "VGER", name: "Vest Xetra", exchange_operating_mic: "XETR")
+    security.update_column(:exchange_operating_mic, "GER") # a create saves the current code
     asked = []
     provider = Object.new
     provider.define_singleton_method(:fetch_security_price) do |exchange_operating_mic:, **|
