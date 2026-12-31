@@ -74,3 +74,4 @@ id:
       delete: Hapus
       no_wallets_title: Tidak ada dompet kripto terhubung
       no_wallets_message: Saat ini tidak ada dompet kripto yang terhubung ke CoinStats.
+      partial_sync_warning: "Sinkronisasi terakhir selesai dengan kesalahan - sebagian saldo atau posisi DeFi tidak disegarkan (lihat ringkasan sinkronisasi)"

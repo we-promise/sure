@@ -13,7 +13,10 @@
       navigation leaves the address bar alone. Without an explicit visit action
       a stale ?start_date/&end_date from a chart drag-select would outlive a
       preset pick and come back on refresh. See `turbo_action_for` for why the
-      checked row replaces rather than advances. %>
+      checked row replaces rather than advances.
+
+      Rows are not loaded on hover: each one recomputes the page and saves its
+      period as the user's default. %>
   <% items.each do |key, label| %>
     <% item_selected = selected?(key) %>
     <% menu.with_item(
@@ -22,7 +25,7 @@
          href: href_for(key),
          frame: frame,
          selected: item_selected,
-         data: { turbo_action: turbo_action_for(item_selected) }
+         data: { turbo_action: turbo_action_for(item_selected), turbo_prefetch: false }
        ) %>
   <% end %>
 
@@ -36,7 +39,7 @@
          href: custom_href,
          frame: frame,
          selected: true,
-         data: { turbo_action: turbo_action_for(true) }
+         data: { turbo_action: turbo_action_for(true), turbo_prefetch: false }
        ) %>
   <% end %>
 <% end %>
