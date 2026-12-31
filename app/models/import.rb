@@ -922,6 +922,13 @@ class Import < ApplicationRecord
         sanitized = wrapped[1].strip
       end
 
+      # Write ".50" as "0.50". A separator right after a letter belongs to a currency
+      # abbreviation such as "Rs.500", so that value stays invalid.
+      if format[:separator].present?
+        separator = Regexp.escape(format[:separator])
+        sanitized = sanitized.sub(/\A(?:[^\d#{separator}]*[^\p{L}\d#{separator}])?\K#{separator}(?=\d)/) { |match| "0#{match}" }
+      end
+
       # Handle French/Scandinavian format specially
       if format[:delimiter] == " "
         # The thousands "space" can be an ASCII space, a non-breaking space

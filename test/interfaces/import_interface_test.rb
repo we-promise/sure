@@ -149,6 +149,25 @@ module ImportInterfaceTest
     assert_equal "1234.56", import.reload.rows.first.amount
   end
 
+  test "parses amounts without a digit before the decimal separator" do
+    [
+      [ "1,234.56", ".50", "0.50" ],
+      [ "1,234.56", "-.50", "-0.50" ],
+      [ "1,234.56", "$.50", "0.50" ],
+      [ "1,234.56", "-$.50", "-0.50" ],
+      [ "1,234.56", "USD .50", "0.50" ],
+      [ "1,234.56", "($.50)", "-0.50" ],
+      [ "1.234,56", "-,50", "-0.50" ],
+      [ "1 234,56", ",50 kr", "0.50" ]
+    ].each do |number_format, value, expected|
+      assert_equal expected, imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
+    end
+  end
+
+  test "does not read the period of a currency abbreviation as a decimal separator" do
+    assert_equal "", imported_amount("Rs.500", number_format: "1,234.56")
+  end
+
   test "parses French/Scandinavian number format correctly" do
     import = imports(:transaction)
     import.update!(
@@ -455,4 +474,19 @@ module ImportInterfaceTest
     assert_equal "AAPL", row.ticker
     assert_equal "123.456", row.price
   end
+
+  private
+    def imported_amount(value, number_format:)
+      import = Import.find(imports(:transaction).id)
+      import.update!(
+        number_format: number_format,
+        amount_col_label: "amount",
+        date_col_label: "date",
+        name_col_label: "name",
+        date_format: "%m/%d/%Y",
+        raw_file_str: "date,amount,name\n01/01/2024,\"#{value}\",Test"
+      )
+      import.generate_rows_from_csv
+      import.reload.rows.first.amount
+    end
 end
