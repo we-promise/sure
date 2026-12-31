@@ -7,7 +7,7 @@ zh-TW:
       document_type_label: 文件類型
       summary_label: AI 摘要
       transactions_note: 這份文件看起來含有交易資料，您現在就可以擷取並檢視。
-      document_stored_note: 這份文件已經保存下來供您參考，日後在 AI 對話中也可以拿來提供背景資訊。
+      document_stored_note: 這份文件已經保存下來供您參考，之後和 AI 對話時也可以參考它的內容。
       next_steps_label: 接下來呢？
       next_steps_intro: 您有幾個選擇：
       option_extract_transactions: 從這份對帳單擷取交易
@@ -15,5 +15,5 @@ zh-TW:
       option_delete: 如果不再需要，就刪除這筆匯入
       view_import_button: 查看匯入詳情
       footer_note: 這是一封自動寄送的訊息，請不要直接回覆這封郵件。
-      review_flag_note: 部分擷取出的交易沒有通過檢查，因此有些列可能有誤或遺漏。請在發布前審核。
-      unchecked_note: 找不到對帳單的期初與期末餘額，因此擷取出的交易無法完整核對。請在發布前審核。
+      review_flag_note: 部分擷取出的交易沒有通過檢查，因此有些列可能有誤或遺漏。匯入前請先檢查。
+      unchecked_note: 找不到對帳單的期初與期末餘額，因此擷取出的交易無法完整核對。匯入前請先檢查。

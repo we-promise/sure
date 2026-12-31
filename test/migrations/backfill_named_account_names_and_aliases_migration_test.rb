@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261229183000_backfill_named_account_names_and_aliases")
+require Rails.root.join("db/migrate/20261231100000_backfill_named_account_names_and_aliases")
 
 class BackfillNamedAccountNamesAndAliasesMigrationTest < ActiveSupport::TestCase
   include EntriesTestHelper

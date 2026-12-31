@@ -107,6 +107,11 @@ zh-CN:
           incomplete: 净投入可能不完整：有一笔存入或取出无法估值。
           label: 净投入
           legend: 图表系列
+        credit_card:
+          balance: 余额
+          credit_limit: 信用额度
+          legend: 图表系列
+          near_limit: "达到额度的 %{share} 及以上"
       activity_date:
         balance_tooltip: 当日结束余额，已包含所有交易和调整
         no_balance_data: 此日期没有余额数据

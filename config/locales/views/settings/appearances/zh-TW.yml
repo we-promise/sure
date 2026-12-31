@@ -9,14 +9,14 @@ zh-TW:
         theme_dark: 深色
         theme_light: 淺色
         theme_system: 跟隨系統
-        modals_title: 模態視窗
-        modals_subtitle: 自訂模態視窗行為
-        disable_modal_click_outside_title: 點擊外部時保持模態視窗開啟
-        disable_modal_click_outside_description: 防止點擊外部時關閉模態視窗。有助於避免意外遺失未儲存的變更。
+        modals_title: 彈出視窗
+        modals_subtitle: 自訂彈出視窗行為
+        disable_modal_click_outside_title: 點選外部時保持彈出視窗開啟
+        disable_modal_click_outside_description: 防止點選外部時關閉彈出視窗。有助於避免意外遺失未儲存的變更。
         transactions_title: 交易紀錄
         transactions_subtitle: 自訂交易紀錄的顯示方式
         compact_title: 精簡表格
-        compact_description: 使用較緊密的列版面，一次可看到更多交易。適用於交易紀錄頁面與帳戶活動動態。需要啟用預覽功能。
+        compact_description: 使用較緊密的列版面，一次可看到更多交易。適用於交易紀錄頁面與帳戶活動清單。需要啟用預覽功能。
         group_by_date_title: 依日期分組
         group_by_date_description: 在精簡表格中，依日期將交易分組並顯示日期標題。關閉時，兩個頁面的交易都會以單一清單顯示。
         show_notes_title: 顯示備註
@@ -31,5 +31,5 @@ zh-TW:
         dashboard_account_groups_description: 這些帳戶區塊在儀表板與帳戶側邊欄中會預設展開。您仍可隨時手動收合。
         split_grouped_title: 將拆分交易分組
         auto_generate_transaction_names_title: "自動產生交易名稱"
-        auto_generate_transaction_names_description: "手動輸入的交易名稱留空時，會依所選類別和商家自動填入（例如「娛樂 - Netflix」）。若兩者皆未選擇，名稱仍為必填。適用於整個家庭，且僅影響新交易。"
-        split_grouped_description: 在交易清單中，將拆分交易歸在其母交易之下顯示。關閉時，拆分出來的子項會各自成為一列。
+        auto_generate_transaction_names_description: "手動輸入的交易名稱留白時，會依所選分類和商家自動填入（例如「娛樂 - Netflix」）。若兩者皆未選擇，名稱仍為必填。適用於整個家庭，且僅影響新交易。"
+        split_grouped_description: 在交易清單中，把拆分出來的項目收在原始交易底下顯示。關閉時，每個拆分項目會各自成為一列。
