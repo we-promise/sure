@@ -79,12 +79,13 @@ class LunchflowAccount::Transactions::Processor
 
   private
 
-    # A row without an id is left out: it stays stored after its booked copy
-    # comes with one.
+    # The stored pending rows are the ones Lunchflow listed last.
     def listed_external_ids
-      rows = lunchflow_account.raw_transactions_payload.grep(Hash).map(&:with_indifferent_access).select { |row| row[:id].present? }
-      pending, booked = rows.partition { |row| ActiveModel::Type::Boolean.new.cast(row[:isPending]) }
-        .map { |part| part.map { |row| "lunchflow_#{row[:id]}" } }
+      seen_content_hashes = Hash.new(0)
+      pending, booked = lunchflow_account.raw_transactions_payload.grep(Hash)
+        .map { |row| LunchflowEntry::Processor.new(row, lunchflow_account: lunchflow_account, occurrence: occurrence_of(row, seen_content_hashes)) }
+        .partition(&:pending?)
+        .map { |part| part.map(&:external_id) }
       { pending_external_ids: pending, booked_external_ids: booked }
     end
 

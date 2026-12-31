@@ -413,4 +413,25 @@ class LunchflowItem::ImporterBlankIdTest < ActiveSupport::TestCase
     assert_equal 1, payload.size, "cached hold must be pruned from leftover snapshot"
     assert_equal "lf_posted_1", payload.first.with_indifferent_access[:id]
   end
+
+  test "keeps a pending row only while Lunchflow lists it, and every posted row" do
+    row = { "accountId" => @lunchflow_account.account_id, "amount" => -20.00, "currency" => "GBP", "date" => Date.current.to_s }
+    posted = row.merge("id" => "posted", "merchant" => "Tesco", "isPending" => false)
+    posted_without_id = row.merge("id" => "", "merchant" => "Cafe", "isPending" => false)
+    listed = row.merge("id" => "listed", "merchant" => "Shell", "isPending" => true)
+    pending = row.merge("id" => "pending", "merchant" => "Uber", "isPending" => true)
+    pending_without_id = row.merge("id" => "", "merchant" => "Lidl", "isPending" => true)
+    hold = row.merge("id" => "", "merchant" => "474836xxxxxx6879", "description" => "474836xxxxxx6879")
+
+    mock_provider = mock()
+    mock_provider.stubs(:get_account_transactions)
+      .returns({ transactions: [ posted, posted_without_id, listed, pending, pending_without_id, hold ] }, { transactions: [ listed ] })
+    importer = LunchflowItem::Importer.new(@item, lunchflow_provider: mock_provider)
+
+    importer.send(:fetch_and_store_transactions, @lunchflow_account)
+    assert_equal 6, @lunchflow_account.reload.raw_transactions_payload.size
+
+    importer.send(:fetch_and_store_transactions, @lunchflow_account)
+    assert_equal %w[Cafe Shell Tesco], @lunchflow_account.reload.raw_transactions_payload.pluck("merchant").sort
+  end
 end
