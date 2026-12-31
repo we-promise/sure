@@ -112,6 +112,35 @@ class DS::SelectTest < ViewComponent::TestCase
     assert_selector "button#parent_id_trigger", text: "Groceries"
   end
 
+  test "omit_unless_selected leaves the hidden field disabled when nothing is selected" do
+    render_select(items: [ accounts(:depository) ], selected: nil, omit_unless_selected: true)
+
+    assert_selector(
+      "input[type=hidden][name='transfer_match[account_id]'][disabled]",
+      visible: :all
+    )
+  end
+
+  test "omit_unless_selected submits the hidden field once a value is selected" do
+    account = accounts(:depository)
+
+    render_select(items: [ account ], selected: account.id, omit_unless_selected: true)
+
+    assert_selector "input[type=hidden][name='transfer_match[account_id]']:not([disabled])", visible: :all
+  end
+
+  test "a child row carries its own name and its full label in every variant" do
+    category = categories(:subcategory)
+    items = [ { value: category.id, label: category.display_name_with_parent, object: category } ]
+
+    DS::Select::VARIANTS.each do |variant|
+      render_select(variant: variant, items: items)
+
+      assert_selector "[role=option] [data-own-name]", text: category.display_name, count: 1
+      assert_selector "[role=option] [data-full-name]", text: category.display_name_with_parent, count: 1
+    end
+  end
+
   private
     def render_select(**options)
       with_request_url "/" do

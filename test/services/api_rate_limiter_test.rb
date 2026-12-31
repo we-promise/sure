@@ -143,6 +143,32 @@ class ApiRateLimiterTest < ActiveSupport::TestCase
     end
   end
 
+  test "requests share a Redis connection" do
+    opened = 0
+    pool = ConnectionPool.new(size: 1) do
+      opened += 1
+      Redis.new(url: ApiRateLimiter.redis_url)
+    end
+    ApiRateLimiter.stubs(:redis_pool).returns(pool)
+
+    3.times { ApiRateLimiter.new(@api_key).increment_request_count! }
+
+    assert_equal 3, ApiRateLimiter.new(@api_key).current_count
+    assert_equal 1, opened
+  end
+
+  test "raises a Redis error when Redis accepts connections but never answers" do
+    server = TCPServer.new("127.0.0.1", 0)
+
+    with_env_overrides("REDIS_URL" => "redis://127.0.0.1:#{server.addr[1]}/0") do
+      ApiRateLimiter.stubs(:redis_pool).returns(ApiRateLimiter.build_redis_pool)
+
+      assert_raises(Redis::BaseError) { ApiRateLimiter.new(@api_key).current_count }
+    end
+  ensure
+    server&.close
+  end
+
   private
 
     def clear_rate_limit_data(api_key)

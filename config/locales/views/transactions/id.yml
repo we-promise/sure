@@ -148,6 +148,15 @@ id:
       transfer_or_debt_payment: "Transfer atau Pembayaran Utang?"
       open_matcher: "Buka pencocok"
       convert: "Konversi"
+      account: "Rekening"
+      balance_unavailable: "Saldo belum tersedia"
+      create_rule: "Buat aturan"
+      create_rule_subtitle: "Otomatiskan transaksi mendatang seperti ini."
+      create_rule_title: "Buat aturan"
+      labels: "Tag"
+      notes: "Catatan"
+      transfer_tooltip: "%{type}: %{from_account} %{arrow} %{to_account}"
+      transfer_tooltip_account_only: "%{type}: %{account}"
     activity_labels:
       buy: Beli
       sell: Jual
@@ -197,6 +206,8 @@ id:
       scheduled: "Terjadwal"
       scheduled_tooltip: "Bertanggal di masa depan — tidak akan memengaruhi saldo Anda sampai saat itu"
       view_merchant: "Lihat merchant"
+      one_time_expense_tooltip: "Pengeluaran satu kali (dikecualikan dari rata-rata)"
+      one_time_income_tooltip: "Pemasukan satu kali (dikecualikan dari rata-rata)"
     merge_duplicate:
       success: Transaksi berhasil digabungkan
       failure: Tidak dapat menggabungkan transaksi
@@ -428,6 +439,7 @@ id:
         other: "File (%{count})"
       browse_to_add: "Jelajahi untuk menambahkan file"
       max_reached: "Batas maksimum file tercapai (%{count}/%{max}). Hapus file yang ada untuk mengunggah yang baru."
+      too_many_parts: "Kirim maksimal %{count} file per permintaan"
     bulk_deletions:
       create:
         part_transferred:

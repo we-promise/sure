@@ -17,6 +17,10 @@ class RetirementPlan::Stream < ApplicationRecord
   before_validation :value_amount_today, if: -> { will_save_change_to_annual_amount? || will_save_change_to_indexed? || one_off_paid_now? }
   before_validation :date_one_off, if: :one_off_paid_now?
   before_validation :drop_one_off_end_year, if: -> { kind == "one_off" }
+  # The seeded living-costs line becomes the user's own figure once they set
+  # its amount, and from then on the FI number reads it (see
+  # RetirementPlan#living_costs_line).
+  before_update :mark_amount_set_by_user, if: -> { source == "seeded_living_costs" && will_save_change_to_annual_amount? }
 
   validates :name, presence: true
   validates :currency, presence: true
@@ -73,6 +77,10 @@ class RetirementPlan::Stream < ApplicationRecord
     # A one-off is paid once, in its start year, so it keeps no To year.
     def drop_one_off_end_year
       self.end_year = nil
+    end
+
+    def mark_amount_set_by_user
+      self.amount_set_by_user = true
     end
 
     def ends_no_earlier_than_it_starts

@@ -98,6 +98,15 @@ zh-CN:
       riester:
         short: Riester
         long: Riester 养老金
+      ike:
+        short: IKE
+        long: 个人退休账户（IKE）
+      ikze:
+        short: IKZE
+        long: 个人退休保障账户（IKZE）
+      stock_plan:
+        short: 股权计划
+        long: 员工股权计划（RSU、期权）
       nps:
         short: NPS
         long: 国家养老金系统

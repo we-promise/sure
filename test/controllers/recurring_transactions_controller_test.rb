@@ -863,6 +863,63 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ due ], bill.recurring_occurrences.reload.pluck(:due_on)
   end
 
+  # Re-anchoring floors the schedule at its new start. A one-off has only its
+  # anchor, so a start left on a later date would hide the bill entirely.
+  test "a one-off re-anchored by the assistant can move to an earlier date" do
+    travel_to Date.new(2026, 12, 30) do
+      post recurring_transactions_url, params: {
+        recurring_transaction: {
+          name: "Deposit", amount: "80", first_due_on: "2027-01-15", frequency_preset: "once"
+        }
+      }
+      bill = @family.recurring_transactions.find_by!(name: "Deposit")
+      reanchor_with_assistant(bill, "2027-01-20")
+      assert_equal [ Date.new(2027, 1, 20) ], bill.recurring_occurrences.reload.pluck(:due_on)
+
+      patch recurring_transaction_url(bill), params: {
+        recurring_transaction: { frequency_preset: "once", frequency_once_on: "2027-01-10" }
+      }
+
+      assert_equal [ Date.new(2027, 1, 10) ], bill.recurring_occurrences.reload.pluck(:due_on)
+      assert_equal Date.new(2027, 1, 10), bill.reload.next_due_date
+    end
+  end
+
+  test "a repeating bill re-anchored by the assistant can become a one-off on an earlier date" do
+    travel_to Date.new(2026, 12, 30) do
+      post recurring_transactions_url, params: {
+        recurring_transaction: {
+          name: "Storage", amount: "80", first_due_on: "2027-01-15", frequency_preset: "monthly"
+        }
+      }
+      bill = @family.recurring_transactions.find_by!(name: "Storage")
+      reanchor_with_assistant(bill, "2027-01-20")
+
+      patch recurring_transaction_url(bill), params: {
+        recurring_transaction: { frequency_preset: "once", frequency_once_on: "2027-01-10" }
+      }
+
+      assert_equal [ Date.new(2027, 1, 10) ], bill.recurring_occurrences.reload.pluck(:due_on)
+    end
+  end
+
+  # Kept rows can stand in for an installment's date, so a one-off that lost
+  # its start altogether would be swallowed by the payment made in December.
+  test "a paid installment re-anchored by the assistant can become a one-off on an earlier date" do
+    travel_to Date.new(2026, 12, 30) do
+      bill = create_series(name: "Klarna", bill_type: "installment")
+      december = bill.recurring_occurrences.find_by!(due_on: Date.new(2026, 12, 5))
+      RecurringTransaction::Allocator.new(december).mark_paid!
+      reanchor_with_assistant(bill, "2027-01-20")
+
+      patch recurring_transaction_url(bill), params: {
+        recurring_transaction: { frequency_preset: "once", frequency_once_on: "2027-01-10" }
+      }
+
+      assert_equal [ Date.new(2027, 1, 10) ], bill.recurring_occurrences.open_status.pluck(:due_on)
+    end
+  end
+
   test "marking a bill as an installment plan caps its occurrences and tracks progress" do
     due = Date.current + 5
     post recurring_transactions_url, params: {
@@ -977,6 +1034,56 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='recurring_transaction[frequency_preset]'] option[selected][value='interval']"
     assert_select "input[name='recurring_transaction[frequency_interval]'][value='2']"
     assert_select "select[name='recurring_transaction[frequency_interval_unit]'] option[selected][value='monthly']"
+  end
+
+  # The form disables the fields of every group the chosen preset hides, and
+  # disabled fields do not submit. So each preset reaches the server with only
+  # the fields its groups show, and has to keep every value given from that
+  # subset alone. The groups are read from the rendered form, so moving a field
+  # into the wrong one fails here instead of quietly saving a default.
+  test "every preset keeps its values when only the fields shown for it submit" do
+    get edit_recurring_transaction_url(@recurring_transaction)
+    groups = css_select("[data-frequency-fields-target='group']").map do |group|
+      { presets: group["data-presets"].to_s.split(","),
+        units: group["data-units"].to_s.split(","),
+        fields: group.css("[name]").map { |field| field["name"][/\[(\w+)\]\z/, 1] } }
+    end
+
+    # Each unlike what the server falls back on for a missing field: the
+    # series' expected day (5), the anchor's day, month and weekday (Thursday
+    # 9 July) and the semimonthly defaults (1 and 15). Every 4 units is no
+    # named preset in any unit, where every 3 months would read as quarterly.
+    anchor = Date.new(2026, 7, 9)
+    given = { "frequency_interval" => "4", "frequency_day_of_month" => "12",
+              "frequency_second_day_of_month" => "27", "frequency_weekday" => "2",
+              "frequency_month_of_year" => "2", "frequency_once_on" => "2027-03-20" }
+
+    cases = RecurringTransaction::FrequencyPreset::PRESETS.map { |preset| [ preset, nil ] } +
+            RecurringTransaction::FrequencyPreset::INTERVAL_UNITS.map { |unit| [ "interval", unit ] }
+
+    cases.each do |preset, unit|
+      label = [ preset, unit ].compact.join(" ")
+      @recurring_transaction.recurrence_rules.destroy_all
+      @recurring_transaction.update_columns(expected_day_of_month: 5, anchor_date: anchor,
+                                             end_mode: "never", end_after_count: nil)
+
+      shown = groups.select { |group| group[:presets].include?(preset) || (unit && group[:units].include?(unit)) }
+                    .flat_map { |group| group[:fields] }
+      submitted = given.slice(*shown).merge("frequency_preset" => preset)
+      submitted["frequency_interval_unit"] = unit if shown.include?("frequency_interval_unit")
+
+      patch recurring_transaction_url(@recurring_transaction), params: { recurring_transaction: submitted }
+
+      assert_redirected_to recurring_transactions_url, "#{label} did not save from the fields shown for it"
+      detected = RecurringTransaction::FrequencyPreset.detect(@recurring_transaction.reload)
+      assert_equal [ preset, unit ], [ detected.key, detected.interval_unit ]
+      kept = detected.to_h.except(:key, :interval_unit).compact
+      # A one-off's day and month are its date's, not fields of their own.
+      kept = kept.slice(:once_on) if preset == "once"
+      kept.each do |attribute, value|
+        assert_equal given.fetch("frequency_#{attribute}"), value.to_s, "#{label} lost its #{attribute}"
+      end
+    end
   end
 
   test "update rejects a non-http scheme instead of storing it" do
@@ -1609,6 +1716,42 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to recurring_transactions_url
   end
 
+  # Without the preview there is no Bills page to manage a series from, so a
+  # transaction marked recurring by mistake must still be removable here.
+  test "settings list series with pause and remove actions without the preview flag" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    manual = create_series(name: "Marked By Hand")
+
+    get recurring_transactions_url
+    assert_response :success
+
+    assert_match "Marked By Hand", response.body
+    assert_select "form[action='#{toggle_status_recurring_transaction_path(manual)}']"
+    assert_select "form[action='#{recurring_transaction_path(manual)}'] input[name='_method'][value='delete']"
+
+    delete recurring_transaction_url(manual), headers: { "HTTP_REFERER" => recurring_transactions_url }
+    assert_redirected_to recurring_transactions_url
+  end
+
+  # A removed detected series stays as an ended row whose identity blocks
+  # marking the transaction again, so Settings has to offer the way back.
+  test "settings let a removed series be resumed without the preview flag" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    removed = create_series(name: "Removed Earlier", status: "ended")
+
+    get recurring_transactions_url
+    assert_response :success
+
+    assert_match "Removed Earlier", response.body
+    assert_match I18n.t("recurring_transactions.status.ended"), response.body
+    assert_select "form[action='#{toggle_status_recurring_transaction_path(removed)}']"
+    assert_select "form[action='#{recurring_transaction_path(removed)}']", count: 0
+
+    post toggle_status_recurring_transaction_url(removed), headers: { "HTTP_REFERER" => recurring_transactions_url }
+    assert_redirected_to recurring_transactions_url
+    assert removed.reload.active?
+  end
+
   # Sharing is per account: a read-only share may SEE the series everywhere the
   # app lists it, and must not be able to change or remove it. Mirrors
   # RecurringOccurrencesController#ensure_series_writable.
@@ -2027,6 +2170,11 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
         status: status,
         payment_url: payment_url
       )
+    end
+
+    def reanchor_with_assistant(bill, date)
+      result = Assistant::Function::UpdateBill.new(@user).call("bill_id" => bill.id.to_s, "anchor_date" => date)
+      assert result[:updated], result[:error]
     end
 
     def picker_entry(name:, amount:, account: accounts(:depository), merchant: nil, notes: nil, kind: nil, excluded: false)

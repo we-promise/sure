@@ -10,3 +10,5 @@ zh-TW:
             logo:
               invalid_content_type: 必須是 JPEG、PNG 或 WebP 圖片
               invalid_file_size: 檔案大小必須小於 %{max_megabytes}MB
+    models:
+      family_merchant: 商家

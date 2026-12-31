@@ -2,6 +2,7 @@
 
 class Provider::Wise
   include HTTParty
+  include SameOriginRedirects
   extend SslConfigurable
 
   LIVE_BASE_URL = "https://api.wise.com"

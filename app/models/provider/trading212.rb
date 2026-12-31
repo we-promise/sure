@@ -1,5 +1,6 @@
 class Provider::Trading212
   include HTTParty
+  include SameOriginRedirects
   extend SslConfigurable
 
   class Error < StandardError; end

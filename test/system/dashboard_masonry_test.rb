@@ -12,6 +12,7 @@ class DashboardMasonryTest < ApplicationSystemTestCase
     # Wide enough for the 2xl breakpoint, where the dashboard packs into two columns.
     page.current_window.resize_to(1700, 2400)
     sign_in @user
+    visit root_path
   end
 
   test "cards keep their masonry spans after a morph refresh" do
