@@ -169,9 +169,9 @@ module ImportInterfaceTest
   end
 
   test "does not turn a Unicode minus without a leading zero into a positive amount" do
-    [ [ "1,234.56", "\u2212.50" ], [ "1,234.56", "$\u2212.50" ], [ "1.234,56", "\u2212,50" ], [ "1 234,56", "\u2212,50" ] ].each do |number_format, value|
+    [ [ "1,234.56", "\u2212.50" ], [ "1,234.56", "$\u2212.50" ], [ "1,234.56", "\uFE63.50" ], [ "1,234.56", "\uFF0D.50" ], [ "1.234,56", "\u2212,50" ], [ "1 234,56", "\u2212,50" ] ].each do |number_format, value|
       assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
-      assert_equal "-0.50", imported_amount(value.tr("\u2212", "-"), number_format: number_format)
+      assert_equal "-0.50", imported_amount(value.tr("\u2212\uFE63\uFF0D", "-"), number_format: number_format)
     end
   end
 

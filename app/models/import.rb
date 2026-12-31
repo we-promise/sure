@@ -927,7 +927,7 @@ class Import < ApplicationRecord
       # which would flip the sign. Both stay invalid.
       if format[:separator].present?
         separator = Regexp.escape(format[:separator])
-        skipped = "\\d#{separator}\u2010-\u2015\u2212"
+        skipped = "\\d#{separator}\u2010-\u2015\u2212\uFE58\uFE63\uFF0D"
         sanitized = sanitized.sub(/\A(?:[^#{skipped}]*[^\p{L}#{skipped}])?\K#{separator}(?=\d)/) { |match| "0#{match}" }
       end
 
