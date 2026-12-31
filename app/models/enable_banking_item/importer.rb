@@ -1307,15 +1307,19 @@ class EnableBankingItem::Importer
           # made yesterday is still active today, and leaving it out would
           # understate the pending total the balance is adjusted by and the
           # holds a credit limit is inferred from.
-          pending_transactions, pending_truncated = fetch_paginated_transactions(
+          pending_start_date = pending_sync_start_date(start_date)
+          pending_transactions, pending_truncated, pending_effective_start_date = fetch_paginated_transactions(
             enable_banking_account,
-            start_date: pending_sync_start_date(start_date),
+            start_date: pending_start_date,
             transaction_status: "PDNG",
             psu_headers: enable_banking_item.build_psu_headers
           )
-          if pending_truncated
+          shortened_pending_coverage = pending_effective_start_date.present? &&
+            pending_effective_start_date.to_date > pending_start_date
+          if pending_truncated || shortened_pending_coverage
             pending_set_incomplete << enable_banking_account.id
-            Rails.logger.warn "EnableBankingItem::Importer - PDNG transaction fetch for account #{enable_banking_account.uid} was truncated; the pending set may be incomplete"
+            reason = pending_truncated ? "was truncated" : "started at #{pending_effective_start_date}"
+            Rails.logger.warn "EnableBankingItem::Importer - PDNG transaction fetch for account #{enable_banking_account.uid} #{reason}; the pending set may be incomplete"
           end
         rescue Provider::EnableBanking::EnableBankingError => e
           raise unless [ :validation_error, :bad_request ].include?(e.error_type)
@@ -1578,6 +1582,7 @@ class EnableBankingItem::Importer
       truncated = false
       continuation_key = nil
       previous_continuation_key = nil
+      effective_start_date = nil
       page_count = 0
       max_pages = strategy.present? ? MAX_LONGEST_PAGINATION_PAGES : MAX_PAGINATION_PAGES
 
@@ -1634,6 +1639,7 @@ class EnableBankingItem::Importer
         end
 
         transactions = transactions_data[:transactions] || []
+        effective_start_date ||= transactions_data[:effective_date_from] || start_date
         all_transactions.concat(transactions)
 
         previous_continuation_key = continuation_key
@@ -1647,7 +1653,7 @@ class EnableBankingItem::Importer
         break if continuation_key.blank?
       end
 
-      [ all_transactions, truncated ]
+      [ all_transactions, truncated, effective_start_date || start_date ]
     rescue PaginationTruncatedError => e
       # Log as warning and return collected partial data instead of failing entirely.
       # This ensures accounts with huge history don't lose all synced data.
@@ -1656,7 +1662,7 @@ class EnableBankingItem::Importer
       if strategy.present?
         capture_longest_truncation_debug_log(enable_banking_account, transactions_kept: all_transactions.count, reason: e.message)
       end
-      [ all_transactions, true ]
+      [ all_transactions, true, effective_start_date || start_date ]
     end
 
     # Accounts whose pending rows this sync may not all have seen: the ASPSP

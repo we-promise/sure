@@ -517,6 +517,40 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
   end
 
+  test "a shortened pending retry abstains from limit inference" do
+    @importer.stubs(:include_pending?).returns(true)
+    account = link_account(CreditCard.create!)
+    @enable_banking_account.update!(treat_balance_as_available_credit: false)
+    @mock_provider.define_singleton_method(:get_account_transactions) do |transaction_status:, **|
+      if transaction_status == "BOOK"
+        { transactions: [] }
+      else
+        { transactions: [], effective_date_from: Date.current }
+      end
+    end
+    stub_balances(
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: Date.current.to_s,
+        last_change_date_time: 1.hour.ago.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: Date.current.to_s,
+        last_change_date_time: 1.hour.ago.iso8601
+      }
+    )
+
+    @importer.send(:fetch_and_store_transactions, @enable_banking_account)
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_nil account.reload.accountable.credit_limit
+  end
+
   test "identical pending holds collapsed by deduplication abstain from limit inference" do
     @importer.stubs(:include_pending?).returns(true)
     hold = {

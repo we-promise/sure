@@ -40,6 +40,7 @@ class Provider::EnableBankingTest < ActiveSupport::TestCase
     )
 
     assert_equal [], result[:transactions]
+    assert_equal Date.new(2026, 1, 17), result[:effective_date_from]
     assert_equal "2025-12-01", requested_queries.first[:date_from]
     assert_equal "2026-01-17", requested_queries.second[:date_from]
   end

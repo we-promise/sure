@@ -251,25 +251,34 @@ class EnableBankingAccount::Processor
       return nil if card.data_enrichments.where(attribute_name: "credit_limit").exists?
       return nil if card.data_enrichments.where(attribute_name: "available_credit").exists?
 
-      # A newer explicit Credit limit edit wins. An older display limit must
-      # not silently replace the legacy available-credit basis.
-      credit_locked_at = fresh_manual_lock_time(card, :credit_limit)
-      return nil if credit_locked_at && credit_locked_at > available_locked_at
+      # A current locked Credit limit is either migrated legacy total or a
+      # post-upgrade explicit edit; it wins over a new Available credit edit.
+      return nil if fresh_manual_lock_time(card, :credit_limit)
 
       available
     end
 
-    # The lock must be as new as the row: older provider writes could overwrite
-    # a locked value without clearing its lock.
+    # The lock must be as new as the row's last update: older provider writes
+    # could overwrite a locked field without clearing its lock. Manual edits
+    # lock every saved field together, so at least one lock sits at updated_at.
     def fresh_manual_lock_time(card, attribute)
-      value = card.locked_attributes&.dig(attribute.to_s)
+      return nil unless card.locked?(attribute)
+      return nil unless manual_locks_current?(card)
+
+      parse_manual_lock_time(card.locked_attributes[attribute.to_s])
+    end
+
+    def manual_locks_current?(card)
+      return false if card.updated_at.nil?
+
+      lock_times = (card.locked_attributes || {}).values.filter_map { |value| parse_manual_lock_time(value) }
+      lock_times.any? && lock_times.max >= card.updated_at - 1.second
+    end
+
+    def parse_manual_lock_time(value)
       return nil if value.blank?
 
-      locked_at = value.respond_to?(:to_time) ? value.to_time : Time.zone.parse(value.to_s)
-      return nil if locked_at.nil? || card.updated_at.nil?
-      return nil if locked_at < card.updated_at - 1.second
-
-      locked_at
+      value.respond_to?(:to_time) ? value.to_time : Time.zone.parse(value.to_s)
     rescue ArgumentError, TypeError
       nil
     end

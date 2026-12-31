@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require Rails.root.join("db/migrate/20261230120000_lock_existing_manual_credit_limits")
 require Rails.root.join("db/migrate/20261231120000_migrate_legacy_lunchflow_credit_limits")
 
 class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
@@ -63,6 +64,30 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
 
     assert_equal 10_000, card.reload.credit_limit
     assert card.locked?(:credit_limit)
+  end
+
+  test "preserves legacy debt through both migrations after an APR edit and the next sync" do
+    card, account = credit_card(
+      available_credit: 10_000,
+      credit_limit: 8_000,
+      locked_attributes: {
+        "available_credit" => 1.day.ago.iso8601,
+        "credit_limit" => 1.day.ago.iso8601,
+        "apr" => Time.current.iso8601
+      }
+    )
+    provider = enable_banking_account(account, treat_balance_as_available_credit: true, credit_limit: nil)
+    provider.update!(current_balance: 7_000)
+
+    run_lock_migration
+    run_migration
+
+    assert_equal 10_000, card.reload.credit_limit
+    assert card.locked?(:credit_limit)
+
+    EnableBankingAccount::Processor.new(provider).process
+
+    assert_equal 3_000, account.reload.cash_balance
   end
 
   test "leaves a debt-mode Lunch Flow card unchanged" do
@@ -168,6 +193,10 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
       )
       AccountProvider.create!(account: account, provider: provider)
       provider
+    end
+
+    def run_lock_migration
+      ActiveRecord::Migration.suppress_messages { LockExistingManualCreditLimits.new.up }
     end
 
     def run_migration
