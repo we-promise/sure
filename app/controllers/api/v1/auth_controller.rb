@@ -446,7 +446,7 @@ module Api
 
         def valid_device_info?
           device = params[:device]
-          return false if device.nil?
+          return false unless device.is_a?(ActionController::Parameters)
 
           required_fields = %w[device_id device_name device_type os_version app_version]
           return false unless required_fields.all? { |field| device[field].present? }

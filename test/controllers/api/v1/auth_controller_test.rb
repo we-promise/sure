@@ -162,6 +162,25 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
+  test "should reject signup when device is not an object" do
+    [ [ @device_info ], "test-device-123" ].each do |device|
+      assert_no_difference([ "User.count", "MobileDevice.count", "Doorkeeper::AccessToken.count" ]) do
+        post "/api/v1/auth/signup", params: {
+          user: {
+            email: "newuser@example.com",
+            password: "SecurePass123!",
+            first_name: "New",
+            last_name: "User"
+          },
+          device: device
+        }, as: :json
+      end
+
+      assert_response :bad_request
+      assert_equal "Device information is required", JSON.parse(response.body)["error"]
+    end
+  end
+
   test "should return bad request when signup payload has no user key" do
     assert_no_difference([ "User.count", "MobileDevice.count", "Doorkeeper::AccessToken.count" ]) do
       post "/api/v1/auth/signup", params: {
@@ -351,6 +370,21 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     device = user.mobile_devices.where(device_id: @device_info[:device_id]).first
     assert device.present?
     assert device.active?
+  end
+
+  test "should reject login when device is not an object" do
+    user = users(:family_admin)
+
+    assert_no_difference([ "MobileDevice.count", "Doorkeeper::AccessToken.count" ]) do
+      post "/api/v1/auth/login", params: {
+        email: user.email,
+        password: user_password_test,
+        device: [ @device_info ]
+      }, as: :json
+    end
+
+    assert_response :bad_request
+    assert_equal "Device information is required", JSON.parse(response.body)["error"]
   end
 
   test "ambiguous email does not issue an API token" do
