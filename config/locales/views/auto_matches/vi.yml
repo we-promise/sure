@@ -24,7 +24,7 @@ vi:
       to: Đến
       date: Ngày
       days_apart:
-        one: "Cách nhau %{count} ngày"
+        one: "Cách nhau 1 ngày"
         other: "Cách nhau %{count} ngày"
       actions: Hành động
       separator: "·"

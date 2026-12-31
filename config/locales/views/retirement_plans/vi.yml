@@ -1,0 +1,173 @@
+---
+vi:
+  retirement_plans:
+    edit:
+      heading: Cài đặt độc lập tài chính
+    form:
+      safe_withdrawal_rate: Tỷ lệ rút an toàn (%)
+      safe_withdrawal_rate_hint: Phần danh mục bạn dự định sống dựa vào mỗi năm. 4% là quy tắc kinh nghiệm phổ biến.
+      expected_annual_return: Lợi nhuận hằng năm kỳ vọng (%)
+      savings_rate: Tỷ lệ tiết kiệm (%)
+      savings_rate_placeholder: Tính từ thu nhập và chi tiêu của bạn
+      savings_rate_hint: Để trống để dùng những gì bạn thực sự tiết kiệm, từ thu nhập và chi tiêu hằng tháng trung vị của bạn trong 12 tháng trọn gần nhất. Tỷ lệ áp dụng cho thu nhập được theo dõi của bạn là %{income} một năm.
+      savings_rate_zero: Chi tiêu được theo dõi của bạn ở mức bằng hoặc trên thu nhập được theo dõi, nên tỷ lệ tiết kiệm suy ra là 0% và kế hoạch không cộng gì từ thu nhập của bạn. Đặt tỷ lệ tiết kiệm để lập kế hoạch với một tỷ lệ.
+      no_tracked_income: Không thu nhập nào được theo dõi trong 12 tháng trọn gần nhất, nên kế hoạch không cộng gì từ thu nhập của bạn, bất kể tỷ lệ tiết kiệm. Nó tính thu nhập vào tài khoản của bạn.
+      retirement_date: Ngày nghỉ hưu
+      retirement_date_hint: Nghỉ hưu vào ngày nghỉ hưu của bạn, kế hoạch ngừng tiết kiệm và bắt đầu rút vào ngày đó. Nghỉ hưu sớm nhất tiền cho phép, nó nghỉ hưu vào ngày 1 tháng 1 của năm nó tìm được.
+      save: Lưu
+      planner_heading: Công cụ lập kế hoạch từng năm
+      mode: Lập kế hoạch để
+      modes:
+        traditional: Nghỉ hưu vào ngày nghỉ hưu của tôi
+        fire: Nghỉ hưu sớm nhất tiền cho phép
+      birth_year: Năm sinh
+      end_age: Lập kế hoạch tới tuổi
+      inflation_rate: Lạm phát (%)
+      returns_hint: Lợi nhuận kỳ vọng là lợi nhuận kép hằng năm của bạn trước lạm phát. Số liệu trước thuế.
+      return_volatility: Biến động lợi nhuận (%)
+      return_volatility_hint: Lợi nhuận một năm thường lệch khỏi lợi nhuận kỳ vọng bao xa. 12% khoảng một danh mục cân bằng; chỉ cổ phiếu biến động nhiều hơn.
+      funding_accounts: Cấp vốn cho kế hoạch từ
+      funding_accounts_hint: Đánh dấu các tài khoản kế hoạch của bạn rút từ. Không đánh dấu cái nào, nó dùng mọi tài khoản tiền mặt, đầu tư và tiền mã hóa của bạn.
+      success_target: Mục tiêu độ tin cậy (%)
+    update:
+      success: Đã lưu cài đặt độc lập tài chính
+    summary:
+      fi_number: Con số độc lập tài chính
+      fi_number_explainer: '%{expenses} một năm chi phí sinh hoạt ở tỷ lệ rút %{rate}'
+      assets: '%{amount} tiền mặt và đầu tư'
+      progress: '%{percent}% chặng đường'
+      independent: Độc lập tài chính · %{percent}%
+      progress_aria: Tiến độ hướng tới con số độc lập tài chính của bạn
+      savings_rate: Tỷ lệ tiết kiệm
+      of_income: trong %{income} một năm
+      derived: từ thu nhập và chi tiêu của bạn
+      savings_rate_zero: Chi tiêu được theo dõi của bạn ở mức bằng hoặc trên thu nhập được theo dõi, nên kế hoạch không cộng gì từ thu nhập của bạn. Đặt tỷ lệ tiết kiệm trong cài đặt để lập kế hoạch với một tỷ lệ.
+      no_tracked_income: Không thu nhập nào được theo dõi trong 12 tháng trọn gần nhất, nên kế hoạch không cộng gì từ thu nhập của bạn, bất kể tỷ lệ tiết kiệm. Nó tính thu nhập vào tài khoản của bạn.
+      no_expenses: Thêm một số chi tiêu để xem con số độc lập tài chính của bạn. Nó được tính từ chi tiêu hằng tháng trung vị của bạn trong 12 tháng trọn gần nhất, bỏ ra khoản trả vay, lãi chúng trả, và tiền bạn đầu tư.
+      unconverted:
+        one: 1 tài khoản không được tính vì nó không có tỷ giá hối đoái cho hôm nay.
+        other: '%{count} tài khoản không được tính vì chúng không có tỷ giá hối đoái cho hôm nay.'
+      edit: Cài đặt
+      planner: Công cụ lập kế hoạch từng năm
+    show:
+      title: Công cụ lập kế hoạch hưu trí
+      subtitle: Danh mục của bạn từng năm, tới tuổi bạn lập kế hoạch tới.
+      settings: Cài đặt
+      unconverted_streams:
+        one: 1 dòng chi tiêu hoặc thu nhập bị bỏ ra khỏi kế hoạch vì nó không có tỷ giá hối đoái cho hôm nay.
+        other: '%{count} dòng chi tiêu hoặc thu nhập bị bỏ ra khỏi kế hoạch vì chúng không có tỷ giá hối đoái cho hôm nay.'
+      unconverted_accounts:
+        one: 1 tài khoản bị bỏ ra khỏi kế hoạch vì nó không có tỷ giá hối đoái cho hôm nay.
+        other: '%{count} tài khoản bị bỏ ra khỏi kế hoạch vì chúng không có tỷ giá hối đoái cho hôm nay.'
+      monte_carlo: Khả năng thành công
+      monte_carlo_loading: Đang chạy %{paths} mô phỏng kế hoạch của bạn.
+      streams: Chi tiêu và thu nhập
+      add_stream: Thêm
+      streams_explainer: Các dòng này điều khiển kế hoạch của bạn từng năm.
+      living_costs_source:
+        line: Con số độc lập tài chính của bạn được tính từ chi tiêu của bạn trong 12 tháng qua cho tới khi bạn đặt số tiền của dòng %{name}.
+        no_rate: Con số độc lập tài chính của bạn được tính từ chi tiêu của bạn trong 12 tháng qua, vì chưa có tỷ giá hối đoái cho loại tiền của dòng %{name}. Khi có một tỷ giá, nó dùng số tiền của dòng đó.
+        spending: Con số độc lập tài chính của bạn được tính từ chi tiêu của bạn trong 12 tháng qua. Các dòng này không thay đổi nó.
+      living_costs_year:
+        with_date: Từ đó nó dùng số tiền đó nếu dòng bao phủ năm %{year}, năm của ngày nghỉ hưu đã lưu của bạn.
+        date_passed: Từ đó nó dùng số tiền đó nếu dòng bao phủ năm %{year}. Ngày nghỉ hưu đã lưu của bạn đã qua, nên kế hoạch kiểm tra năm nay.
+        fire_without_date: Từ đó nó dùng số tiền đó nếu dòng bao phủ năm %{year}. Bạn chưa lưu ngày nghỉ hưu, nên kế hoạch kiểm tra năm nay, không phải năm nghỉ hưu nó tính ra.
+        without_date: Từ đó nó dùng số tiền đó nếu dòng bao phủ năm của ngày nghỉ hưu đã lưu của bạn. Bạn chưa lưu một ngày, nên nó ở lại trên chi tiêu của bạn.
+      no_streams: Chưa thêm gì. Chi phí sinh hoạt và khoản trả vay của bạn được thêm lần đầu tiên bạn lưu cài đặt của mình.
+      columns:
+        name: Tên
+        kind: Loại
+        years: Năm
+        amount: Số tiền
+      stream_kinds:
+        expense: Chi tiêu
+        income: Thu nhập
+        one_off: Một lần
+      stream_years: mỗi năm, %{from} đến %{to}
+      stream_once: một lần, %{year}
+      now: bây giờ
+      end_age: cuối kế hoạch
+      fixed: số tiền cố định
+      edit: Sửa
+      delete: Xóa
+      confirm_delete: Xóa %{name}?
+    planner:
+      add_spending: Thêm chi tiêu
+      settings: Cài đặt
+      needs:
+        birth_year: Thêm năm sinh của bạn trong cài đặt để xem kế hoạch của bạn từng năm.
+        retirement_date: Thêm ngày nghỉ hưu trong cài đặt, hoặc chuyển sang nghỉ hưu sớm nhất tiền cho phép.
+        retirement_spending: Thêm chi tiêu nghỉ hưu của bạn phải cấp vốn để xem khi nào tiền đủ dùng. Không có gì để chi, năm nào cũng được.
+        spending_unconverted: Chi tiêu nghỉ hưu của bạn đang chờ tỷ giá hối đoái sang loại tiền của bạn, nên chưa có gì để lập kế hoạch.
+        years: Cài đặt của bạn không để lại năm nào để lập kế hoạch. Kiểm tra năm sinh, tuổi bạn lập kế hoạch tới và ngày nghỉ hưu của bạn.
+      outcome:
+        fire: Trên lợi nhuận kỳ vọng, bạn có thể nghỉ hưu vào năm %{year}, ở tuổi %{age}, và tiền đủ dùng tới cuối kế hoạch.
+        fire_unreachable: Trên lợi nhuận kỳ vọng, không năm nghỉ hưu nào đủ dùng tới tuổi %{end_age}. Nghỉ hưu vào năm cuối cùng có chi tiêu phải cấp vốn, tiền cạn ở tuổi %{age}.
+        lasts: Trên lợi nhuận kỳ vọng, tiền đủ dùng tới tuổi %{end_age}.
+        runs_out: Trên lợi nhuận kỳ vọng, tiền cạn ở tuổi %{age}.
+      assumptions: Lợi nhuận kỳ vọng, không phải dự báo. Trước thuế. Tăng trưởng là một tỷ lệ hằng năm duy nhất trên mọi tài khoản cấp vốn của bạn.
+      chart: Danh mục vào cuối mỗi năm, theo tiền hôm nay
+      table_label: Kế hoạch của bạn từng năm
+      columns:
+        year: Năm
+        age: Tuổi
+        contribution: Đã bỏ vào
+        withdrawal: Đã rút ra
+        growth: Tăng trưởng
+        end_value: Cuối năm
+        end_value_real: Theo tiền hôm nay
+      milestones:
+        title: Cột mốc, theo tiền hôm nay
+        names:
+          fi_25: 25% con số FI của bạn
+          fi_50: 50% con số FI của bạn
+          fi_75: 75% con số FI của bạn
+          fi_100: Độc lập tài chính
+          coast: Coast FI
+        reached: Đã đạt
+        in_year: '%{year}, ở tuổi %{age}'
+        not_reached: Không trong kế hoạch
+        coast_hint: Coast FI là khi khoản tiết kiệm của bạn một mình, không cộng thêm gì, sẽ tăng tới con số FI của bạn trước %{date}.
+        fire_before_fi_number: Con số FI của bạn gấp %{multiple} lần một năm chi tiêu, quy tắc %{rate}. Nghỉ hưu vào năm %{year} chỉ cần tiền đủ dùng tới tuổi %{end_age}, tính thu nhập như lương hưu, nên nó có thể đến trước khi bạn đạt con số đó.
+    streams:
+      seeded:
+        living_costs: Chi phí sinh hoạt
+      form:
+        kind: Loại
+        kinds:
+          expense: Chi tiêu
+          income: Thu nhập, như lương hưu
+          one_off: Số tiền một lần
+        name: Tên
+        annual_amount: Số tiền
+        annual_amount_hint: Mỗi năm cho chi tiêu hoặc thu nhập. Một khoản một lần được trả một lần, vào năm Từ.
+        start_year: Từ năm
+        start_year_placeholder: Bây giờ
+        end_year: Đến năm
+        end_year_placeholder: Cuối kế hoạch
+        end_year_hint: Để trống cho khoản một lần.
+        indexed: Tăng theo lạm phát
+        indexed_hint: Tắt cho số tiền cố định, như khoản trả vay.
+        save: Lưu
+      new:
+        heading: Thêm chi tiêu hoặc thu nhập
+      edit:
+        heading: Sửa chi tiêu hoặc thu nhập
+      create:
+        success: Đã thêm
+      update:
+        success: Đã lưu
+      destroy:
+        success: Đã xóa
+    monte_carlo:
+      unavailable: Kế hoạch này không thể mô phỏng. Kiểm tra năm sinh, tuổi bạn lập kế hoạch tới và ngày nghỉ hưu của bạn.
+      success_rate: Khả năng tiền đủ dùng
+      success_rate_hint: Phần của %{paths} thị trường mô phỏng mà tiền đủ dùng tới cuối kế hoạch, nghỉ hưu vào năm %{year}.
+      stress: Nếu những năm tệ nhất đến trước
+      stress_hint: Cùng lợi nhuận, với những năm tệ nhất của mỗi mô phỏng ở đầu thời gian nghỉ hưu.
+      confident_year: Nghỉ hưu sớm nhất ở độ tin cậy %{target}
+      at_age: ở tuổi %{age}
+      no_confident_year: Không năm nghỉ hưu nào đạt mục tiêu trước tuổi %{end_age}.
+      heatmap: Khả năng thành công theo lợi nhuận kỳ vọng (hàng) và tỷ lệ tiết kiệm (cột)
+      heatmap_axes: Lợi nhuận / tiết kiệm
+      assumptions: Lợi nhuận hằng năm biến động quanh lợi nhuận kỳ vọng với biến động %{volatility}, độc lập mỗi năm. Trước thuế.

@@ -52,6 +52,7 @@ vi:
       step3_html: Sau khi kết nối thành công, truy cập tab <a href="%{accounts_url}" class="link" data-turbo-frame="_top">Tài khoản</a> để thiết lập tài khoản tiền điện tử.
       api_key_label: Khóa API
       api_key_placeholder: Bắt buộc
+      api_key_placeholder_update: Nhập khóa API mới để cập nhật
       configure: Cấu hình
       update_configuration: Cấu hình lại
       default_name: Kết nối CoinStats
@@ -68,6 +69,7 @@ vi:
       reconnect: Kết nối lại
       status: Đồng bộ lần cuối %{timestamp} trước
       status_never: Chưa bao giờ đồng bộ
+      partial_sync_warning: Lần đồng bộ gần nhất hoàn thành với lỗi - một số số dư hoặc vị thế DeFi không được làm mới (xem tóm tắt đồng bộ)
       status_with_summary: "Đồng bộ lần cuối %{timestamp} trước • %{summary}"
       update_api_key: Cập nhật khóa API
       delete: Xóa

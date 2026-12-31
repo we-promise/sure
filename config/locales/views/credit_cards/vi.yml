@@ -1,19 +1,116 @@
 ---
 vi:
   credit_cards:
+    due:
+      in_days:
+        zero: Đến hạn hôm nay
+        one: Đến hạn ngày mai
+        other: Đến hạn sau %{count} ngày
+      overdue:
+        one: Đến hạn hôm qua
+        other: "%{count} ngày quá hạn"
     edit:
       edit: Chỉnh sửa %{account}
     form:
+      after_intro_apr: Lãi suất sau ưu đãi ban đầu
+      after_intro_apr_placeholder: '24.9'
       annual_fee: Phí thường niên
       annual_fee_placeholder: '99'
       apr: Lãi suất APR
       apr_placeholder: '15.99'
       available_credit: Hạn mức tín dụng còn lại
       available_credit_placeholder: '10000'
-      credit_limit: "Hạn mức tín dụng"
+      credit_limit: Hạn mức tín dụng
       credit_limit_placeholder: '10000'
+      day_count_convention: Cơ sở lãi
+      day_count_convention_actual_360: Thực/360
+      day_count_convention_actual_365: Thực/365
+      day_count_convention_hint: Cách tổ chức phát hành thẻ của bạn chuyển APR thành lãi suất hằng ngày.
+      due_day: Ngày đến hạn thanh toán
+      due_days_after_close: Số ngày từ khi đóng sao kê đến ngày đến hạn
+      due_days_after_close_hint: Cho thẻ đến hạn một số ngày cố định sau mỗi lần sao kê đóng. Khi được đặt, nó thay thế ngày đến hạn thanh toán. Sao kê đã tải lên cho ngày đóng thật mỗi tháng.
       expiration_date: Ngày hết hạn
+      intro_apr: Lãi suất ưu đãi ban đầu
+      intro_apr_description: Đối với lãi suất ưu đãi ban đầu, nhập APR ở trên làm lãi suất ưu đãi ban đầu, ngày nó kết thúc và lãi suất sau nó. Lãi được tính theo lãi suất ưu đãi ban đầu cho tới ngày đó và theo lãi suất sau từ ngày đó. Xóa ngày kết thúc để biến lãi suất sau ưu đãi ban đầu thành APR của bạn.
+      intro_apr_expires_on: Lãi suất ưu đãi ban đầu kết thúc vào
       minimum_payment: Thanh toán tối thiểu
       minimum_payment_placeholder: '100'
+      minimum_payment_floor: Mức sàn thanh toán tối thiểu
+      minimum_payment_floor_placeholder: '20'
+      minimum_payment_percent: Thanh toán tối thiểu %
+      minimum_payment_percent_placeholder: '2'
+      minimum_payment_rule_description: Nếu mức tối thiểu của thẻ của bạn là một phần của mỗi sao kê, nhập phần trăm và số tiền nhỏ nhất nó có thể là. Mức tối thiểu khi đó được tính từ số dư mỗi sao kê, cắt xuống tới xu, và thay thế mức tối thiểu cố định ở trên. Mức sàn tự nó không làm gì; nó chỉ áp dụng cùng một phần trăm. Trên thẻ liên kết qua Plaid, mức tối thiểu ngân hàng của bạn báo cáo được ưu tiên. Số tiền vượt hạn mức hoặc chưa trả từ sao kê trước không được bao gồm.
+      statement_close_day: Sao kê đóng vào
+      statement_cycle_description: Ngày trong tháng sao kê của bạn đóng và ngày thanh toán đến hạn. Với các mục này được đặt, tab Tổng quan hiển thị sao kê cuối của bạn là bao nhiêu và cái gì đang tích lũy hướng tới sao kê tiếp theo.
+      sophtron_balance_sign_auto: Tự động
+      sophtron_balance_sign_credit: Tín dụng (ngân hàng nợ bạn)
+      sophtron_balance_sign_debt: Nợ (bạn nợ ngân hàng)
+      sophtron_balance_sign_description: Chỉ dùng ghi đè khi Sophtron báo cáo dấu mơ hồ. Tự động tiếp tục phủ định số dư và giao dịch thẻ tín dụng. Một ghi đè cũng sửa dấu giao dịch của thẻ này ở lần đồng bộ tiếp theo.
+      sophtron_balance_sign_label: Ý nghĩa số dư Sophtron
+      simplefin_balance_sign_auto: Tự động
+      simplefin_balance_sign_credit: Tín dụng (ngân hàng nợ bạn)
+      simplefin_balance_sign_debt: Nợ (bạn nợ ngân hàng)
+      simplefin_balance_sign_description: Chỉ dùng ghi đè khi SimpleFIN báo cáo dấu mơ hồ. Tự động tiếp tục dùng lịch sử giao dịch và số dư nhà cung cấp.
+      simplefin_balance_sign_label: Ý nghĩa số dư SimpleFIN
+      treat_balance_as_available_credit_description: Bật nếu ngân hàng của bạn báo cáo số dư của thẻ này là tín dụng khả dụng còn lại thay vì số tiền nợ. Khoản nợ khi đó được suy từ hạn mức tín dụng ngân hàng của bạn báo cáo, hoặc từ trường Tín dụng khả dụng nếu ngân hàng của bạn không cung cấp.
+      treat_balance_as_available_credit_label: Số dư là tín dụng khả dụng
+      treat_balance_as_available_credit_limit_note: 'Nếu ngân hàng của bạn không báo cáo hạn mức, nhập tổng hạn mức của thẻ vào Tín dụng khả dụng: khoản nợ được tính từ nó. Hạn mức tín dụng không thay đổi khoản nợ; nó chỉ đặt bao nhiêu của hạn mức được hiển thị là đã dùng.'
+      treat_balance_as_available_credit_lunchflow_limit_note: 'Nhập tổng hạn mức của thẻ vào Tín dụng khả dụng: khoản nợ được tính từ nó. Hạn mức tín dụng không thay đổi khoản nợ; nó chỉ đặt bao nhiêu của hạn mức được hiển thị là đã dùng.'
+    tabs:
+      overview:
+        above_minimum: Sao kê này là %{balance}, trên mức tối thiểu %{minimum}.
+        unpaid_after_due_date: '%{remaining} của sao kê này vẫn chưa trả và bị tính lãi theo APR này.'
+        earlier_unpaid_after_due_date: '%{remaining} của sao kê trước đến hạn %{date} vẫn chưa trả và bị tính lãi theo APR này.'
+        unpaid_after_payment: '%{remaining} của sao kê này vẫn chưa trả. Lãi được tính trên nó theo APR này nếu nó không được trả đầy đủ trước ngày đến hạn.'
+        annual_percentage_rate: Tỷ lệ phần trăm hàng năm
+        apr: APR
+        balance_carried_label: Số dư mang sang
+        balance_updates: Cập nhật số dư
+        bank_minimum_label: Mức tối thiểu của ngân hàng
+        charges: Khoản chi
+        estimated_interest_label: Lãi ước tính
+        interest_awaiting_sync: Lãi chưa biết cho tới khi số dư của bạn được cập nhật.
+        interest_if_not_paid_by: '%{amount} nếu không trả đầy đủ trước %{date}'
+        interest_not_paid_by: '%{amount}, không trả đầy đủ trước %{date}'
+        interest_if_not_paid: '%{amount} nếu sao kê không được trả đầy đủ'
+        grace_line: Trả %{amount} trước %{date} và các khoản mua kể từ đó không nợ lãi
+        intro_apr_until:
+          one: Cho tới %{date} (1 ngày), rồi %{rate}
+          other: Cho tới %{date} (%{count} ngày), rồi %{rate}
+        minimum_label: Tối thiểu
+        interest_residual: '%{amount}, lãi còn lại từ một sao kê trước không trả đầy đủ'
+        daily_rate_label: Lãi suất hằng ngày
+        closes_on_days:
+          zero: Sao kê đóng %{date} (hôm nay)
+          one: Sao kê đóng %{date} (1 ngày)
+          other: Sao kê đóng %{date} (%{count} ngày)
+        due_overdue_days:
+          one: Đến hạn %{date} (quá hạn 1 ngày)
+          other: Đến hạn %{date} (quá hạn %{count} ngày)
+        due_on_days:
+          zero: Đến hạn %{date} (hôm nay)
+          one: Đến hạn %{date} (1 ngày)
+          other: Đến hạn %{date} (%{count} ngày)
+        credit_limit: Hạn mức tín dụng
+        credit_toward_next: Tín dụng hướng tới sao kê tiếp theo
+        earlier_bill_remaining: '%{amount} từ một sao kê trước đến hạn vào lúc đó'
+        earlier_bill_unknown: Một số tiền không xác định từ một sao kê trước đến hạn vào lúc đó
+        edit_card_details: Sửa chi tiết thẻ
+        next_statement_forecast: Sao kê tiếp theo khoảng %{amount} nếu không có gì thêm được trả hoặc chi, đến hạn %{date}
+        payments_applied: Thanh toán đã áp dụng
+        scheduled_payment: Thanh toán đã lên lịch %{amount} vào %{date}
+        since_last_statement: Từ sao kê cuối
+        statement_balance: Số dư sao kê
+        statement_gap: Không có trong hồ sơ tài khoản của bạn
+        statement_gap_on_records: Có trong hồ sơ của bạn, không có trên sao kê
+        status_paid: Đã trả
+        status_partial: Đã trả một phần
+        multi_currency_unavailable: Sao kê này cộng các bút toán ghi bằng nhiều loại tiền, không thể tổng hợp ở đây mà không có tỷ giá cho mọi loại. Số dư được để trống thay vì đoán.
+        no_cycle_description: Đặt ngày sao kê của bạn đóng và ngày thanh toán đến hạn, và tab này sẽ hiển thị sao kê cuối của bạn là bao nhiêu và cái gì đang tích lũy hướng tới sao kê tiếp theo. Một thẻ đã liên kết thường điền các mục này cho bạn.
+        no_cycle_title: Chưa đặt chu kỳ sao kê
+        unknown: Không rõ
+        utilization: Đang dùng %{percent} của hạn mức
     new:
       title: Nhập thông tin thẻ tín dụng
+    update:
+      sophtron_balance_sign_error: Không áp dụng được ý nghĩa số dư Sophtron.

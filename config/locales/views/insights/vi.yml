@@ -1,0 +1,149 @@
+---
+vi:
+  insights:
+    notification:
+      title: Thông tin tài chính mới
+      body: Mở Sure để xem lại thông tin mới nhất của bạn.
+    index:
+      title: Thông tin chi tiết
+      subtitle: Những gì đang diễn ra trong tài chính của bạn, làm mới hằng đêm.
+      refresh: Kiểm tra thông tin mới
+      empty:
+        title: Chưa có thông tin nào
+        description: Thông tin xuất hiện ở đây khi có đủ hoạt động trong tài khoản của bạn. Chúng tự động làm mới mỗi đêm.
+    refresh:
+      queued: Chúng tôi đang tạo thông tin mới. Quay lại sau một phút.
+      checking: Đang kiểm tra…
+    card:
+      acknowledged: "Đã bỏ qua thông tin"
+      acknowledge: Đã hiểu
+      acknowledge_title: Ẩn mục này cho đến khi số liệu thay đổi
+      new: Mới
+      dig_in: Đào sâu bằng AI
+    dig_in:
+      prompt: |-
+        Giúp tôi đào sâu vào thông tin này.
+
+        Thông tin: %{title}
+        Sure tìm thấy gì: %{body}
+        Kỳ: %{period}
+        Số liệu:
+        %{facts}
+
+        Đằng sau nó là gì, và tôi có nên làm gì không?
+    feed:
+      view_all: Xem mọi thông tin
+      header: Mới nhất
+      header_new: Mới
+      acknowledge_aria: "Đã hiểu: %{title}"
+    types:
+      spending_anomaly: Chi tiêu
+      cash_flow_warning: Dòng tiền
+      net_worth_milestone: Giá trị ròng
+      subscription_audit: Đăng ký
+      savings_rate_change: Tỷ lệ tiết kiệm
+      idle_cash: Tiền nhàn rỗi
+      budget_at_risk: Ngân sách
+      budget_on_track: Ngân sách
+      maintained_goal_depleted: Dự trữ
+      bill_not_covered: Hóa đơn
+      loan_payment_change: Khoản trả vay
+      bank_fees: Phí
+      fixed_commitments_ratio: Cam kết cố định
+    meta:
+      next_n_days:
+        one: Ngày tiếp theo
+        other: "%{count} ngày tới"
+      last_n_days:
+        one: Ngày qua
+        other: "%{count} ngày qua"
+      date_range: "%{from} đến %{to}"
+    figures:
+      vs_previous_three_months: so với ba tháng trước
+      today: hôm nay
+      on_pace: đúng tiến độ
+      of_budget: của ngân sách
+      need_attention: cần chú ý
+      of_income: của thu nhập
+      days_overdue:
+        one: "quá hạn %{count} ngày"
+        other: "quá hạn %{count} ngày"
+      idle_days:
+        one: nhàn rỗi %{count} ngày
+        other: nhàn rỗi %{count} ngày
+      short_on: thiếu vào %{date}
+      fee_charges:
+        one: "%{count} khoản phí"
+        other: "%{count} khoản phí"
+    actions:
+      spending_anomaly: Xem giao dịch %{category}
+      cash_flow_warning: Xem lại giao dịch lặp lại
+      net_worth_milestone: Xem báo cáo giá trị ròng
+      subscription_audit: Xem lại giao dịch lặp lại
+      savings_rate_change: Xem giao dịch của những tháng đó
+      idle_cash: Đến tài khoản
+      budget: Xem ngân sách
+      maintained_goal_depleted: Xem khoản dự trữ
+      bill_not_covered: Đến tài khoản
+      loan_payment_change: Xem khoản vay
+      bank_fees: Xem phí
+      fixed_commitments_ratio: Xem lại giao dịch lặp lại
+    titles:
+      spending_anomaly:
+        above: "Chi tiêu %{category} đang tăng"
+        below: "Chi tiêu %{category} đang giảm"
+      cash_flow_warning:
+        low: Số dư tiền mặt của bạn có thể xuống thấp
+        negative: Số dư tiền mặt của bạn có thể âm
+      net_worth_milestone: "Cột mốc giá trị ròng: %{milestone}"
+      maintained_goal_depleted: "%{goal} đã giảm xuống dưới mức của nó"
+      subscription_audit: "%{name} còn hoạt động không?"
+      savings_rate_change:
+        up: Tỷ lệ tiết kiệm của bạn cải thiện trong ba tháng qua
+        down: Tỷ lệ tiết kiệm của bạn giảm trong ba tháng qua
+      idle_cash: Tiền nhàn rỗi trong %{account}
+      budget_at_risk:
+        one: Một danh mục cần chú ý trong ngân sách của bạn
+        other: "%{count} danh mục cần chú ý trong ngân sách của bạn"
+      budget_on_track: Ngân sách của bạn đúng tiến độ
+      bill_not_covered: "%{account} có thể không bao phủ %{name}"
+      loan_payment_change:
+        up: "Khoản trả %{account} đang tăng"
+        down: "Khoản trả %{account} đang giảm"
+      bank_fees: Phí trên %{account}
+      fixed_commitments_ratio:
+        up: Cam kết cố định đang chiếm nhiều hơn thu nhập của bạn
+        over_half: Cam kết cố định giờ chiếm một nửa thu nhập của bạn trở lên
+    templates:
+      spending_anomaly:
+        above: Bạn đang trên đà chi %{projected_spend} cho %{category} tháng này, nhiều hơn khoảng %{deviation_pct}% so với trung bình tháng gần đây %{baseline_spend} của bạn.
+        below: Bạn đang trên đà chi %{projected_spend} cho %{category} tháng này, ít hơn khoảng %{deviation_pct}% so với trung bình tháng gần đây %{baseline_spend} của bạn.
+      cash_flow_warning:
+        low: Dựa trên các giao dịch lặp lại sắp tới và chi tiêu điển hình của bạn, số dư tiền mặt của bạn có thể giảm xuống %{projected_low} vào khoảng %{projected_low_date}.
+        negative: Dựa trên các giao dịch lặp lại sắp tới và chi tiêu điển hình của bạn, số dư tiền mặt của bạn có thể rơi xuống %{projected_low} vào khoảng %{projected_low_date}.
+      net_worth_milestone: Giá trị ròng của bạn đã vượt %{milestone} và hiện ở mức %{net_worth}.
+      maintained_goal_depleted: "%{goal} nắm %{saved} trong %{target} nó cần giữ. Nó thiếu %{missing}."
+      subscription_audit: "%{name} (%{amount}) chưa xuất hiện kể từ khi dự kiến vào %{expected_on}. Nó có thể đã bị hủy, hoặc khoản phí đã chuyển."
+      savings_rate_change:
+        up: Từ %{from_month} đến %{to_month} tỷ lệ tiết kiệm của bạn so với thu nhập tháng điển hình là %{current_rate}%, tăng %{change_pp} điểm phần trăm so với %{previous_rate}% trong ba tháng trước đó.
+        down: Từ %{from_month} đến %{to_month} tỷ lệ tiết kiệm của bạn so với thu nhập tháng điển hình là %{current_rate}%, giảm %{change_pp} điểm phần trăm so với %{previous_rate}% trong ba tháng trước đó.
+        down_negative: "Từ %{from_month} đến %{to_month} bạn chi nhiều hơn thu: tỷ lệ tiết kiệm của bạn giảm xuống %{current_rate}%, từ %{previous_rate}% trong ba tháng trước đó."
+      idle_cash: "%{account} nắm %{balance} mà không có hoạt động trong %{idle_days} ngày qua."
+      budget_at_risk:
+        over: "%{categories} đã vượt ngân sách tháng này. Bạn đã dùng %{budget_spent_pct}% tổng ngân sách tới nay."
+        near: "%{categories} gần đạt giới hạn tháng này. Bạn đã dùng %{budget_spent_pct}% tổng ngân sách tới nay."
+      budget_on_track: Bạn đã chi %{spent} trong ngân sách %{budgeted} (%{budget_spent_pct}%) và mọi thứ đều trong giới hạn.
+      bill_not_covered: "%{name} trị giá %{amount} đến hạn vào %{due_on} từ %{account}. Tính các hóa đơn và thu nhập khác được lên lịch trên tài khoản đó cho đến lúc đó, nó sẽ thiếu khoảng %{shortfall}."
+      loan_payment_change:
+        up: "Khoản trả %{account} của bạn thay đổi từ %{previous_payment} sang %{new_payment} vào %{effective_on}, nhiều hơn %{change_pct}%, theo lịch của khoản vay và lãi suất đã ghi của nó."
+        down: "Khoản trả %{account} của bạn thay đổi từ %{previous_payment} sang %{new_payment} vào %{effective_on}, ít hơn %{change_pct}%, theo lịch của khoản vay và lãi suất đã ghi của nó."
+      bank_fees:
+        recurring: "%{account} có %{amount} phí trong %{days} ngày qua."
+        new: "%{account} có %{amount} phí trong %{days} ngày qua, sau khi không có phí nào trong %{days} ngày trước đó."
+      fixed_commitments_ratio: "Cam kết lặp lại %{commitments} một tháng chiếm %{current_ratio}% thu nhập tháng điển hình %{income} của bạn, tăng từ %{previous_ratio}% sáu tháng trước. %{explanation}"
+    fixed_commitments_ratio:
+      contributors: "Thay đổi chính: %{list}."
+      contributor:
+        new: "%{name} (mới, %{amount} một tháng)"
+        raised: "%{name} (thêm %{amount} một tháng)"
+      income_fell: Thu nhập tháng điển hình của bạn giảm từ %{previous_income} xuống %{current_income}.

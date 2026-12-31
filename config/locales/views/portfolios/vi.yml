@@ -1,0 +1,327 @@
+---
+vi:
+  portfolios:
+    account_filter:
+      all: Tất cả tài khoản
+      aria_label: 'Tài khoản được hiển thị: %{account}'
+    allocation:
+      asset_classes:
+        alternative_investment: Đầu tư thay thế
+        commodity: Hàng hóa
+        equity: Cổ phiếu
+        fixed_income: Thu nhập cố định
+        liquidity: Thanh khoản
+        real_estate: Bất động sản
+    comparison:
+      explainer: Các tài khoản lớn nhất của bạn so với toàn bộ danh mục. Mỗi đường bắt đầu ở 100 vào ngày đầu tiên nó nắm giữ bất cứ thứ gì, với tác động của tiền bạn bỏ vào hoặc rút ra đã loại bỏ, nên nó cho thấy một tài khoản hoạt động tốt thế nào, không phải nó lớn thế nào.
+      explainer_value_return: Các tài khoản lớn nhất của bạn so với toàn bộ danh mục. Mỗi đường bắt đầu ở 100 vào ngày đầu tiên nó nắm giữ bất cứ thứ gì, nên nó cho thấy một tài khoản thay đổi bao nhiêu, không phải nó lớn thế nào. Một số tài khoản không có hồ sơ tiền bỏ vào hoặc rút ra khỏi chúng, nên tiền đó làm dịch chuyển đường của chúng.
+      whole_portfolio: Toàn bộ danh mục
+    drivers:
+      columns:
+        amount: Số tiền
+        component: Thành phần
+      composition: Tài khoản đã thêm hoặc đã xóa
+      external_net: Khoản góp và rút tiền
+      fees: Phí
+      flows_unknown: Một số tài khoản không có hồ sơ tiền bỏ vào hoặc rút ra khỏi chúng, nên tiền đó được tính dưới Định giá lại.
+      fx_effect: Biến động tiền tệ
+      income: Cổ tức và lãi
+      incomplete_title: Một số số tiền này có thể chưa đầy đủ
+      market: Biến động thị trường
+      rate_missing: Một tỷ giá hối đoái bị thiếu trong một phần của kỳ này, nên số tiền bằng loại tiền đó có thể bị bỏ ra hoặc tính mà không quy đổi.
+      revaluations: Định giá lại
+      unexplained: Không giải thích được
+      unreconciled_body: Các thành phần ở trên không cộng lại thành thay đổi giá trị. Khoảng chênh được đo lường thay vì giả định, nên nó chỉ vào dữ liệu trang này không thể giải thích.
+      unreconciled_title: Các số này không đối chiếu được
+      unvalued_journal_days:
+        one: Một ngày bị ảnh hưởng bởi các đơn vị chuyển mà không có giá hoặc tỷ giá hối đoái để định giá chúng. Giá trị của chúng được tính là biến động thị trường.
+        other: '%{count} ngày bị ảnh hưởng bởi các đơn vị chuyển mà không có giá hoặc tỷ giá hối đoái để định giá chúng. Giá trị của chúng được tính là biến động thị trường.'
+      value_close: Giá trị đóng
+      value_open: Giá trị mở
+    edit_allocation_targets:
+      band: Dải dung sai (điểm phần trăm)
+      cancel: Hủy
+      preset: Bắt đầu từ một mẫu có sẵn
+      preset_placeholder: Chọn một mẫu có sẵn
+      presets:
+        balanced: Cân bằng (60% cổ phiếu, 40% thu nhập cố định)
+        growth: Tăng trưởng (80% cổ phiếu, 20% thu nhập cố định)
+      save: Lưu mục tiêu
+      subtitle: Cho mỗi loại tài sản tỷ trọng của nó trong toàn bộ danh mục của bạn. Các tỷ trọng phải cộng lại thành 100. Để trống một loại nếu bạn không muốn nắm giữ nó.
+      title: Mục tiêu phân bổ
+      weight: '%{asset_class} (%)'
+    edit_x_ray_settings:
+      cancel: Hủy
+      goal: Mục tiêu quỹ khẩn cấp
+      goal_automatic: Chọn tự động
+      invalid: Mọi giới hạn phải là số từ 0 đến 100, và mức tối thiểu không thể trên mức tối đa của nó.
+      limits:
+        account_concentration:
+          max_share: Giới hạn (%)
+        asset_class_range:
+          equity_max: Cổ phiếu, tối đa (%)
+          equity_min: Cổ phiếu, tối thiểu (%)
+          fixed_income_max: Thu nhập cố định, tối đa (%)
+          fixed_income_min: Thu nhập cố định, tối thiểu (%)
+        currency_concentration:
+          max_other_share: Bất kỳ loại tiền nào khác, tối đa (%)
+          min_family_share: Loại tiền chính, tối thiểu (%)
+        liquidity:
+          min_share: Tối thiểu (%)
+      no_goals: Bạn chưa có mục tiêu dự phòng nào để kiểm tra.
+      save: Lưu kiểm tra
+      subtitle: Tắt một kiểm tra, hoặc thay đổi giới hạn của nó. Giới hạn là phần của toàn bộ danh mục của bạn.
+      title: Kiểm tra X-quang
+    empty_state:
+      add_account: Thêm tài khoản đầu tư
+      description: Tài khoản môi giới, hưu trí và tiền mã hóa bạn đưa vào tài chính và báo cáo của mình được liệt kê ở đây kèm số dư.
+      title: Không có tài khoản đầu tư nào để hiển thị
+    holdings:
+      columns:
+        account: Tài khoản
+        accounts: Tài khoản
+        avg_cost: Chi phí TB
+        cost_basis_per_share: Giá vốn mỗi cổ phiếu
+        day_change: Ngày
+        qty: SL
+        security: Chứng khoán
+        unrealized: P&L chưa thực hiện
+        value: Giá trị
+        weight: Tỷ trọng
+      day_change_partial: "%{covered} trong %{total} vị thế"
+      label: Khoản nắm giữ
+      missing_cost_basis: Không có giá vốn
+      missing_cost_basis_hint: Ít nhất một vị thế không có giá vốn đã biết. Chi phí trung bình và lợi nhuận chỉ bao phủ các vị thế có giá vốn.
+      no_cost_basis: không có giá vốn
+      open_position: Mở
+      position_missing_cost_basis_hint: Vị thế này không có giá vốn đã biết, nên nó không có chi phí trung bình và bị loại khỏi lợi nhuận của dòng.
+      positions_caption: Các vị thế trong %{ticker} theo tài khoản
+      toggle_positions: Hiện các vị thế trong %{ticker}
+    income:
+      card_note_html: Thẻ Thu nhập trong tổng quan hiển thị %{amount}. Nó bỏ ra các mục bạn đã loại trừ và tài khoản bạn đã đóng, tính các tài khoản tiền mặt đằng sau nhà môi giới của bạn, và có thể dùng tỷ giá hối đoái của một ngày khác.
+      cash_received: Nhận dưới dạng tiền mặt
+      chart_label: Cổ tức và lãi
+      expected:
+        around: Khoảng %{date}
+        basis:
+          annual: Từ %{payments} khoản thanh toán hằng năm
+          half_yearly: Từ %{payments} khoản thanh toán nửa năm
+          monthly: Từ %{payments} khoản thanh toán hằng tháng
+          quarterly: Từ %{payments} khoản thanh toán hằng quý
+        columns:
+          expected: Khoản thanh toán tiếp theo
+          last_payment: Lần trả gần nhất
+        explainer: Tính từ các ngày khoản nắm giữ của bạn đã trả. Chưa ai công bố các khoản thanh toán này, và số tiền có thể khác.
+        inferred: Suy ra
+        late: Khoảng %{date}, chưa ghi lại
+        title: Khoản thanh toán kỳ vọng
+      fee_ratio: '%{ratio} của giá trị trung bình'
+      fee_ratio_hint: Phí tính trong kỳ dưới dạng phần của giá trị trung bình trong kỳ. Không quy năm.
+      fees: Phí trong kỳ này
+      no_income: Không cổ tức hoặc lãi nào được trả trong kỳ này.
+      payers:
+        one: Từ %{count} chứng khoán
+        other: Từ %{count} chứng khoán
+      payments:
+        columns:
+          amount: Số tiền
+          date: Trả vào
+        label: Khoản thanh toán từ %{security}
+        reinvested: '%{amount} trong %{total} đã được tái đầu tư.'
+        two_years: 'Đã ghi: %{current} trong 12 tháng qua, %{previous} trong 12 tháng trước đó.'
+      period_total: Cổ tức và lãi trong kỳ này
+      rate_missing_body: Một tỷ giá hối đoái sang %{currency} bị thiếu vào một số ngày, nên thu nhập và phí bằng loại tiền đó bị bỏ ra khỏi các số bên dưới. Chúng có thể quá thấp.
+      rate_missing_title: Một số thu nhập có thể bị thiếu
+      reinvested: Đã tái đầu tư
+      reversals: Đảo ngược
+      securities:
+        cash: Tiền mặt
+        columns:
+          income: Thu nhập
+          security: Chứng khoán
+          yield_on_cost: Lợi suất trên chi phí
+        label: Thu nhập theo chứng khoán
+        toggle_payments: Hiện hoặc ẩn khoản thanh toán từ %{security}
+        total: Tổng cộng
+        unattributed: Không gắn với chứng khoán nào
+        unattributed_hint: Thu nhập ghi lại mà không có chứng khoán.
+        yield_unavailable: Hiển thị cho chứng khoán bạn vẫn nắm giữ, khi chi phí của mọi vị thế trong nó đã biết, không tỷ giá hối đoái nào bị thiếu, và mọi cổ tức trả vào tài khoản của nó trong 12 tháng qua nêu tên một chứng khoán.
+      trailing_total: 12 tháng qua
+    index_chart:
+      explainer: Đặt lại gốc 100 ở đầu kỳ, với tác động của tiền bạn bỏ vào hoặc rút ra đã loại bỏ. Mức 121 nghĩa là lợi nhuận 21%.
+      explainer_value_return: Đặt lại gốc 100 ở đầu kỳ. Một số tài khoản không có hồ sơ tiền bỏ vào hoặc rút ra khỏi chúng, nên tiền đó không bị loại bỏ và làm dịch chuyển đường này. Mức 121 nghĩa là giá trị tăng 21%.
+    kpi_row:
+      as_of: Tính đến %{date}
+      day_change: Thay đổi trong ngày
+      day_change_partial: '%{covered} trong %{total} vị thế'
+      income: Thu nhập
+      income_hint: Cổ tức và lãi
+      net_contributions: Khoản góp ròng
+      no_data: Không đủ dữ liệu
+      period_return: Lợi nhuận kỳ
+      unconvertible_accounts:
+        one: loại trừ 1 tài khoản không có tỷ giá hối đoái
+        other: loại trừ %{count} tài khoản không có tỷ giá hối đoái
+      unpriced_journal_accounts:
+        one: loại trừ 1 tài khoản có khoản chuyển ra chưa định giá
+        other: loại trừ %{count} tài khoản có khoản chuyển ra chưa định giá
+      unrealized_missing_cost_basis:
+        one: loại trừ 1 vị thế không có giá vốn
+        other: loại trừ %{count} vị thế không có giá vốn
+      unrealized_unconvertible:
+        one: loại trừ 1 vị thế không có tỷ giá hối đoái
+        other: loại trừ %{count} vị thế không có tỷ giá hối đoái
+      unrealized_pnl: P&L chưa thực hiện
+      value: Giá trị
+    month_bars:
+      quarter: Q%{quarter} %{year}
+    performance:
+      annualized_hint: Ngoại suy thành một năm đầy đủ, trên ngày lịch; không hiển thị cho kỳ dưới một năm.
+      annualized_mwr: Quy năm theo trọng số tiền
+      annualized_twr: Quy năm theo trọng số thời gian
+      annualized_value_return: Lợi nhuận giá trị quy năm
+      incomplete_title: Một số số không thể tính
+      max_drawdown: Sụt giảm tối đa
+      max_drawdown_hint: Mức giảm từ đỉnh xuống đáy lớn nhất trong kỳ.
+      mwr: Lợi nhuận theo trọng số tiền (kỳ)
+      mwr_ambiguous_hint: Tiền bỏ vào và rút ra đổi hướng hơn một lần, nên hơn một tỷ lệ có thể khớp các dòng này. Đây là một trong số chúng.
+      mwr_hint: Theo trọng số tiền, trong kỳ. Nó phản ánh khi tiền được đầu tư, nên tiền đến giữa chừng được biểu thị trên toàn bộ kỳ — đó là lý do điều này có thể khác số kỳ nắm giữ của nhà môi giới.
+      rate_missing: Một tỷ giá hối đoái bị thiếu trong một phần của kỳ này, nên các số bị ảnh hưởng bị giữ lại thay vì quy đổi ngang giá.
+      risk_adjusted_flows_unknown: Không hiển thị khi một tài khoản không có hồ sơ tiền bỏ vào hoặc rút ra khỏi nó. Lợi nhuận của nó bao gồm tiền đó, nên chúng không đo lợi nhuận theo rủi ro.
+      risk_free_rate_link: Đặt lãi suất phi rủi ro
+      risk_free_rate_prompt: Tỷ lệ Sharpe và Sortino so sánh lợi nhuận của bạn với những gì bạn có thể kiếm được mà không có rủi ro. Đặt lãi suất phi rủi ro để xem chúng.
+      risk_free_rate_prompt_member: Tỷ lệ Sharpe và Sortino so sánh lợi nhuận của bạn với những gì bạn có thể kiếm được mà không có rủi ro. Chúng xuất hiện khi quản trị viên đặt lãi suất phi rủi ro.
+      sharpe: Tỷ lệ Sharpe
+      sharpe_hint: Lợi nhuận trên lãi suất phi rủi ro trên mỗi đơn vị biến động. Ngày không nắm giữ gì bị bỏ ra. Quy năm từ 365 ngày nắm giữ; trên số ngày nắm giữ dưới mức đó.
+      sortino: Tỷ lệ Sortino
+      sortino_hint: Như Sharpe, nhưng chỉ đo đối với các mức giảm dưới lãi suất phi rủi ro. Ngày không nắm giữ gì bị bỏ ra. Quy năm từ 365 ngày nắm giữ; trên số ngày nắm giữ dưới mức đó.
+      suppressed_days:
+        one: Một ngày được tính là lợi nhuận bằng không vì nó không thể đo lường.
+        other: '%{count} ngày được tính là lợi nhuận bằng không vì chúng không thể đo lường.'
+      suppressed_days_ratios: Sharpe và Sortino bỏ ra bất kỳ ngày nào trong số này mà không nắm giữ gì.
+      twr: Lợi nhuận theo trọng số thời gian
+      twr_hint: Những gì các khoản đầu tư đã làm, với tác động của khoản góp của bạn đã loại bỏ. Hằng ngày, trừ phí, với mỗi khoản góp tính từ đầu ngày của nó.
+      value_return: Lợi nhuận giá trị
+      value_return_hint: Thay đổi giá trị, trừ phí. Một số tài khoản không có hồ sơ tiền bỏ vào hoặc rút ra khỏi chúng, nên tiền đó không bị loại bỏ và tính là lợi nhuận.
+      volatility: Biến động
+      volatility_hint: Độ lệch chuẩn quy năm của lợi nhuận hằng ngày, trên ngày lịch thay vì ngày giao dịch.
+    realized_gains:
+      excluded:
+        gain_unknown:
+          one: 1 lần bán không có giá vốn đã biết, hoặc không có tỷ giá hối đoái giữa các loại tiền của chính nó, và bị bỏ ra.
+          other: '%{count} lần bán không có giá vốn đã biết, hoặc không có tỷ giá hối đoái giữa các loại tiền của chính chúng, và bị bỏ ra.'
+        missing_exchange_rate:
+          one: 1 lần bán không có tỷ giá hối đoái cho ngày giao dịch của nó và bị bỏ ra.
+          other: '%{count} lần bán không có tỷ giá hối đoái cho ngày giao dịch của chúng và bị bỏ ra.'
+      excluded_title: Một số lần bán không được tính
+      gains: Lãi
+      losses: Lỗ
+      no_sales: Không có gì được bán trong kỳ này.
+      summary:
+        one: Từ 1 lần bán trong kỳ này
+        other: Từ %{count} lần bán trong kỳ này
+    rebalance_plan:
+      actions:
+        buy: Mua
+        deploy: Dùng tiền mặt
+        keep: Giữ dưới dạng tiền mặt
+        sell: Bán
+      cash: Tiền mặt mới để đầu tư
+      columns:
+        action: Hành động
+        amount: Số tiền
+      copied: Đã sao chép
+      copy: Sao chép dưới dạng văn bản
+      explainer: Số tiền theo loại tài sản đưa toàn bộ danh mục của bạn về phía mục tiêu của nó. Khoản nắm giữ không được phân loại được để yên, và thuế cùng phí không được tính.
+      no_cash: Không có tiền mặt để đầu tư. Nhập số tiền mặt mới để xem nó nên đi đâu.
+      on_target: Danh mục của bạn đã ở mục tiêu của nó, nên không có gì để mua hoặc bán.
+      strategies:
+        cash_flow: Chỉ mua
+        hybrid: Mua và bán
+      strategy: Cách đạt mục tiêu
+      title: Kế hoạch tái cân bằng
+      update: Cập nhật kế hoạch
+    sections:
+      accounts: Tài khoản
+      comparison: So sánh tài khoản
+      drivers: Điều gì đã làm giá trị dịch chuyển
+      holdings: Khoản nắm giữ
+      income: Thu nhập
+      index_chart: Chỉ số lợi nhuận
+      kpis: Tổng quan
+      performance: Hiệu suất
+      realized_gains: P&L đã thực hiện
+      targets: Mục tiêu phân bổ
+      value_chart: Giá trị danh mục
+      x_ray: X-quang
+    show:
+      section_aria: "Phần %{title}. Nhấn Enter hoặc Space để nắm và sắp xếp lại, rồi dùng phím mũi tên để di chuyển."
+      sections_aria: Các phần danh mục
+      subtitle: Những gì bạn nắm trên các tài khoản đầu tư, và mỗi tài khoản đáng giá bao nhiêu.
+      title: Danh mục
+    targets:
+      columns:
+        actual: Thực tế
+        asset_class: Loại tài sản
+        gap: Khoảng chênh
+        target: Mục tiêu
+      edit: Sửa mục tiêu
+      explainer: Một loại nằm trong dải khi nó trong vòng %{band} điểm của mục tiêu của nó.
+      missing_rates_body: Không có tỷ giá hối đoái từ %{currencies} sang %{currency}. Không có nó, một số khoản nắm giữ sẽ bị bỏ ra, nên không có gì được so sánh với mục tiêu của bạn.
+      missing_rates_title: Khoản nắm giữ của bạn chưa thể so sánh
+      nothing_classified: Không có gì bạn nắm giữ có loại tài sản đã biết, nên không có gì để so sánh với mục tiêu của bạn.
+      plan: Lập kế hoạch tái cân bằng
+      points: '%{points} điểm'
+      prompt: Chọn cách danh mục của bạn nên chia giữa các loại tài sản, và xem ở đây nó đã dịch chuyển xa khỏi điều đó bao nhiêu.
+      set: Đặt mục tiêu
+      statuses:
+        in_band: Trong dải
+        overweight: Thừa tỷ trọng
+        underweight: Thiếu tỷ trọng
+      target: Mục tiêu %{weight}
+      unclassified_html: '%{figures} chưa phân loại, không tính'
+      whole_portfolio: Phần này bao phủ toàn bộ danh mục của bạn, không chỉ tài khoản bạn đã chọn.
+    update_allocation_targets:
+      success: Đã lưu mục tiêu phân bổ.
+    update_x_ray_settings:
+      success: Đã lưu kiểm tra X-quang.
+    value_chart:
+      as_of: Tính đến %{date}
+      no_data: Không đủ dữ liệu để vẽ biểu đồ kỳ này.
+    x_ray:
+      all_off: Mọi kiểm tra đều tắt.
+      columns:
+        check: Kiểm tra
+        result: Kết quả
+      edit: Thay đổi kiểm tra
+      explainer: Kiểm tra đơn giản về cách toàn bộ danh mục của bạn được dàn trải. Chúng so sánh nó với các giới hạn phổ biến và không phải lời khuyên.
+      just_over: hơi trên %{share}
+      just_under: hơi dưới %{share}
+      missing:
+        asset_classes: Một số khoản nắm giữ của bạn không có loại tài sản, nên phần này có thể sai.
+        holdings: Bạn chưa nắm giữ khoản đầu tư nào.
+        rates: Không có tỷ giá hối đoái từ %{currencies} sang %{currency}, nên một số tiền của bạn sẽ bị bỏ ra.
+      rules:
+        account_concentration:
+          measured_html: Tài khoản lớn nhất của bạn, %{subject}, nắm %{share} khoản đầu tư của bạn. Giới hạn là %{limit}.
+          name: Tài khoản lớn nhất
+        asset_class_range:
+          measured_html: '%{subject} là %{share} khoản đầu tư của bạn. Phạm vi là %{limit} đến %{maximum}.'
+          name: Hỗn hợp loại tài sản
+        currency_concentration:
+          measured_html: '%{subject}, loại tiền chính của bạn, là %{share} khoản đầu tư của bạn. Mức tối thiểu là %{limit}.'
+          name: Loại tiền
+          other_currency_html: '%{subject} là %{share} khoản đầu tư của bạn. Giới hạn cho một loại tiền nước ngoài là %{limit}.'
+        emergency_fund:
+          fail: Mục tiêu %{goal} của bạn dưới mục tiêu của nó.
+          name: Quỹ khẩn cấp
+          no_data: Không mục tiêu nào có thể đọc như quỹ khẩn cấp của bạn. Bạn có thể chọn mục tiêu dưới “Thay đổi kiểm tra”.
+          no_rate: Mục tiêu %{goal} của bạn nắm tiền bằng loại tiền không có tỷ giá hối đoái, nên nó không thể so sánh với mục tiêu của nó.
+          pass: Mục tiêu %{goal} của bạn đã đủ vốn hoàn toàn.
+        liquidity:
+          measured_html: Tiền mặt là %{share} khoản đầu tư của bạn. Mức tối thiểu là %{limit}.
+          name: Tiền mặt
+      verdicts:
+        fail: Không đạt
+        no_data: Không đủ dữ liệu
+        pass: Đạt

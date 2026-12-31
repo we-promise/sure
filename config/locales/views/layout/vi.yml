@@ -2,13 +2,23 @@
 vi:
   layouts:
     application:
+      insights: Thông tin chi tiết
       privacy_mode: Bật/tắt chế độ riêng tư
+      resize_left_sidebar: Đổi kích thước thanh bên tài khoản
+      resize_right_sidebar: Đổi kích thước thanh bên trợ lý
       skip_to_main: Chuyển đến nội dung chính
+      release_highlight:
+        title: Có gì mới
+        done: Đã hiểu
       nav:
         assistant: Trợ lý
+        bills: Hóa đơn
         budgets: Ngân sách
         home: Trang chủ
+        plan: Kế hoạch
+        portfolio: Danh mục đầu tư
         reports: Báo cáo
+        goals: Mục tiêu
         transactions: Giao dịch
     auth:
       existing_account: Đã có tài khoản?
@@ -23,6 +33,11 @@ vi:
         are_you_sure: Bạn có chắc không?
         cannot_be_undone: Hành động này không thể hoàn tác.
         confirm: Xác nhận
+      notification_tray:
+        download_complete: Tải xuống hoàn tất
+        download_failed: Tải xuống thất bại. Vui lòng thử lại.
+        download_location: File nằm trong thư mục Downloads của bạn.
+        order_save_failed: "Không xác nhận được thứ tự mới đã được lưu. Kiểm tra kết nối của bạn và tải lại trang để xem thứ tự đã lưu."
     trial:
       open_demo: Mở bản demo
       data_deleted_in_days: Dữ liệu sẽ bị xóa sau %{days} ngày

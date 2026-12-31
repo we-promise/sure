@@ -1,11 +1,60 @@
 ---
 vi:
   plaid_items:
+    auto_link_opener:
+      create_failed: Chúng tôi không xác nhận được kết nối này đã được thêm. Tải lại trang để kiểm tra trước khi thử lại.
     create:
+      already_connected: Bạn đã có kết nối cho tổ chức này, nên cái này không được thêm.
+      exchange_failed: Chúng tôi không thêm được kết nối này. Thử lại, và nếu vấn đề tiếp tục, kiểm tra nhật ký máy chủ.
       success: Tài khoản đã được liên kết thành công. Vui lòng chờ các tài khoản đồng bộ.
+      token_expired: Kết nối này hết hạn trước khi được thêm. Kết nối tổ chức lại.
     destroy:
       success: Các tài khoản đã được lên lịch xóa.
+    duplicate_warning:
+      close: Đóng
+      confirm: Xác nhận kết nối này
+      connected_by: Kết nối bởi %{name}
+      eu_no_add_accounts: Plaid không hỗ trợ thêm tài khoản vào kết nối EU hiện có. Để đổi tài khoản nào được kết nối, xóa cái này và thêm lại.
+      linked_on: Đã liên kết %{date}
+      manage_connection: Đi tới tài khoản
+      mask: "****%{mask}"
+      no_accounts: Chưa có tài khoản nào đồng bộ từ kết nối này.
+      overlap:
+        all_connected:
+          one: Tài khoản bạn thử thêm đã được kết nối, nên thêm nó lại chỉ tạo trùng lặp.
+          other: Tất cả %{count} tài khoản bạn thử thêm đã được kết nối, nên thêm chúng lại chỉ tạo trùng lặp.
+        different_login: Để kết nối đăng nhập %{institution} khác, chọn Tài khoản mới lại, và đăng nhập bằng đăng nhập đó qua Plaid.
+        more_accounts: Để thêm tài khoản vào kết nối này, đóng cái này và chọn Thêm tài khoản trên kết nối %{institution}.
+        others_connected:
+          one: Sure đã có tài khoản này qua kết nối của %{name}, nên thêm của bạn chỉ tạo trùng lặp.
+          other: Sure đã có các tài khoản này qua kết nối của %{name}, nên thêm của bạn chỉ tạo trùng lặp.
+        others_connected_several:
+          one: Sure đã có tài khoản này qua kết nối của các thành viên khác, nên thêm của bạn chỉ tạo trùng lặp.
+          other: Sure đã có các tài khoản này qua kết nối của các thành viên khác, nên thêm của bạn chỉ tạo trùng lặp.
+        none_connected: Không tài khoản nào bạn thử thêm đã được kết nối, nên đây có khả năng là đăng nhập khác. Thêm nó chỉ tính là một kết nối Plaid nữa.
+        some_connected:
+          connected:
+            one: Cái còn lại đã được kết nối, nên thêm kết nối này sẽ trùng lặp nó và tính là một kết nối Plaid nữa.
+            other: "%{count} cái còn lại đã được kết nối, nên thêm kết nối này sẽ trùng lặp chúng và tính là một kết nối Plaid nữa."
+          unconnected:
+            one: "Một tài khoản bạn thử thêm chưa được kết nối:"
+            other: "%{count} tài khoản bạn thử thêm chưa được kết nối:"
+        unknown:
+          one: Các tài khoản này không kiểm tra được với kết nối hiện có của bạn. Nếu chúng là cùng tài khoản, thêm kết nối này sẽ trùng lặp chúng và tính là một kết nối Plaid nữa.
+          other: Các tài khoản này không kiểm tra được với các kết nối hiện có của bạn. Nếu chúng là cùng tài khoản, thêm kết nối này sẽ trùng lặp chúng và tính là một kết nối Plaid nữa.
+      title:
+        one: Bạn đã có kết nối cho tổ chức này
+        other: Bạn đã có %{count} kết nối cho tổ chức này
+      title_all_connected: Bạn đã tạo kết nối này
+      title_others_connected:
+        one: Tài khoản này đã được kết nối
+        other: Các tài khoản này đã được kết nối
+      update_existing: Cập nhật kết nối hiện có
+    errors:
+      link_token_generic: Chúng tôi không mở được Plaid lúc này. Vui lòng thử lại, và nếu vấn đề vẫn còn kiểm tra nhật ký máy chủ để biết chi tiết.
+      link_token_with_message: "Plaid không mở được kết nối: %{message}"
     plaid_item:
+      add_accounts: Thêm tài khoản
       add_new: Thêm kết nối mới
       confirm_accept: Xóa tổ chức tài chính
       confirm_body: Thao tác này sẽ xóa vĩnh viễn tất cả tài khoản trong nhóm này và tất cả dữ liệu liên quan.
@@ -17,6 +66,7 @@ vi:
       error: Đã xảy ra lỗi khi đồng bộ dữ liệu
       no_accounts_description: Chúng tôi không thể tải bất kỳ tài khoản nào từ tổ chức tài chính này.
       no_accounts_title: Không tìm thấy tài khoản
+      provider_name: Plaid
       requires_update: Kết nối lại
       status: Đồng bộ lần cuối %{timestamp} trước
       status_never: Cần đồng bộ dữ liệu

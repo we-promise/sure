@@ -4,6 +4,7 @@ vi:
     create:
       invalid_credentials: Email hoặc mật khẩu không đúng.
       local_login_disabled: Đăng nhập bằng mật khẩu nội bộ đã bị tắt. Vui lòng sử dụng đăng nhập một lần (SSO).
+      account_deactivated: Tài khoản này đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.
     destroy:
       logout_successful: Bạn đã đăng xuất thành công.
     post_logout:
@@ -11,6 +12,7 @@ vi:
     openid_connect:
       account_linked: "Tài khoản đã được liên kết thành công với %{provider}"
       failed: Không thể xác thực qua OpenID Connect.
+      legacy_issuer_relink_required: Kết nối OIDC cũ này cần xác minh lại. Nhập mật khẩu Sure của bạn để kết nối lại nó; nếu bạn không có mật khẩu cục bộ, liên hệ quản trị viên.
     failure:
       failed: Không thể xác thực.
       sso_provider_unavailable: "Nhà cung cấp SSO hiện không khả dụng. Vui lòng thử lại sau hoặc liên hệ quản trị viên."
@@ -30,6 +32,8 @@ vi:
       oidc: Đăng nhập với OpenID Connect
       google_auth_connect: Đăng nhập với Google
       local_login_admin_only: Đăng nhập nội bộ chỉ dành cho quản trị viên.
+      passkey_button: Đăng nhập bằng passkey
+      passkey_unsupported: Trình duyệt này không hỗ trợ passkeys.
       no_auth_methods_enabled: Hiện chưa có phương thức xác thực nào được bật. Vui lòng liên hệ quản trị viên.
       demo_banner_title: "Chế độ Demo đang hoạt động"
       demo_banner_message: "Đây là môi trường minh họa. Thông tin đăng nhập đã được điền sẵn để tiện sử dụng. Vui lòng không nhập thông tin thật hoặc nhạy cảm."

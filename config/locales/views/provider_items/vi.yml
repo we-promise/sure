@@ -1,0 +1,12 @@
+---
+vi:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: Không thể hủy liên kết %{count} tài khoản. Vui lòng thử lại.
+        other: Không thể hủy liên kết %{count} tài khoản. Vui lòng thử lại.
+    provider_errors:
+      access_forbidden: Thông tin xác thực đã lưu không thể đọc các tài khoản này. Kiểm tra quyền của chúng và gói của bạn với nhà cung cấp.
+      rate_limited: Nhà cung cấp đang giới hạn yêu cầu. Chờ vài phút, rồi thử lại.
+      unauthorized: Nhà cung cấp đã từ chối thông tin xác thực đã lưu. Cập nhật chúng trong Cài đặt nhà cung cấp.
+      unavailable: Không thể tải tài khoản từ nhà cung cấp. Vui lòng thử lại sau.

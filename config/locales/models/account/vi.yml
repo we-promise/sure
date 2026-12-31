@@ -7,6 +7,9 @@ vi:
     balance_desc:
       label: Số dư (Cao đến Thấp)
       label_short: Số dư ↓
+    manual:
+      label: Thủ công (kéo để sắp xếp lại)
+      label_short: Thủ công
     name_asc:
       label: Tên (A-Z)
       label_short: Tên ↑
@@ -20,8 +23,24 @@ vi:
         currency: Tiền tệ
         family: "%{moniker}"
         family_id: "%{moniker}"
+        logo: Logo
         name: Tên
         subtype: Loại phụ
+      depository:
+        subtype: Loại tài khoản
+      investment:
+        subtype: Loại đầu tư
+      loan:
+        subtype: Loại khoản vay
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: phải là hình PNG, JPEG, GIF, WebP hoặc ICO
+              too_large: phải nhỏ hơn %{max_size} MB
+            base:
+              cost_tag_other_family: Nhãn chi phí phải là một trong các nhãn của chính bạn
     models:
       account: Tài khoản
       account/credit: Thẻ tín dụng

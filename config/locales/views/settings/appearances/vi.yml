@@ -15,11 +15,21 @@ vi:
         disable_modal_click_outside_description: Ngăn hộp thoại đóng khi nhấp bên ngoài. Hữu ích để tránh vô tình mất các thay đổi chưa lưu.
         transactions_title: Giao dịch
         transactions_subtitle: Tùy chỉnh cách hiển thị giao dịch
+        compact_title: Bảng gọn
+        compact_description: Dùng bố cục dòng dày hơn để nhiều giao dịch hiển thị cùng lúc. Áp dụng cho trang giao dịch và nguồn cấp hoạt động tài khoản. Yêu cầu tính năng xem trước.
+        group_by_date_title: Nhóm theo ngày
+        group_by_date_description: Trong bảng gọn, nhóm giao dịch theo ngày với tiêu đề ngày. Khi tắt, giao dịch xuất hiện trong danh sách phẳng trên cả hai trang.
+        show_notes_title: Hiển thị ghi chú
+        show_notes_description: 'Cũng hiển thị ghi chú của mỗi giao dịch trong danh sách giao dịch: dưới dạng dòng thêm trong danh sách tiêu chuẩn, dưới dạng cột trong bảng gọn. Khi tắt, ghi chú chỉ xuất hiện trong chi tiết giao dịch.'
+        per_page_title: Giao dịch mỗi trang
+        per_page_description: Số giao dịch mặc định hiển thị mỗi trang trên cả hai trang. Bạn vẫn có thể thay đổi điều này trên một trong hai trang.
         dashboard_title: Bảng điều khiển
         dashboard_subtitle: Tùy chỉnh cách hiển thị bảng điều khiển
         dashboard_two_column_title: Bố cục hai cột
         dashboard_two_column_description: Hiển thị các widget bảng điều khiển thành hai cột trên màn hình lớn. Khi tắt, các widget xếp chồng thành một cột.
+        dashboard_account_groups_title: Bắt đầu mở rộng theo mặc định
+        dashboard_account_groups_description: Các mục tài khoản này sẽ bắt đầu mở rộng trên bảng điều khiển và trong thanh bên tài khoản. Bạn vẫn có thể thu gọn chúng thủ công bất cứ lúc nào.
         split_grouped_title: Nhóm giao dịch phân chia
+        split_grouped_description: Hiển thị giao dịch phân chia được nhóm dưới giao dịch cha trong danh sách. Khi tắt, các mục con phân chia xuất hiện như các hàng riêng biệt.
         auto_generate_transaction_names_title: "Tự động tạo tên giao dịch"
         auto_generate_transaction_names_description: "Khi tên của giao dịch nhập thủ công để trống, tên sẽ được điền từ danh mục và nhà cung cấp đã chọn (ví dụ: \"Giải trí - Netflix\"). Nếu không chọn cái nào, tên vẫn là bắt buộc. Áp dụng cho cả hộ gia đình và chỉ cho giao dịch mới."
-        split_grouped_description: Hiển thị giao dịch phân chia được nhóm dưới giao dịch cha trong danh sách. Khi tắt, các mục con phân chia xuất hiện như các hàng riêng biệt.

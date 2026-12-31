@@ -16,3 +16,9 @@ vi:
           attributes:
             raw_file_str:
               invalid_csv_format: không phải định dạng CSV hợp lệ
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: phải là Buy (mua), Sell (bán), Dividend (cổ tức), Interest (lãi) hoặc Fee (phí)
+            amount:
+              required_for_trade_activity: bắt buộc đối với các dòng Dividend (cổ tức), Interest (lãi) và Fee (phí)

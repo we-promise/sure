@@ -7,5 +7,6 @@ vi:
           attributes:
             attachments:
               too_many: "không được vượt quá %{max} tệp mỗi giao dịch"
+              empty_file: tệp %{index} trống
               too_large: "tệp %{index} quá lớn (tối đa %{max_mb}MB)"
               invalid_format: "tệp %{index} có định dạng không được hỗ trợ (%{file_format})"

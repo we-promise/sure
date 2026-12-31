@@ -1,0 +1,23 @@
+---
+vi:
+  settings:
+    mcp:
+      show:
+        page_title: Máy chủ MCP
+        connect_title: Kết nối trợ lý AI
+        connect_subtitle: Dán URL này vào Claude.ai (hoặc bất kỳ client tương thích MCP nào) để kết nối nó tới tài khoản Sure của bạn.
+        copy_url: Sao chép
+        copied: Đã sao chép!
+        how_to_connect_title: Cách kết nối Claude
+        step_1: "Mở Claude.ai và vào Cài đặt → Tùy chỉnh → Connectors."
+        step_2: Bấm "Add connector" và dán URL máy chủ MCP ở trên.
+        step_3: Bấm Connect — bạn sẽ được chuyển tới Sure để đăng nhập và ủy quyền truy cập.
+        step_4: Khi đã ủy quyền, Claude có thể đọc tài khoản, giao dịch và dữ liệu số dư của bạn.
+        connected_title: Client đã kết nối
+        connected_subtitle: Các ứng dụng này hiện có quyền truy cập dữ liệu Sure của bạn. Thu hồi bất kỳ cái nào bạn không còn dùng.
+        unknown_client: Client không rõ
+        connected_ago: "Đã kết nối %{time} trước"
+        revoke: Thu hồi
+        revoke_confirm: Thu hồi quyền truy cập cho client này?
+      revoke:
+        revoked: Đã thu hồi kết nối.

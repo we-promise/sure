@@ -1,0 +1,13 @@
+---
+vi:
+  activerecord:
+    errors:
+      models:
+        equity_grant:
+          attributes:
+            account:
+              not_an_investment: phải là tài khoản đầu tư
+        equity_vest:
+          attributes:
+            units_withheld:
+              exceeds_units: không được nhiều hơn số đơn vị được trao quyền
