@@ -460,6 +460,7 @@ Rails.application.routes.draw do
         get ":provider_key/connect_form", action: :connect_form, as: :connect_form
       end
     end
+    resources :plaid_credentials, only: %i[index new create edit update destroy]
   end
 
   resource :subscription, only: %i[new show create] do

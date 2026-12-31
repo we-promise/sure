@@ -1,4 +1,6 @@
 class Settings::ProvidersController < ApplicationController
+  include ProviderSetupEncryptionWarning
+
   layout -> { turbo_frame_request? ? "turbo_rails/frame" : "settings" }
 
   before_action :ensure_admin, only: [ :show, :update, :sync_all, :sync, :connect_form ]
@@ -169,14 +171,6 @@ class Settings::ProvidersController < ApplicationController
       return if Current.user.manages_instance_settings?
 
       redirect_to settings_providers_path, alert: t("settings.providers.not_authorized")
-    end
-
-    def set_encryption_warning_context
-      self_hosted = Rails.configuration.app_mode.self_hosted?
-      @provider_setup_encryption_warning = self_hosted && !ActiveRecordEncryptionConfig.ready?
-      @provider_setup_compromised_secret_warning = self_hosted && !@provider_setup_encryption_warning &&
-        !ActiveRecordEncryptionConfig.explicitly_configured? &&
-        ActiveRecordEncryptionConfig.using_known_compromised_secret_key_base?
     end
 
     # Reload provider configurations after settings update

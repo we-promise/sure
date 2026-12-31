@@ -3,9 +3,10 @@
   # - configuration: Provider::Configurable::Configuration object
   # - provider_setup_encryption_warning: whether to warn before saving credentials
   provider_key = configuration.provider_key.to_s
+  plaid = %w[plaid plaid_eu].include?(provider_key)
 
   setup_steps_data =
-    if %w[plaid plaid_eu].include?(provider_key)
+    if plaid
       plaid_link = link_to("Plaid Dashboard", "https://dashboard.plaid.com/team/keys", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")
       step_1_key = "settings.providers.#{provider_key}_panel.step_1_html"
       [
@@ -33,6 +34,15 @@
     <div class="text-sm text-secondary prose prose-sm">
       <%= markdown(configuration.provider_description).html_safe %>
     </div>
+  <% end %>
+
+  <%# These are the instance's Plaid keys. A family's keys from other Plaid teams
+      are kept on their own page. %>
+  <% if plaid %>
+    <p class="text-sm text-secondary">
+      <%= t("settings.providers.plaid_panel.family_keys_html",
+            link: link_to(t("settings.providers.plaid_panel.family_keys_link"), settings_plaid_credentials_path, class: "text-link underline")) %>
+    </p>
   <% end %>
 
   <% env_configured = configuration.fields.any? { |f| f.env_key && ENV[f.env_key].present? } %>

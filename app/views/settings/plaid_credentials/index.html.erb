@@ -1,0 +1,52 @@
+<%= content_for :page_title, t(".title") %>
+<%= content_for :page_actions do %>
+  <%= render DS::Link.new(
+        text: t(".new"),
+        href: new_settings_plaid_credential_path,
+        variant: :primary,
+        icon: "plus"
+      ) %>
+<% end %>
+
+<%# The page title is the heading, so the section has none, and a section without
+    a title doesn't print its subtitle: the text goes in the content instead. %>
+<%= settings_section title: nil do %>
+  <p class="text-secondary text-sm"><%= t(".subtitle") %></p>
+
+  <% if @plaid_credentials.empty? %>
+    <%= render DS::EmptyState.new(
+          icon: "key-round",
+          title: t(".empty_title"),
+          description: t(".empty_description")
+        ) %>
+  <% else %>
+    <%# Never the secret, and only the end of the client id: enough to tell two
+        Plaid teams apart. %>
+    <%= render DS::Table.new(rows: @plaid_credentials, label: t(".title")) do |table| %>
+      <% table.with_column(t(".name")) { |plaid_credential| plaid_credential.name } %>
+      <% table.with_column(t(".owner")) { |plaid_credential| plaid_credential.owner&.display_name || t(".no_owner") } %>
+      <% table.with_column(t(".region")) { |plaid_credential| t("settings.plaid_credentials.form.regions.#{plaid_credential.plaid_region}") } %>
+      <% table.with_column(t(".environment")) { |plaid_credential| t("settings.plaid_credentials.form.environments.#{plaid_credential.environment}") } %>
+      <% table.with_column(t(".client_id")) { |plaid_credential| t(".client_id_ending", last4: plaid_credential.client_id.last(4)) } %>
+      <% table.with_column(t(".connections"), numeric: true) { |plaid_credential| @item_counts.fetch(plaid_credential.id, 0).to_s } %>
+      <% table.with_column(t(".actions"), align: :right) do |plaid_credential| %>
+        <div class="flex items-center justify-end gap-2">
+          <%= render DS::Link.new(
+                text: t(".edit"),
+                href: edit_settings_plaid_credential_path(plaid_credential),
+                variant: :outline,
+                size: :sm
+              ) %>
+          <%= render DS::Button.new(
+                text: t(".delete"),
+                href: settings_plaid_credential_path(plaid_credential),
+                method: :delete,
+                variant: :outline_destructive,
+                size: :sm,
+                confirm: CustomConfirm.for_resource_deletion(plaid_credential.name)
+              ) %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

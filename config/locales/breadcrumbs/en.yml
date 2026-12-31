@@ -62,6 +62,7 @@ en:
     other_liabilities: Other liabilities
     payments: Payments
     pending_duplicate_merges: Duplicate review
+    plaid_credentials: Plaid keys
     plaid_items: Plaid
     plan: Plan
     retirement_plan: Retirement planner

@@ -1,0 +1,8 @@
+<%= content_for :page_title, t(".title") %>
+
+<%# As on the index page: a section without a title doesn't print a subtitle. %>
+<%= settings_section title: nil do %>
+  <p class="text-secondary text-sm"><%= t(".subtitle") %></p>
+
+  <%= render "form", plaid_credential: @plaid_credential %>
+<% end %>

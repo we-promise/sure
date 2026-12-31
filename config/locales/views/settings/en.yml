@@ -19,6 +19,7 @@ en:
       llm_usage_label: LLM Usage
       logout: Logout
       merchants_label: Merchants
+      plaid_credentials_label: Plaid keys
       providers_label: Providers
       guides_label: Guides
       other_section_title: More

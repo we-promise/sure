@@ -1,0 +1,5 @@
+<%= content_for :page_title, t(".title", name: @plaid_credential.name_in_database) %>
+
+<%= settings_section title: nil do %>
+  <%= render "form", plaid_credential: @plaid_credential %>
+<% end %>
