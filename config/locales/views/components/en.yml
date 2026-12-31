@@ -67,7 +67,8 @@ en:
           near_limit: "%{share} or more of the limit"
         credit_limit:
           aria_label: Credit limit used
-          available_suffix: unused before holds
+          available_suffix: unused against recorded balance
+          less_than_over_limit: less than %{amount} over limit
           over_limit_suffix: over limit
           percent_of_limit_used: "%{percent} of %{limit} limit used"
         loan:

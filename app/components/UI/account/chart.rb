@@ -259,6 +259,21 @@ class UI::Account::Chart < ApplicationComponent
     Money.new(-available.amount, available.currency) if available&.negative?
   end
 
+  def credit_limit_less_than_smallest_unit_over_limit?
+    over_limit_money = credit_limit_over_limit_money
+    return false unless over_limit_money
+
+    over_limit_money < credit_limit_smallest_unit_money
+  end
+
+  def credit_limit_smallest_unit_money
+    money = credit_limit_money
+    return nil unless money
+
+    precision = money.currency.default_precision || 2
+    Money.new(BigDecimal(1) / (10 ** precision), money.currency)
+  end
+
   # Label displayed above the main indicator, based on account type and chart view.
   def title
     case account.accountable_type
