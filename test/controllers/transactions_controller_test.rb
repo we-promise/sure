@@ -3486,6 +3486,27 @@ end
     end
   end
 
+  test "undoing a relabel puts a synced deposit back into contributions and expenses" do
+    [ "Other", "", "Dividend" ].each do |label|
+      entry = synced_contribution
+      relabel(entry, label)
+
+      relabel(entry, "Contribution")
+
+      # The sync skips the row, since the user has edited it.
+      2.times do
+        transaction = entry.reload.transaction
+        assert_equal "investment_contribution", transaction.kind, label
+        assert_equal @user.family.investment_contributions_category, transaction.category
+        assert_not transaction.locked?(:kind)
+        assert_not transaction.locked?(:category_id)
+        assert_equal [ 500, 500 ], contributed_and_spent(entry.account), label
+        synced_contribution
+      end
+      entry.destroy!
+    end
+  end
+
   test "relabelling a synced deposit does not lock the kind or the category it drops" do
     entry = synced_contribution
 
