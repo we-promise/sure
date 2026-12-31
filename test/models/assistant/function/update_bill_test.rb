@@ -589,6 +589,16 @@ class Assistant::Function::UpdateBillTest < ActiveSupport::TestCase
     end
   end
 
+  test "names a suggested bill made from a transfer fee as the user may read it when refusing a new start" do
+    Current.reset
+    series = create_series_from_transfer_fee_to_hidden_account
+    series.update_columns(status: "suggested")
+
+    result = Assistant::Function::UpdateBill.new(users(:family_admin)).call("bill_id" => series.id.to_s, "anchor_date" => Date.current.iso8601)
+
+    assert_includes result[:error], "Transfer fee — Transfer to Hidden Savings is still a suggestion"
+  end
+
   private
 
     def call_tool(bill_id, params)
