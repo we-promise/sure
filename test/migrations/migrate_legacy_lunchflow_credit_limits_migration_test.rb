@@ -4,6 +4,8 @@ require "test_helper"
 require Rails.root.join("db/migrate/20261231120000_migrate_legacy_lunchflow_credit_limits")
 
 class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
+  LOCKED_AT = "2026-12-01T00:00:00.000Z"
+
   setup do
     @family = families(:dylan_family)
     @user = users(:family_admin)
@@ -18,7 +20,7 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
   end
 
   test "migrates and locks a verified manual Lunch Flow available-credit total" do
-    card, account = credit_card(available_credit: 5_000)
+    card, account = credit_card(available_credit: 5_000, locked_attributes: manual_available_lock)
     lunchflow_account(account, treat_balance_as_available_credit: true)
 
     run_migration
@@ -27,8 +29,36 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     assert card.locked?(:credit_limit)
   end
 
+  test "preserves the manual available-credit basis over a display limit for Lunch Flow" do
+    card, account = credit_card(
+      available_credit: 10_000,
+      credit_limit: 8_000,
+      locked_attributes: manual_available_lock.merge("credit_limit" => LOCKED_AT)
+    )
+    lunchflow_account(account, treat_balance_as_available_credit: true)
+
+    run_migration
+
+    assert_equal 10_000, card.reload.credit_limit
+    assert card.locked?(:credit_limit)
+  end
+
+  test "preserves the manual available-credit basis over a display limit for Enable Banking" do
+    card, account = credit_card(
+      available_credit: 10_000,
+      credit_limit: 8_000,
+      locked_attributes: manual_available_lock.merge("credit_limit" => LOCKED_AT)
+    )
+    enable_banking_account(account, treat_balance_as_available_credit: true)
+
+    run_migration
+
+    assert_equal 10_000, card.reload.credit_limit
+    assert card.locked?(:credit_limit)
+  end
+
   test "leaves a debt-mode Lunch Flow card unchanged" do
-    card, account = credit_card(available_credit: 7_000)
+    card, account = credit_card(available_credit: 7_000, locked_attributes: manual_available_lock)
     lunchflow_account(account, treat_balance_as_available_credit: false)
 
     run_migration
@@ -38,7 +68,7 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
   end
 
   test "migrates and locks a verified manual Enable Banking available-credit total" do
-    card, account = credit_card(available_credit: 10_000)
+    card, account = credit_card(available_credit: 10_000, locked_attributes: manual_available_lock)
     enable_banking_account(account, treat_balance_as_available_credit: true)
 
     run_migration
@@ -58,9 +88,32 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     assert_not card.locked?(:credit_limit)
   end
 
+  test "leaves a bank-written Enable Banking total unlocked so a bank increase applies" do
+    card, account = credit_card(available_credit: 5_000, credit_limit: 5_000)
+    provider = enable_banking_account(account, treat_balance_as_available_credit: true, credit_limit: 5_000)
+
+    run_migration
+
+    assert_equal 5_000, card.reload.credit_limit
+    assert_not card.locked?(:credit_limit)
+
+    provider.update!(credit_limit: 7_000, current_balance: 6_000)
+    EnableBankingAccount::Processor.new(provider).process
+
+    assert_equal 7_000, card.reload.credit_limit
+  end
+
   private
-    def credit_card(available_credit:)
-      card = CreditCard.create!(available_credit: available_credit, credit_limit: nil)
+    def manual_available_lock
+      { "available_credit" => LOCKED_AT }
+    end
+
+    def credit_card(available_credit:, credit_limit: nil, locked_attributes: {})
+      card = CreditCard.create!(
+        available_credit: available_credit,
+        credit_limit: credit_limit,
+        locked_attributes: locked_attributes
+      )
       account = Account.create!(
         family: @family,
         owner: @user,
@@ -83,14 +136,17 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
       AccountProvider.create!(account: account, provider: provider)
     end
 
-    def enable_banking_account(account, treat_balance_as_available_credit:)
+    def enable_banking_account(account, treat_balance_as_available_credit:, credit_limit: nil)
       provider = @enable_banking_item.enable_banking_accounts.create!(
         name: "EB Card",
         uid: "eb_#{SecureRandom.hex(3)}",
         currency: "EUR",
+        current_balance: 6_000,
+        credit_limit: credit_limit,
         treat_balance_as_available_credit: treat_balance_as_available_credit
       )
       AccountProvider.create!(account: account, provider: provider)
+      provider
     end
 
     def run_migration

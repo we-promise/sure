@@ -24,8 +24,12 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
   test "available credit mode uses a confirmed legacy manual total kept in available_credit" do
     cc_account = accounts(:credit_card)
     # Cards set up before the credit_limit field existed kept the total here,
-    # with no provider enrichment history.
-    cc_account.accountable.update!(available_credit: 10_000.00, credit_limit: nil)
+    # with a manual edit lock and no provider enrichment history.
+    cc_account.accountable.update!(
+      available_credit: 10_000.00,
+      credit_limit: nil,
+      locked_attributes: { "available_credit" => "2026-12-01T00:00:00.000Z" }
+    )
     relink_provider_to(cc_account)
 
     @enable_banking_account.update!(
@@ -44,6 +48,29 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
 
     # The first sync after upgrade follows the remaining credit down.
     assert_equal 4_000.0, cc_account.reload.cash_balance
+  end
+
+  test "available credit mode keeps debt and a nil limit when old debt-mode credit is unlocked" do
+    cc_account = accounts(:credit_card)
+    # An old debt-mode provider write stored remaining credit here without
+    # enrichment history or a manual lock; switching modes must not treat it
+    # as a total.
+    cc_account.accountable.update!(available_credit: 7_000.00, credit_limit: nil)
+    cc_account.update!(balance: 3_000, cash_balance: 3_000)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 7_000.00,
+      credit_limit: nil,
+      treat_balance_as_available_credit: true
+    )
+
+    2.times do
+      EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+      assert_equal 3_000.0, cc_account.reload.cash_balance
+      assert_nil cc_account.accountable.reload.credit_limit
+    end
   end
 
   test "available credit mode does not promote remaining credit from the default mode to a total" do

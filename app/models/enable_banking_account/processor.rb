@@ -243,6 +243,10 @@ class EnableBankingAccount::Processor
     # promoted.
     def legacy_available_credit_limit(card)
       return nil if card.nil? || card.credit_limit.present?
+      # Old provider writes lacked enrichment history too, so only a manual
+      # edit lock proves the value is a user-entered total rather than
+      # remaining credit from debt mode.
+      return nil unless card.locked?(:available_credit)
       return nil if card.data_enrichments.where(attribute_name: "credit_limit").exists?
       return nil if card.data_enrichments.where(attribute_name: "available_credit").exists?
 
