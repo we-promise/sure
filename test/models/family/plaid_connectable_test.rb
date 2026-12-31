@@ -59,6 +59,46 @@ class Family::PlaidConnectableTest < ActiveSupport::TestCase
     assert_equal plaid_credential, item.plaid_credential
   end
 
+  # The set below is as the request loaded it, before another admin changed it
+  # during the exchange. The access token then works with no saved keys, so
+  # the new Plaid item is removed instead of saved.
+  test "create_plaid_item! removes the new Plaid item if its key set's keys changed meanwhile" do
+    plaid_credential = create_plaid_credential
+    expect_exchange_and_removal(plaid_credential)
+    PlaidCredential.find(plaid_credential.id).update!(client_id: "client-replaced")
+
+    assert_item_refused(plaid_credential)
+  end
+
+  test "create_plaid_item! removes the new Plaid item if its key set was deleted meanwhile" do
+    plaid_credential = create_plaid_credential
+    expect_exchange_and_removal(plaid_credential)
+    PlaidCredential.find(plaid_credential.id).destroy!
+
+    assert_item_refused(plaid_credential)
+  end
+
+  test "create_plaid_item! removes the new Plaid item if its key set moved to another family meanwhile" do
+    plaid_credential = create_plaid_credential
+    expect_exchange_and_removal(plaid_credential)
+    PlaidCredential.where(id: plaid_credential.id).update_all(family_id: families(:empty).id)
+
+    assert_item_refused(plaid_credential)
+  end
+
+  # Plaid accepts a rotated secret for an existing access token.
+  test "create_plaid_item! saves the item if only its key set's secret changed meanwhile" do
+    plaid_credential = create_plaid_credential
+    stub_plaid_client_for(plaid_credential).expects(:exchange_public_token).returns(
+      OpenStruct.new(access_token: "access-sandbox-set", item_id: "item-sandbox-set")
+    )
+    PlaidCredential.find(plaid_credential.id).update!(secret: "secret-rotated")
+
+    item = @family.create_plaid_item!(public_token: "public-sandbox-1234", item_name: "Example Bank", region: :us, plaid_credential: plaid_credential)
+
+    assert_equal plaid_credential, item.plaid_credential
+  end
+
   test "create_plaid_item! without a key set records none" do
     stub_exchange
 
@@ -141,6 +181,22 @@ class Family::PlaidConnectableTest < ActiveSupport::TestCase
   end
 
   private
+    def expect_exchange_and_removal(plaid_credential)
+      client = stub_plaid_client_for(plaid_credential)
+      client.expects(:exchange_public_token).with("public-sandbox-1234").returns(
+        OpenStruct.new(access_token: "access-sandbox-set", item_id: "item-sandbox-set")
+      )
+      client.expects(:remove_item).with("access-sandbox-set").once
+    end
+
+    def assert_item_refused(plaid_credential)
+      assert_no_difference -> { PlaidItem.count } do
+        assert_raises(Family::PlaidConnectable::PlaidCredentialChangedError) do
+          @family.create_plaid_item!(public_token: "public-sandbox-1234", item_name: "Example Bank", region: :us, plaid_credential: plaid_credential)
+        end
+      end
+    end
+
     def stub_exchange
       @provider.expects(:exchange_public_token).returns(
         OpenStruct.new(access_token: "access-sandbox-1234", item_id: "item-sandbox-#{SecureRandom.hex(4)}")

@@ -559,8 +559,12 @@ class User < ApplicationRecord
   # The user's Plaid key sets go with them. An item only works with the keys it
   # was linked with, so a set moves only when every item on it moves too, and
   # an item moves only along with its set. Set names are unique in a family.
+  #
+  # The sets are locked before their items load, so an item that
+  # Family#create_plaid_item! saved with one of them is seen here, and one it
+  # saves afterwards finds the set moved.
   def plaid_credentials_for_transfer(provider_items_to_move, new_family)
-    plaid_credentials = owned_plaid_credentials.includes(:plaid_items).to_a
+    plaid_credentials = owned_plaid_credentials.order(:id).lock.includes(:plaid_items).to_a
     moving_plaid_items = provider_items_to_move.grep(PlaidItem)
     moving_item_ids = moving_plaid_items.map(&:id)
     moving_credential_ids = plaid_credentials.map(&:id)

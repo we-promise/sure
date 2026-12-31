@@ -1572,6 +1572,18 @@ class UserTest < ActiveSupport::TestCase
     assert_equal source_family, staying_item.reload.family
   end
 
+  # Family#create_plaid_item! saves an item with a set under the set's row
+  # lock, so the transfer waits for it and then sees the item.
+  test "transfer_to_family! locks the user's Plaid keys before checking their connections" do
+    user = users(:family_member)
+    transfer_plaid_credential(owner: user)
+    new_family = Family.create!(name: "Locked Keys Family")
+
+    assert_queries_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."owner_id" = .* FOR UPDATE/) do
+      user.transfer_to_family!(new_family, role: "admin")
+    end
+  end
+
   test "transfer_to_family! rejects a connection linked on someone else's Plaid keys" do
     user = users(:family_member)
     source_family = user.family

@@ -37,11 +37,13 @@ class Settings::PlaidCredentialsController < ApplicationController
   end
 
   # The secret is never sent back to the browser, so a blank one means "keep".
+  # Edits and deletes check whether the set is in use under its row lock, which
+  # Family#create_plaid_item! holds while it saves an item with the set.
   def update
     attributes = plaid_credential_params
     attributes = attributes.except(:secret) if attributes[:secret].blank?
 
-    if @plaid_credential.update(attributes)
+    if @plaid_credential.with_lock { @plaid_credential.update(attributes) }
       redirect_to settings_plaid_credentials_path, notice: t(".success")
     else
       render :edit, status: :unprocessable_entity
@@ -49,7 +51,7 @@ class Settings::PlaidCredentialsController < ApplicationController
   end
 
   def destroy
-    if @plaid_credential.destroy
+    if @plaid_credential.with_lock { @plaid_credential.destroy }
       redirect_to settings_plaid_credentials_path, notice: t(".success")
     else
       redirect_to settings_plaid_credentials_path, alert: t(".in_use")

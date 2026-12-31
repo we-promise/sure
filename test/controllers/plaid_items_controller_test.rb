@@ -1206,6 +1206,22 @@ class PlaidItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal users(:family_admin), item.owner
   end
 
+  test "create tells the user when the key set changed during the exchange" do
+    plaid_credential = create_plaid_credential
+    client = stub_plaid_client_for(plaid_credential)
+    # Another admin replaces the set's client id while the token is exchanged.
+    client.expects(:exchange_public_token)
+      .with { PlaidCredential.where(id: plaid_credential.id).update_all(client_id: "client-replaced") == 1 }
+      .returns(OpenStruct.new(access_token: "access-sandbox-set", item_id: "item-sandbox-set"))
+    client.expects(:remove_item).with("access-sandbox-set").once
+
+    assert_no_difference "PlaidItem.count" do
+      post_link(institution_id: "ins_new", institution_name: "New Bank", plaid_credential_id: plaid_credential.id)
+    end
+
+    assert_equal I18n.t("plaid_items.create.plaid_credential_changed"), flash[:alert]
+  end
+
   test "create refuses a key set the user may not use" do
     sign_in users(:family_member)
     plaid_credential = create_plaid_credential(owner: users(:family_member))

@@ -1,6 +1,13 @@
 module Family::PlaidConnectable
   extend ActiveSupport::Concern
 
+  # Raised when a key set is edited, deleted or moved to another family while a
+  # public token is exchanged with it.
+  PlaidCredentialChangedError = Class.new(StandardError)
+
+  # What an access token is bound to, plus the family its item is saved in.
+  PLAID_CREDENTIAL_TOKEN_ATTRIBUTES = %w[family_id client_id plaid_region environment].freeze
+
   included do
     has_many :plaid_items, dependent: :destroy
     # Declared after plaid_items so that destroying a family removes each item
@@ -40,21 +47,39 @@ module Family::PlaidConnectable
       raise ArgumentError, "Plaid credential #{plaid_credential.id} is not for the #{region} region"
     end
 
-    public_token_response = plaid_for(region, plaid_credential).exchange_public_token(public_token)
+    provider = plaid_for(region, plaid_credential)
+    exchanged_with = plaid_credential&.attributes&.slice(*PLAID_CREDENTIAL_TOKEN_ATTRIBUTES)
+    public_token_response = provider.exchange_public_token(public_token)
 
-    plaid_item = plaid_items.create!(
-      name: item_name,
-      plaid_id: public_token_response.item_id,
-      access_token: public_token_response.access_token,
-      plaid_region: region,
-      institution_id: institution_id,
-      plaid_credential: plaid_credential,
-      owner: Current.user
-    )
+    # The set is locked after the Plaid call, not during it. Editing or
+    # deleting a set, and moving it with its owner to another family, check
+    # whether it is in use under the same lock, so they either see this item
+    # or changed the set first, which is checked here.
+    plaid_item = transaction do
+      if plaid_credential
+        plaid_credential = PlaidCredential.lock.find_by(id: plaid_credential.id)
+        raise PlaidCredentialChangedError unless plaid_credential&.attributes&.slice(*PLAID_CREDENTIAL_TOKEN_ATTRIBUTES) == exchanged_with
+      end
+
+      plaid_items.create!(
+        name: item_name,
+        plaid_id: public_token_response.item_id,
+        access_token: public_token_response.access_token,
+        plaid_region: region,
+        institution_id: institution_id,
+        plaid_credential: plaid_credential,
+        owner: Current.user
+      )
+    end
 
     plaid_item.sync_later
 
     plaid_item
+  rescue PlaidCredentialChangedError
+    # The access token works only with the keys it was exchanged with, so no
+    # item can use it.
+    provider.remove_item(public_token_response.access_token)
+    raise
   end
 
   def get_link_token(webhooks_url:, redirect_url:, accountable_type: nil, region: :us, access_token: nil, account_selection_enabled: false, plaid_credential: nil)

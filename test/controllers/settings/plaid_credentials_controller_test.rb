@@ -181,6 +181,22 @@ class Settings::PlaidCredentialsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @admin, plaid_credential.reload.owner
   end
 
+  # Family#create_plaid_item! saves an item with a set under the set's row
+  # lock, so an edit or a delete waits for it and then sees the item.
+  test "edits and deletes take the set's row lock" do
+    plaid_credential = create_plaid_credential
+
+    assert_queries_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."id" = .* FOR UPDATE/) do
+      patch settings_plaid_credential_url(plaid_credential), params: { plaid_credential: { name: "Renamed Team" } }
+    end
+    assert_equal "Renamed Team", plaid_credential.reload.name
+
+    assert_queries_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."id" = .* FOR UPDATE/) do
+      delete settings_plaid_credential_url(plaid_credential)
+    end
+    assert_not PlaidCredential.exists?(plaid_credential.id)
+  end
+
   # A set loses its owner when that user is deleted.
   test "saving a set that has no owner keeps it without one" do
     plaid_credential = create_plaid_credential

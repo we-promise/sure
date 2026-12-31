@@ -88,6 +88,13 @@ class PlaidItemsController < ApplicationController
     end
   rescue Plaid::ApiError => e
     handle_exchange_error(e)
+  rescue Family::PlaidConnectable::PlaidCredentialChangedError
+    alert = t(".plaid_credential_changed")
+
+    respond_to do |format|
+      format.html { redirect_to accounts_path, alert: alert }
+      format.turbo_stream { stream_redirect_to(accounts_path, alert: alert) }
+    end
   end
 
   def destroy
