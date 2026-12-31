@@ -23,22 +23,13 @@ class LunchflowAccount::Transactions::Processor
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.
     seen_content_hashes = Hash.new(0)
-    account = lunchflow_account.current_account
-    adapter = Account::ProviderImportAdapter.new(account, **listed_external_ids) if account
-    rows = lunchflow_account.raw_transactions_payload.each_with_index.to_a
-    if adapter
-      rows = adapter.vest_copies_first(rows) do |row, _index|
-        LunchflowEntry::Processor.new(row, lunchflow_account: lunchflow_account).name_and_notes if row.is_a?(Hash)
-      end
-    end
 
-    rows.each do |transaction_data, index|
+    lunchflow_account.raw_transactions_payload.each_with_index do |transaction_data, index|
       begin
         result = LunchflowEntry::Processor.new(
           transaction_data,
           lunchflow_account: lunchflow_account,
-          occurrence: occurrence_of(transaction_data, seen_content_hashes),
-          import_adapter: adapter
+          occurrence: occurrence_of(transaction_data, seen_content_hashes)
         ).process
 
         if result.nil?
@@ -84,16 +75,6 @@ class LunchflowAccount::Transactions::Processor
   end
 
   private
-
-    # The stored pending rows are the ones Lunchflow listed last.
-    def listed_external_ids
-      seen_content_hashes = Hash.new(0)
-      pending, booked = lunchflow_account.raw_transactions_payload.grep(Hash)
-        .map { |row| LunchflowEntry::Processor.new(row, lunchflow_account: lunchflow_account, occurrence: occurrence_of(row, seen_content_hashes)) }
-        .partition(&:pending?)
-        .map { |part| part.map(&:external_id) }
-      { pending_external_ids: pending, booked_external_ids: booked }
-    end
 
     # How many earlier rows without an ID share this row's content hash.
     def occurrence_of(transaction_data, seen_content_hashes)
