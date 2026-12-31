@@ -318,7 +318,7 @@ da:
         monarch_export_help_link: dens hjælpeartikel
         monarch_balances_label: Eksport af saldi
         monarch_transactions_label: Eksport af transaktioner
-        monarch_transactions_hint: Udelad transaktionsfilen, hvis du kun vil importere saldohistorik.
+        monarch_transactions_hint: Udelad transaktionseksporten for kun at importere saldohistorik.
         monarch_upload_button: Upload eksportfiler
         csv_invalid: Filen skal være en gyldig CSV-fil med overskrifter og mindst
           én datarække
