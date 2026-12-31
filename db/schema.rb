@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -599,6 +599,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "statement_close_day"
     t.string "subtype"
     t.datetime "updated_at", null: false
+    t.decimal "provider_credit_limit", precision: 10, scale: 2
     t.check_constraint "day_count_convention::text = ANY (ARRAY['actual_365'::character varying::text, 'actual_360'::character varying::text])", name: "chk_credit_cards_day_count_convention"
     t.check_constraint "due_day >= 1 AND due_day <= 31", name: "chk_credit_cards_due_day"
     t.check_constraint "due_days_after_close >= 1 AND due_days_after_close <= 60", name: "chk_credit_cards_due_days_after_close"

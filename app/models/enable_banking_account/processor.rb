@@ -133,6 +133,7 @@ class EnableBankingAccount::Processor
           # overwritten by the enrichment below.
           card = account.accountable
           card.lock! if card&.persisted?
+          retain_provider_credit_limit(card) if card&.persisted?
 
           balance, available_credit, skip_balance_update =
             interpret_credit_card_balance(account, balance, card: card)
@@ -181,7 +182,8 @@ class EnableBankingAccount::Processor
         # API-provided limit); available_credit stores remaining credit in the
         # default mode and must not be treated as a limit after a mode switch.
         provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
-        credit_limit = provider_limit || trusted_credit_limit(card)
+        retained_limit = positive_credit_limit(card&.provider_credit_limit)
+        credit_limit = provider_limit || retained_limit || trusted_credit_limit(card)
 
         unless card.present?
           capture_debug_log("CreditCard accountable missing for account", account)
@@ -236,6 +238,13 @@ class EnableBankingAccount::Processor
     # a provider-written available_credit is remaining credit from the default
     # mode (or was already promoted to credit_limit), so it must not be
     # promoted.
+    def retain_provider_credit_limit(card)
+      provider_limit = supported_credit_limit(enable_banking_account.credit_limit)
+      return unless provider_limit && card.provider_credit_limit != provider_limit
+
+      card.update_column(:provider_credit_limit, provider_limit)
+    end
+
     def trusted_credit_limit(card)
       limit = positive_credit_limit(card&.credit_limit)
       return nil unless limit

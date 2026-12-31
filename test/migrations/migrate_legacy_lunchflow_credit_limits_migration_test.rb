@@ -66,7 +66,7 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     assert card.locked?(:credit_limit)
   end
 
-  test "preserves legacy debt through both migrations after an APR edit and the next sync" do
+  test "defers a stale available-credit lock after an APR edit and preserves debt" do
     card, account = credit_card(
       available_credit: 10_000,
       credit_limit: 8_000,
@@ -82,8 +82,9 @@ class MigrateLegacyLunchflowCreditLimitsMigrationTest < ActiveSupport::TestCase
     run_lock_migration
     run_migration
 
-    assert_equal 10_000, card.reload.credit_limit
-    assert card.locked?(:credit_limit)
+    assert_equal 8_000, card.reload.credit_limit
+    assert card.locked_attributes.key?("legacy_available_credit_unconfirmed")
+    assert_not card.locked?(:credit_limit)
 
     EnableBankingAccount::Processor.new(provider).process
 

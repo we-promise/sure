@@ -49,12 +49,32 @@ class CreditCardsController < ApplicationController
       end
 
       flag_changed = provider_account.saved_change_to_treat_balance_as_available_credit?
+      confirmed = provider_account.treat_balance_as_available_credit? && confirm_enable_banking_credit_limit!
       limit_changed = provider_account.treat_balance_as_available_credit? && (
         @account.accountable.reload.credit_limit != @credit_limit_before ||
         @account.accountable.available_credit != @available_credit_before
       )
       # Re-sync so the balance is reinterpreted right away instead of on the next scheduled sync
-      provider_account.enable_banking_item.sync_later if flag_changed || limit_changed
+      provider_account.enable_banking_item.sync_later if flag_changed || limit_changed || confirmed
+    end
+
+    # Submitting a positive Credit limit is an explicit confirmation, even when
+    # the value did not change and the form saved no other change to lock.
+    def confirm_enable_banking_credit_limit!
+      submitted = params.dig(:account, :accountable_attributes, :credit_limit)
+      return false if submitted.blank? || submitted.to_d <= 0
+
+      card = @account.accountable
+      return false unless card
+
+      locks = (card.locked_attributes || {}).except("legacy_available_credit_unconfirmed")
+      had_unconfirmed = card.locked_attributes&.key?("legacy_available_credit_unconfirmed")
+      had_retained = card.provider_credit_limit.present?
+      new_locks = locks.merge("credit_limit" => Time.current.iso8601)
+      return false if new_locks == card.locked_attributes && !had_unconfirmed && !had_retained
+
+      card.update!(locked_attributes: new_locks, provider_credit_limit: nil)
+      had_unconfirmed || had_retained
     end
 
     # In available-credit mode the debt is read from the card's limit (its

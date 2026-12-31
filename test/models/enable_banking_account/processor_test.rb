@@ -111,6 +111,30 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     assert_nil cc_account.accountable.reload.credit_limit
   end
 
+  test "available credit mode retains the last bank limit when the bank omits it" do
+    cc_account = accounts(:credit_card)
+    cc_account.accountable.update!(
+      credit_limit: 8_000.00,
+      locked_attributes: { "credit_limit" => Time.current.iso8601 }
+    )
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 7_000.00,
+      credit_limit: 10_000.00,
+      treat_balance_as_available_credit: true
+    )
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal 3_000.0, cc_account.reload.cash_balance
+    assert_equal 10_000.0, cc_account.accountable.reload.provider_credit_limit
+
+    @enable_banking_account.update!(credit_limit: nil, current_balance: 7_000.00)
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal 3_000.0, cc_account.reload.cash_balance
+  end
+
   test "available credit mode ignores a post-upgrade available credit edit when debit limit is locked" do
     cc_account = accounts(:credit_card)
     cc_account.accountable.update!(

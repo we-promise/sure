@@ -48,12 +48,7 @@ class MigrateLegacyLunchflowCreditLimits < ActiveRecord::Migration[8.1]
     SQL
     verified_available_credit = <<~SQL.squish
       COALESCE(locked_attributes, '{}'::jsonb) ? 'available_credit'
-      AND (locked_attributes->>'available_credit')::timestamptz <= updated_at
-      AND EXISTS (
-        SELECT 1 FROM jsonb_each_text(COALESCE(locked_attributes, '{}'::jsonb)) AS locks(attr, value)
-        WHERE attr NOT IN ('credit_limit', 'legacy_available_credit_unconfirmed')
-          AND value::timestamptz BETWEEN updated_at - interval '1 second' AND updated_at
-      )
+      AND (locked_attributes->>'available_credit')::timestamptz BETWEEN updated_at - interval '1 second' AND updated_at
       AND NOT EXISTS (
         SELECT 1 FROM data_enrichments
         WHERE data_enrichments.enrichable_type = 'CreditCard'

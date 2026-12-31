@@ -539,6 +539,29 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_not lunchflow_account.reload.treat_balance_as_available_credit?
   end
 
+  test "confirming an unchanged enable banking limit clears the unconfirmed flag and resyncs" do
+    enable_banking_account = create_linked_enable_banking_account
+    enable_banking_account.update!(treat_balance_as_available_credit: true)
+    card = @account.accountable
+    card.update!(
+      available_credit: 10_000,
+      credit_limit: 10_000,
+      locked_attributes: { "legacy_available_credit_unconfirmed" => Time.current.iso8601 }
+    )
+
+    assert_enqueued_jobs 1, only: SyncJob do
+      patch credit_card_path(@account), params: {
+        account: { name: @account.name, accountable_type: "CreditCard",
+                   accountable_attributes: { id: card.id, credit_limit: 10_000 } }
+      }
+    end
+
+    card.reload
+    assert_not card.locked_attributes.key?("legacy_available_credit_unconfirmed")
+    assert card.locked?(:credit_limit)
+    assert_redirected_to @account
+  end
+
   test "resyncs enable banking when the card limit changes in available credit mode" do
     enable_banking_account = create_linked_enable_banking_account
     enable_banking_account.update!(treat_balance_as_available_credit: true)
