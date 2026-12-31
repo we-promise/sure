@@ -182,17 +182,18 @@ da:
         significant: false
         strip_insignificant_zeros: false
     format:
-      delimiter: '.'
-      precision: 3
-      round_mode: default
-      separator: ','
+      delimiter: "."
+      format: "%u %n"
+      precision: 2
+      separator: ","
       significant: false
       strip_insignificant_zeros: false
+      unit: DKK
     human:
       decimal_units:
         format: '%n %u'
         units:
-          billion: 
+          billion:
             one: milliard
             other: milliarder
           million:
@@ -205,7 +206,7 @@ da:
           trillion:
             one: billion
             other: billioner
-          unit: DKK
+          unit: ''
       format:
         delimiter: ''
         precision: 3
