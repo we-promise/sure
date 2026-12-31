@@ -49,11 +49,11 @@ zh-TW:
       delete: 移除
     pay_action:
       pay: 付款
-      pay_aria: 支付 %{name}（在新分頁中開啟）
+      pay_aria: 支付 %{name}（在新分頁開啟）
       add_link: 新增連結
       add_link_aria: 為 %{name} 新增付款連結
       autopay: 自動扣款
-      autopay_aria: '%{name} 為自動扣款，在新分頁中開啟其網站'
+      autopay_aria: '%{name} 為自動扣款，在新分頁開啟其網站'
     new:
       title: 新增帳單
       income_title: 新增收入
@@ -107,8 +107,8 @@ zh-TW:
       due_date_required: 請輸入帳單的下次到期日
       amount_invalid: 請以純數字輸入金額
       amount_too_precise: 最多只能有 4 位小數
-      account_invalid: 請選擇可新增帳單的帳戶，或留空
-      category_invalid: 請選擇您的其中一個分類，或留空
+      account_invalid: 請選擇可新增帳單的帳戶，或留白
+      category_invalid: 請選擇您的其中一個分類，或留白
       already_exists: 此帳單已存在
     edit:
       trigger_label: 編輯帳單
@@ -187,7 +187,7 @@ zh-TW:
       cta: 開啟所有帳單
     settings:
       enable_label: 啟用定期交易
-      enable_description: 自動偵測定期交易規律，並顯示即將發生的預估交易。
+      enable_description: 自動偵測定期交易規律，並顯示即將到來的預估交易。
     settings_updated: 定期交易設定已更新
     info:
       title: 自動規律辨識
@@ -209,11 +209,11 @@ zh-TW:
     already_exists: 您已經手動建立過相同規律的定期交易
     already_covered: 這筆交易已與某筆定期交易相符
     creation_failed: 建立定期交易失敗。請檢查交易詳情並再試一次。
-    unexpected_error: 建立定期交易時發生預期之外的錯誤
+    unexpected_error: 建立定期交易時發生未預期的錯誤
     amount_range: 範圍：%{min} 至 %{max}
     empty:
       title: 找不到定期交易
-      description: 點擊「辨識規律」以從您的交易紀錄中自動偵測定期交易。
+      description: 點選「辨識規律」以從您的交易紀錄中自動偵測定期交易。
     table:
       merchant: 名稱
       amount: 金額

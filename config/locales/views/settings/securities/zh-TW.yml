@@ -37,7 +37,7 @@ zh-TW:
           generate: 用這個指令產生一組：bin/rails db:encryption:init
         disable_mfa_password_label: 輸入密碼以確認
         disable_mfa_password_placeholder: 輸入您的密碼
-        mfa_sso_only: 雙重驗證由您的身分提供者管理。
+        mfa_sso_only: 雙重驗證由您的身分供應商管理。
         sso_title: 已連結的帳號
         sso_subtitle: 管理您的單一登入帳號連結
         sso_disconnect: 中斷連線

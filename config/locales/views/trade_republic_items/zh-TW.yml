@@ -8,7 +8,7 @@ zh-TW:
   trade_republic_items:
     duplicate_connection: "此 Trade Republic 帳戶已連結。新的連結已被移除。"
     portfolio_categories:
-      brokerage: "經紀帳戶"
+      brokerage: "證券帳戶"
       private_markets: "私人市場"
       interest_products: "計息產品"
       crypto_wallet: "加密貨幣錢包"
@@ -22,7 +22,7 @@ zh-TW:
       setup_accounts: "設定帳戶"
       delete: "刪除"
       accounts_need_setup: "帳戶需要設定"
-      accounts_need_setup_description: "您的 Trade Republic 帳戶需要連結至 Sure 帳戶。"
+      accounts_need_setup_description: "您的 Trade Republic 帳戶需要連結到 Sure 帳戶。"
       no_accounts_discovered: "尚未發現 Trade Republic 帳戶。"
       no_accounts_discovered_description: "完成登入並執行同步，就能偵測到您的帳戶。"
       data_quality:
@@ -85,10 +85,10 @@ zh-TW:
     complete_login:
       approval_pending: "尚未確認。請在 Trade Republic 應用程式中核准登入後再試一次。"
       success: "Trade Republic 已成功連線。"
-      login_expired: "登入要求已過期。請重新開始。"
+      login_expired: "登入請求已過期。請重新開始。"
     link_existing_account:
       not_found: "找不到帳戶或 Trade Republic 設定。"
-      success: "已成功連結至 Trade Republic 帳戶。"
+      success: "已成功連結到 Trade Republic 帳戶。"
     complete_account_setup:
       success:
         one: "已成功建立 %{count} 個 Trade Republic 帳戶。"
@@ -100,7 +100,7 @@ zh-TW:
     activities:
       labels:
         contribution: 入金
-        withdrawal: 出金
+        withdrawal: 提領
         interest: 利息
         dividend: 股息
         card_payment: 刷卡付款

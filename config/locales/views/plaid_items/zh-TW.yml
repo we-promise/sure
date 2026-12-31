@@ -27,7 +27,7 @@ zh-TW:
       update: 更新
     select_existing_account:
       no_available_accounts: 沒有可連結的 Plaid 帳戶，請先連結一個新的 Plaid 帳戶。
-      title: 將 %{account_name} 連結至 Plaid
+      title: 將 %{account_name} 連結到 Plaid
       description: 選擇一個 Plaid 帳戶來連結至您現有的帳戶
       cancel: 取消
       link_account: 連結帳戶

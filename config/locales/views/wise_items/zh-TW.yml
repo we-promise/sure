@@ -25,7 +25,7 @@ zh-TW:
     create:
       no_profiles_found: 找不到任何 Wise 個人檔案。請檢查您的 API Token。
       invalid_token: API Token 無效。請檢查後再試一次。
-      connection_failed: 無法連線至 Wise。請稍後再試。
+      connection_failed: 無法連線到 Wise。請稍後再試。
     destroy:
       success: 已移除 Wise 連線
     update:
@@ -62,10 +62,10 @@ zh-TW:
       add_connection: 新增 Wise 連線
       token_label: API 權杖 (API Token)
       token_placeholder: 貼上您的 Wise 個人 API Token
-      keep_token_placeholder: 留白以保留目前的 Token
+      keep_token_placeholder: 留白即保留目前的 Token
       connection_name_label: 連線名稱
       connection_name_placeholder: Wise Personal
-      connect: 連接 Wise
+      connect: 連結 Wise
       update_connection: 更新連線
       setup_accounts: 設定帳戶
       sync: 同步
@@ -79,28 +79,28 @@ zh-TW:
       instructions:
         sign_in_html: 前往 %{link} 並登入您的帳號
         open_tokens: 前往 Settings → Connect and manage apps → Developer tools → API tokens
-        create_token: 建立一個唯讀存取的個人 API Token
+        create_token: 建立一組唯讀存取的個人 API Token
         copy_token_html: 複製 Token 並貼到下方。Sure 只會用它來同步您的餘額與交易。
     provider_connection:
       default_name: Wise
-      default_description: 連接您的 Wise 多幣別帳戶
+      default_description: 連結您的 Wise 多幣別帳戶
       name: Wise — %{name}
       description: 使用 %{name} 連線
     link_profiles:
       session_expired: 操作逾時，請重新連線。
       no_profiles_selected: 請至少選擇一個個人檔案。
-      already_connected: 所選的個人檔案都已連接。
+      already_connected: 所選的個人檔案都已連結。
       success:
-        one: 已成功連接 %{count} 個 Wise 個人檔案
-        other: 已成功連接 %{count} 個 Wise 個人檔案
+        one: 已成功連結 %{count} 個 Wise 個人檔案
+        other: 已成功連結 %{count} 個 Wise 個人檔案
     select_profiles:
       session_expired: 操作逾時，請重新連線。
       title: 選擇 Wise 個人檔案
-      subtitle: 選擇要連接的個人檔案
+      subtitle: 選擇要連結的個人檔案
       description: 您的 Wise 帳戶有多個個人檔案。請選擇要與 Sure 同步的項目。
       unnamed_profile: （未命名的個人檔案）
-      already_connected_label: 已連接
-      connect: 連接所選的個人檔案
+      already_connected_label: 已連結
+      connect: 連結所選的個人檔案
       cancel: 取消
     wise_item:
       deletion_in_progress: 正在刪除...
@@ -127,7 +127,7 @@ zh-TW:
       title: 選擇 Wise 餘額
       description: 選擇您想連結到 %{product_name} 帳戶的 Wise 幣別餘額。
       no_accounts_found: 所有 Wise 餘額都已連結到 Sure 帳戶。
-      no_connection: 找不到 Wise 連線。請先在供應商設定中連接 Wise。
+      no_connection: 找不到 Wise 連線。請先在供應商設定中連結 Wise。
       link_account: 連結餘額
       cancel: 取消
     select_existing_account:

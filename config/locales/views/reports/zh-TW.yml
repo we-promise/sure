@@ -70,7 +70,7 @@ zh-TW:
       status:
         good: 正常
         warning: 接近上限
-        over: 超預算
+        over: 超支
     trends:
       title: 趨勢與洞察
       category_trend:
@@ -164,7 +164,7 @@ zh-TW:
         entries:
           one: '%{count} 筆項目'
           other: '%{count} 筆項目'
-        percentage: 佔總計 %
+        percentage: 占總計 %
         transactions: 筆交易
       pagination:
         showing:
@@ -201,7 +201,7 @@ zh-TW:
         more_no_percent: 比平常多 %{amount}
         less_no_percent: 比平常少 %{amount}
         no_normal: 沒有先前的歷史資料可供比較
-        open: 選取以查看這些交易
+        open: 選擇以查看這些交易
       legend:
         less: 少 50–100%
         slightly_less: 少 15–50%
@@ -252,9 +252,9 @@ zh-TW:
       net_flow_description: 淨變動總額
     google_sheets_instructions:
       title_no_key: 需要 API 金鑰
-      need_key: 若要將資料匯入 Google 試算表，您需要一個 API 金鑰。
+      need_key: 若要將資料匯入 Google 試算表，您需要一組 API 金鑰。
       step1: 前往「設定」→「API 金鑰」
-      step2: 建立一個具備「讀取」權限的新 API 金鑰
+      step2: 建立一組具備「讀取」權限的新 API 金鑰
       step3: 複製 API 金鑰
       step4: 將其加入此 URL 結尾：&api_key=您的金鑰
       example: 範例
@@ -272,7 +272,7 @@ zh-TW:
         net_savings: 淨儲蓄
         budget: 預算
         vs_prior: 與前期相比 %{percent}%
-        of_income: 佔收入 %{percent}%
+        of_income: 占收入 %{percent}%
         used: 已使用
       net_worth:
         title: 淨資產

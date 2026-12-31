@@ -95,7 +95,7 @@ zh-TW:
         credit_toward_next: 將抵減下一期帳單
         earlier_bill_remaining: 先前帳單的 %{amount} 須在此之前繳清
         earlier_bill_unknown: 先前的帳單還有款項須在此之前繳清，但金額不明
-        edit_card_details: 編輯卡片詳細資訊
+        edit_card_details: 編輯卡片詳細資料
         next_statement_forecast: 若不再繳款或消費，下一期帳單約為 %{amount}，%{date} 到期
         payments_applied: 已計入的繳款
         scheduled_payment: 預定於 %{date} 繳款 %{amount}

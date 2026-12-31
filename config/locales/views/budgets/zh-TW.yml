@@ -55,13 +55,13 @@ zh-TW:
         short_title: 正常
         title: 正常
       over_budget_categories:
-        short_title: 超預算
-        title: 超預算
+        short_title: 超支
+        title: 超支
       filter:
         all: 全部
         aria_label: 篩選預算分類
         on_track: 正常
-        over_budget: 超預算
+        over_budget: 超支
       tabs:
         actual: 實際
         budgeted: 預算

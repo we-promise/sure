@@ -62,10 +62,10 @@ zh-TW:
         last_synced: '%{time}前同步'
       sync_all: 全部同步
       sync_all_in_progress: 正在同步所有已連線的供應商...
-      sync_all_recently: 已有同步進行中，請稍候再試。
+      sync_all_recently: 已有同步進行中，請稍後再試。
       sync_provider: 立即同步
       sync_provider_in_progress: 同步已開始。
-      recently_synced: 剛剛才同步過，請稍候再試。
+      recently_synced: 剛剛才同步過，請稍後再試。
       taglines:
         financekit: 透過 Sure iOS 應用程式同步（部分）FinanceKit 帳戶。
         akahu: 透過 Akahu 同步紐西蘭的金融機構。
@@ -84,7 +84,7 @@ zh-TW:
         coinbase: 匯入您的 Coinbase 加密貨幣持倉並追蹤績效。
         binance: 使用唯讀 API 金鑰同步您的 Binance 現貨餘額。
         kraken: 使用唯讀 API 金鑰同步 Kraken 的餘額與現貨成交紀錄。
-        coinspot: 使用唯讀 API 金鑰同步 CoinSpot 餘額、澳幣估值、轉帳、入金、出金與訂單紀錄。
+        coinspot: 使用唯讀 API 金鑰同步 CoinSpot 餘額、澳幣估值、轉帳、存入、提領與訂單紀錄。
         onchain_wallet: 從公開地址追蹤自行保管的比特幣、EVM、Solana、Cosmos 與 Polkadot 錢包。
         snaptrade: 透過 SnapTrade 整合網路連結券商帳戶。
         trading212: 使用唯讀 API 金鑰同步您的 Trading 212 投資組合。
@@ -114,7 +114,7 @@ zh-TW:
       coinbase_panel:
         setup_instructions: 要連結 Coinbase：
         step1_html: 前往 <a href="https://portal.cdp.coinbase.com/projects/api-keys" target="_blank" rel="noopener noreferrer" class="text-primary underline">Coinbase API 設定</a>
-        step2: 建立一組只有唯讀權限的新 API 金鑰（檢視帳戶、檢視交易）
+        step2: 建立一組只有唯讀權限的新 API 金鑰（查看帳戶、查看交易）
         step3: 複製您的 API 金鑰與 API Secret，貼到下方
         api_key_label: API 金鑰
         api_key_placeholder: 輸入您的 Coinbase API 金鑰
@@ -160,10 +160,10 @@ zh-TW:
         connection_name_placeholder: 主要 Kraken
         api_key_label: API 金鑰
         api_key_placeholder: 貼上您的 Kraken API 金鑰
-        keep_api_key_placeholder: 留白即維持現有的 API 金鑰
+        keep_api_key_placeholder: 留白即保留現有的 API 金鑰
         api_secret_label: 私密金鑰
         api_secret_placeholder: 貼上您的 Kraken 私密金鑰
-        keep_api_secret_placeholder: 留白即維持現有的私密金鑰
+        keep_api_secret_placeholder: 留白即保留現有的私密金鑰
         setup_accounts: 設定帳戶
         syncing: 同步中...
         sync: 同步
@@ -171,10 +171,10 @@ zh-TW:
         disconnect_confirm: 確定要中斷 %{name} 嗎？
       coinspot_panel:
         step1_html: 前往 <a href="https://www.coinspot.com.au/my/api" target="_blank" rel="noopener noreferrer" class="underline">CoinSpot API 設定</a>
-        step2: 建立一把可唯讀存取餘額與紀錄的 API 金鑰。
+        step2: 建立一組可唯讀存取餘額與紀錄的 API 金鑰。
         step3: 將 API 金鑰與密鑰貼在下方。
         read_only_title: 僅限唯讀的交易所同步
-        read_only_body: 請勿授予傳送、出金、交易或轉帳權限。Sure 只會匯入餘額、澳幣估值、轉帳、入金、出金與已完成的訂單紀錄。
+        read_only_body: 請勿授予傳送、提領、交易或轉帳權限。Sure 只會匯入餘額、澳幣估值、轉帳、存入、提領與已完成的訂單紀錄。
         default_connection_name: CoinSpot
         add_connection: 新增 CoinSpot 連線
         update_connection: 更新連線
@@ -182,7 +182,7 @@ zh-TW:
         connection_name_placeholder: 主要 CoinSpot
         api_key_label: API 金鑰
         api_key_placeholder: 貼上您的 CoinSpot API 金鑰
-        keep_api_key_placeholder: 留空以保留現有的 API 金鑰
+        keep_api_key_placeholder: 留白即保留現有的 API 金鑰
         api_secret_label: API 密鑰
         api_secret_placeholder: 貼上您的 CoinSpot API 密鑰
         keep_api_secret_placeholder: 留空以保留現有的 API 密鑰
@@ -199,12 +199,12 @@ zh-TW:
         etherscan_api_key_label: Etherscan API 金鑰（選填）
         etherscan_api_key_placeholder: 貼上 Etherscan API 金鑰
         etherscan_hint: 沒有金鑰也能讀取以太坊資料。加入 Etherscan 金鑰只會提高以太坊的速率限制。
-        keep_etherscan_api_key: 留空以保留現有的金鑰
+        keep_etherscan_api_key: 留白即保留現有的金鑰
         manage_wallets: 管理錢包
         keyless_body: Sure 只會讀取公開的鏈上資料。不涉及任何金鑰、助記詞或簽章，也無法花費任何資金。
         keyless_title: 唯讀，不需要金鑰
         save: 儲存
-        sync_start_date_hint: 此日期之前的轉帳會被忽略。留空可匯入區塊鏈瀏覽器回報的全部資料。
+        sync_start_date_hint: 此日期之前的轉帳會被忽略。留白可匯入區塊鏈瀏覽器回報的全部資料。
         sync_start_date_label: 忽略此日期之前的轉帳
       enable_banking_panel:
         callback_url_instruction: 回呼網址請使用 %{callback_url}。
@@ -218,7 +218,7 @@ zh-TW:
         application_id_placeholder_new: 輸入 Application ID
         application_id_placeholder_update: 輸入新的 ID 以更新
         client_certificate_label: 私密金鑰（.pem）
-        keep_client_certificate_hint: 留空以保留目前的私密金鑰
+        keep_client_certificate_hint: 留白即保留目前的私密金鑰
         save_and_connect: 儲存並連線
         update_connection: 更新連線
         connected_bank: 已連結的銀行
@@ -245,7 +245,7 @@ zh-TW:
         api_key_placeholder_new: 在此貼上 API 金鑰
         api_key_placeholder_update: 輸入新的 API 金鑰以更新
         sync_start_date_label: 從此日期起匯入交易
-        sync_start_date_help: 留空可匯入 Lunch Flow 的全部資料。將日期提前，下次同步時會匯入缺少的期間。將日期延後不會影響已匯入的交易。
+        sync_start_date_help: 留白可匯入 Lunch Flow 的全部資料。將日期提前，下次同步時會匯入缺少的期間。將日期延後不會影響已匯入的交易。
         save_and_connect: 儲存並連線
         update_connection: 更新連線
       akahu_panel:
@@ -262,7 +262,7 @@ zh-TW:
         step_3: 將 Token 貼在下方並儲存，然後連結您想追蹤的卡片與存錢罐。
       fio_panel:
         step_1_html: 登入 %{link} 網路銀行，並開啟「設定 → API」。
-        step_2: 建立一把唯讀存取的 Token（「Sledování účtu」）。它需要強式授權，有效期最長 180 天。
+        step_2: 建立一組唯讀存取的 Token（「Sledování účtu」）。它需要強式授權，有效期最長 180 天。
         step_3: 將 Token 貼在下方並儲存。一把 Token 只能存取一個帳戶，因此每個 Fio 帳戶都要新增一個連線。
       simplefin_panel:
         step_1_html: 前往 %{link} 取得一次性的 Setup Token。
@@ -329,10 +329,10 @@ zh-TW:
         sync: 同步
         query_id_label: Query ID
         query_id_placeholder_new: 輸入您的 IBKR Flex Query ID
-        query_id_placeholder_existing: 留白即維持目前的 Query ID
+        query_id_placeholder_existing: 留白即保留目前的 Query ID
         token_label: 權杖 (Token)
         token_placeholder_new: 輸入您的 IBKR Flex Web Service Token
-        token_placeholder_existing: 留白即維持目前的 Token
+        token_placeholder_existing: 留白即保留目前的 Token
         update_configuration: 更新設定
         not_configured: 尚未設定。
       trade_republic_panel:
@@ -345,23 +345,23 @@ zh-TW:
           step_3: 出現提示時，在您的 Trade Republic 應用程式中核准登入。
         phone_number_label: 電話號碼
         phone_number_placeholder_new: +49 170 1234567
-        phone_number_placeholder_existing: 留空以保留目前的電話號碼
+        phone_number_placeholder_existing: 留白即保留目前的電話號碼
         pin_label: PIN 或密碼
         pin_placeholder_new: 您的 Trade Republic PIN 或密碼
-        pin_placeholder_existing: 留空以保留目前的 PIN 或密碼
+        pin_placeholder_existing: 留白即保留目前的 PIN 或密碼
         currency_label: 帳戶幣別
         connect: 登入
         confirm_login: 檢查登入
         complete_login: 繼續
         authenticator_code_label: 驗證器代碼（如有提示）
-        authenticator_code_placeholder: 6 位數代碼
+        authenticator_code_placeholder: 6 位數驗證碼
         push_login_notice: 請立即在您的 Trade Republic 應用程式中核准登入。Sure 會在背景自動檢查，您也可以自行檢查狀態。
         check_login_status: 立即檢查狀態
         authenticator_code_notice: 輸入驗證器應用程式的代碼。
         approval_pending: 登入已開始。請在 Trade Republic 應用程式中核准；Sure 正在自動檢查。
         awaiting_confirmation: 正在等待 Trade Republic 應用程式中的核准。
         awaiting_authenticator_code: 需要驗證器代碼。
-        login_expired: 核准要求已過期。
+        login_expired: 核准請求已過期。
         restart_login: 重新開始登入
         connection_success:
           title: Trade Republic 連線成功
@@ -391,9 +391,9 @@ zh-TW:
         accounts_tab: 帳戶
         setup_accounts: 設定帳戶
         accounts_discovered:
-          one: 發現 1 個 Trade Republic 帳戶。
-          other: 發現 %{count} 個 Trade Republic 帳戶。
-        status_configured_suffix: 分頁管理已發現的帳戶。
+          one: 偵測到 1 個 Trade Republic 帳戶。
+          other: 偵測到 %{count} 個 Trade Republic 帳戶。
+        status_configured_suffix: 分頁管理已偵測到的帳戶。
         not_configured: 尚未設定。
       sharesight_panel:
         steps:
@@ -403,9 +403,9 @@ zh-TW:
         client_id_label: 用戶端 ID
         client_id_placeholder_new: 貼上您的 Sharesight 用戶端 ID
         client_id_placeholder_existing: 留空以保留目前的用戶端 ID
-        client_secret_label: 用戶端密鑰
-        client_secret_placeholder_new: 貼上您的 Sharesight 用戶端密鑰
-        client_secret_placeholder_existing: 留空以保留目前的用戶端密鑰
+        client_secret_label: Client Secret
+        client_secret_placeholder_new: 貼上您的 Sharesight Client Secret
+        client_secret_placeholder_existing: 留白即保留目前的 Client Secret
         save_configuration: 儲存設定
         update_configuration: 更新設定
         status_configured_prefix: 已設定。請前往
@@ -418,10 +418,10 @@ zh-TW:
           step_3: 將兩者貼到下方，選擇環境與帳戶幣別，然後儲存。
         api_key_label: API ID
         api_key_placeholder_new: 貼上您的 Trading 212 API ID
-        api_key_placeholder_existing: 留白則沿用目前的 API ID
+        api_key_placeholder_existing: 留白即保留目前的 API ID
         api_secret_label: Secret Key
         api_secret_placeholder_new: 貼上您的 Trading 212 Secret Key
-        api_secret_placeholder_existing: 留白則沿用目前的 Secret Key
+        api_secret_placeholder_existing: 留白即保留目前的 Secret Key
         environment_label: 環境
         environment_live: 正式帳戶
         environment_demo: 模擬帳戶

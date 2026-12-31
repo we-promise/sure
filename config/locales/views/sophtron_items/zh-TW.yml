@@ -4,7 +4,7 @@ zh-TW:
     defaults:
       name: Sophtron 連線
     new:
-      title: 連接 Sophtron
+      title: 連結 Sophtron
       user_id: User ID
       user_id_placeholder: 貼上您的 Sophtron User ID
       access_key: Access Key
@@ -16,7 +16,7 @@ zh-TW:
     destroy:
       success: 已移除 Sophtron 連線
     update:
-      success: Sophtron 連線更新成功！正在重新連接您的帳戶。
+      success: Sophtron 連線更新成功！正在重新連結您的帳戶。
       errors:
         blank_user_id: 請輸入 Sophtron User ID。
         invalid_user_id: User ID 無效。請確認您從 Sophtron 複製了完整的 User ID。
@@ -25,7 +25,7 @@ zh-TW:
         invalid_access_key: Access Key 無效。請確認您從 Sophtron 複製了完整的 Access Key。
         access_key_compromised: 此 Access Key 可能已外洩、過期或已被使用。請重新建立一組。
         update_failed: 更新連線失敗：%{message}
-        unexpected: 發生非預期的錯誤。請再試一次，或聯絡技術支援。
+        unexpected: 發生未預期的錯誤。請再試一次，或聯絡技術支援。
     edit:
       user_id:
         label: Sophtron User ID：
@@ -59,7 +59,7 @@ zh-TW:
       no_accounts_found: 找不到帳戶。請檢查您的 API 金鑰設定。
       no_access_key: 尚未設定 Sophtron Access Key，請前往「設定」完成設定。
       no_user_id: 尚未設定 Sophtron User ID，請前往「設定」完成設定。
-      no_institution_connected: 請先透過 Sophtron 連接一家銀行機構。
+      no_institution_connected: 請先透過 Sophtron 連結一家銀行機構。
     connect:
       cancel: 取消
       captcha: 圖形驗證碼
@@ -70,7 +70,7 @@ zh-TW:
       password: 密碼
       search: 搜尋
       search_too_short: 請至少輸入兩個字元才能搜尋。
-      title: 連接 Sophtron 機構
+      title: 連結 Sophtron 機構
       username: 使用者名稱
     connect_institution:
       api_error: Sophtron 連線失敗：%{message}
@@ -81,7 +81,7 @@ zh-TW:
       check_again: 再檢查一次
       failed: Sophtron 無法完成這次的機構連線。
       failed_timeout: 機構完成登入的過程中，Sophtron 逾時了。
-      timeout: Sophtron 未在預期時間內完成連線。您可以再檢查一次，或稍後重新連接。
+      timeout: Sophtron 未在預期時間內完成連線。您可以再檢查一次，或稍後重新連線。
       title: 正在連接 Sophtron
       waiting: Sophtron 仍在連接您的機構。
     mfa:
@@ -120,7 +120,7 @@ zh-TW:
     preload_accounts:
       preload_accounts: 預先載入帳戶
       api_error: API 連線錯誤
-      unexpected_error: 發生非預期的錯誤
+      unexpected_error: 發生未預期的錯誤
       no_credentials_configured: 請先在供應商設定中設定您的 Sophtron API User ID 與 Access Key。
       no_accounts_found: 找不到帳戶。請檢查您的 API 金鑰設定。
       no_access_key: 尚未設定 Sophtron Access Key，請前往「設定」完成設定。
@@ -128,7 +128,7 @@ zh-TW:
     select_accounts:
       accounts_selected: 個帳戶已選擇
       api_error: API 連線錯誤
-      unexpected_error: 發生非預期的錯誤
+      unexpected_error: 發生未預期的錯誤
       cancel: 取消
       configure_name_in_sophtron: 無法匯入 - 請先在 Sophtron 設定帳戶名稱
       description: 選擇您想要連結到 %{product_name} 的帳戶。
@@ -137,7 +137,7 @@ zh-TW:
       no_access_key: 尚未設定 Sophtron Access Key，請前往「設定」完成設定。
       no_user_id: 尚未設定 Sophtron User ID，請前往「設定」完成設定。
       no_credentials_configured: 請先在供應商設定中設定您的 Sophtron API User ID 與 Access Key。
-      no_institution_connected: 請先透過 Sophtron 連接一家銀行機構。
+      no_institution_connected: 請先透過 Sophtron 連結一家銀行機構。
       no_name_placeholder: （無名稱）
       title: 選擇 Sophtron 帳戶
     select_existing_account:
@@ -152,30 +152,30 @@ zh-TW:
       no_accounts_found: 找不到任何 Sophtron 帳戶。請檢查您的 API 金鑰設定。
       no_access_key: 尚未設定 Sophtron Access Key，請前往「設定」完成設定。
       no_user_id: 尚未設定 Sophtron User ID，請前往「設定」完成設定。
-      no_institution_connected: 請先透過 Sophtron 連接一家銀行機構。
+      no_institution_connected: 請先透過 Sophtron 連結一家銀行機構。
       no_name_placeholder: （無名稱）
       title: 將 %{account_name} 與 Sophtron 連結
-      unexpected_error: 發生非預期的錯誤
+      unexpected_error: 發生未預期的錯誤
     link_existing_account:
       account_already_linked: 此帳戶已與供應商連結
       api_error: API 連線錯誤
-      unexpected_error: 發生非預期的錯誤
+      unexpected_error: 發生未預期的錯誤
       invalid_account_name: 無法連結名稱空白的帳戶
-      sophtron_account_already_linked: 此 Sophtron 帳戶已連結至其他帳戶
+      sophtron_account_already_linked: 此 Sophtron 帳戶已連結到其他帳戶
       sophtron_account_not_found: 找不到 Sophtron 帳戶
       missing_parameters: 缺少必要參數
-      no_institution_connected: 請先透過 Sophtron 連接一家銀行機構。
+      no_institution_connected: 請先透過 Sophtron 連結一家銀行機構。
       success: 已成功將 %{account_name} 與 Sophtron 連結
     setup_accounts:
       account_type_label: 帳戶類型：
       all_accounts_linked: 您所有的 Sophtron 帳戶都已設定完成。
       api_error: API 連線錯誤
-      unexpected_error: 發生非預期的錯誤
+      unexpected_error: 發生未預期的錯誤
       fetch_failed: 取得帳戶失敗
       no_accounts_to_setup: 沒有需要設定的帳戶
       no_access_key: 尚未設定 Sophtron Access Key。請檢查您的連線設定。
       no_user_id: 尚未設定 Sophtron User ID。請檢查您的連線設定。
-      no_institution_connected: 尚未連接 Sophtron 機構。
+      no_institution_connected: 尚未連結 Sophtron 機構。
       account_types:
         skip: 跳過此帳戶
         depository: 支票或儲蓄帳戶
@@ -206,7 +206,7 @@ zh-TW:
       all_skipped: 已跳過所有帳戶。未建立任何帳戶。
       creation_failed: 無法建立帳戶
       api_error: API 連線錯誤
-      unexpected_error: 發生非預期的錯誤
+      unexpected_error: 發生未預期的錯誤
       no_accounts: 沒有需要設定的帳戶。
       success: 已成功建立 %{count} 個帳戶。
     sync:
@@ -237,8 +237,8 @@ zh-TW:
       step_4: 回到這裡連結您的帳戶
     api_error:
       title: Sophtron 連線錯誤
-      unable_to_connect: 無法連線至 Sophtron
-      institution_unable_to_connect: 無法連線至該機構
+      unable_to_connect: 無法連線到 Sophtron
+      institution_unable_to_connect: 無法連線到該機構
       common_issues_title: 常見問題：
       incorrect_user_id: User ID 不正確：請在供應商設定中確認您的 User ID
       invalid_access_key: Access Key 無效：請在供應商設定中檢查您的 Access Key
@@ -259,7 +259,7 @@ zh-TW:
       setup_instructions:
         step_1_html: 前往 <a href="%{url}" target="_blank" rel="noopener noreferrer" class="link">Sophtron</a> 取得您的 API 憑證
         step_2: 從您的 Sophtron 帳戶設定中複製 User ID 與 Access Key
-        step_3: 將憑證貼到下方並按下儲存；Sure 會自動建立或沿用您的 Sophtron Customer ID
+        step_3: 將憑證貼到下方並點選儲存；Sure 會自動建立或沿用您的 Sophtron Customer ID
       field_descriptions_title: 欄位說明：
       field_descriptions:
         user_id_html: <strong>User ID：</strong>您的 Sophtron User ID 憑證

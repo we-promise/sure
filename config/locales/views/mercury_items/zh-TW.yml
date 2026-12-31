@@ -84,7 +84,7 @@ zh-TW:
         open_tokens: 前往 Settings > Developer > API Tokens
         sign_in_html: 前往 %{link} 並登入您想連結的帳號
         whitelist_ip_html: <strong>重要：</strong>請將您伺服器的 IP 位址加入該 Token 的白名單
-      keep_token_placeholder: 留白以保留目前的 Token
+      keep_token_placeholder: 留白即保留目前的 Token
       sandbox_note_html: 每一組您想同步的 Mercury 登入帳號／API Token，都請使用各自獨立的具名連線。若要進行 sandbox 測試，請把 Base URL 設為 <code>https://api-sandbox.mercury.com/api/v1</code>。Mercury 要求 IP 白名單，記得在 Mercury 儀表板加入您的 IP。
       setup_accounts: 設定帳戶
       setup_title: 設定說明：

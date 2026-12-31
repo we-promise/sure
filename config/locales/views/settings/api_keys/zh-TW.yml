@@ -88,13 +88,13 @@ zh-TW:
         permissions_label: 權限範圍
         permissions_help: 選擇這把 API 金鑰應有的權限：
         scope_read_only: 唯讀
-        scope_read_only_description: 檢視您的帳戶、交易與餘額
+        scope_read_only_description: 查看您的帳戶、交易與餘額
         scope_read_write: 讀寫
-        scope_read_write_description: 檢視您的資料並建立新的交易
+        scope_read_write_description: 查看您的資料並建立新的交易
         scope_details:
-          read_accounts: 檢視帳戶資訊、餘額及帳戶層級資料
-          read_transactions: 檢視交易資料、分類及交易詳情
-          read_balances: 檢視歷史餘額資料與帳戶價值趨勢
+          read_accounts: 查看帳戶資訊、餘額及帳戶層級資料
+          read_transactions: 查看交易資料、分類及交易詳情
+          read_balances: 查看歷史餘額資料與帳戶價值趨勢
           write_transactions: 建立與更新交易紀錄（即將推出）
         security_warning_title: 安全性警告
         security_warning_body: 您的 API 金鑰只會在建立後顯示一次，請務必複製並妥善保存。任何取得這把金鑰的人，都能依照您選擇的權限存取您的資料。

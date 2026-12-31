@@ -30,7 +30,7 @@ zh-TW:
       rate_change_add: 新增利率變動
       rate_change_remove: 移除
       start_date: 撥款日期
-      start_date_hint: 貸款撥款的日期。新貸款的餘額歷史會從這天開始，而不是期初餘額日期。留空則使用期初餘額日期。
+      start_date_hint: 貸款撥款的日期。新貸款的餘額歷史會從這天開始，而不是期初餘額日期。留白則使用期初餘額日期。
       down_payment: 頭期款
       insurance_rate: 保險費率
       insurance_rate_placeholder: '0.36'
@@ -41,7 +41,7 @@ zh-TW:
       principal_only_transfers: 連結的轉帳僅含本金
       principal_only_transfers_hint: 如果您只轉帳本金、另外記錄利息，請開啟此選項。如果連結的轉帳就是完整的還款金額，請保持關閉。
     new:
-      title: 輸入貸款詳情
+      title: 輸入貸款詳細資料
     overview:
       interest_rate: 利率
       monthly_payment: 每月還款額
@@ -109,7 +109,7 @@ zh-TW:
         variable_rate_notice: 此貸款的利率會隨時間變動。這些數字已套用目前記錄的利率變動；尚未記錄的變動會讓數字有所不同。
       repayment_progress:
         estimated_interest: 利息是依還款計畫估算的。
-        incomplete_data: 有些付款無法換算成貸款的貨幣，因此這些總計可能不完整。
+        incomplete_data: 有些付款無法換算成貸款的幣別，因此這些總計可能不完整。
         instalment: 第 %{number} 期還款 · %{date}
         insurance: 保險
         interest: 利息
@@ -143,7 +143,7 @@ zh-TW:
         leverage_band_high: 高
         leverage_band_moderate: 適中
         leverage_multiple: '%{ratio}x'
-        loan_to_value: 貸款成數 %{percentage}（以購買價格計）
+        loan_to_value: 貸款成數 %{percentage}（以買入價格計）
         monthly_payment: 每月還款額
         not_applicable: 不適用
         original_payoff_date: 原定還清日期

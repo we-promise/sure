@@ -45,10 +45,10 @@ zh-TW:
       connection_name_placeholder: 主要 Akahu
       app_token_label: 應用程式權杖 (App Token)
       app_token_placeholder: 貼上您的 Akahu app token
-      keep_app_token_placeholder: 留白即維持現有的 app token
+      keep_app_token_placeholder: 留白即保留現有的 app token
       user_token_label: 使用者權杖 (User Token)
       user_token_placeholder: 貼上您的 Akahu user token
-      keep_user_token_placeholder: 留白即維持現有的 user token
+      keep_user_token_placeholder: 留白即保留現有的 user token
       setup_accounts: 設定帳戶
       syncing: 同步中...
       sync: 同步
@@ -109,8 +109,8 @@ zh-TW:
       success:
         one: 已建立 1 個 Akahu 帳戶。
         other: 已建立 %{count} 個 Akahu 帳戶。
-      all_skipped: 沒有建立任何 Akahu 帳戶。
-      no_accounts: 沒有選擇任何 Akahu 帳戶。
+      all_skipped: 未建立任何 Akahu 帳戶。
+      no_accounts: 未選擇任何 Akahu 帳戶。
       creation_failed: 無法建立 Akahu 帳戶。
     akahu_item:
       deletion_in_progress: 正在刪除

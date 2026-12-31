@@ -88,7 +88,7 @@ zh-TW:
       opening_balance_date_label: 期初餘額日期
       name_label: 帳戶名稱
       name_placeholder: 例如：薪資帳戶
-      additional_details: 額外詳細資訊
+      additional_details: 額外詳細資料
       institution_name_label: 金融機構名稱
       institution_name_placeholder: 例如：玉山銀行
       institution_domain_label: 機構網域
@@ -139,9 +139,9 @@ zh-TW:
     health_status:
       negative_positions:
         detail: "%{name} (%{ticker})：自 %{date} 起低於零，最低 %{qty}"
-        hint: "可能缺少一筆買入或轉入。請補上，或更正使持倉低於零的交易。"
+        hint: "可能缺少一筆買入或轉入。請補上，或更正使持股低於零的交易。"
         link: "檢視持股"
-        message: "部分持倉低於零"
+        message: "部分持股低於零"
       sync_failed:
         message: "上次同步失敗"
       sync_hint: "此處的資料可能已過時。請重新同步以更新資料。"

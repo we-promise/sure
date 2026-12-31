@@ -46,7 +46,7 @@ zh-TW:
       vs_previous_three_months: 相較之前三個月
       today: 今天
       on_pace: 依目前進度
-      of_budget: 佔預算
+      of_budget: 占預算
       need_attention: 需要注意
       days_overdue:
         one: 逾期 %{count} 天
@@ -94,6 +94,6 @@ zh-TW:
         down_negative: "%{from_month}至%{to_month}，您的支出超過收入：儲蓄率從之前三個月的 %{previous_rate}% 降到 %{current_rate}%。"
       idle_cash: '%{account} 有 %{balance}，且在過去 %{idle_days} 天內沒有任何活動。'
       budget_at_risk:
-        over: '%{categories} 這個月已超出預算。您目前已使用總預算的 %{budget_spent_pct}%。'
+        over: "%{categories} 這個月已超支。您目前已使用總預算的 %{budget_spent_pct}%。"
         near: '%{categories} 這個月已接近預算上限。您目前已使用總預算的 %{budget_spent_pct}%。'
       budget_on_track: 您已使用 %{budgeted} 預算中的 %{spent}（%{budget_spent_pct}%），全部都在上限之內。

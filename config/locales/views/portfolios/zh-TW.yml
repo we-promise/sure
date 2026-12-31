@@ -25,7 +25,7 @@ zh-TW:
       missing_cost_basis: 無成本資料
       missing_cost_basis_hint: 至少有一筆持股沒有已知的成本。平均成本與報酬率只涵蓋有成本資料的持股。
       no_cost_basis: 無成本資料
-      open_position: 檢視
+      open_position: 查看
       position_missing_cost_basis_hint: 這筆持股沒有已知的成本，因此沒有平均成本，也不會計入此列的報酬率。
       positions_caption: 各帳戶的 %{ticker} 持股
       toggle_positions: 顯示 %{ticker} 的持股
@@ -80,7 +80,7 @@ zh-TW:
       accounts: 帳戶
       holdings: 持股
       index_chart: 報酬指數
-      kpis: 總覽
+      kpis: 概覽
       performance: 績效
       value_chart: 投資組合價值
     show:

@@ -9,7 +9,7 @@ zh-TW:
       expected_annual_return: 預期年報酬率（%）
       savings_rate: 儲蓄率（%）
       savings_rate_placeholder: 依您的收入與支出計算
-      savings_rate_hint: 留空則依您實際的儲蓄計算，以過去 12 個完整月份的每月收入與支出中位數為準。此比率會套用在您每年追蹤到的收入 %{income} 上。
+      savings_rate_hint: 留白則依您實際的儲蓄計算，以過去 12 個完整月份的每月收入與支出中位數為準。此比率會套用在您每年追蹤到的收入 %{income} 上。
       savings_rate_zero: 您追蹤到的支出等於或高於追蹤到的收入，因此推算出的儲蓄率為 0%，計畫不會從您的收入中增加任何金額。如要讓計畫納入儲蓄，請設定儲蓄率。
       no_tracked_income: 過去 12 個完整月份沒有追蹤到任何收入，因此無論儲蓄率為何，計畫都不會從您的收入中增加任何金額。系統只計算存入您帳戶的收入。
       retirement_date: 退休日期
@@ -136,7 +136,7 @@ zh-TW:
         start_year_placeholder: 現在
         end_year: 結束年份
         end_year_placeholder: 計畫結束
-        end_year_hint: 一次性金額請留空。
+        end_year_hint: 一次性金額請留白。
         indexed: 隨通膨調整
         indexed_hint: 固定金額（例如貸款還款）請關閉此選項。
         save: 儲存

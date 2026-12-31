@@ -3,7 +3,7 @@ zh-TW:
   providers:
     up:
       name: Up
-      description: 透過 Personal Access Token 連接澳洲 Up 銀行帳戶
+      description: 透過 Personal Access Token 連結澳洲 Up 銀行帳戶
   family:
     up:
       create_up_item:
@@ -38,7 +38,7 @@ zh-TW:
       connection_name_placeholder: 主要 Up
       access_token_label: 個人存取權杖 (Personal Access Token)
       access_token_placeholder: 貼上您的 Up Personal Access Token
-      keep_access_token_placeholder: 留白則沿用現有的 Token
+      keep_access_token_placeholder: 留白即保留現有的 Token
       setup_accounts: 設定帳戶
       syncing: 同步中...
       sync: 同步
@@ -66,7 +66,7 @@ zh-TW:
       invalid_account_type: Up 不支援該帳戶類型。
       link_failed: 沒有連結任何帳戶。
     select_existing_account:
-      title: 將 Up 帳戶連結至 %{account_name}
+      title: 將 Up 帳戶連結到 %{account_name}
       description: 選擇一個未連結的 Up 帳戶來連接此帳戶。
       all_accounts_already_linked: 找不到未連結的 Up 帳戶。
       no_credentials_configured: 請先在供應商設定中設定 Up。
@@ -74,7 +74,7 @@ zh-TW:
       cancel: 取消
       link_account: 連結帳戶
     link_existing_account:
-      success: 已將 Up 帳戶連結至 %{account_name}。
+      success: 已將 Up 帳戶連結到 %{account_name}。
       account_already_linked: 此帳戶已連結到供應商。
       provider_account_already_linked: 此 Up 帳戶已連結。
       missing_parameters: 請選擇要連結的 Up 帳戶。
@@ -98,8 +98,8 @@ zh-TW:
       success:
         one: 已建立 1 個 Up 帳戶。
         other: 已建立 %{count} 個 Up 帳戶。
-      all_skipped: 沒有建立任何 Up 帳戶。
-      no_accounts: 沒有選擇任何 Up 帳戶。
+      all_skipped: 未建立任何 Up 帳戶。
+      no_accounts: 未選擇任何 Up 帳戶。
       creation_failed: 無法建立 Up 帳戶。
     up_item:
       deletion_in_progress: 正在刪除

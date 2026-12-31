@@ -62,7 +62,7 @@ zh-TW:
         secret_hashed: 密鑰雜湊值 (Secret hashed)
         scopes: 權限範圍 (Scopes)
         confidential: 機密性
-        callback_urls: 回呼 URL
+        callback_urls: 回呼網址
         actions: 操作
         not_defined: 未定義
     authorizations:
@@ -109,7 +109,7 @@ zh-TW:
           zero: 授權伺服器不支援 PKCE，因為沒有可接受的 code_challenge_method 值。
           one: code_challenge_method 必須為 %{challenge_methods}。
           other: code_challenge_method 必須是 %{challenge_methods} 其中之一。
-        server_error: 授權伺服器遇到預期之外的狀況，導致無法完成請求。
+        server_error: 授權伺服器遇到未預期的狀況，導致無法完成請求。
         temporarily_unavailable: 由於伺服器暫時超載或維護，授權伺服器目前無法處理請求。
         credential_flow_not_configured: 由於未設定 Doorkeeper.configure.resource_owner_from_credentials，資源擁有者密碼憑證流程失敗。
         resource_owner_authenticator_not_configured: 由於未設定 Doorkeeper.configure.resource_owner_authenticator，尋找資源擁有者失敗。

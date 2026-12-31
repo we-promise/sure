@@ -29,7 +29,7 @@ zh-TW:
       actions: 操作
       separator: "·"
     bulk_actions:
-      selected_label: 項已選取
+      selected_label: 項已選擇
       confirm_selected: 確認所選
       reject_selected: 拒絕所選
       select_all: 全選

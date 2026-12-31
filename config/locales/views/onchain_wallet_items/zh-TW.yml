@@ -23,14 +23,14 @@ zh-TW:
       already_linked: 這個地址已在此網路上追蹤中。請使用「檢視代幣」變更要追蹤的資產。
       chain_unreachable: 無法連上此網路的公開區塊鏈瀏覽器。請稍後再試。
       rate_limited: 公開區塊鏈瀏覽器目前正在限制請求次數。請過幾分鐘再試一次。
-      unexpected: 讀取這個錢包時發生錯誤。詳細資訊已記錄下來，供技術支援參考。
+      unexpected: 讀取這個錢包時發生錯誤。詳細資料已記錄下來，供技術支援參考。
       unrecognized_address: 這看起來不是任何支援網路上的地址。
       wallet_not_found: 這個連線並未追蹤該錢包。
     link_wallet:
       errors:
         none_tracked: 沒有追蹤任何資產：無法加入 %{assets}。請稍後再試。
         nothing_selected: 請至少選擇一項要追蹤的資產。
-        some_failed: 無法追蹤 %{assets}，已略過。
+        some_failed: 無法追蹤 %{assets}，已跳過。
       success:
         one: 正在追蹤這個錢包中的 1 項資產。
         other: 正在追蹤這個錢包中的 %{count} 項資產。
@@ -107,5 +107,5 @@ zh-TW:
       errors:
         no_changes: 沒有任何變更，勾選的資產與先前相同。
         none_tracked: 沒有任何變更：無法加入 %{assets}。請稍後再試。
-        some_failed: 無法追蹤 %{assets}，已略過。
+        some_failed: 無法追蹤 %{assets}，已跳過。
       success: 已更新追蹤的資產（新增 %{created} 項，移除 %{removed} 項）。

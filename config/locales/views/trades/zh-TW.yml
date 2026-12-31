@@ -25,8 +25,8 @@ zh-TW:
       type_dividend: 股息
       type_interest: 利息
       dividend_requires_security: 股息必須指定證券
-      security_required: 必須指定證券（代碼）
-      trade_requires_security: 買入與賣出交易必須指定證券（代碼）
+      security_required: 必須指定證券（代號）
+      trade_requires_security: 買入與賣出交易必須指定證券（代號）
     trade:
       scheduled: 已排程
       scheduled_tooltip: 日期在未來，到那天之前不會影響您的餘額
@@ -48,7 +48,7 @@ zh-TW:
       overview: 概覽
       purchase_price_label: 買入價格
       purchase_qty_label: 買入數量
-      symbol_label: 代碼
+      symbol_label: 代號
       total_return_label: 未實現損益
     new:
       title: 新增交易

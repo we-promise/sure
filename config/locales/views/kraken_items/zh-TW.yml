@@ -48,7 +48,7 @@ zh-TW:
       success:
         one: 已匯入 %{count} 個帳戶
         other: 已匯入 %{count} 個帳戶
-      none_selected: 沒有選擇任何帳戶
+      none_selected: 未選擇任何帳戶
       no_accounts: 沒有可匯入的帳戶
     kraken_item:
       provider_name: Kraken

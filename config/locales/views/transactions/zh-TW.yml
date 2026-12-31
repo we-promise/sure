@@ -131,9 +131,9 @@ zh-TW:
       settings: 設定
       tags_label: 標籤
       tab_transactions: 交易紀錄
-      tab_upcoming: 即將發生
+      tab_upcoming: 即將到來
       uncategorized: （未分類）
-      additional_details: 額外詳細資訊
+      additional_details: 額外詳細資料
       payee: 收款人
       description: 描述
       memo: 備註
@@ -145,7 +145,7 @@ zh-TW:
       plaid_counterparty_label: 交易對手 %{index}
       provider_extra_fields:
         by_order_of: 委託人
-        confidence_level: 信賴度
+        confidence_level: 可信度
         entity_id: 實體 ID
         logo_url: Logo 網址
         name: 名稱
@@ -227,7 +227,7 @@ zh-TW:
       transfer_hint: 可能是轉帳
       transfer_hint_dismiss: 不是轉帳
       transfer_hint_tooltip: 另一個帳戶中有筆相符的交易，看起來像是這筆轉帳的另一端，點一下即可配對
-      view_merchant: 檢視商家
+      view_merchant: 查看商家
     merge_duplicate:
       success: 交易合併成功
       failure: 無法合併交易
@@ -346,14 +346,14 @@ zh-TW:
       amount_label: 金額：
       security_label: 證券
       security_prompt: 選擇一檔證券...
-      security_custom: + 自行輸入代碼
-      security_not_listed_hint: 找不到您的證券嗎？請選擇清單最下方的「自行輸入代碼」。
+      security_custom: + 自行輸入代號
+      security_not_listed_hint: 找不到您的證券嗎？請選擇清單最下方的「自行輸入代號」。
       ticker_placeholder: AAPL
-      ticker_hint: 輸入股票或 ETF 的代碼（例如 AAPL、MSFT）
-      ticker_search_placeholder: 搜尋代碼...
-      ticker_search_hint: 可用代碼或公司名稱搜尋，也可以直接輸入自訂代碼
+      ticker_hint: 輸入股票或 ETF 的代號（例如 AAPL、MSFT）
+      ticker_search_placeholder: 搜尋代號...
+      ticker_search_hint: 可用代號或公司名稱搜尋，也可以直接輸入自訂代號
       price_mismatch_title: 價格可能不符
-      price_mismatch_message: 您輸入的價格（每股 %{entered_price}）和 %{ticker} 目前的市價（%{market_price}）差距很大。如果看起來不對，可能是選錯證券了，請改用「自行輸入代碼」指定正確的那一檔。
+      price_mismatch_message: 您輸入的價格（每股 %{entered_price}）和 %{ticker} 目前的市價（%{market_price}）差距很大。如果看起來不對，可能是選錯證券了，請改用「自行輸入代號」指定正確的那一檔。
       quantity_label: 數量（股數）
       quantity_placeholder: 例如 20
       quantity_hint: 交易的股數
@@ -373,13 +373,13 @@ zh-TW:
       errors:
         not_investment_account: 只有投資帳戶中的交易才能轉換為證券交易
         already_converted: 這筆交易已經轉換過或已被排除
-        enter_ticker: 請輸入代碼
+        enter_ticker: 請輸入代號
         security_not_found: 所選的證券已不存在，請另外選擇一檔。
         select_security: 請選擇或輸入一檔證券
         enter_qty_or_price: 請輸入數量或每股價格其中一項，另一項會依交易金額自動計算。
         invalid_qty_or_price: 數量或價格無效，請輸入有效的正數。
         conversion_failed: 轉換交易失敗：%{error}
-        unexpected_error: 轉換過程中發生非預期的錯誤：%{error}
+        unexpected_error: 轉換過程中發生未預期的錯誤：%{error}
     searches:
       filters:
         balance_updates_filter:

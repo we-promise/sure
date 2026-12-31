@@ -16,7 +16,7 @@ zh-TW:
       missed: 已標記為錯過
       payments: 付款紀錄
       manual_payment: 手動付款
-      unlink: 取消連結
+      unlink: 解除連結
       review_heading: 核對付款
       find_heading: 尋找付款
       add_heading: 新增另一筆付款
@@ -41,7 +41,7 @@ zh-TW:
       skip: 跳過
       snooze_week: 延後一週
       reopen: 重新開啟
-      view_bill: 檢視帳單
+      view_bill: 查看帳單
     mark_paid:
       success: 帳單已標記為已付款
     skip:

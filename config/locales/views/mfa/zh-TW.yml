@@ -50,4 +50,4 @@ zh-TW:
     webauthn_options:
       unavailable: 這個帳號沒有可用的密碼金鑰或安全金鑰。
     demo_family_restricted: 示範帳號由大家共用，因此無法啟用雙重驗證，以免其他人無法登入。
-    local_password_required: 雙重驗證需要本機密碼。您的密碼由您的身分提供者管理。
+    local_password_required: 雙重驗證需要本機密碼。您的密碼由您的身分供應商管理。

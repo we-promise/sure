@@ -51,7 +51,7 @@ zh-TW:
       settings_link: 檢查供應商設定
       title: Brex 連線錯誤
     errors:
-      unexpected_error: 發生非預期的錯誤，請稍後再試。
+      unexpected_error: 發生未預期的錯誤，請稍後再試。
     entries:
       default_name: Brex 交易
     loading:
@@ -109,7 +109,7 @@ zh-TW:
         create_token: 建立一組具備這些唯讀 scope 的 API Token：accounts.cash.readonly、accounts.card.readonly、transactions.cash.readonly、transactions.card.readonly
         open_tokens: 前往您想連結的那家公司的 Brex 開發者／API Token 設定
         sign_in_html: 前往 %{link} 並登入您想連結的帳號
-      keep_token_placeholder: 留白以保留目前的 Token
+      keep_token_placeholder: 留白即保留目前的 Token
       sandbox_note_html: 每一組您想同步的 Brex 公司／API Token，都請使用各自獨立的具名連線。正式環境請把 Base URL 留白。Staging 環境僅限 Brex 核可的測試使用，無法搭配客戶的 Token。
       setup_accounts: 設定帳戶
       sync: 同步
@@ -134,7 +134,7 @@ zh-TW:
       no_name_placeholder: （無名稱）
       select_connection: 請在供應商設定中選擇一個 Brex 連線。
       title: 選擇 Brex 帳戶
-      unexpected_error: 發生非預期的錯誤，請稍後再試。
+      unexpected_error: 發生未預期的錯誤，請稍後再試。
     select_existing_account:
       account_already_linked: 此帳戶已與供應商連結
       all_accounts_already_linked: 所有 Brex 帳戶都已經連結過了
@@ -150,7 +150,7 @@ zh-TW:
       no_name_placeholder: （無名稱）
       select_connection: 請在供應商設定中選擇一個 Brex 連線。
       title: 將 %{account_name} 與 Brex 連結
-      unexpected_error: 發生非預期的錯誤，請稍後再試。
+      unexpected_error: 發生未預期的錯誤，請稍後再試。
     setup_required:
       description: 連結 Brex 帳戶之前，您需要先設定您的 Brex API Token。
       heading: 尚未設定 API Token
@@ -244,7 +244,7 @@ zh-TW:
       partial_skipped: 成功建立 %{created_count} 個帳戶；跳過 %{skipped_count} 個帳戶。
       partial_success: 成功建立 %{created_count} 個帳戶，但有 %{failed_count} 個帳戶失敗。
       success: 已成功建立 %{count} 個帳戶。
-      unexpected_error: 發生非預期的錯誤。
+      unexpected_error: 發生未預期的錯誤。
     sync:
       success: 同步已開始
     syncer:

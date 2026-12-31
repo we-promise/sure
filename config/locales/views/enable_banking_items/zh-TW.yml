@@ -9,16 +9,16 @@ zh-TW:
     authorize:
       authorization_failed: 啟動授權失敗：%{message}
       bank_required: 請選擇一家銀行。
-      invalid_redirect: 收到的授權 URL 無效。請重試。
+      invalid_redirect: 收到的授權網址無效。請再試一次。
       redirect_uri_not_allowed: 不允許重新導向。請在 Enable Banking 應用程式設定中設定 `%{callback_url}`。
-      unexpected_error: 發生預期之外的錯誤。請再試一次。
+      unexpected_error: 發生未預期的錯誤。請再試一次。
     callback:
       authorization_error: 授權失敗
       invalid_callback: 回呼參數無效。
       item_not_found: 找不到連線。
       session_failed: 無法完成授權
       success: 已成功連線到您的銀行。您的帳戶正在同步中。
-      unexpected_error: 發生預期之外的錯誤。請再試一次。
+      unexpected_error: 發生未預期的錯誤。請再試一次。
     complete_account_setup:
       all_skipped: 已跳過所有帳戶。之後將其中一個連結到帳戶，就會開始同步。
       no_accounts: 沒有可設定的帳戶。
@@ -98,7 +98,7 @@ zh-TW:
       setup_step_4: 回到這裡連結您的帳戶
       go_to_provider_settings: 前往供應商設定
     reauthorize:
-      invalid_redirect: 收到的授權 URL 無效。請重試。
+      invalid_redirect: 收到的授權網址無效。請再試一次。
       reauthorization_failed: 重新授權失敗
     select_bank:
       beta_label: Beta

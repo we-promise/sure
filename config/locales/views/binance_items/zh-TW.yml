@@ -24,7 +24,7 @@ zh-TW:
       success:
         one: 已匯入 %{count} 個帳戶
         other: 已匯入 %{count} 個帳戶
-      none_selected: 沒有選擇任何帳戶
+      none_selected: 未選擇任何帳戶
       no_accounts: 沒有可匯入的帳戶
     binance_item:
       provider_name: Binance
@@ -54,7 +54,7 @@ zh-TW:
       no_accounts_found: 找不到 Binance 帳戶。
       wait_for_sync: 請等 Binance 同步完成
       check_provider_health: 請檢查您的 Binance API 憑證是否有效
-      currently_linked_to: 目前連結至：%{account_name}
+      currently_linked_to: 目前連結到：%{account_name}
       link: 連結
       cancel: 取消
     link_existing_account:

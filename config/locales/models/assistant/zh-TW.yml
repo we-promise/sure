@@ -2,5 +2,5 @@ zh-TW:
   assistant:
     external:
       model_catalog:
-        default_agent_label: "預設代理（%{id}）"
+        default_agent_label: "預設代理程式（%{id}）"
         named_agent_label: "%{name}（%{id}）"

@@ -31,7 +31,7 @@ zh-TW:
         terms_of_service: 服務條款
       confirm_dialog:
         are_you_sure: 您確定嗎？
-        cannot_be_undone: 這個動作無法復原。
+        cannot_be_undone: 此操作無法復原。
         confirm: 確認
       notification_tray:
         download_complete: 下載完成

@@ -24,7 +24,7 @@ zh-TW:
       success:
         one: 已匯入 %{count} 個錢包
         other: 已匯入 %{count} 個錢包
-      none_selected: 沒有選擇任何錢包
+      none_selected: 未選擇任何錢包
       no_accounts: 沒有可匯入的錢包
     coinbase_item:
       provider_name: Coinbase
@@ -57,7 +57,7 @@ zh-TW:
       wait_for_sync: 請等待 Coinbase 同步完成
       check_provider_health: 請檢查您的 Coinbase API 憑證是否有效
       balance: 餘額
-      currently_linked_to: 目前連結至：%{account_name}
+      currently_linked_to: 目前連結到：%{account_name}
       link: 連結
       cancel: 取消
     link_existing_account:

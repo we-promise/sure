@@ -45,7 +45,7 @@ zh-TW:
       current: 目前
       next_payment: 下次付款
       around: "%{date} 左右"
-      overview: 總覽
+      overview: 概覽
       rules: 這筆帳單的比對方式
       once_kind_hint: 將這筆交易標記為一次性，就不會計入平均值。
       rule_named: '%{name}'
@@ -89,7 +89,7 @@ zh-TW:
       pulse_until: 至 %{date}
       pulse_bar_aria: 本月帳單已支付 %{percent}%
       next_up: 下一筆
-      view_calendar: 檢視行事曆
+      view_calendar: 查看行事曆
       date_today: 今天
       date_tomorrow: 明天
       unconvertible:
@@ -99,7 +99,7 @@ zh-TW:
       remaining: 剩餘 %{amount}
       paid_headline: 已付 %{amount}
     add_bill: 新增帳單
-    manage: 檢視
+    manage: 查看
     find_payment: 尋找付款
     add_payment: 新增付款
     review_match: 檢查配對
@@ -151,7 +151,7 @@ zh-TW:
         other: '%{count} 天後到期，%{date}'
     views:
       aria_label: 帳單檢視
-      overview: 總覽
+      overview: 概覽
       calendar: 行事曆
       paycheck: 收入規劃
       all: 所有帳單
@@ -219,7 +219,7 @@ zh-TW:
       allocation_aria: 在 %{income} 的收入中，%{due} 為本期應付，%{reserved} 預先保留給之後的帳單，%{safe} 可以放心花用。
       allocation_aria_short: '%{income} 的收入全數用於此處的應付款項，仍不足 %{short}。'
     reset_feed_token:
-      done: 訂閱連結已重設。使用舊連結的行事曆 App 將停止更新，請用新連結重新訂閱。
+      done: 訂閱連結已重設。使用舊連結的行事曆應用程式將停止更新，請用新連結重新訂閱。
       confirm: 要重設行事曆訂閱連結嗎？先前分享的所有連結都將失效。
     calendar:
       subscribe_ical: 訂閱 (iCal)

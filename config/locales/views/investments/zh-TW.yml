@@ -200,4 +200,4 @@ zh-TW:
       projected: 預估餘額
       scheduled: 已排程
       total: 投資組合餘額
-      total_value_tooltip: 總投資組合餘額等於經紀帳戶現金（可用於交易）與持股目前市值的總和。
+      total_value_tooltip: 總投資組合餘額等於證券帳戶現金（可用於交易）與持股目前市值的總和。

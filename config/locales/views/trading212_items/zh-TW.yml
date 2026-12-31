@@ -3,7 +3,7 @@ zh-TW:
   providers:
     trading212:
       name: Trading 212
-      connection_description: 透過 API 金鑰連接 Trading 212 投資帳戶
+      connection_description: 透過 API 金鑰連結 Trading 212 投資帳戶
       institution_name: Trading 212
   trading212_items:
     defaults:

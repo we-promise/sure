@@ -12,9 +12,9 @@ zh-TW:
       errors:
         blank_token: 請輸入 SimpleFIN Setup Token。
         invalid_token: Token 無效。請確認您從 SimpleFIN Bridge 複製的是完整的 Token。
-        token_compromised: 此 Token 可能已外洩、過期或已被使用。請建立一個新 Token。
+        token_compromised: 此 Token 可能已外洩、過期或已被使用。請建立一組新 Token。
         create_failed: 連結失敗：%{message}
-        unexpected: 發生預期之外的錯誤。請再試一次。
+        unexpected: 發生未預期的錯誤。請再試一次。
     destroy:
       success: SimpleFIN 連線已排定移除。
     update:
@@ -22,15 +22,15 @@ zh-TW:
       errors:
         blank_token: 請輸入 SimpleFIN Setup Token。
         invalid_token: Token 無效。請確認您從 SimpleFIN Bridge 複製的是完整的 Token。
-        token_compromised: 此 Token 可能已外洩、過期或已被使用。請建立一個新 Token。
+        token_compromised: 此 Token 可能已外洩、過期或已被使用。請建立一組新 Token。
         update_failed: 更新 SimpleFIN 連線失敗：%{message}
-        unexpected: 發生預期之外的錯誤。請再試一次。
+        unexpected: 發生未預期的錯誤。請再試一次。
     edit:
       setup_token:
         label: SimpleFIN 連線用 Token (Setup Token)：
         placeholder: 在此貼上您的 SimpleFIN Setup Token...
         help_text: Token 應為一串由字母和數字組成的長字串
-      title: 更新 SimpleFin 連線
+      title: 更新 SimpleFIN 連線
       header_subtitle: 取得一組新的 Setup Token 以重新連線您的 SimpleFIN 帳戶
       connection_needs_update: 您的 SimpleFIN 連線需要更新：
       step_1_html: 前往 <a href="https://bridge.simplefin.org/simplefin/create" target="_blank" rel="noopener noreferrer" class="text-link hover:text-link underline">SimpleFIN Bridge</a> 建立一組新的 Setup Token
@@ -39,9 +39,9 @@ zh-TW:
       update: 更新
       cancel: 取消
     setup_accounts:
-      title: 設定您的 SimpleFin 帳戶
+      title: 設定您的 SimpleFIN 帳戶
       header_subtitle: 為您匯入的帳戶選擇正確的帳戶類型
-      choose_account_type: 請為每個 SimpleFin 帳戶選擇正確的帳戶類型：
+      choose_account_type: 請為每個 SimpleFIN 帳戶選擇正確的帳戶類型：
       account_type_checking_savings: 支票或儲蓄
       account_type_checking_savings_desc: 一般的銀行帳戶
       account_type_credit_card: 信用卡
@@ -53,7 +53,7 @@ zh-TW:
       account_type_other_asset: 其他資產
       account_type_other_asset_desc: 其他所有類型
       transaction_history_title: 交易紀錄：
-      transaction_history_description_html: SimpleFin 通常提供 <strong>60 至 90 天</strong>的交易紀錄，實際天數視您的銀行而定。完成初次設定後，新的交易就會自動同步。歷史資料的可取得範圍會因機構與帳戶類型而異。
+      transaction_history_description_html: SimpleFIN 通常提供 <strong>60 至 90 天</strong>的交易紀錄，實際天數視您的銀行而定。完成初次設定後，新的交易就會自動同步。歷史資料的可取得範圍會因機構與帳戶類型而異。
       account_type_label: 帳戶類型：
       create_accounts: 建立帳戶
       creating_accounts: 正在建立帳戶...
@@ -124,17 +124,17 @@ zh-TW:
       reconciled_details_note: （詳情請見同步摘要）
       duplicate_accounts_skipped: 有些帳戶因為重複而被跳過 - 請用「連結現有帳戶」來合併。
     select_existing_account:
-      title: 將 %{account_name} 連結至 SimpleFIN
+      title: 將 %{account_name} 連結到 SimpleFIN
       description: 選擇一個 SimpleFIN 帳戶來連結至您現有的帳戶
       cancel: 取消
       link_account: 連結帳戶
       no_accounts_found: 此%{moniker}中找不到任何 SimpleFIN 帳戶。
       wait_for_sync: 如果您剛完成連線或同步，請在同步完成後再試一次。
-      unlink_to_move: 若要更改連結，請先從帳戶的操作選單中解除連結。
+      unlink_to_move: 若要變更連結，請先從帳戶的操作選單中解除連結。
       all_accounts_already_linked: 所有的 SimpleFIN 帳戶似乎都已連結。
-      currently_linked_to: 目前連結至：%{account_name}
+      currently_linked_to: 目前連結到：%{account_name}
     link_existing_account:
-      success: 帳戶已成功連結至 SimpleFIN
+      success: 帳戶已成功連結到 SimpleFIN
       errors:
         only_manual: 僅能連結手動管理的帳戶
         different_provider: 這個帳戶已連結到別的供應商。請先解除該連結，再連結到 SimpleFIN。

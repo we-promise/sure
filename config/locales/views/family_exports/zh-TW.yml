@@ -4,7 +4,7 @@ zh-TW:
     access_denied: 存取被拒絕
     create:
       success: 匯出已開始，很快就可以下載。
-    delete_confirmation: 確定要刪除這份匯出嗎？這個動作無法復原。
+    delete_confirmation: 確定要刪除這份匯出嗎？此操作無法復原。
     delete_failed_confirmation: 確定要刪除這份失敗的匯出嗎？
     cancel:
       cancelled: 匯出已標記為失敗。您可以立即建立新的匯出。

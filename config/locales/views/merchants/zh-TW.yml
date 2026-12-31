@@ -25,7 +25,7 @@ zh-TW:
       family_title: '%{moniker}商家'
       family_empty: 尚無%{moniker}商家
       provider_title: 同步商家
-      provider_empty: 目前尚無連結至此%{moniker}的同步商家
+      provider_empty: 目前尚無連結到此%{moniker}的同步商家
       provider_read_only: 同步商家是從您連結的金融機構同步而來的，無法在此編輯。
       provider_info: 這些商家是您的銀行連線或 AI 自動偵測到的。您可以編輯後存成自己的版本，也可以移除，讓交易不再連結到這些商家。
       enhance_info:
@@ -37,7 +37,7 @@ zh-TW:
       no_family_merchants_found: 找不到符合的家庭商家
       no_provider_merchants_found: 找不到符合的同步商家
       per_page: 每頁
-      unlinked_title: 最近取消連結的商家
+      unlinked_title: 最近解除連結的商家
       unlinked_info: 這些商家最近已從您的交易中移除。如果 30 天內沒有再指定給任何交易，就會從這份清單消失。
       table:
         merchant: 商家

@@ -93,8 +93,8 @@ zh-TW:
       success: 目標已恢復。
       invalid_transition: 目標在目前的狀態下無法恢復。
     complete:
-      success: 目標已標示為完成。
-      invalid_transition: 目標在目前的狀態下無法標示為完成。
+      success: 目標已標記為完成。
+      invalid_transition: 目標在目前的狀態下無法標記為完成。
     archive:
       success: 目標已封存。
       invalid_transition: 目標在目前的狀態下無法封存。
@@ -136,7 +136,7 @@ zh-TW:
       consume: 我動用了其中一部分的錢
       pause: 暫停
       resume: 恢復
-      complete: 標示為完成
+      complete: 標記為完成
       archive: 封存
       unarchive: 還原
       reopen: 重新開啟目標
@@ -188,7 +188,7 @@ zh-TW:
         saved: 已存
         of: ／%{target}
         to_go: 還差 %{amount}
-        of_target: 佔目標比例
+        of_target: 占目標比例
         market_value: 市值 %{amount}
         basis:
           balance: 計入帳戶目前的價值
@@ -216,17 +216,17 @@ zh-TW:
         today_marker: 今天
         tooltip_projected: 預測：%{amount}
         tooltip_saved: 已存：%{amount}
-        tooltip_target_relation: 佔 %{target} 目標的 %{percent}%
+        tooltip_target_relation: 占 %{target} 目標的 %{percent}%
         target_label: 目標 · %{amount}
         shortfall_label: 還差 %{amount}
       catch_up:
         title: 每月多存 %{amount} 就能追上
         body: 目前速度每月 %{avg} · 要達標每月需要 %{required}。
         adjust_target_cta: 改為調整目標
-      confirm_complete_title: 要把這個目標標示為完成嗎？
+      confirm_complete_title: 要把這個目標標記為完成嗎？
       confirm_complete_body: 指定給它的金額會釋出，供同一個帳戶的其他目標使用。這個目標會從「進行中」清單移除，之後仍可以封存或還原。
       confirm_complete_body_short: 您目前的進度是 %{progress}%，已存 %{saved}（目標 %{target}）。標記為完成會把這個數字記錄成您的成果，而不是原本的目標。要繼續，還是關閉這裡改為調整目標？
-      confirm_complete_cta: 標示為完成
+      confirm_complete_cta: 標記為完成
       confirm_archive_title: 要封存這個目標嗎？
       confirm_archive_body: 封存的目標不會出現在主清單中，您之後可以再還原。封存不會記錄您達成的金額，若想保留紀錄，請先把目標標記為完成。
       confirm_archive_cta: 封存
@@ -293,7 +293,7 @@ zh-TW:
       no_accounts: 沒有已連結的帳戶
       n_accounts: '%{first} +%{count}'
       left: 剩餘
-      aria_progress: 佔 %{target} 的 %{percent}%
+      aria_progress: 占 %{target} 的 %{percent}%
       accounts:
         one: 1 個帳戶
         other: '%{count} 個帳戶'
@@ -377,7 +377,7 @@ zh-TW:
         funding_accounts: 資金帳戶
         progress_basis: 哪些錢算進這個目標
         funding_accounts_hint: 這個目標的餘額，就是這些帳戶的餘額（或其中指定的部分）。
-        whole_balance: 留空即全部餘額
+        whole_balance: 留白即全部餘額
         earmark_for: 為 %{account} 指定金額
         earmark_hint: 把金額留白，就會把該帳戶的全部餘額都投入這個目標。
         currency_conversion_hint: 各帳戶可以使用不同的幣別。總額會換算為 %{currency}；帳戶的指定金額則維持各帳戶自己的幣別。

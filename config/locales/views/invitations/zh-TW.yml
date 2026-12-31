@@ -3,7 +3,7 @@ zh-TW:
   invitations:
     accept_choice:
       create_account: 建立新帳號
-      existing_account_hint: "已有帳戶？現有帳戶無法透過邀請加入其他家庭。"
+      existing_account_hint: "已有帳號？現有帳號無法透過邀請加入其他家庭。"
       joined_household: 您已加入這個家庭。
       message: '%{inviter} 邀請您以%{role}的身分加入。'
       title: 加入 %{family}

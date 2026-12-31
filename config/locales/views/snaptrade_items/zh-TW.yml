@@ -18,7 +18,7 @@ zh-TW:
         one: 已連結 %{count} 個帳戶，有 %{failed_count} 個連結失敗。
         other: 已連結 %{count} 個帳戶，有 %{failed_count} 個連結失敗。
       link_failed: 連結帳戶失敗：%{errors}
-      no_accounts: 沒有選擇任何要連結的帳戶。
+      no_accounts: 未選擇任何要連結的帳戶。
     preload_accounts:
       not_configured: 尚未設定 SnapTrade。
     select_accounts:
@@ -34,7 +34,7 @@ zh-TW:
       not_found: 找不到帳戶或 SnapTrade 設定。
       title: 連結到 SnapTrade 帳戶
       header: 連結現有帳戶
-      subtitle: 選擇要連結至此帳戶的 SnapTrade 帳戶：
+      subtitle: 選擇要連結到此帳戶的 SnapTrade 帳戶：
       no_accounts: 沒有可用的未連結 SnapTrade 帳戶。
       connect_hint: 您可能需要先連結一家券商。
       settings_link: 前往供應商設定
@@ -46,7 +46,7 @@ zh-TW:
       success: 已成功連結到 SnapTrade 帳戶。
       failed: 連結帳戶失敗：%{message}
       not_found: 找不到帳戶。
-      provider_account_already_linked: "此 SnapTrade 帳戶已連結至其他帳戶"
+      provider_account_already_linked: "此 SnapTrade 帳戶已連結到其他帳戶"
     connections:
       unknown_brokerage: 未知券商
     delete_connection:
@@ -64,7 +64,7 @@ zh-TW:
       refresh: 重新整理
       info_title: SnapTrade 投資資料
       info_holdings: 含目前價格與數量的持股
-      info_cost_basis: 各部位的成本基礎（若有提供）
+      info_cost_basis: 各持股的成本基礎（若有提供）
       info_activities: 含活動標籤的交易紀錄（買入、賣出、股息等）
       info_history: 最多 3 年的交易紀錄
       free_tier_note: SnapTrade 免費方案可建立 20 個券商連線。
@@ -131,7 +131,7 @@ zh-TW:
       oauth_title: SnapTrade OAuth
       oauth_status_ready: 授權 Sure 讀取您的 SnapTrade 帳戶資料。
       oauth_status_authorized: 已完成 SnapTrade 授權。
-      oauth_connect_button: 連接 SnapTrade
+      oauth_connect_button: 連結 SnapTrade
       oauth_reauthorize_button: 重新授權
       status_connected:
         one: 來自 SnapTrade 的 %{count} 個帳戶
@@ -177,7 +177,7 @@ zh-TW:
     syncer:
       discovering: 正在偵測帳戶...
       importing: 正在從 SnapTrade 匯入帳戶...
-      processing: 正在處理持股和活動...
+      processing: 正在處理持股與活動...
       calculating: 正在計算餘額...
       checking_config: 正在檢查帳戶設定...
       needs_setup: '%{count} 個帳戶需要設定...'

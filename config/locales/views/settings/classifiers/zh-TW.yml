@@ -26,7 +26,7 @@ zh-TW:
       classifier:
         apply: 套用
         lock_results: 鎖定分類器所設定的分類
-        lock_results_hint: 防止規則更改貝氏的選擇，除非您在某條規則上點選「套用」。無論是否鎖定，AI 絕不會更改貝氏的選擇。
+        lock_results_hint: 防止規則變更貝氏的選擇，除非您在某條規則上點選「套用」。無論是否鎖定，AI 絕不會變更貝氏的選擇。
         rule: 使用分類器進行分類
         rule_hint: 「交易分類器」規則，會在「規則」中與它同步開啟或關閉。每次同步後，它會依照您的規則順序，將尚未分類的交易分類；沒有把握的會留給「自動分類」規則處理。
         threshold: 門檻
@@ -47,7 +47,7 @@ zh-TW:
         confusions: 最常見的錯誤：%{column}（門檻 %{threshold}）
         current: 我的設定
         defaults: 預設值
-        description: 每一欄都以最近 %{months} 個月的交易作為新交易來評分，每個月都以該月之前的歷史訓練，再與您的分類比較。測試不會更改任何交易的分類，分類器設定也只會在您套用或重設時才更改。
+        description: 每一欄都以最近 %{months} 個月的交易作為新交易來評分，每個月都以該月之前的歷史訓練，再與您的分類比較。測試不會變更任何交易的分類，分類器設定也只會在您套用或重設時才變更。
         find_best: 尋找最佳設定
         matcher_confusions: 最常見的商家錯誤：%{column}（相似度 %{similarity}）
         matcher_description: 比對器在相同的 %{months} 個月中填入的商家：%{count} 筆有商家的交易，每筆都隱藏其商家、與該月之前的歷史比對；正確是指與它原本的商家相符。每個截斷值與商家數量都會評分；「找到的最佳設定」是在考慮錯誤代價下表現最佳的那一組，「套用」會設定它。測試不會實際填入任何商家。
@@ -67,7 +67,7 @@ zh-TW:
         running: 測試中…完成後此區段會更新。
         short_history: 歷史資料還不足以調校交易分類器。這需要約 %{months} 個月的已分類交易，因此「套用」暫時不會更動它的設定。
         similarity: 相似度
-        stale: 自上次測試以來，設定已更改。
+        stale: 自上次測試以來，設定已變更。
         threshold: 門檻
         trying: 正在嘗試 %{changes}…
         uncategorized: 最常見的未分類：%{column}（門檻 %{threshold}）
@@ -79,7 +79,7 @@ zh-TW:
           other: '%{count} 個正確答案'
       matcher:
         lock_similar_merchants: 鎖定比對器所設定的商家
-        lock_similar_merchants_hint: 防止規則、AI 與同步更改它們，除非您在某條規則上點選「套用」。它自己的鎖定不算確認（商家比對器調校）。
+        lock_similar_merchants_hint: 防止規則、AI 與同步變更它們，除非您在某條規則上點選「套用」。它自己的鎖定不算確認（商家比對器調校）。
         rule: 參考幾乎相同的交易，填入缺少的商家
         rule_hint: 「商家比對器」規則，會在「規則」中與它同步開啟或關閉。沒有商家的交易，會依您的規則順序，參考描述幾乎相同的交易（例如「NETFLIX.COM 8812」與「Netflix com」）；如果它們都是同一個商家，就填入那個商家。轉帳不會處理。
         similar_threshold: 相似度

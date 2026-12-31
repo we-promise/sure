@@ -6,7 +6,7 @@ zh-TW:
         success: 分類與標籤已儲存。
       show:
         title: 設定並選擇
-        description: 確認偵測到的日期格式，然後選擇要從 QIF 檔案帶進 %{product_name} 的分類與標籤。
+        description: 確認偵測到的日期格式，然後選擇要從 QIF 檔案帶入 %{product_name} 的分類與標籤。
         categories_heading: 分類
         categories_found:
           one: 找到 1 個分類
@@ -25,7 +25,7 @@ zh-TW:
         split_warning_description: 這個 QIF 檔案含有拆分交易。匯入前，請先檢查下方偵測到的拆分分類與標籤。
         split_badge: 拆分
         selection_list_changed_title: 分類與標籤已變更
-        selection_list_changed_description: 採用新的日期格式後，檔案中的分類或標籤有所不同。請檢查下方的選擇；所有項目都已重新選取。
+        selection_list_changed_description: 採用新的日期格式後，檔案中的分類或標籤有所不同。請檢查下方的選擇；所有項目都已重新選擇。
         unknown_account_type_name: 「%{type}」
         unknown_account_type_title:
           one: 未知的帳戶類型
@@ -152,11 +152,11 @@ zh-TW:
       category_import:
         button_label: 繼續
         description: 上傳一個簡單的 CSV 檔案（類似於匯出資料時產生的檔案）。我們將自動為您對應欄位。
-        instructions: 按「繼續」就會讀取您的 CSV，接著進入校正步驟。
+        instructions: 點選「繼續」就會讀取您的 CSV，接著進入校正步驟。
       merchant_import:
         button_label: 繼續
         description: 上傳一個包含您商家資料的 CSV 檔案，我們會自動幫您對應欄位。
-        instructions: 按「繼續」就會讀取您的 CSV，接著進入校正步驟。
+        instructions: 點選「繼續」就會讀取您的 CSV，接著進入校正步驟。
       mint_import:
         date_format_label: 日期格式
         account_optional: 帳戶（選填）
@@ -346,7 +346,7 @@ zh-TW:
       subtitle_no_account: 這份對帳單上每筆交易的處理結果。
       extracted: 在對帳單上找到
       already_recorded: 已有紀錄
-      already_recorded_hint: 已對應到這個帳戶原有的交易，並標示為已對帳。
+      already_recorded_hint: 已對應到這個帳戶原有的交易，並標記為已對帳。
       imported: 以新交易匯入
       awaiting_review: 等待匯入
       fully_reconciled:
@@ -403,7 +403,7 @@ zh-TW:
       try_again: 再試一次
     date_format:
       heading: 日期格式
-      description: 日期格式是從您的檔案自動偵測的。如果日期看起來不對，請自行更改。
+      description: 日期格式是從您的檔案自動偵測的。如果日期看起來不對，請自行變更。
       preview: 第一筆解析出的日期
       error_title: 無法偵測日期格式
       error_description: 所有支援的日期格式都無法解析這個檔案中的日期。請確認檔案包含有效的日期資料。
@@ -471,7 +471,7 @@ zh-TW:
           revert: 還原
           confirm_revert: 這將刪除已匯入的交易紀錄，但您仍然可以隨時檢視並重新匯入您的資料。
           delete: 刪除
-          view: 檢視
+          view: 查看
           mark_failed: 標記為失敗
           confirm_mark_failed: 這筆匯入已經一段時間沒有動靜，背景工作很可能已中斷。要標記為失敗，以便再試一次嗎？已匯入的資料不會保留。
       empty: 尚無匯入紀錄。
@@ -531,10 +531,10 @@ zh-TW:
       monarch_overlap_description:
         one: 有 1 筆現有交易落在您要匯入的帳戶的 Monarch 歷史期間內，且與任何 Monarch 交易都不相符。這筆交易會保留，並計入餘額。
         other: 有 %{count} 筆現有交易落在您要匯入的帳戶的 Monarch 歷史期間內，且與任何 Monarch 交易都不相符。這些交易會保留，並計入餘額。
-      monarch_duplicates_title: 已在 Sure 中的交易會略過
+      monarch_duplicates_title: 已在 Sure 中的交易會跳過
       monarch_duplicates_description:
-        one: 有 1 筆 Monarch 交易已存在於要匯入的帳戶中（來自先前的匯入，或日期與金額相同），因此會略過。
-        other: 有 %{count} 筆 Monarch 交易已存在於要匯入的帳戶中（來自先前的匯入，或日期與金額相同），因此會略過。
+        one: 有 1 筆 Monarch 交易已存在於要匯入的帳戶中（來自先前的匯入，或日期與金額相同），因此會跳過。
+        other: 有 %{count} 筆 Monarch 交易已存在於要匯入的帳戶中（來自先前的匯入，或日期與金額相同），因此會跳過。
       monarch_kept_title: 部分期初餘額保留了您編輯後的數值
       monarch_kept_description: 還原匯入時，%{names} 的期初餘額沒有恢復，因為它在匯入後被修改過。再次匯入前請先確認。
       monarch_opening_title: 期初餘額將會移動
@@ -552,17 +552,17 @@ zh-TW:
         one: 這個檔案中有 1 筆資料使用的商家不在檔案裡，可能是因為匯出檔的版本較舊。您仍然可以繼續；這筆資料會以沒有商家的方式匯入，之後您可以再補上。
         other: 這個檔案中有 %{count} 筆資料使用的商家不在檔案裡，可能是因為匯出檔的版本較舊。您仍然可以繼續；這些資料會以沒有商家的方式匯入，之後您可以再補上。
       skipped_recurring_description:
-        one: 有 1 筆定期交易沒有名稱且缺少商家，因此會略過。自動偵測到的定期交易會在匯入後重新建立。
-        other: 有 %{count} 筆定期交易沒有名稱且缺少商家，因此會略過。自動偵測到的定期交易會在匯入後重新建立。
+        one: 有 1 筆定期交易沒有名稱且缺少商家，因此會跳過。自動偵測到的定期交易會在匯入後重新建立。
+        other: 有 %{count} 筆定期交易沒有名稱且缺少商家，因此會跳過。自動偵測到的定期交易會在匯入後重新建立。
       reused_taxonomy_notice_title: 部分分類、標籤或商家已經存在
       reused_taxonomy_notice_description:
-        one: 這個檔案中有 1 個分類、標籤或商家已存在於您的帳戶中（例如來自初始設定時的預設分類）。系統會沿用它並以這個檔案的資料更新，而不會建立重複的項目。
-        other: 這個檔案中有 %{count} 個分類、標籤或商家已存在於您的帳戶中（例如來自初始設定時的預設分類）。系統會沿用它們並以這個檔案的資料更新，而不會建立重複的項目。
+        one: 這個檔案中有 1 個分類、標籤或商家已存在於您的帳號中（例如來自初始設定時的預設分類）。系統會沿用它並以這個檔案的資料更新，而不會建立重複的項目。
+        other: 這個檔案中有 %{count} 個分類、標籤或商家已存在於您的帳號中（例如來自初始設定時的預設分類）。系統會沿用它們並以這個檔案的資料更新，而不會建立重複的項目。
       provider_merchant_diff_title: 部分商家已存在但詳細資料不同
       provider_merchant_diff_description:
         one: 這個檔案中有 1 個商家已存在，但詳細資料不同。系統會保留現有的商家，不會套用這個檔案中的資料。
         other: 這個檔案中有 %{count} 個商家已存在，但詳細資料不同。系統會保留現有的商家，不會套用這個檔案中的資料。
-      provider_merchant_diff_summary: 檢視差異
+      provider_merchant_diff_summary: 查看差異
       provider_merchant_diff_none: 無
       provider_merchant_diff_fields:
         website_url: 網站
@@ -620,13 +620,13 @@ zh-TW:
         one: 匯入 %{count} 筆交易
         other: 匯入 %{count} 筆交易
       review_transactions: 檢視交易
-      view_summary: 檢視匯入摘要
+      view_summary: 查看匯入摘要
       already_recorded_note:
         one: 有 %{count} 筆已在這個帳戶中，並已與對帳單對應。
         other: 有 %{count} 筆已在這個帳戶中，並已與對帳單對應。
       complete_fully_reconciled:
-        one: 這份對帳單上的每筆交易都已在您的帳戶中。%{count} 筆已對應並標示為已對帳，不需要匯入任何內容。
-        other: 這份對帳單上的每筆交易都已在您的帳戶中。全部 %{count} 筆都已對應並標示為已對帳，不需要匯入任何內容。
+        one: 這份對帳單上的每筆交易都已在您的帳戶中。%{count} 筆已對應並標記為已對帳，不需要匯入任何內容。
+        other: 這份對帳單上的每筆交易都已在您的帳戶中。全部 %{count} 筆都已對應並標記為已對帳，不需要匯入任何內容。
       select_account_to_continue: 請先在上方選擇一個帳戶才能繼續。
       unknown_document_type: 未知
       errors:
@@ -676,9 +676,9 @@ zh-TW:
         confirm_body: 部分交易可能有誤或遺漏。請先檢查，或改用其他方式重新讀取對帳單。
         confirm_button: 仍要匯入
       account_errors:
-        no_credit: AI 供應商帳戶的額度已用完。
+        no_credit: AI 供應商帳號的額度已用完。
         unauthorized: AI 供應商拒絕了所設定的 API 金鑰。
-        rate_limited: AI 供應商正在限制這個帳戶的請求速率。
+        rate_limited: AI 供應商正在限制這個帳號的請求速率。
         model_missing: AI 供應商不提供所設定的模型。
       stop: 停止
       stopped_title: 已停止處理

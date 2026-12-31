@@ -28,7 +28,7 @@ zh-TW:
       save_and_connect: 儲存設定
       update_connection: 更新設定
       step_1: 在 app.redbark.com 的 Settings 中建立 API 金鑰
-      step_2: 在下方輸入您的 API 金鑰並按下儲存
+      step_2: 在下方輸入您的 API 金鑰並點選儲存
       step_3: 連線成功後，前往「帳戶管理」分頁設定新帳戶
       optional: （選填）
       optional_with_default: （選填，預設為 %{default_value}）
@@ -99,7 +99,7 @@ zh-TW:
       account_already_linked: 此帳戶已與供應商連結
       api_error: API 錯誤：%{message}
       invalid_account_name: 無法連結名稱空白的帳戶
-      provider_account_already_linked: 此 Redbark 帳戶已連結至其他帳戶
+      provider_account_already_linked: 此 Redbark 帳戶已連結到其他帳戶
       provider_account_not_found: 找不到 Redbark 帳戶
       missing_parameters: 缺少必要參數
       success: 已成功將 %{account_name} 與 Redbark 連結
@@ -160,8 +160,8 @@ zh-TW:
       setup_step_2_html: "找到 <strong>Redbark</strong> 區塊"
       setup_step_3: "輸入您的 Redbark API 金鑰"
       setup_step_4: "回到這裡連結您的帳戶"
-      title: 請先連接 Redbark
-      not_configured_title: 尚未連接 Redbark
+      title: 請先連結 Redbark
+      not_configured_title: 尚未連結 Redbark
       not_configured_description: 請先在供應商設定中新增您的 Redbark API 金鑰，然後回到這裡連結帳戶。
       go_to_provider_settings: 前往供應商設定
     complete_account_setup:

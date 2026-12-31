@@ -25,9 +25,9 @@ zh-TW:
       moniker_group: 一群人（公司、社團、協會或其他類型）
       country: 國家
       submit: 繼續
-      skip: 略過，使用預設值
+      skip: 跳過，使用預設值
     skip:
-      success: 已略過設定。您的主要幣別是 %{currency}。
+      success: 已跳過設定。您的主要幣別是 %{currency}。
     preferences:
       title: 設定您的偏好
       subtitle: 選擇最適合您的顯示方式。

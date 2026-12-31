@@ -24,10 +24,10 @@ zh-TW:
       exchange_rate_help: 選擇如何輸入金額。
     syncing_notice:
       syncing: 正在同步帳戶資料...
-    require_admin: 只有管理員才能執行這個動作
+    require_admin: 只有管理員才能執行此操作
     custom_confirm:
       default_title: 您確定嗎？
-      default_body: 這個動作無法復原。
+      default_body: 此操作無法復原。
       default_btn_text: 確認
     family_moniker:
       group_plural: 群組

@@ -46,7 +46,7 @@ zh-TW:
         success: SSO 供應商更新成功。
       destroy:
         success: SSO 供應商刪除成功。
-        confirm: 確定要刪除這個供應商嗎？這個動作無法復原。
+        confirm: 確定要刪除這個供應商嗎？此操作無法復原。
       toggle:
         success_enabled: SSO 供應商啟用成功。
         success_disabled: SSO 供應商停用成功。
@@ -112,7 +112,7 @@ zh-TW:
         groups_help: 以逗號分隔的 IdP 群組名稱清單。使用 * 可比對所有群組。
         advanced_title: 進階 OIDC 設定
         scopes_label: 自訂 Scope
-        scopes_help: 以空白分隔的 OIDC scope 清單。留白則使用預設值 (openid email profile)。加上 groups 可取得群組宣告。
+        scopes_help: 以空格分隔的 OIDC scope 清單。留白則使用預設值 (openid email profile)。加上 groups 可取得群組宣告。
         prompt_label: 驗證提示 (Prompt)
         prompt_default: 預設（由 IdP 決定）
         prompt_login: 強制登入（重新驗證）
@@ -123,13 +123,13 @@ zh-TW:
         test_connection: 測試連線
         saml_configuration: SAML 設定
         idp_metadata_url: IdP Metadata 網址
-        idp_metadata_url_help: 您 IdP 的 SAML metadata 網址。填入後，其他 SAML 設定會自動帶入。
-        manual_saml_config: 手動設定（沒有使用 metadata 網址時）
-        manual_saml_help: 只有在您的 IdP 沒有提供 metadata 網址時，才需要使用這些設定。
+        idp_metadata_url_help: 您 IdP 的 SAML Metadata 網址。填入後，其他 SAML 設定會自動帶入。
+        manual_saml_config: 手動設定（沒有使用 Metadata 網址時）
+        manual_saml_help: 只有在您的 IdP 沒有提供 Metadata 網址時，才需要使用這些設定。
         idp_sso_url: IdP SSO 網址
         idp_slo_url: IdP SLO 網址（選填）
         idp_certificate: IdP 憑證
-        idp_certificate_help: PEM 格式的 X.509 憑證。若沒有使用 metadata 網址則為必填。
+        idp_certificate_help: PEM 格式的 X.509 憑證。若沒有使用 Metadata 網址則為必填。
         idp_cert_fingerprint: 憑證指紋（替代方案）
         name_id_format: NameID 格式
         name_id_email: 電子郵件地址（預設）
