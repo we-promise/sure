@@ -41,10 +41,35 @@ class SimplefinAccount::Transactions::ProcessorSettledPendingTest < ActiveSuppor
     assert_equal [ "simplefin_other", "simplefin_pending" ], charges
   end
 
+  test "a pending charge that books under its own id leaves another pending charge its entry and category" do
+    other = row("other", days_ago: 3)
+    pending = row("pending", pending: true, days_ago: 3)
+    sync(pending)
+    sync(other, pending)
+
+    # Dated after the other booking, or the pending cleanup would hide it before it can be claimed.
+    cafe = row("cafe", pending: true, payee: "Cafe")
+    sync(other, pending, cafe)
+    entry = @account.entries.find_by!(external_id: "simplefin_cafe")
+    category = categories(:food_and_drink)
+    entry.transaction.update!(category: category)
+
+    booked = row("pending", days_ago: 1)
+    sync(other, booked, cafe)
+    assert_equal "simplefin_cafe", entry.reload.external_id
+
+    2.times do
+      sync(other, booked, row("cafe", payee: "Cafe", days_ago: 1))
+      assert_equal %w[simplefin_cafe simplefin_other simplefin_pending], charges
+      assert_equal [ "simplefin_cafe", "Cafe", category ], [ entry.reload.external_id, entry.name, entry.transaction.category ]
+      assert_nil @account.entries.find_by!(external_id: "simplefin_pending").transaction.category
+    end
+  end
+
   private
-    def row(id, pending: false, amount: "-50.00")
-      day = 2.days.ago.beginning_of_day.to_i
-      { id: id, posted: pending ? 0 : day, transacted_at: day, amount: amount, description: "Store", payee: "Store", memo: "", pending: pending }
+    def row(id, pending: false, amount: "-50.00", payee: "Store", days_ago: 2)
+      day = days_ago.days.ago.beginning_of_day.to_i
+      { id: id, posted: pending ? 0 : day, transacted_at: day, amount: amount, description: payee, payee: payee, memo: "", pending: pending }
     end
 
     def sync(*rows)

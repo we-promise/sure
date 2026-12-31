@@ -33,13 +33,15 @@ class SimplefinAccount::Transactions::Processor
     # there are hundreds or thousands of transactions, we process them individually.
     transactions.each do |transaction_data|
       # Pending rows only: one that books under its own id after all is a separate transaction.
-      next if SimplefinEntry::Processor.pending?(transaction_data) &&
-        settled_pending_ids.include?("simplefin_#{transaction_data.with_indifferent_access[:id]}")
+      # Its pending entry is gone, so it must not claim another charge's by amount and date.
+      settled = settled_pending_ids.include?("simplefin_#{transaction_data.with_indifferent_access[:id]}")
+      next if settled && SimplefinEntry::Processor.pending?(transaction_data)
 
       SimplefinEntry::Processor.new(
         transaction_data,
         simplefin_account: simplefin_account,
-        import_adapter: adapter
+        import_adapter: adapter,
+        allow_heuristic_matching: !settled
       ).process
       processed_count += 1
     rescue => e
