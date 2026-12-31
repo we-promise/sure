@@ -32,7 +32,7 @@ zh-TW:
               locked_while_released: 請先重新開啟這個目標，再將它改為預備金。
               locked_once_consumed: 這個目標已記錄過花掉的金額，因此不能改為預備金。
             currency:
-              locked_after_linked: 目標連結帳戶之後就不能再更改幣別了。
+              locked_after_linked: 目標連結帳戶之後就不能再變更幣別了。
             progress_basis:
               locked_once_completed: 請先重新開啟或還原此目標，再變更計入方式。
             expected_annual_return:

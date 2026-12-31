@@ -43,26 +43,26 @@ zh-TW:
       update_connection: 更新連線
       connection_name_label: 連線名稱
       connection_name_placeholder: 主要 Akahu
-      app_token_label: 應用程式權杖 (App Token)
+      app_token_label: App Token
       app_token_placeholder: 貼上您的 Akahu app token
-      keep_app_token_placeholder: 留白即維持現有的 app token
-      user_token_label: 使用者權杖 (User Token)
+      keep_app_token_placeholder: 留白即保留現有的 app token
+      user_token_label: User Token
       user_token_placeholder: 貼上您的 Akahu user token
-      keep_user_token_placeholder: 留白即維持現有的 user token
+      keep_user_token_placeholder: 留白即保留現有的 user token
       setup_accounts: 設定帳戶
       syncing: 同步中...
       sync: 同步
       disconnect: 中斷連線
-      disconnect_confirm: 確定要中斷 %{name} 嗎？
+      disconnect_confirm: 確定要中斷 %{name} 的連線嗎？
     create:
       success: Akahu 連線已儲存。
     update:
       success: Akahu 連線已更新。
     destroy:
-      success: 已排定刪除這個 Akahu 連線。
+      success: Akahu 連線即將刪除。
     select_accounts:
       title: 連結 Akahu 帳戶
-      description: 選擇要加入的 Akahu 帳戶。
+      description: 選擇要新增的 Akahu 帳戶。
       no_accounts_found: 找不到未連結的 Akahu 帳戶。
       no_credentials_configured: 請先在供應商設定中設定 Akahu。
       cancel: 取消
@@ -71,13 +71,13 @@ zh-TW:
       success:
         one: 已連結 1 個 Akahu 帳戶。
         other: 已連結 %{count} 個 Akahu 帳戶。
-      no_accounts_selected: 請選擇至少一個帳戶。
+      no_accounts_selected: 請至少選擇一個帳戶。
       no_api_token: 請先在供應商設定中設定 Akahu。
       invalid_account_type: Akahu 不支援此帳戶類型。
       link_failed: 沒有連結任何帳戶。
     select_existing_account:
       title: 將 Akahu 帳戶連結到 %{account_name}
-      description: 選擇一個未連結的 Akahu 帳戶來連到這個帳戶。
+      description: 選擇一個未連結的 Akahu 帳戶，連結到這個帳戶。
       all_accounts_already_linked: 找不到未連結的 Akahu 帳戶。
       no_credentials_configured: 請先在供應商設定中設定 Akahu。
       account_already_linked: 此帳戶已連結到供應商。
@@ -86,20 +86,20 @@ zh-TW:
     link_existing_account:
       success: 已將 Akahu 帳戶連結到 %{account_name}。
       account_already_linked: 此帳戶已連結到供應商。
-      provider_account_already_linked: 這個 Akahu 帳戶已經連結過了。
+      provider_account_already_linked: 此 Akahu 帳戶已連結。
     setup_accounts:
       title: 設定 Akahu 帳戶
-      subtitle: 選擇每個 Akahu 帳戶要以什麼形式出現在 Sure 中。
+      subtitle: 選擇每個 Akahu 帳戶要如何顯示在 Sure 中。
       no_api_token: 請先設定 Akahu 憑證。
       api_error: 無法取得 Akahu 帳戶。
       fetch_failed: 無法取得帳戶
       no_accounts_to_setup: 沒有需要設定的帳戶
-      all_accounts_linked: 所有 Akahu 帳戶都已經連結過了。
+      all_accounts_linked: 所有 Akahu 帳戶都已連結。
       choose_account_type: 選擇帳戶類型
       account_type_label: 帳戶類型
       account_types:
         skip: 跳過
-        depository: 現金/存款
+        depository: 現金／存款
         credit_card: 信用卡
         investment: 投資帳戶
         loan: 貸款
@@ -109,11 +109,11 @@ zh-TW:
       success:
         one: 已建立 1 個 Akahu 帳戶。
         other: 已建立 %{count} 個 Akahu 帳戶。
-      all_skipped: 沒有建立任何 Akahu 帳戶。
-      no_accounts: 沒有選擇任何 Akahu 帳戶。
+      all_skipped: 未建立任何 Akahu 帳戶。
+      no_accounts: 未選擇任何 Akahu 帳戶。
       creation_failed: 無法建立 Akahu 帳戶。
     akahu_item:
-      deletion_in_progress: 正在刪除
+      deletion_in_progress: 正在刪除...
       syncing: 正在同步
       error: 錯誤
       status: '%{timestamp}前已同步'
@@ -124,4 +124,4 @@ zh-TW:
       setup_description: 已連結 %{linked}/%{total} 個帳戶。
       setup_action: 設定帳戶
       no_accounts_title: 尚未匯入帳戶
-      no_accounts_description: 取得 Akahu 帳戶，然後選擇要連結哪些。
+      no_accounts_description: 取得 Akahu 帳戶並選擇要連結的項目。
