@@ -1068,6 +1068,27 @@ class TransactionTest < ActiveSupport::TestCase
     assert_nil transaction.category
   end
 
+  test "an empty category given with the undo stays empty when the row had none" do
+    transaction = labelled_contribution
+    transaction.update!(investment_activity_label: "Other")
+    assert_nil transaction.reload.category
+
+    transaction.update!(investment_activity_label: "Contribution", category_id: nil)
+
+    assert_equal "investment_contribution", transaction.reload.kind
+    assert_nil transaction.category
+  end
+
+  test "an ordinary kind given with the undo stays" do
+    transaction = labelled_contribution
+    transaction.update!(investment_activity_label: "Other")
+
+    transaction.reload.update!(investment_activity_label: "Contribution", kind: "standard")
+
+    assert_equal "standard", transaction.reload.kind
+    assert_nil transaction.category
+  end
+
   test "a row that was never a contribution stays ordinary when it is labelled one" do
     transaction = labelled_contribution(label: "Other")
     transaction.update_columns(kind: "standard", category_id: nil)

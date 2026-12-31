@@ -51,6 +51,10 @@ class Transaction < ApplicationRecord
     retrying_tagging_conflict { super(wanted) }
   end
 
+  # What this save was given, also a value that the row already had: dirty
+  # tracking does not show those, and they are choices too.
+  before_save { @given_attributes = %w[kind category_id].select { |name| public_send("#{name}_came_from_user?") } }
+
   after_save :clear_merchant_unlinked_association, if: :merchant_id_previously_changed?
   after_save :supersede_automatic_category_claims, if: :saved_change_to_category_id?
 
@@ -202,7 +206,7 @@ class Transaction < ApplicationRecord
     # The label is Contribution again, so the row gets back what
     # release_contribution_kind took from it. The sync can't do that: it skips
     # rows the user has edited. A row that never lost the kind stays as it is,
-    # and so does a kind or category chosen since.
+    # and so does a kind or category chosen since or in this save.
     def restore_contribution_kind
       return unless investment_activity_label == "Contribution"
 
@@ -210,8 +214,8 @@ class Transaction < ApplicationRecord
       return if released.nil?
 
       row = self.class.where(id: id)
-      if !confirmed_transfer_leg? && row.standard.enrichable(:kind).update_all(kind: "investment_contribution").positive? &&
-          released["category"] && !saved_change_to_category_id?
+      if @given_attributes.exclude?("kind") && !confirmed_transfer_leg? && row.standard.enrichable(:kind).update_all(kind: "investment_contribution").positive? &&
+          released["category"] && @given_attributes.exclude?("category_id")
         uncategorized = row.where(category_id: nil).without_user_category_lock
         self.class.reassign_category!(uncategorized, entry.account.family.investment_contributions_category.id)
       end
