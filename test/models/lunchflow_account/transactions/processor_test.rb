@@ -60,10 +60,9 @@ class LunchflowAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "keeps one entry when a pending charge stays listed beside its booked copy" do
-    # Without an id, the merchant changes too: with the same one, the booked copy is found by name.
-    [ [ { "id" => "hold" }, {} ], [ {}, { "merchant" => "Coffee Shop Ltd" } ] ].each do |pending_id, booked_change|
+    [ { "id" => "hold" }, {} ].each do |pending_id|
       pending = coffee("isPending" => true).merge(pending_id)
-      booked = coffee("isPending" => false).merge("id" => "booked").merge(booked_change)
+      booked = coffee("isPending" => false).merge("id" => "booked")
 
       [ [ pending, booked ], [ booked, pending ] ].each do |rows|
         lunchflow_entries.destroy_all

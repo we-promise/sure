@@ -69,6 +69,38 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "keeps one entry when only the booked copy names the merchant" do
+    pending = { "date" => Date.current.iso8601, "amount" => -5, "description" => "COFFEE PONSONBY", "_pending" => true }
+    booked = pending.merge("_id" => "booked", "_pending" => false, "merchant" => { "_id" => "m1", "name" => "Coffee Shop" })
+
+    process_transactions([ pending ])
+    3.times do
+      process_transactions([ booked, pending ])
+      assert_equal [ "akahu_booked" ], external_ids
+    end
+  end
+
+  test "a booking that takes another store's pending charge leaves the others alone" do
+    charge = ->(id, name, pending) { { "_id" => id, "date" => Date.current.iso8601, "amount" => -5, "description" => name, "_pending" => pending } }
+    store = charge.("a", "Store", true)
+    fuel = charge.("b", "Fuel", false)
+    cafe = charge.("c", "Cafe", true)
+
+    process_transactions([ store ])
+    process_transactions([ fuel, store, cafe ])
+    assert_equal %w[akahu_a akahu_b akahu_c], external_ids
+    entry = @account.entries.find_by!(external_id: "akahu_c")
+    category = @family.categories.create!(name: "Eating out")
+    entry.transaction.update!(category: category)
+
+    3.times do
+      process_transactions([ fuel, charge.("a2", "Store", false), cafe ])
+      assert_equal %w[akahu_a2 akahu_b akahu_c], external_ids
+      assert_equal [ "akahu_c", "Cafe", category ], [ entry.reload.external_id, entry.name, entry.transaction.category ]
+      assert entry.transaction.pending?
+    end
+  end
+
   test "logs account processing failures without raw exception message" do
     sensitive_message = "provider returned account holder details"
     error = RuntimeError.new(sensitive_message)
@@ -173,6 +205,8 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
       @akahu_account.update!(raw_transactions_payload: rows)
       AkahuAccount::Transactions::Processor.new(AkahuAccount.find(@akahu_account.id)).process
     end
+
+    def external_ids = @account.entries.reload.pluck(:external_id).sort
 
     def create_pending_entry(external_id, pending)
       @account.entries.create!(

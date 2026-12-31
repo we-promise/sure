@@ -40,8 +40,9 @@ class Account::ProviderImportAdapter
   # @param name_extra_keys [Hash{String=>Array<String>}] Keys, per namespace, that `name`
   #   was built from. When a protected entry keeps its name, these keep their stored values
   #   too, so the name and the data it came from cannot drift apart.
+  # @param description [String, nil] The bank's own text for the charge, if `name` can differ from it
   # @return [Entry] The created or updated entry
-  def import_transaction(external_id:, amount:, currency:, date:, name:, source:, category_id: nil, kind: nil, merchant: nil, notes: nil, pending_transaction_id: nil, extra: nil, investment_activity_label: nil, allow_heuristic_matching: true, replace_extra_namespaces: [], name_extra_keys: {})
+  def import_transaction(external_id:, amount:, currency:, date:, name:, source:, category_id: nil, kind: nil, merchant: nil, notes: nil, pending_transaction_id: nil, extra: nil, investment_activity_label: nil, allow_heuristic_matching: true, replace_extra_namespaces: [], name_extra_keys: {}, description: nil)
     raise ArgumentError, "external_id is required" if external_id.blank?
     raise ArgumentError, "source is required" if source.blank?
 
@@ -123,13 +124,18 @@ class Account::ProviderImportAdapter
       end
 
       # A row whose pending entry already became another one: matched below, or merged by
-      # the user. Still pending, it isn't added again. Booked after all, it is a charge of
-      # its own, which must not take a third charge's pending entry by amount and date.
+      # the user. Still pending, it isn't added again, unless only amount and date say it
+      # is the same charge. Booked after all, it is a charge of its own, which must not
+      # take a third charge's pending entry by amount and date.
       if entry.new_record? && allow_heuristic_matching
-        settled_as = entry_settling(
-          [ external_id, pending_transaction_id ].compact_blank,
-          include_matched: !incoming_pending || NEW_ID_ON_BOOKING_SOURCES.include?(source)
-        )
+        ids = [ external_id, pending_transaction_id ].compact_blank
+        payee = { "name" => name, "merchant" => merchant&.name, "description" => description }
+        settled_as = entry_merged_from(ids, source: source)
+        if settled_as.nil? && (!incoming_pending || NEW_ID_ON_BOOKING_SOURCES.include?(source))
+          matches = entries_matched_to(ids, source: source)
+          matches = matches.select { |match| booked_by_same_payee?(match, payee) } if incoming_pending
+          settled_as = matches.first
+        end
         if settled_as && incoming_pending
           # Drops the unsaved entry built above, or saving the account would save it too.
           account.entries.reset
@@ -205,6 +211,11 @@ class Account::ProviderImportAdapter
             if old_pending_external_id.present?
               existing_claims = Array.wrap(ex["auto_claimed_pending_ids"])
               ex["auto_claimed_pending_ids"] = (existing_claims + [ old_pending_external_id ]).uniq
+              # As the provider sent them: the entry's own can be the user's edits.
+              ex["auto_claimed_by"] = {
+                "name" => name, "merchant" => merchant&.name, "description" => description,
+                "linked" => old_pending_external_id == pending_transaction_id
+              }
             end
             entry.transaction.extra = ex
           end
@@ -1309,18 +1320,43 @@ class Account::ProviderImportAdapter
       @account_linked_to_any_goal = account.linked_to_goal?
     end
 
-    # The entry that a pending row with one of these ids became.
-    def entry_settling(external_ids, include_matched:)
-      records = external_ids.flat_map do |id|
-        merge = { merged_from_external_id: id }
+    # The entry the user merged this source's pending row into.
+    def entry_merged_from(external_ids, source:)
+      entries_with_extra(external_ids.flat_map do |id|
+        merge = { merged_from_external_id: id, source: source }
         # Older merges are stored as one Hash instead of an Array of them.
-        [ { manual_merge: [ merge ] }, { manual_merge: merge }, ({ auto_claimed_pending_ids: [ id ] } if include_matched) ]
-      end
+        [ { manual_merge: [ merge ] }, { manual_merge: merge } ]
+      end).first
+    end
 
+    # The entries that took over this source's pending row by amount and date.
+    def entries_matched_to(external_ids, source:)
+      entries_with_extra(external_ids.map { |id| { auto_claimed_pending_ids: [ id ] } }).where(source: source)
+    end
+
+    def entries_with_extra(records)
       account.entries
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-        .where("transactions.extra @> ANY (ARRAY[?]::jsonb[])", records.compact.map(&:to_json))
-        .first
+        .where("transactions.extra @> ANY (ARRAY[?]::jsonb[])", records.map(&:to_json))
+    end
+
+    # Amount and date alone can match a booking to another charge's pending row, so it
+    # takes a link from the provider or the same payee. Matches made before the payee
+    # was recorded don't count.
+    def booked_by_same_payee?(entry, payee)
+      booking = entry.transaction.extra["auto_claimed_by"]
+      return false if booking.blank?
+      return true if booking["linked"]
+      # An unidentified hold never has a payee to compare, so its match stands.
+      return true if payee["name"] == CardAuthorizationHold::HOLD_TRANSACTION_NAME
+
+      # Some providers only add the merchant once a charge books. Then the name differs
+      # too, and the bank's description is all the two rows share.
+      fields = booking["merchant"].present? && payee["merchant"].present? ? %w[merchant] : %w[name description]
+      fields.any? do |field|
+        text = payee[field].to_s.squish
+        text.present? && text.casecmp?(booking[field].to_s.squish) && !Entry.new(name: text).generic_name?
+      end
     end
 
     # Writes provider-owned metadata onto the transaction.

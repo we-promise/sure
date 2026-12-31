@@ -52,6 +52,7 @@ class AkahuEntry::Processor
       source: "akahu",
       merchant: merchant,
       notes: notes,
+      description: data[:description],
       extra: extra_metadata
     )
   rescue ArgumentError => e

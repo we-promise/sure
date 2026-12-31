@@ -15,13 +15,115 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
       [ %w[hold booking], %w[booking hold] ].each do |order|
         with_account(source) do
           hold = import("hold", pending: true)
-          3.times { order.each { |id| import(id, pending: id == "hold", name: "Cafe #{id}") } }
+          3.times { order.each { |id| import(id, pending: id == "hold") } }
 
           assert_equal [ "booking" ], ids, "#{source} #{order}"
           assert_equal hold.id, Entry.where(account: @account).sole.id
           assert_not hold.reload.transaction.pending?
         end
       end
+    end
+  end
+
+  test "a pending row matched to another payee's booking is still added, in either order" do
+    NEW_ID_SOURCES.each do |source|
+      [ %w[hold other], %w[other hold] ].each do |order|
+        with_account(source) do
+          import("hold", pending: true)
+          3.times { order.each { |id| import(id, pending: id == "hold", name: id == "hold" ? "Store" : "Fuel") } }
+
+          assert_equal %w[hold other], ids, "#{source} #{order}"
+          assert @account.entries.find_by!(external_id: "hold").transaction.pending?
+        end
+      end
+    end
+  end
+
+  test "a pending row and its booking are the same charge when only the merchant agrees" do
+    with_account("simplefin") do
+      merchant = merchants(:netflix)
+      import("hold", pending: true, name: "NETFLIX PENDING", merchant: merchant)
+      2.times do
+        import("booking", name: "Netflix 0123", merchant: merchant)
+        import("hold", pending: true, name: "NETFLIX PENDING", merchant: merchant)
+      end
+
+      assert_equal [ "booking" ], ids
+    end
+  end
+
+  test "a pending row the provider linked to its booking isn't added again under another name" do
+    with_account("enable_banking") do
+      import("hold", pending: true)
+      2.times do
+        import("booking", name: "Store 0123", pending_transaction_id: "hold")
+        import("hold", pending: true)
+      end
+
+      assert_equal [ "booking" ], ids
+    end
+  end
+
+  test "a shared description doesn't settle a pending row from another merchant" do
+    with_account("lunchflow") do
+      hold = { name: "Netflix", merchant: merchants(:netflix), description: "Card purchase" }
+      import("hold", pending: true, **hold)
+      import("other", name: "Amazon", merchant: merchants(:amazon), description: "Card purchase")
+      import("hold", pending: true, **hold)
+
+      assert_equal %w[hold other], ids
+    end
+  end
+
+  test "two charges without a name aren't taken for the same payee" do
+    with_account("akahu") do
+      unnamed = I18n.t("transactions.unknown_name")
+      import("hold", pending: true, name: unnamed)
+      import("other", name: unnamed)
+      import("hold", pending: true, name: unnamed)
+
+      assert_equal %w[hold other], ids
+    end
+  end
+
+  test "the user's own name for a charge doesn't decide whether its pending row is added" do
+    with_account("simplefin") do
+      import("hold", pending: true).tap { |entry| entry.update!(name: "Lunch") && entry.lock_attr!(:name) }
+      2.times { %w[booking hold].each { |id| import(id, pending: id == "hold") } }
+      assert_equal [ [ "booking", "Lunch" ] ], Entry.where(account: @account).pluck(:external_id, :name)
+    end
+
+    with_account("simplefin") do
+      import("hold", pending: true).lock_attr!(:name)
+      import("other", name: "Fuel")
+      import("hold", pending: true)
+      assert_equal %w[hold other], ids
+      assert_equal "Store", @account.entries.find_by!(external_id: "other").name
+    end
+  end
+
+  test "a pending row matched before the payee was recorded is still added" do
+    with_account("simplefin") do
+      import("hold", pending: true)
+      transaction = import("booking").transaction
+      transaction.update!(extra: transaction.extra.except("auto_claimed_by"))
+      import("hold", pending: true)
+
+      assert_equal %w[booking hold], ids
+    end
+  end
+
+  test "another provider's settled id doesn't hide a pending row" do
+    with_account("plaid") do
+      import("hold", pending: true)
+      import("booking")
+      merged = import("merged", amount: 60)
+      merged.transaction.update!(extra: merged.transaction.extra.merge("manual_merge" => [ { "merged_from_external_id" => "x", "source" => "plaid" } ]))
+
+      @source = "simplefin"
+      2.times { %w[hold x].each { |id| import(id, pending: true, amount: 70) } }
+
+      assert_equal %w[hold x], Entry.where(account: @account, source: "simplefin").pluck(:external_id).sort
     end
   end
 
@@ -38,10 +140,11 @@ class Account::ProviderImportAdapterSettledPendingTest < ActiveSupport::TestCase
   end
 
   test "a pending row the user merged isn't added again" do
-    merge = { "merged_from_external_id" => "hold" }
     # Older merges are stored as one Hash.
-    MATCHING_SOURCES.product([ merge, [ merge ] ]).each do |source, stored|
+    MATCHING_SOURCES.product([ true, false ]).each do |source, listed|
       with_account(source) do
+        merge = { "merged_from_external_id" => "hold", "source" => source }
+        stored = listed ? [ merge ] : merge
         booking = import("booking", amount: 60)
         booking.transaction.update!(extra: booking.transaction.extra.merge("manual_merge" => stored))
         2.times do

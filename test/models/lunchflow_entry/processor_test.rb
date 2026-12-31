@@ -640,7 +640,7 @@ class LunchflowEntry::ProcessorTest < ActiveSupport::TestCase
   test "a hold the user merged into its booking isn't added or reported again" do
     hold = { id: "", accountId: 456, amount: 28.00, currency: "USD", date: Date.current.to_s, merchant: "474836xxxxxx6879 003015315475", isPending: true }
     entry = LunchflowEntry::Processor.new(hold, lunchflow_account: @lunchflow_account).process
-    entry.transaction.update!(extra: { "manual_merge" => [ { "merged_from_external_id" => entry.external_id } ] })
+    entry.transaction.update!(extra: { "manual_merge" => [ { "merged_from_external_id" => entry.external_id, "source" => "lunchflow" } ] })
     entry.update!(external_id: "lunchflow_booked")
 
     assert_no_difference -> { DebugLogEntry.count } do

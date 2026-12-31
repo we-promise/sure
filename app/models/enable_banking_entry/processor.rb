@@ -395,7 +395,7 @@ class EnableBankingEntry::Processor
     end
 
     store_entry_reference(entry) if import_adapter.skipped_entries.size == skips
-    capture_unidentified_hold_diagnostic(entry, external_id: safe_id) if first_hold_import && entry
+    capture_unidentified_hold_diagnostic(entry, external_id: safe_id) if first_hold_import && entry&.external_id == safe_id
     pending_external_ids.delete(settled_pending_id) if entry && settled_pending_id
 
     entry
