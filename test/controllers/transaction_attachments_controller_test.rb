@@ -14,8 +14,11 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
       post transaction_attachments_path(@transaction), params: { attachment: file }
     end
 
-    assert_redirected_to transaction_path(@transaction)
+    assert_redirected_to transaction_path(@entry)
     assert_match "Attachment uploaded successfully", flash[:notice]
+
+    follow_redirect!
+    assert_response :success
   end
 
   test "should upload multiple attachments to transaction" do
@@ -26,7 +29,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
       post transaction_attachments_path(@transaction), params: { attachments: [ file1, file2 ] }
     end
 
-    assert_redirected_to transaction_path(@transaction)
+    assert_redirected_to transaction_path(@entry)
     assert_match "2 attachments uploaded successfully", flash[:notice]
   end
 
@@ -38,7 +41,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
       post transaction_attachments_path(@transaction), params: { attachments: [ file, "" ] }
     end
 
-    assert_redirected_to transaction_path(@transaction)
+    assert_redirected_to transaction_path(@entry)
     assert_match "Attachment uploaded successfully", flash[:notice] # Should be singular
   end
 
@@ -47,7 +50,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
       post transaction_attachments_path(@transaction), params: {}
     end
 
-    assert_redirected_to transaction_path(@transaction)
+    assert_redirected_to transaction_path(@entry)
     assert_match "No files selected for upload", flash[:alert]
   end
 
@@ -58,7 +61,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
       post transaction_attachments_path(@transaction), params: { attachment: file }
     end
 
-    assert_redirected_to transaction_path(@transaction)
+    assert_redirected_to transaction_path(@entry)
     assert_match "Failed to upload attachment: file 1 has unsupported format", flash[:alert]
   end
 
@@ -78,7 +81,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
       post transaction_attachments_path(@transaction), params: { attachment: file }
     end
 
-    assert_redirected_to transaction_path(@transaction)
+    assert_redirected_to transaction_path(@entry)
     assert_match "Cannot exceed #{Transaction::MAX_ATTACHMENTS_PER_TRANSACTION} attachments", flash[:alert]
   end
 
@@ -126,6 +129,32 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_match(/disposition=attachment/, response.redirect_url)
+  end
+
+  test "should return to the transaction after deleting an attachment" do
+    @transaction.attachments.attach(io: StringIO.new("test"), filename: "test.pdf", content_type: "application/pdf")
+
+    assert_difference "@transaction.attachments.count", -1 do
+      delete transaction_attachment_path(@transaction, @transaction.attachments.first)
+    end
+
+    assert_redirected_to transaction_path(@entry)
+  end
+
+  test "should return a read-only member to the transaction" do
+    @transaction.attachments.attach(io: StringIO.new("test"), filename: "test.pdf", content_type: "application/pdf")
+    account_shares(:depository_shared_with_member).update!(permission: "read_only")
+    sign_in users(:family_member)
+
+    assert_no_difference "@transaction.attachments.count" do
+      post transaction_attachments_path(@transaction), params: { attachment: fixture_file_upload("profile_image.png", "image/png") }
+      assert_redirected_to transaction_path(@entry)
+    end
+
+    assert_no_difference "@transaction.attachments.count" do
+      delete transaction_attachment_path(@transaction, @transaction.attachments.first)
+      assert_redirected_to transaction_path(@entry)
+    end
   end
 
   test "should delete attachment via turbo_stream" do

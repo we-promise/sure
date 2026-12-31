@@ -335,6 +335,17 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_equal @listed.id, moved.reload.security_id
   end
 
+  test "moves a stock plan grant onto the target, so it keeps its price" do
+    @account.investment.update!(subtype: "stock_plan")
+    grant = @account.equity_grants.create!(ticker: "MRGX", security: @placeholder)
+
+    merger = Security::Merger.new(from: @placeholder, into: @listed)
+    merger.merge!
+
+    assert_equal @listed.id, grant.reload.security_id
+    assert_equal 1, merger.counts[:references]
+  end
+
   test "copies a locked manual classification onto an unlocked target" do
     lock_classification(@placeholder, asset_class: "equity", asset_sub_class: "etf", sector: "Technology", industry: "Software", region: "europe")
     before = classification_of(@listed)

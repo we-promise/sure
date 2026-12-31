@@ -23,3 +23,6 @@ zh-CN:
     enable_banking_history_truncated:
       one: "Enable Banking：无法获取 %{count} 个账户的完整交易历史，因此较早的交易可能缺失"
       other: "Enable Banking：无法获取 %{count} 个账户的完整交易历史，因此较早的交易可能缺失"
+    coinstats_wallet_refresh_failed: "无法从 CoinStats 刷新钱包余额，已保留现有余额。"
+    coinstats_defi_refresh_failed_all: "无法完整刷新 DeFi 持仓，部分持仓可能已过时。"
+    coinstats_defi_refresh_failed: "无法完整刷新 %{wallet} 的 DeFi 持仓，部分持仓可能已过时。"

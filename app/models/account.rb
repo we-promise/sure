@@ -196,6 +196,7 @@ class Account < ApplicationRecord
   normalizes :institution_domain, with: ->(value) { normalize_institution_domain(value) }
   # No dependent: option; before_destroy captures IDs, after_destroy_commit moves statements back to inbox.
   has_many :account_statements
+  has_many :equity_grants, dependent: :destroy
 
   delegated_type :accountable, types: Accountable::TYPES, dependent: :destroy
   delegate :subtype, to: :accountable, allow_nil: true
@@ -1147,7 +1148,9 @@ class Account < ApplicationRecord
     end
 
     def owner_belongs_to_family
-      owner_user = User.lock.find_by(id: owner_id)
+      # Holds off a family change, but not another transaction sharing an account
+      # with this user, which could be waiting on the same lock the other way round.
+      owner_user = User.lock("FOR NO KEY UPDATE").find_by(id: owner_id)
       return if owner_user&.family_id == family_id
 
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")

@@ -8,10 +8,16 @@ class WeeklyCleanup::Detectors::MissingContext < WeeklyCleanup::Detector
     scope = recent_standard_entries
       .where("entries.amount >= ?", AMOUNT_THRESHOLD)
       .where("entries.notes IS NULL OR entries.notes = ''")
+      # Splitting leaves files on the hidden parent, so its lines have context too.
       .where(<<~SQL.squish)
         NOT EXISTS (
           SELECT 1 FROM active_storage_attachments asa
-          WHERE asa.record_type = 'Transaction' AND asa.record_id = transactions.id AND asa.name = 'attachments'
+          WHERE asa.record_type = 'Transaction'
+            AND asa.name = 'attachments'
+            AND asa.record_id IN (
+              transactions.id,
+              (SELECT pe.entryable_id FROM entries pe WHERE pe.id = entries.parent_entry_id)
+            )
         )
       SQL
 
