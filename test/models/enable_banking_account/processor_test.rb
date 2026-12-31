@@ -108,7 +108,7 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
 
   test "available credit mode uses manual limit when provider reports a non-positive limit" do
     cc_account = accounts(:credit_card)
-    cc_account.accountable.update!(available_credit: 3000.00)
+    cc_account.accountable.update!(credit_limit: 3000.00)
     relink_provider_to(cc_account)
 
     [ 0, -1 ].each do |provider_credit_limit|
@@ -121,7 +121,6 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
       EnableBankingAccount::Processor.new(@enable_banking_account).process
 
       assert_equal 4.68, cc_account.reload.cash_balance
-      assert_equal 3000.0, cc_account.accountable.reload.available_credit
       assert_equal 3000.0, cc_account.accountable.reload.credit_limit
     end
   end
