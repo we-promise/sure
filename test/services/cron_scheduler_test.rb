@@ -16,7 +16,7 @@ class CronSchedulerTest < ActiveSupport::TestCase
     Sidekiq::Cron::Job.expects(:create).never
     Sidekiq::Cron::Job.expects(:find).never
 
-    [ ActiveRecord::DatabaseConnectionError, ActiveRecord::NoDatabaseError ].each do |error|
+    [ ActiveRecord::DatabaseConnectionError, ActiveRecord::ConnectionFailed, ActiveRecord::NoDatabaseError ].each do |error|
       Setting.stubs(:table_exists?).raises(error)
 
       SCHEDULERS.each do |scheduler|
@@ -39,9 +39,10 @@ class CronSchedulerTest < ActiveSupport::TestCase
   test "sync_when_database_is_up retries until the settings can be read" do
     Setting.stubs(:table_exists?)
       .raises(ActiveRecord::DatabaseConnectionError).then
+      .raises(ActiveRecord::ConnectionFailed).then
       .raises(ActiveRecord::NoDatabaseError).then
       .returns(true)
-    AutoSyncScheduler.expects(:sleep).with(CronScheduler::RETRY_INTERVAL).times(3)
+    AutoSyncScheduler.expects(:sleep).with(CronScheduler::RETRY_INTERVAL).times(4)
     Sidekiq::Cron::Job.expects(:create).with(has_entries(name: AutoSyncScheduler::JOB_NAME)).once.returns(stub(valid?: true))
 
     assert AutoSyncScheduler.sync_when_database_is_up.join(5), "still retrying"

@@ -3,8 +3,11 @@
 # boilerplate; subclasses only supply job identity, the relevant Settings,
 # and their own local-time -> cron-string strategy via `build_cron`.
 class CronScheduler
-  # The second one is a server that is up, but whose database isn't created yet.
-  DATABASE_UNAVAILABLE = [ ActiveRecord::ConnectionNotEstablished, ActiveRecord::NoDatabaseError ].freeze
+  # No connection, one that dropped during a query, and a server that is up but
+  # whose database isn't created yet.
+  DATABASE_UNAVAILABLE = [
+    ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionFailed, ActiveRecord::NoDatabaseError
+  ].freeze
   RETRY_INTERVAL = 10.seconds
 
   class << self
