@@ -166,6 +166,21 @@ class Settings::PlaidCredentialsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @admin, plaid_credential.reload.owner
   end
 
+  # The chosen owner may be deleted while the form is open.
+  test "a set's owner must exist" do
+    plaid_credential = create_plaid_credential(owner: @admin)
+
+    assert_no_difference -> { PlaidCredential.count } do
+      post settings_plaid_credentials_url, params: { plaid_credential: credential_params(owner_id: SecureRandom.uuid) }
+    end
+    assert_response :unprocessable_entity
+
+    patch settings_plaid_credential_url(plaid_credential), params: { plaid_credential: { owner_id: SecureRandom.uuid } }
+
+    assert_response :unprocessable_entity
+    assert_equal @admin, plaid_credential.reload.owner
+  end
+
   # A set loses its owner when that user is deleted.
   test "saving a set that has no owner keeps it without one" do
     plaid_credential = create_plaid_credential
