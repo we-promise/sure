@@ -15,6 +15,7 @@ tr:
         one: '%{count} kurum'
         other: '%{count} kurum'
     errors:
+      accounts_not_recognised: "Redbark, bu bağlantıda zaten bulunan hesapların hiçbirini döndürmedi, bu nedenle hiçbir şey değiştirilmedi. Redbark'taki tüm bankalarınızı değiştirdiyseniz bu bağlantıyı kaldırıp yeniden ekleyin."
       provider_not_configured: Redbark sağlayıcısı yapılandırılmamış
     syncer:
       accounts_need_setup: "%{count} hesap kurulum gerektiriyor..."
