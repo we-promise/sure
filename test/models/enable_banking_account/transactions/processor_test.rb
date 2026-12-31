@@ -457,6 +457,31 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     assert_equal [ "enable_banking_T" ], enable_banking_external_ids
   end
 
+  test "does not import a booked row again when its entry was settled before references were stored" do
+    booked = raw_booked_transaction(transaction_id: "T").merge(entry_reference: "REF")
+
+    process_payload([ raw_pending_transaction(transaction_id: nil).merge(entry_reference: "REF") ])
+    process_payload([ booked ])
+    @account.entries.find_by!(external_id: "enable_banking_T").transaction.update_column(:provider_entry_reference, nil)
+    process_payload([ booked, booked.merge(transaction_id: nil, remittance_information: [ "Card purchase" ]) ])
+
+    assert_equal [ "enable_banking_T" ], enable_banking_external_ids
+  end
+
+  test "does not import a booked row again under its pending transaction_id" do
+    # The first booking has its own transaction_id, or only the reference.
+    [ "T", nil ].each do |transaction_id|
+      @account.entries.where(source: "enable_banking").destroy_all
+      booked = raw_booked_transaction(transaction_id: transaction_id).merge(entry_reference: "R")
+
+      process_payload([ raw_pending_transaction(transaction_id: "P").merge(entry_reference: "R") ])
+      process_payload([ booked ])
+      process_payload([ booked, booked.merge(transaction_id: "P", remittance_information: [ "Card purchase" ]) ])
+
+      assert_equal [ "enable_banking_#{transaction_id || "R"}" ], enable_banking_external_ids
+    end
+  end
+
   test "does not import a booked row whose pending entry the user merged" do
     posted = create_transaction(account: @account, name: "Coffee Shop", date: 1.day.ago.to_date, amount: 25,
       currency: "EUR", external_id: "enable_banking_POSTED", source: "enable_banking")
