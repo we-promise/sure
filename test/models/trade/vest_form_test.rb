@@ -563,6 +563,20 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal "VNEW", form.entry.trade.security.ticker
   end
 
+  test "a picked listing the search misses isn't priced at a similar ticker's close" do
+    similar = Security.create!(ticker: "ZACMEX", name: "Similar", exchange_operating_mic: "XNAS", country_code: "US")
+    Security::Price.create!(security: similar, date: Date.current, price: 20, currency: "USD")
+    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(stub(class: Provider::TwelveData)) || true }.returns([
+      Security.new(ticker: "ZACMEX", name: "Similar", exchange_operating_mic: "XNAS", country_code: "US")
+    ])
+    form = vest_form(vested_qty: 100, price: "", manual_ticker: nil, ticker: "ZACME|XNAS|")
+
+    assert_no_difference [ "Security.count", "Entry.count" ] do
+      assert_not form.save
+    end
+    assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
+  end
+
   test "the close shown for a ticker picked under another price provider is the one a save uses" do
     day = 3.days.ago.to_date
     security = Security.create!(ticker: "VPROV", name: "Vest provider", exchange_operating_mic: "XNAS", price_provider: "twelve_data")
