@@ -189,7 +189,9 @@ module Security::Provided
 
         Rails.cache.fetch(cache_key, expires_in: SEARCH_CACHE_TTL, skip_nil: true) do
           response = prov.search_securities(symbol, **params)
-          next nil unless response.success?
+          unless response.success?
+            raise(response.error.is_a?(StandardError) ? response.error : StandardError.new(response.error.to_s.presence || "Security search failed"))
+          end
 
           response.data.map do |ps|
             { symbol: ps.symbol, name: ps.name, logo_url: ps.logo_url,
@@ -601,15 +603,29 @@ module Security::Provided
 
   # A fuzzy provider search can return a different instrument whose name only
   # resembles the query. Require an exact identifier match before trusting a
-  # logo: ticker lookups must resolve to the same symbol, name lookups must
-  # resolve to the same normalized name.
+  # logo: ticker lookups must resolve to the same symbol (or a verified
+  # canonical/suffixed form), name lookups must resolve to the same
+  # normalized name.
   def brand_logo_lookup_matches?(info, expected, by_name:)
     return false if info.blank?
 
     if by_name
       brand_logo_name_matches?(info, expected)
     else
-      info.symbol.present? && info.symbol.to_s.casecmp?(expected.to_s)
+      symbol = info.symbol.to_s
+      expected_s = expected.to_s.strip
+      return false if symbol.blank? || expected_s.blank?
+      return true if symbol.casecmp?(expected_s)
+
+      # T-Invest strips exchange suffixes before lookup (SBER.ME -> SBER) and
+      # returns the canonical ticker. Accept only that canonicalized form.
+      base = expected_s.sub(/\.(ME|MOEX|MISX|MCX)\z/i, "")
+      return true if base != expected_s && symbol.casecmp?(base)
+
+      # ISIN queries resolve to a canonical ticker; verify via returned ISIN.
+      return true if isin_identifier?(expected_s) && info.isin.present? && info.isin.to_s.casecmp?(expected_s)
+
+      false
     end
   end
 
@@ -622,7 +638,11 @@ module Security::Provided
   def normalize_brand_logo_name(value)
     value.to_s.downcase.gsub(/[^[:alnum:]]+/, " ").strip
   end
-  private :brand_logo_lookup_matches?, :brand_logo_name_matches?, :normalize_brand_logo_name
+
+  def isin_identifier?(value)
+    value.to_s.match?(/\A[A-Z]{2}[A-Z0-9]{9}[0-9]\z/i)
+  end
+  private :brand_logo_lookup_matches?, :brand_logo_name_matches?, :normalize_brand_logo_name, :isin_identifier?
 
   # A Brandfetch URL written by the ticker-based fallback carries
   # `/icon/fallback/lettermark/`, which is also how Brandfetch serves a real

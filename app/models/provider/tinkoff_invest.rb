@@ -107,7 +107,8 @@ class Provider::TinkoffInvest < Provider
         logo_url: logo_url(detail.dig("brand", "logoName")),
         description: nil,
         kind: surfaced_kind(short["instrumentType"]),
-        exchange_operating_mic: mic_for(short["classCode"], detail["exchange"])
+        exchange_operating_mic: mic_for(short["classCode"], detail["exchange"]),
+        isin: short["isin"].presence
       )
     end
   end

@@ -861,6 +861,57 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal logo, security.reload.logo_url
   end
 
+  test "import_brand_logo accepts canonical ticker for suffixed lookup" do
+    security = Security.create!(ticker: "SBER.ME", exchange_operating_mic: "MISX")
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.expects(:fetch_security_info).with(symbol: "SBER.ME", exchange_operating_mic: "MISX").returns(
+      provider_success_response(Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "SBER", name: "Sberbank", links: nil, logo_url: "https://example.com/sber.png",
+        description: nil, kind: "stock", exchange_operating_mic: "MISX"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal "https://example.com/sber.png", security.reload.logo_url
+  end
+
+  test "import_brand_logo accepts canonical ticker when ISIN lookup is verified" do
+    security = Security.create!(ticker: "US0378331005", exchange_operating_mic: "XNAS")
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.expects(:fetch_security_info).with(symbol: "US0378331005", exchange_operating_mic: "XNAS").returns(
+      provider_success_response(Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "AAPL", name: "Apple", links: nil, logo_url: "https://example.com/aapl.png",
+        description: nil, kind: "stock", exchange_operating_mic: "XNAS", isin: "US0378331005"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal "https://example.com/aapl.png", security.reload.logo_url
+  end
+
+  test "import_brand_logo rejects ISIN lookup when returned ISIN does not match" do
+    security = Security.create!(ticker: "US0378331005")
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.expects(:fetch_security_info).with(symbol: "US0378331005", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "MSFT", name: "Microsoft", links: nil, logo_url: "https://example.com/msft.png",
+        description: nil, kind: "stock", exchange_operating_mic: nil, isin: "US5949181045"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_nil security.reload.logo_url
+  end
+
   test "import_brand_logo rejects unrelated ticker hit before a correct name match" do
     logo = "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
     security = Security.create!(
