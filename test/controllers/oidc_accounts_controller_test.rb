@@ -435,36 +435,39 @@ class OidcAccountsControllerTest < ActionController::TestCase
     assert_equal "SSO account creation is disabled. Please contact an administrator.", flash[:alert]
   end
 
-  test "create_user accepts a pending invitation when self-hosted signups are invite-only" do
-    family = families(:dylan_family)
-    family.invitations.create!(email: "invite-only-invitee@example.com", role: "member", inviter: users(:family_admin))
-    session[:pending_oidc_auth] = new_user_auth.merge("email" => "invite-only-invitee@example.com")
+  %w[closed invite_only].each do |state|
+    test "link offers a pending invitation for a mixed-case provider email when signups are #{state}" do
+      families(:dylan_family).invitations.create!(email: "invitee@example.com", role: "member", inviter: @user)
+      session[:pending_oidc_auth] = new_user_auth.merge("email" => " INVITEE@Example.com ")
 
-    with_self_hosting do
-      Setting.onboarding_state = "invite_only"
-
-      assert_difference [ "User.count", "OidcIdentity.count" ], 1 do
-        post :create_user
+      with_self_hosting do
+        Setting.onboarding_state = state
+        get :link
       end
+
+      assert_response :success
+      assert_select "button", text: "Accept Invitation"
     end
 
-    assert_equal family.id, User.find_by!(email: "invite-only-invitee@example.com").family_id
-  end
+    test "create_user joins the invited family for a mixed-case provider email when signups are #{state}" do
+      family = families(:dylan_family)
+      invitation = family.invitations.create!(email: "invitee@example.com", role: "member", inviter: @user)
+      session[:pending_oidc_auth] = new_user_auth.merge("email" => " INVITEE@Example.com ")
 
-  test "create_user accepts a pending invitation when self-hosted signups are closed" do
-    family = families(:dylan_family)
-    family.invitations.create!(email: "closed-invitee@example.com", role: "member", inviter: users(:family_admin))
-    session[:pending_oidc_auth] = new_user_auth.merge("email" => "closed-invitee@example.com")
-
-    with_self_hosting do
-      Setting.onboarding_state = "closed"
-
-      assert_difference [ "User.count", "OidcIdentity.count" ], 1 do
-        post :create_user
+      with_self_hosting do
+        Setting.onboarding_state = state
+        assert_no_difference "Family.count" do
+          assert_difference [ "User.count", "OidcIdentity.count" ], 1 do
+            post :create_user
+          end
+        end
       end
-    end
 
-    assert_equal family.id, User.find_by!(email: "closed-invitee@example.com").family_id
+      invitee = User.find_by!(email: invitation.email)
+      assert_equal family.id, invitee.family_id
+      assert_equal invitation.role, invitee.role
+      assert_predicate invitation.reload.accepted_at, :present?
+    end
   end
 
   test "rejects create_user when provider is disabled after authentication" do

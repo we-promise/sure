@@ -233,6 +233,10 @@ class OidcAccountsController < ApplicationController
     def set_pending_auth
       # Cache-backed sessions preserve symbol keys from the OAuth callback.
       @pending_auth = session[:pending_oidc_auth]&.with_indifferent_access
+      return unless @pending_auth
+
+      # Match the address stored by Invitation on both the link page and submit.
+      @pending_auth["email"] = @pending_auth["email"]&.strip&.downcase
     end
 
     def reject_removed_identity
