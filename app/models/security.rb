@@ -217,6 +217,12 @@ class Security < ApplicationRecord
     true
   end
 
+  # Fund-scheme identifiers may prefer the holding account's institution logo
+  # over a missing or Brandfetch placeholder security logo.
+  def account_logo_preferred?
+    fund_scheme_identifier? && (logo_url.blank? || logo_url.include?("cdn.brandfetch.io"))
+  end
+
   # The country may be only a family's search hint, not where the instrument
   # is listed. A hint the exchange's own country confirms is the listing
   # country either way, so it is not treated as one.

@@ -308,6 +308,15 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal security.display_logo_url, security_logo_url(security, accounts: [ account1, account2 ])
   end
 
+  test "#security_logo_url keeps a real fund logo without reading the account" do
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://example.com/fund.png")
+    account = mock("account")
+    account.expects(:institution_domain).never
+    account.expects(:logo_url).never
+
+    assert_equal security.display_logo_url, security_logo_url(security, account: account)
+  end
+
   test "#security_logo_url prefers account logo for fund scheme with brandfetch domain logo" do
     account = accounts(:investment)
     account.stubs(:institution_domain).returns(nil)
