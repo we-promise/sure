@@ -104,7 +104,7 @@ da:
           i de seneste 12 måneder. Disse linjer ændrer ikke på det.
       living_costs_year:
         with_date: Fra da af anvendes dette beløb, hvis linjen dækker %{year}, hvilket er året for din planlagte pensionsdato.
-        date_passed: Fra da af anvendes dette beløb, hvis linjen viser %{year}. Din
+        date_passed: Fra da af anvendes dette beløb, hvis linjen dækker %{year}. Din
           planlagte pensionsdato er overskredet, så planen kontrollerer dette år.
         fire_without_date: Fra da af anvendes dette beløb, hvis linjen dækker %{year}. Du har ikke angivet en pensionsdato, så planen tager udgangspunkt i dette år og ikke i det pensionsår, den beregner.
         without_date: Fra da af anvendes dette beløb, hvis linjen dækker det år, hvor du har planlagt at gå på pension. Da du ikke har angivet et sådant år, fortsætter beregningen med at bruge dine registrerede udgifter.

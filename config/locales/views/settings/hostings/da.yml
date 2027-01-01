@@ -131,7 +131,7 @@ da:
         mcp_only_help: App-assistenten er slået fra for alle i denne husstand. AI-genveje
           til regninger og »Dyk ned med AI«-indsigt fungerer heller ikke længere.
           MCP og baggrundskategorisering er stadig tilgængelige; du kan tilslutte
-          eksterne agenter under Indstillinger >; MCP.
+          eksterne agenter under Indstillinger > MCP.
         external_status: Eksternt assistentendepunkt
         external_configured: Konfigureret
         external_not_configured: Ikke konfigureret. Indtast URL-adressen og tokenet
@@ -394,7 +394,7 @@ da:
           felt.'
         ai_health_probe_timeout_label: Timeout for sundhedstjek i sekunder (valgfrit)
         ai_health_probe_timeout_help: 'Standard: 5. Gælder kun for de løbende AI-kontroller
-          under Indstillinger → Systemtilstand, aldrig for egentlige AI-opkald. Hæv
+          under Indstillinger > Systemtilstand, aldrig for egentlige AI-opkald. Hæv
           værdien, hvis PDF-kontrollerne rapporterer en timeout med en cloud-model.
           AI_HEALTH_PROBE_TIMEOUT tilsidesætter dette felt.'
         title: OpenAI

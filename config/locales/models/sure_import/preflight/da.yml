@@ -2,7 +2,8 @@ da:
   sure_import:
     preflight:
       missing_reference: "Linje %{line} (%{type}): refererer til manglende %{field} (%{value})."
-      skipped_missing_reference: Linje %{line} %{type} henviser til de manglende linjer %{field} %{value}. Den springes over under importen.
+      skipped_missing_reference: Linje %{line} (%{type}) henviser til manglende %{field}
+        (%{value}). Den springes over under importen.
       skipped_missing_merchant_reference: Linje %{line} %{type} henviser til en forhandler
         (%{value}), der ikke er medtaget i denne eksport. Dette kan forekomme, hvis
         eksporten er udført, før udbyder-tildelte forhandlere blev tilføjet til Sure-eksportfiler.

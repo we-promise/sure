@@ -353,7 +353,7 @@ da:
           unhealthy: Nedbrudt
           time_ago: '%{time_ago} siden'
           never: Aldrig
-          seconds: '%{seconds}''sek.'
+          seconds: '%{seconds} sek.'
           no_queues: Der er ikke registreret nogen køer. Arbejderen kører muligvis
             ikke.
         ai:

@@ -415,7 +415,7 @@ da:
         target_amount: Målbeløb
         target_balance: Målsaldo
         target_balance_pending: Det viser sig, når man sparer op
-        target_balance_hint: Baseret på dit gennemsnitlige månedlige forbrug i de
+        target_balance_hint: Baseret på dit mediane månedlige forbrug i de
           ovenstående måneder. Opdateres hver måned.
         target_date: Måldato
         expected_annual_return: Forventet årligt afkast (%)

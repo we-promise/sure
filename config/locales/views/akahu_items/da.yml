@@ -71,17 +71,17 @@ da:
       unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
     syncer:
       account_processing_failed:
-        one: '%{count}-Akahu-kontoen kunne ikke behandles.'
+        one: '%{count} Akahu-konto kunne ikke behandles.'
         other: '%{count} Akahu-konti kunne ikke behandles.'
       account_sync_failed:
-        one: '%{count}. Det var ikke muligt at planlægge synkroniseringen af Akahu-kontoen.'
-        other: Det var ikke muligt at planlægge %{count} synkroniseringer af Akahu-konti.
+        one: 'Det var ikke muligt at planlægge synkroniseringen af %{count} Akahu-konto.'
+        other: Det var ikke muligt at planlægge synkroniseringer af %{count} Akahu-konti.
       accounts_failed:
         one: 'Akahu-import: Det lykkedes ikke at opdatere %{count} konto'
         other: 'Akahu-import: %{count} konti kunne ikke opdateres'
       accounts_need_setup:
-        one: '%{count}-kontoen skal oprettes...'
-        other: Der er %{count}-konti, der skal oprettes...
+        one: '%{count} konto skal oprettes...'
+        other: Der er %{count} konti, der skal oprettes...
       balances_failed: 'Konti, hvor saldoen ikke kunne opdateres: %{count}'
       calculating_balances: Beregner saldi...
       checking_account_configuration: Konfigurationen af kontoen kontrolleres...
@@ -145,7 +145,7 @@ da:
       api_error: 'API-fejl: %{message}'
       invalid_account_names:
         one: Det er ikke muligt at knytte en konto med et tomt navn
-        other: '%{count}-konti med tomme navne kan ikke knyttes sammen'
+        other: '%{count} konti med tomme navne kan ikke knyttes sammen'
       invalid_account_type: Akahu understøtter ikke denne kontotype.
       no_api_token: Konfigurer først Akahu i udbyderindstillingerne.
       partial_invalid: '%{created_count} konto(er) er nu tilknyttet; %{already_linked_count}

@@ -10,20 +10,20 @@ da:
       other: 'Enable Banking: Det var ikke muligt at hente den fulde transaktionshistorik
         for %{count} konti, så ældre transaktioner kan mangle'
     truelayer_accounts_failed:
-      one: 'TrueLayer-import: Det lykkedes ikke at opdatere %{count}-konto'
+      one: 'TrueLayer-import: Det lykkedes ikke at opdatere %{count} konto'
       other: 'TrueLayer-import: Det lykkedes ikke at opdatere %{count} konti'
     truelayer_transactions_failed:
-      one: 'TrueLayer-import: Hentning af transaktion mislykkedes for %{count} konto'
+      one: 'TrueLayer-import: Hentning af transaktioner mislykkedes for %{count} konto'
       other: 'TrueLayer-import: Hentning af transaktioner mislykkedes for %{count}
         konti'
     truelayer_balances_failed:
       one: 'TrueLayer-import: Hentning af saldo mislykkedes for %{count} konto'
       other: 'TrueLayer-import: Hentning af saldo mislykkedes for %{count} konti'
     truelayer_processing_failed:
-      one: 'TrueLayer-import: %{count} konto kunne ikke behandles'
+      one: 'TrueLayer-import: Det var ikke muligt at behandle %{count} konto'
       other: 'TrueLayer-import: Det var ikke muligt at behandle %{count} konti'
     truelayer_entries_failed:
-      one: 'TrueLayer-import: %{count} transaktion kunne ikke importeres'
+      one: 'TrueLayer-import: Det var ikke muligt at importere %{count} transaktion'
       other: 'TrueLayer-import: Det var ikke muligt at importere %{count} transaktioner'
     truelayer_scheduling_failed:
       one: 'TrueLayer-import: Det var ikke muligt at planlægge en saldoopdatering
