@@ -15,7 +15,7 @@ Pipelock runs as a separate proxy service alongside Sure with two listeners:
 
 When `HTTPS_PROXY=http://pipelock:8888` is set, outbound HTTPS requests from clients that honor the variable are routed through Pipelock. The default Sure examples don't configure TLS interception, so Pipelock can control the tunnel destination and connection but can't read encrypted request or response bodies. Body scanning requires TLS interception plus installing Pipelock's CA in the client container.
 
-Faraday-based OpenAI calls honor the proxy variables. Some provider clients may open direct connections, and Docker Compose doesn't enforce a network route that prevents bypass.
+Sure’s shared AI HTTP transport honors the proxy variables and skips destinations listed in `NO_PROXY`, including the local Compose service `openclaw`. Some provider clients may open direct connections, and Docker Compose doesn't enforce a network route that prevents bypass.
 
 ### MCP reverse proxy (inbound)
 
@@ -25,6 +25,11 @@ External AI assistants that call Sure's `/mcp` endpoint should connect through P
 - Tool responses (injection payloads)
 - Session binding (detects tool inventory manipulation)
 - Tool call chains (multi-step attack patterns like recon then exfil)
+
+## Upgrading from 3.8
+
+- Pipelock 3.10.0 fixes a balanced-mode regression where an ordinary Sure tool result could prevent a later authorized write. Test a read followed by a write after upgrading. Check the JSON-RPC response for errors even when the HTTP status is 200.
+- Sure explicitly enables built-in prompt-injection wording rules to retain its existing checks. For request bodies Pipelock can inspect, `warn` now logs and forwards prompt-injection wording that 3.8 could block. To block those requests, keep enforcement enabled and set `request_body_scanning.action` to `block`. The default HTTPS tunnel does not expose request bodies to the proxy.
 
 ## Docker Compose setup
 
@@ -57,7 +62,7 @@ The `compose.example.ai.yml` file includes Pipelock. To use it:
    mkdir -p pipelock-evidence pipelock-keys
    # --out must be an absolute path inside the container. The key is written
    # 0600 owned by uid 1000, which is the user the Pipelock proxy runs as.
-   docker run --rm -v "$PWD/pipelock-keys:/keys" ghcr.io/pipelab-org/pipelock:3.8.0@sha256:9ac2bdf26ca104a5b2f5dfe4e90f0396ec9feb554152d50aac42f75ec268197f \
+   docker run --rm -v "$PWD/pipelock-keys:/keys" ghcr.io/pipelab-org/pipelock:3.10.0@sha256:0504fbea32749f91f299c0034fbd4f7e52deecb9ac24818ae81504343260c744 \
      signing key generate --purpose receipt-signing --out /keys/flight-recorder-signing.key --id sure-compose
    ```
 
@@ -65,7 +70,7 @@ The `compose.example.ai.yml` file includes Pipelock. To use it:
 
    ```bash
    export PIPELOCK_UID="$(id -u)" PIPELOCK_GID="$(id -g)"
-   docker run --rm --user "$PIPELOCK_UID:$PIPELOCK_GID" -v "$PWD/pipelock-keys:/keys" ghcr.io/pipelab-org/pipelock:3.8.0@sha256:9ac2bdf26ca104a5b2f5dfe4e90f0396ec9feb554152d50aac42f75ec268197f \
+   docker run --rm --user "$PIPELOCK_UID:$PIPELOCK_GID" -v "$PWD/pipelock-keys:/keys" ghcr.io/pipelab-org/pipelock:3.10.0@sha256:0504fbea32749f91f299c0034fbd4f7e52deecb9ac24818ae81504343260c744 \
      signing key generate --purpose receipt-signing --out /keys/flight-recorder-signing.key --id sure-compose
    ```
 
@@ -89,7 +94,7 @@ External agents should use the MCP reverse proxy port:
 http://your-server:8889
 ```
 
-The agent must include the `MCP_API_TOKEN` as a Bearer token in requests. Set this in your `.env`:
+Sure requires a bearer token. See [MCP authentication](mcp.md) for OAuth and static token options. For a static token, set these values in your `.env`:
 
 ```bash
 MCP_API_TOKEN=generate-a-random-token
@@ -126,13 +131,13 @@ Enable Pipelock in your Helm values:
 pipelock:
   enabled: true
   image:
-    tag: "3.8.0@sha256:9ac2bdf26ca104a5b2f5dfe4e90f0396ec9feb554152d50aac42f75ec268197f"
+    tag: "3.10.0@sha256:0504fbea32749f91f299c0034fbd4f7e52deecb9ac24818ae81504343260c744"
   mode: balanced
 ```
 
 This creates a separate Deployment, Service, and ConfigMap. The chart auto-injects `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY` into web and worker pods.
 
-Sure pins Pipelock 3.8.0 by tag and multi-architecture image digest. Read the [Pipelock release notes](https://github.com/pipelab-org/pipelock/releases/tag/v3.8.0) before overriding that pin.
+Sure pins Pipelock 3.10.0 by tag and multi-architecture image digest. Read the [Pipelock release notes](https://github.com/pipelab-org/pipelock/releases/tag/v3.10.0) before overriding that pin.
 
 ### Signed action receipts
 
@@ -149,13 +154,21 @@ kubectl create secret generic sure-pipelock-receipts \
   --from-file=flight-recorder-signing.key=./flight-recorder-signing.key
 ```
 
-If you don't have the `pipelock` binary installed, generate the key with the pinned image instead: `docker run --rm -v "$PWD:/out" ghcr.io/pipelab-org/pipelock:3.8.0@sha256:9ac2bdf26ca104a5b2f5dfe4e90f0396ec9feb554152d50aac42f75ec268197f signing key generate --purpose receipt-signing --out /out/flight-recorder-signing.key --id sure-k8s`.
+If you don't have the `pipelock` binary installed, generate the key with the pinned image instead: `docker run --rm -v "$PWD:/out" ghcr.io/pipelab-org/pipelock:3.10.0@sha256:0504fbea32749f91f299c0034fbd4f7e52deecb9ac24818ae81504343260c744 signing key generate --purpose receipt-signing --out /out/flight-recorder-signing.key --id sure-k8s`.
 
 Example Helm values using an existing PVC named `sure-pipelock-evidence`:
+
+The example uses the [recommended memory minimum for writing receipts](https://github.com/pipelab-org/pipelock/blob/v3.10.0/docs/performance.md). Concurrent large responses need more memory.
 
 ```yaml
 pipelock:
   enabled: true
+  # Size for concurrent large responses if needed.
+  resources:
+    requests:
+      memory: 160Mi
+    limits:
+      memory: 256Mi
   flightRecorder:
     enabled: true
     dir: /var/lib/pipelock/evidence
@@ -287,7 +300,7 @@ For an observation trial, set `mode: audit` together with `enforce: false` (in `
 - Proxy variables are cooperative. Clients that don't honor them can connect directly unless the deployment enforces egress routing.
 - The default examples don't configure TLS interception, so Pipelock can't scan encrypted HTTPS request or response bodies.
 - Docker Compose has no egress network policies. The `/mcp` endpoint on port 3000 is still reachable directly (auth token required). For enforcement, use Kubernetes NetworkPolicies.
-- Pipelock 3.8 scans reverse-proxy bodies that declare media types, but it doesn't inspect secrets embedded inside a valid image.
+- Pipelock scans reverse-proxy bodies that declare media types, but it doesn't inspect secrets embedded inside a valid image.
 - Signed receipts prove traffic that traversed Pipelock. They do not prove traffic could not bypass Pipelock; pair them with NetworkPolicies, containment, or firewall rules for non-bypass claims.
 
 ## Troubleshooting
