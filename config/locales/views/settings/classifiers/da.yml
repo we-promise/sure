@@ -141,7 +141,7 @@ da:
           og bliver ignoreret. Jo højere tal, jo flere tages med.
           Det indstilles også af autotune.
         similar_min_neighbours: Forhandlere, der tilslutter sig
-        similar_min_neighbours_hint: Antal næsten identiske transaktioner, der skal have samme forhandler uden modstridende forhandlere.
+        similar_min_neighbours_hint: similar_min_neighbours_hint: Antal næsten identiske transaktioner, der skal have samme forhandler uden modstridende forhandlere. Ved 1 kopieres også dens fejl.
         similar_min_neighbours_option:
           one: 1 forhandler
           other: '%{count} forhandlere'
