@@ -74,7 +74,7 @@ class Money::FormattingTest < ActiveSupport::TestCase
     assert_equal "$1,234.50", money.format
   end
 
-test "formats DKK with symbol after for Danish locale" do
+  test "formats DKK with symbol after for Danish locale" do
     assert_includes Money::Formatting::EUROPEAN_SYMBOL_AFTER, :da
 
     I18n.with_locale(:da) do

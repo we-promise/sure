@@ -563,7 +563,7 @@ da:
             failing: Live-kontrol mislykkedes
             not_checked: Ikke markeret
             not_configured: Ikke konfigureret
-            scaffolded: Med støtte
+            scaffolded: Ikke færdigimplementeret
             missing: Ikke konfigureret
           failure_codes:
             model_not_available: Udbyderen returnerede ikke den konfigurerede model.
