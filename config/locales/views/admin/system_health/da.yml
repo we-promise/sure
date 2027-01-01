@@ -463,7 +463,9 @@ da:
                 i Rails.logger.
             qdrant:
               title: Understøttelse af Qdrant er endnu ikke implementeret
-              message: Qdrant-adapteren er ufuldstændig og endnu ikke klar til brug.
+              message: Qdrant-adapteren er kun delvist implementeret, så upload og
+                søgning efter dokumenter ikke fungerer endnu. Vælg OpenAI eller
+                pgvector til dokumentsøgning.
             missing_vector_store:
               title: Der er ikke konfigureret nogen vektorlager
               message: Uploaded dokumenter kan ikke indekseres eller søges i, før
