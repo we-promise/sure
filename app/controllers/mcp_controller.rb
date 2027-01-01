@@ -22,7 +22,7 @@ class McpController < ApplicationController
     return if performed?
 
     unless valid_jsonrpc?(body)
-      render_jsonrpc_error(body&.dig("id"), -32600, "Invalid Request")
+      render_jsonrpc_error(body.is_a?(Hash) ? body["id"] : nil, -32600, "Invalid Request")
       return
     end
 

@@ -423,6 +423,19 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "returns invalid request for non-object JSON bodies" do
+    with_mcp_env do
+      [ [ jsonrpc_request("ping", {}, id: 1) ].to_json, "\"ping\"", "42" ].each do |payload|
+        post "/mcp", params: payload, headers: mcp_headers(@token)
+
+        assert_response :ok
+        body = JSON.parse(response.body)
+        assert_equal(-32600, body["error"]["code"])
+        assert_nil body["id"]
+      end
+    end
+  end
+
   test "returns method not found for unknown method with request id preserved" do
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("unknown/method", {}, id: 77).to_json,

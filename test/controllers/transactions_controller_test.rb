@@ -135,6 +135,14 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#transactions-search input[name='q[budget_id]']", count: 0
   end
 
+  test "index ignores a q param that is not a hash of filters" do
+    get "#{transactions_url}?q[]=foo"
+    assert_response :success
+
+    get transactions_url(q: "foo")
+    assert_response :success
+  end
+
   test "show disables the calculator and operator buttons of a locked amount" do
     entry = create_transaction(amount: 100, name: "Linked", account: accounts(:depository))
     entry.update!(external_id: "bank-123", source: "plaid")

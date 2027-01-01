@@ -19,6 +19,7 @@ uk:
         many: '%{count} установ'
         other: '%{count} установи'
     errors:
+      accounts_not_recognised: "Redbark не повернув жодного з рахунків, які вже є в цьому підключенні, тому нічого не змінено. Якщо ви замінили всі банки в Redbark, видаліть це підключення та додайте його знову."
       provider_not_configured: Постачальника Redbark не налаштовано
     syncer:
       accounts_need_setup: 'Рахунків, що потребують налаштування: %{count}...'

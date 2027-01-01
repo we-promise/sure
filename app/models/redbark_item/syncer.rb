@@ -7,6 +7,11 @@ class RedbarkItem::Syncer < ProviderItem::Syncer
       error.is_a?(Provider::Redbark::AuthenticationError)
     end
 
+    # Trying again can't help here, so the user is told what does.
+    def user_safe_error_message(error)
+      error.try(:error_type) == :accounts_changed ? error.message : super
+    end
+
     # ONE clock for the whole sync. The import stamps the account-details
     # snapshot with it, and the processing phase dates its findings by it, so
     # the freshness gate in RedbarkAccount::LoanDetailsProcessor compares a

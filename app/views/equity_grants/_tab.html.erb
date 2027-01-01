@@ -1,0 +1,5 @@
+<%# locals: (account:) %>
+
+<%= turbo_frame_tag dom_id(account, :grants), src: account_equity_grants_path(account), loading: :lazy do %>
+  <%= render "entries/loading", message: t(".loading") %>
+<% end %>

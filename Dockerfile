@@ -37,7 +37,7 @@ ENV RAILS_ENV="production" \
 # Install the Debian security updates released after the base image was built.
 # Keep this below BUILD_COMMIT_SHA: published builds reuse cached layers, and the
 # new commit SHA is what makes this one run again.
-RUN apt-get update -qq \
+RUN apt-get update -qq --error-on=any \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists /var/cache/apt/archives
 

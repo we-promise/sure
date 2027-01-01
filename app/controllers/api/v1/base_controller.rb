@@ -307,17 +307,22 @@ class Api::V1::BaseController < ApplicationController
     end
 
     def safe_page_param
-      page = params[:page].to_i
+      page = scalar_param(:page).to_i
       page > 0 ? page : 1
     end
 
     def safe_per_page_param
-      per_page = params[:per_page].to_i
+      per_page = scalar_param(:per_page).to_i
       case per_page
       when 1..100   then per_page
       when (101..)  then 100
       else               25
       end
+    end
+
+    def scalar_param(key)
+      value = params[key]
+      value if value.is_a?(String) || value.is_a?(Integer)
     end
 
     def render_validation_error(message, errors = [ message ])

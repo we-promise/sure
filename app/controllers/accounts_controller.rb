@@ -50,7 +50,9 @@ class AccountsController < ApplicationController
 
     # Prevent Turbo Drive from caching this page to ensure fresh account lists
     expires_now
-    render layout: "settings"
+    respond_to do |format|
+      format.html { render layout: "settings" }
+    end
   end
 
   def new
