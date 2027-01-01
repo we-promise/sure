@@ -234,12 +234,17 @@ class BudgetCategory < ApplicationRecord
     category.parent_id.present?
   end
 
+  # Global mode suspends the saved preference until category mode resumes.
+  def rollover_active?
+    rollover_enabled? && !budget.global_rollover?
+  end
+
   # Materialized by Budget::RolloverCalculator, never derived on read. Going
   # through the toggle here (and skipping subcategories that share their
   # parent's budget) keeps every consumer consistent even if a stale amount
   # outlives the toggle that produced it.
   def rolled_over_amount
-    return 0 unless rollover_enabled?
+    return 0 unless rollover_active?
     return 0 if inherits_parent_budget?
 
     super || 0

@@ -685,6 +685,7 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     @family = families(:empty)
     @category = @family.categories.create!(name: "Vacations", color: "#6172F3")
     @account = create_account(owner: nil)
+    share_with_active_members(@account)
   end
 
   test "carries a surplus into the next month" do
@@ -976,6 +977,7 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
 
   test "a tax-advantaged subtype recomputes a settled chain" do
     investment = @family.accounts.create!(accountable: Investment.new(subtype: "brokerage"), name: "Brokerage", currency: "USD", balance: 0, status: "active")
+    share_with_active_members(investment)
     second = settle_chain { |first| create_transaction(account: investment, date: first.start_date, amount: 30, category: @category) }.last
     assert_equal 70, stored_rollover(second)
 
@@ -987,7 +989,8 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
   end
 
   test "a share permission change keeps a settled chain" do
-    share = AccountShare.create!(account: @account, user: @family.users.first!, include_in_finances: true)
+    share = @account.account_shares.first!
+    share.update!(include_in_finances: true, permission: "read_only")
     settle_chain
 
     share.update!(permission: "full_control")
@@ -996,7 +999,8 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
   end
 
   test "a share's include in finances flag recomputes a settled chain" do
-    share = AccountShare.create!(account: @account, user: @family.users.first!, include_in_finances: true)
+    share = @account.account_shares.first!
+    share.update!(include_in_finances: true, permission: "read_only")
     settle_chain
 
     share.update!(include_in_finances: false)
@@ -1043,26 +1047,43 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_equal 250, budget_category_for(second).budgeted_spending
   end
 
-  test "the household carry is the same whoever triggers the recompute" do
-    # Owned by josh, so ann's finance accounts don't include it. Before the
-    # account scope was pinned, IncomeStatement fell back to Current.user and
-    # each member's page view overwrote the shared row with their own number.
-    josh_account = create_account(owner: users(:josh), name: "Josh only")
-
+  test "private spending stays out of household category and global carry for every viewer" do
+    private_account = create_account(owner: users(:josh), name: "Josh only")
     first = initialized_budget(2.months.ago)
     allocate(first, 100)
-    create_transaction(account: josh_account, date: first.start_date, amount: 30, category: @category)
-
+    spend(10, budget: first)
+    create_transaction(account: private_account, date: first.start_date, amount: 30, category: @category)
     second = initialized_budget(1.month.ago)
     allocate(second, 100)
 
-    Current.stubs(:user).returns(users(:ann))
-    recompute!
-    assert_equal 70, stored_rollover(second)
+    [ users(:ann), users(:josh) ].each do |viewer|
+      Current.stubs(:user).returns(viewer)
+      first.configure!({ budgeted_spending: 100 }, global_rollover: false)
+      assert_equal 90, stored_rollover(second)
+      first.configure!({}, global_rollover: true)
+      assert_equal 90, second.reload.rolled_over_amount
+    end
+  end
 
-    Current.stubs(:user).returns(users(:josh))
+  test "cached global carry follows account access and active membership" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(2.months.ago)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    spend(30, budget: first)
+    second = initialized_budget(1.month.ago)
     recompute!
-    assert_equal 70, stored_rollover(second)
+    recompute!
+    assert_equal 70, second.reload.rolled_over_amount
+
+    member = @account.account_shares.first!.user
+    @account.account_shares.find_by!(user: member).destroy!
+    recompute!
+    recompute!
+    assert_equal 100, second.reload.rolled_over_amount
+
+    member.update_column(:active, false)
+    recompute!
+    assert_equal 70, second.reload.rolled_over_amount
   end
 
   test "the carry stops at a currency change rather than crossing it" do

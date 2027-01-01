@@ -36,7 +36,10 @@ class Assistant::Function::GetBudget < Assistant::Function
         get_budget({ month: "#{Date.current.strftime('%Y-%m')}", prior_months: 2 })
         ```
 
-        Rollover: a category or subcategory line has `rollover_enabled: true` when
+        Each month reports `rollover_mode` ("category" or "global"). In global
+        mode, `totals.rolled_over_amount` is the pooled surplus already included in
+        available amounts. Category rollover preferences are suspended.
+        In category mode, a category or subcategory has `rollover_enabled: true` when
         its unspent money carries into the next month, and `rolled_over_amount` when
         money was carried in from earlier months; `available` already includes it.
         Both keys are absent otherwise. A parent's `rolled_over_amount` includes what
@@ -109,6 +112,7 @@ class Assistant::Function::GetBudget < Assistant::Function
       groups = BudgetCategory::Group.for(budget.budget_categories)
 
       {
+        rollover_mode: budget.global_rollover? ? "global" : "category",
         month: budget.to_param,
         period: {
           start_date: budget.start_date,
@@ -117,6 +121,7 @@ class Assistant::Function::GetBudget < Assistant::Function
         is_current: budget.current?,
         initialized: budget.initialized?,
         totals: {
+          rolled_over_amount: format_money(budget.global_rollover? ? budget.rolled_over_amount : 0),
           budgeted_spending: format_money(budget.budgeted_spending),
           allocated_spending: format_money(budget.allocated_spending),
           available_to_allocate: format_money(budget.available_to_allocate),
@@ -158,7 +163,7 @@ class Assistant::Function::GetBudget < Assistant::Function
 
       # Sparse: most lines don't roll over, and the keys would otherwise repeat
       # on every line of every month returned.
-      payload[:rollover_enabled] = true if bc.rollover_enabled?
+      payload[:rollover_enabled] = true if bc.rollover_active?
       rolled_over = bc.display_rolled_over_amount
       payload[:rolled_over_amount] = format_money(rolled_over) unless rolled_over.zero?
 

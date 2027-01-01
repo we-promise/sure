@@ -269,6 +269,31 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     end
   end
 
+  test "reports the active rollover mode and restores saved category choices" do
+    category = @family.categories.create!(name: "Gifts", color: "#123456")
+    prior = initialized_budget(Date.current.beginning_of_month << 3)
+    current = initialized_budget(Date.current.beginning_of_month << 2)
+    [ prior, current ].each do |budget|
+      budget.budget_categories.find_by!(category: category).update!(budgeted_spending: 200, rollover_enabled: true)
+    end
+    month = -> { @function.call("month" => current.to_param)[:months].first }
+    gifts = ->(data) { data[:categories].find { |line| line[:name] == "Gifts" } }
+
+    prior.configure!({}, global_rollover: true)
+    pooled = month.call
+    assert_equal "global", pooled[:rollover_mode]
+    assert_equal Money.new(1000, @family.currency).format, pooled[:totals][:rolled_over_amount]
+    assert_not gifts.call(pooled).key?(:rollover_enabled)
+    assert_not gifts.call(pooled).key?(:rolled_over_amount)
+
+    prior.configure!({}, global_rollover: false)
+    restored = month.call
+    assert_equal "category", restored[:rollover_mode]
+    assert_equal "$0.00", restored[:totals][:rolled_over_amount]
+    assert gifts.call(restored)[:rollover_enabled]
+    assert_equal "$200.00", gifts.call(restored)[:rolled_over_amount]
+  end
+
   test "reports rollover and the carried amount on a line that rolls over" do
     category = @family.categories.create!(name: "Gifts", color: "#123456")
     prior = initialized_budget(Date.current.beginning_of_month << 1)

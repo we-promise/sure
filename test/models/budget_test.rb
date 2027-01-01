@@ -10,6 +10,7 @@ class BudgetTest < ActiveSupport::TestCase
   test "scheduled spending reduces cached global carry when its date arrives" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     account = @family.accounts.create!(name: "Checking", currency: "USD", balance: 0, accountable: Depository.new)
+    share_with_active_members(account)
     travel_to Date.current.beginning_of_month
     create_transaction(account: account, amount: 40, date: Date.tomorrow)
     first = Budget.find_or_bootstrap(@family, start_date: Date.current)

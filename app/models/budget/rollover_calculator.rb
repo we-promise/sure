@@ -161,6 +161,7 @@ class Budget::RolloverCalculator
 
       [
         Date.current, # Scheduled entries become actual spending without a write.
+        (digest_of(family.users.where(active: true).select(:id)) unless user),
         digest_of(budgets),
         digest_of(BudgetCategory.where(budget_id: budgets.select(:id))),
         digest_of(accounts.select(:id, :owner_id, :status, :exclude_from_reports)),
@@ -220,13 +221,10 @@ class Budget::RolloverCalculator
       amount
     end
 
-    # The household chain has no owner to scope actuals by, and IncomeStatement
-    # falls back to Current.user when nobody says otherwise -- which would make
-    # the stored carry depend on whichever member loaded the page, each
-    # overwriting the other. Pin it to the whole family so the shared row holds
-    # one number. Personal chains already scope to their owner's accounts.
+    # All household readers see the same carry. Neither the global pool nor
+    # category balances may reveal spending from another member's private account.
     def household_account_scope
-      @household_account_scope ||= family.accounts.included_in_reports
+      @household_account_scope ||= family.accounts.accessible_by_all_active_members.included_in_reports
     end
 
     def ring_fenced_children_by_parent(budget)
