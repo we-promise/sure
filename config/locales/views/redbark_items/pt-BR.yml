@@ -15,6 +15,7 @@ pt-BR:
         one: "%{count} instituição"
         other: "%{count} instituições"
     errors:
+      accounts_not_recognised: "O Redbark não retornou nenhuma das contas que esta conexão já tem, então nada foi alterado. Se você substituiu todos os seus bancos no Redbark, remova esta conexão e adicione-a novamente."
       provider_not_configured: O provedor Redbark não está configurado
     syncer:
       accounts_need_setup: "%{count} contas precisam de configuração..."

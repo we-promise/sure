@@ -115,3 +115,4 @@ zh-CN:
       unlock: 清除手动成本
       provider_cost_hint: 您的提供商已提供此持仓的成本，因此无法手动设置其批次成本。
       provider_cost_clear_hint: 您此前设置的成本仍可清除。
+      saved_currency_hint: "此成本以保存时账户的币种 %{currency} 计价。如需改用其他币种输入，请先清除它。"
