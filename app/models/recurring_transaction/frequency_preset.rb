@@ -321,6 +321,10 @@ class RecurringTransaction
             # the bills list reads, so it has to move with that date.
             recurring.anchor_date = target.once_on
             recurring.next_expected_date = target.once_on
+            # A re-anchored schedule projects nothing before its start, so the
+            # start cannot stay after the only due date.
+            starts_on = recurring.schedule_starts_on
+            recurring.restart_schedule_on(target.once_on) if starts_on && starts_on > target.once_on
             recurring.end_mode = "after_count"
             recurring.end_after_count = 1
             recurring.end_on = nil

@@ -1,6 +1,6 @@
 # A stock award (RSUs or options) with its vesting schedule, on an Investment
-# account. New ones are entered on the "stock_plan" subtype, and a grant stays
-# valid if its account's subtype is changed later.
+# account. The Grants tab is on "stock_plan" accounts, and stays on one whose
+# subtype is changed later while it has grants, which can still be added to.
 #
 # Grants are tracked alongside the account, not as holdings: vests don't create
 # lots, so they don't change the account's balance or net worth.
@@ -26,7 +26,7 @@ class EquityGrant < ApplicationRecord
   validates :notes, length: { maximum: 500 }
   validates :total_units, numericality: { greater_than: 0, less_than: AMOUNT_LIMIT }, allow_nil: true
   validates :strike_price, numericality: { greater_than_or_equal_to: 0, less_than: AMOUNT_LIMIT }, allow_nil: true
-  validate :account_is_an_investment
+  validate :account_is_an_investment, :dates_exist
 
   # The ticker's security is looked up when the ticker changes, in the
   # background, so rendering a grant never calls a price provider. Queued on
@@ -50,6 +50,19 @@ class EquityGrant < ApplicationRecord
   # no provider knows isn't one of them: it has an offline security.
   def self.resolve_missing_securities_later
     where(security_id: nil).find_each(&:resolve_security_later)
+  end
+
+  # Names by id that tell an account's grants apart: ones with the same label
+  # also get their type, and ones of the same type a number.
+  def self.labels(grants)
+    grants.group_by(&:label).each_with_object({}) do |(label, alike), labels|
+      alike.group_by(&:grant_type).each do |type, same|
+        type_name = I18n.t("equity_grants.types.#{type}") if alike.size > same.size
+        same.sort_by { |grant| [ grant.created_at, grant.id ] }.each.with_index(1) do |grant, number|
+          labels[grant.id] = [ label, type_name, ("##{number}" if same.many?) ].compact.join(" · ")
+        end
+      end
+    end
   end
 
   def label
@@ -179,6 +192,11 @@ class EquityGrant < ApplicationRecord
     # The resolver falls back to the closest listing it finds, which would value
     # the grant as another company's shares.
     def exact_security_for(ticker, last_try:)
+      # With no provider to ask, a ticker that isn't stored isn't known to be
+      # wrong. The resolver would store it as offline, and it would never be
+      # looked up again. Left without one, the nightly import asks again.
+      return if Security.providers.empty? && !Security.exists?(ticker: ticker)
+
       home = home_listing_for(ticker, last_try:)
       resolver = Security::Resolver.new(ticker, exchange_operating_mic: home&.exchange_operating_mic, country_code: home&.country_code&.upcase)
       match = resolver.resolve
@@ -217,5 +235,13 @@ class EquityGrant < ApplicationRecord
 
     def account_is_an_investment
       errors.add(:account, :not_an_investment) unless account&.investment?
+    end
+
+    # One that can't be read, such as February 30, is cast to nil, which would
+    # clear the date instead.
+    def dates_exist
+      %i[grant_date forfeited_on].each do |name|
+        errors.add(name, :invalid) if self[name].nil? && read_attribute_before_type_cast(name).present?
+      end
     end
 end
