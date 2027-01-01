@@ -14,6 +14,24 @@ class Insight::Generators::BudgetInsightGeneratorTest < ActiveSupport::TestCase
     @month = @today.beginning_of_month
   end
 
+  test "on track uses the same shared global limit for the amount and percentage" do
+    previous = Budget.find_or_bootstrap(@family, start_date: @month.prev_month)
+    previous.configure!({ budgeted_spending: 600 }, global_rollover: true)
+    budget = budget_line(1_000).budget
+    budget.configure!({}, global_rollover: true)
+    create_transaction(account: accounts(:connected), amount: 200, date: @month.prev_month)
+    create_transaction(amount: 100, date: @month.prev_month)
+    create_transaction(category: @category, amount: 750, date: @month)
+
+    travel_to @month.end_of_month do
+      insight = generate.first
+      assert_equal "budget_on_track", insight.insight_type
+      assert_equal Money.new(1_500, @family.currency).format, insight.facts[:budgeted]
+      assert_equal 50, insight.facts[:budget_spent_pct]
+      assert_equal 600, budget.reload.rolled_over_amount
+    end
+  end
+
   # Fixed charges that land early fill the line on day 6, but nothing in it is
   # left to watch: the month's bills are paid and nothing else was spent.
   test "does not warn about a line filled by bills already paid" do

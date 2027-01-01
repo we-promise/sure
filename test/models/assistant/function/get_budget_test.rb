@@ -75,6 +75,19 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert_equal expected, historical[:totals][:available_to_spend]
   end
 
+  test "refreshes valid history when the target is past the planning horizon" do
+    last_month = Date.current.beginning_of_month + 2.years
+    first = Budget.find_or_bootstrap(@family, start_date: last_month.prev_month)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    Budget.find_or_bootstrap(@family, start_date: last_month).configure!({ budgeted_spending: 200 })
+    first.update!(budgeted_spending: 40)
+
+    result = @function.call("month" => last_month.next_month.strftime("%Y-%m"), "prior_months" => 1)
+
+    assert_equal 1, result[:months].size
+    assert_equal Money.new(240, @family.currency).format, result[:months].first[:totals][:available_to_allocate]
+  end
+
   test "does not bootstrap budgets for prior_months that do not exist" do
     initial_count = Budget.count
 

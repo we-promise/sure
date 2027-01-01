@@ -75,10 +75,16 @@ class Assistant::Function::GetBudget < Assistant::Function
 
     # Bootstrap the target first so rollover is current before reading historical totals.
     month_starts = (0..prior).map { |offset| shift_months(target_start, -offset) }
-    requested = month_starts.count { |start_date| Budget.budget_date_valid?(start_date, family: family) }
+    month_starts.select! { |start_date| Budget.budget_date_valid?(start_date, family: family) }
+
+    # The target can be beyond the planning horizon while prior months are valid.
+    # In that case there is no bootstrap to refresh the chain.
+    if month_starts.any? && month_starts.first != target_start
+      owner = family.personal_budgets? ? user : nil
+      Budget::RolloverCalculator.new(family: family, user: owner).recompute!
+    end
 
     months = month_starts.filter_map do |start_date|
-      next unless Budget.budget_date_valid?(start_date, family: family)
       build_month_payload(start_date, bootstrap: start_date == target_start)
     end
 
@@ -86,7 +92,7 @@ class Assistant::Function::GetBudget < Assistant::Function
       currency: family.currency,
       months: months.reverse
     }
-    unavailable = requested - months.length
+    unavailable = month_starts.length - months.length
     result[:months_unavailable] = unavailable if unavailable > 0
     result
   end

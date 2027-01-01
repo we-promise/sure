@@ -340,6 +340,29 @@ class BudgetsControllerSharingTest < ActionDispatch::IntegrationTest
     assert Budget.exists?(family: @family, start_date: @date, user_id: @viewer.id)
   end
 
+  test "shared budget and Plan refresh the owner's global carry without creating a viewer budget" do
+    previous = Budget.find_or_bootstrap(@family, start_date: @date.prev_month, user: @owner)
+    previous.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    budget = Budget.find_or_bootstrap(@family, start_date: @date, user: @owner)
+    budget.configure!({ budgeted_spending: 200 })
+    BudgetShare.create!(owner: @owner, viewer: @viewer, permission: "read_only")
+    @viewer.update!(preferences: { "preview_features_enabled" => true })
+    sign_in @viewer
+
+    previous.update!(budgeted_spending: 40)
+    get budget_url(budget, owner: @owner.id)
+    assert_response :success
+    assert_equal 40, budget.reload.rolled_over_amount
+    assert_includes response.body, "$240.00"
+
+    previous.update!(budgeted_spending: 20)
+    get plan_url(owner: @owner.id)
+    assert_response :success
+    assert_equal 20, budget.reload.rolled_over_amount
+    assert_includes response.body, "$220.00"
+    assert_not @family.budgets.exists?(user: @viewer)
+  end
+
   test "a read_only BudgetShare lets the viewer see but not edit the owner's budget" do
     Budget.find_or_bootstrap(@family, start_date: @date, user: @owner)
     BudgetShare.create!(owner: @owner, viewer: @viewer, permission: "read_only")

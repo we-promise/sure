@@ -42,6 +42,20 @@ class Budget::RolloverCalculator
     end
   end
 
+  # A shared insight may only count accounts visible to every member.
+  # Rebuild its pool in memory without replacing the household's stored carry.
+  def global_carry_for(budget, accounts:)
+    return 0 unless budget.global_rollover? && budget.initialized?
+
+    history = initialized_budgets.where("start_date < ?", budget.start_date).order(start_date: :desc)
+    history.take_while { |month| month.global_rollover? && month.currency == budget.currency }
+      .reverse_each.reduce(0) do |carry, month|
+        month.income_statement_accounts = accounts
+        month.rolled_over_amount = carry
+        [ month.available_to_spend, 0 ].max
+      end
+  end
+
   private
     attr_reader :family, :user
 

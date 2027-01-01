@@ -102,6 +102,9 @@ class BudgetCategoriesController < ApplicationController
     end
 
     def rollover_enabled_param
+      # An older tab may still send the category switch after a mode change.
+      return if @budget.global_rollover?
+
       permitted = params.require(:budget_category).permit(:rollover_enabled)
       return nil unless permitted.key?(:rollover_enabled)
 
