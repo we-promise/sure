@@ -69,6 +69,10 @@ class Portfolio::FlowClassifier
   # that is a cost-basis question, not a cash-flow one, and this table only
   # answers the latter.
   #
+  # "Sweep In" and "Sweep Out" are internal for cash and for a trade with an
+  # amount. A sweep that moved a position without cash goes by the Transfer
+  # rule instead (.sweep_journal_sql).
+  #
   # "Reinvestment" is internal: the cash that bought the shares was a
   # dividend, but income is only counted when a separate Dividend entry
   # records it, as InvestmentStatement::Totals already assumes.
@@ -101,6 +105,18 @@ class Portfolio::FlowClassifier
   # and Totals name the same thing.
   def self.pending_sql
     Transaction.pending_sql("transactions")
+  end
+
+  # True for a sweep trade that moved a position without cash: a security
+  # transfer under another label, so it is classified as one and can be one's
+  # opposite leg. A leg of a conversion inside the account
+  # (Trade#conversion_leg?) is not. #sweep_journal? is the Ruby form. Takes the
+  # aliases of the entry and its trade; the source can be NULL.
+  def self.sweep_journal_sql(entry:, trade:)
+    labels = Trade::SWEEP_LABELS.map { |label| "'#{label}'" }.join(", ")
+
+    "(#{trade}.investment_activity_label IN (#{labels}) AND #{entry}.amount = 0 AND #{trade}.qty <> 0 " \
+      "AND #{entry}.source IS DISTINCT FROM '#{Trade::CONVERSION_SOURCE}')"
   end
 
   INCOME_LABELS = labels_for(:income)
@@ -297,12 +313,14 @@ class Portfolio::FlowClassifier
         WHEN transactions.transfer_id IS NOT NULL AND transactions.kind = 'standard' THEN 'fee'
         WHEN #{label_sql} IN (#{quote_list(INCOME_LABELS)}) THEN 'income'
         WHEN #{label_sql} IN (#{quote_list(FEE_LABELS)}) THEN 'fee'
+        WHEN entries.entryable_type = 'Trade' AND #{self.class.sweep_journal_sql(entry: 'entries', trade: 'trades')}
+          THEN #{security_transfer_resolution_sql}
         WHEN #{label_sql} IN (#{quote_list(INTERNAL_LABELS)}) THEN 'internal'
         WHEN entries.entryable_type = 'Trade' AND #{label_sql} IN (#{quote_list(cash_settled_labels)})
           AND trades.qty * entries.amount > 0 THEN 'internal'
         WHEN #{label_sql} IN (#{quote_list(EXTERNAL_LABELS)}) THEN #{transfer_resolution_sql}
         WHEN #{label_sql} = '#{TRANSFER_LABEL}' AND entries.entryable_type = 'Trade'
-          THEN CASE WHEN #{security_transfer_counterpart_in_scope_sql} THEN 'internal' ELSE #{direction_sql} END
+          THEN #{security_transfer_resolution_sql}
         WHEN #{label_sql} = '#{TRANSFER_LABEL}' THEN #{transfer_resolution_sql}
         WHEN entries.entryable_type = 'Trade' THEN 'internal'
         WHEN transactions.kind IN (#{quote_list(Transaction::TRANSFER_KINDS)}) THEN #{transfer_resolution_sql}
@@ -313,7 +331,7 @@ class Portfolio::FlowClassifier
 
   private
     def classify_trade(entry, trade)
-      rule = LABEL_RULES[trade.investment_activity_label]
+      rule = sweep_journal?(entry, trade) ? :transfer : LABEL_RULES[trade.investment_activity_label]
 
       case rule
       when nil then :internal
@@ -346,6 +364,12 @@ class Portfolio::FlowClassifier
       when :transfer then transfer_resolution(entry, transaction)
       else rule
       end
+    end
+
+    # The Ruby form of .sweep_journal_sql.
+    def sweep_journal?(entry, trade)
+      Trade::SWEEP_LABELS.include?(trade.investment_activity_label) && entry.amount.zero? && trade.qty.to_d.nonzero? &&
+        !trade.conversion_leg?(entry.source)
     end
 
     # A Contribution or Withdrawal trade (and, under strict_leg_pairing, a
@@ -421,8 +445,8 @@ class Portfolio::FlowClassifier
     end
 
     # A security moved between accounts has no Transfer row; its other leg is
-    # the opposite-quantity Transfer trade on the same security and date, in
-    # another account inside the scope on that date. An excluded leg does not
+    # the opposite-quantity Transfer trade, or sweep that moved a position
+    # without cash, on the same security and date, in another account inside the scope on that date. An excluded leg does not
     # count unless include_excluded says to read it as live.
     #
     # Under strict_leg_pairing only journal legs count (a cash-settled one is
@@ -443,11 +467,16 @@ class Portfolio::FlowClassifier
     end
 
     def security_transfer_legs(entry, security_id, qty)
-      legs = Entry
+      day = Entry
         .joins("JOIN trades counterpart_trades ON counterpart_trades.id = entries.entryable_id AND entries.entryable_type = 'Trade'")
         .where(account_id: scope_account_ids.select { |account_id| in_scope_on?(account_id, entry.date) })
         .where(date: entry.date)
-        .where(counterpart_trades: { security_id: security_id, qty: qty, investment_activity_label: TRANSFER_LABEL })
+        .where(counterpart_trades: { security_id: security_id, qty: qty })
+      # .sweep_journal_sql's condition.
+      sweeps = day.where(amount: 0, counterpart_trades: { investment_activity_label: Trade::SWEEP_LABELS })
+        .where.not(counterpart_trades: { qty: 0 })
+        .where("entries.source IS DISTINCT FROM ?", Trade::CONVERSION_SOURCE)
+      legs = day.where(counterpart_trades: { investment_activity_label: TRANSFER_LABEL }).or(sweeps)
       legs = legs.where("counterpart_trades.qty * entries.amount <= 0") if strict_leg_pairing
       include_excluded ? legs : legs.where(excluded: false)
     end
@@ -488,6 +517,11 @@ class Portfolio::FlowClassifier
       "CASE WHEN #{same_day}#{in_scope_sql('flow_counterpart_entries.account_id')} " \
         "AND #{Transaction.not_pending_sql('flow_counterpart_transactions')} " \
         "THEN 'internal' ELSE #{direction_sql} END"
+    end
+
+    # Internal when the opposite leg is in scope, else a flow by direction.
+    def security_transfer_resolution_sql
+      "CASE WHEN #{security_transfer_counterpart_in_scope_sql} THEN 'internal' ELSE #{direction_sql} END"
     end
 
     # True when #security_transfer_legs_sql found a Transfer trade on the
@@ -549,7 +583,7 @@ class Portfolio::FlowClassifier
         "ELSE flow_security_transfers.zero_#{column} END"
     end
 
-    # Every live Transfer trade in the scope's accounts, grouped by date,
+    # Every live security transfer in the scope's accounts, grouped by date,
     # security and quantity. A correlated EXISTS asked the same question per
     # row, and the planner priced each probe against the whole scope, so its
     # estimate grew with the square of the entries and a few thousand crossed
@@ -601,7 +635,8 @@ class Portfolio::FlowClassifier
           AND counterpart_entries.entryable_type = 'Trade'
         WHERE #{in_scope_sql('counterpart_entries.account_id', date_expression: 'counterpart_entries.date')}
           #{"AND counterpart_entries.excluded = false" unless include_excluded}
-          AND counterpart_trades.investment_activity_label = '#{TRANSFER_LABEL}'
+          AND (counterpart_trades.investment_activity_label = '#{TRANSFER_LABEL}'
+            OR #{self.class.sweep_journal_sql(entry: 'counterpart_entries', trade: 'counterpart_trades')})
       SQL
     end
 

@@ -3351,6 +3351,203 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("500"), daily_returns(account_ids: [ other.id ]).net_security_transfers
   end
 
+  # Balance::BaseCalculator books a journal the holdings show as a non-cash
+  # flow, so its value is not in the row's market. The rows below come from the
+  # calculator itself.
+  test "a transfer the balance booked as a flow is taken out of market once" do
+    open_with_cash @account, 1_000
+    security_journal account: @account, date: @day_two, qty: 10, price: 100
+    calculate_balances @account
+    assert_equal BigDecimal("1000"), @account.balances.find_by!(date: @day_two).non_cash_inflows, "the balance booked it"
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("1000"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  test "a transfer out the balance booked as a flow is taken out of market once" do
+    open_with_cash @account, 2_000
+    held_from_the_open @account, qty: 10, price: 100
+    security_journal account: @account, date: @day_two, qty: -10, price: 100
+    calculate_balances @account
+    assert_equal BigDecimal("1000"), @account.balances.find_by!(date: @day_two).non_cash_outflows, "the balance booked it"
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("-1000"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  # The other security goes from 10 units at 50 to 12 at 55, with 4 bought at
+  # 50 and 2 sold at 55: 660 - 500 - 200 + 110 is the market's.
+  test "a transfer beside a buy and a sale of another security nets only the transfer" do
+    other = Security.create!(ticker: "OTHER", name: "Other")
+    open_with_cash @account, 1_500
+    held_from_the_open @account, qty: 10, price: 50, security: other
+    holding_snapshot account: @account, date: @day_two, qty: 12, price: 55, cost_basis: 50, security: other
+    buy_trade(account: @account, date: @day_two, qty: 4, price: 50).entryable.update!(security: other)
+    sell_trade account: @account, date: @day_two, qty: 2, price: 55, security: other
+    security_journal account: @account, date: @day_two, qty: 10, price: 100
+    calculate_balances @account
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("1000"), second.external_flow
+    assert_equal BigDecimal("70"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  # The balance converts the day's flows at its own rate, the previous day's
+  # like every start-of-day figure.
+  test "a transfer booked in a foreign account is taken out at the rate it is a flow at" do
+    euro_account = create_portfolio_account(family: @family, currency: "EUR")
+    set_rate(from: "EUR", to: "USD", date: @day_one, rate: 1.1)
+    set_rate(from: "EUR", to: "USD", date: @day_two, rate: 1.2)
+    open_with_cash euro_account, 1_000
+    security_journal account: euro_account, date: @day_two, qty: 10, price: 100
+    calculate_balances euro_account
+
+    second = daily_returns(account_ids: [ euro_account.id ]).rows.last
+
+    assert_equal BigDecimal("1100"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  test "a move between two selected accounts is no flow and no market move" do
+    receiver = create_portfolio_account(family: @family)
+    move_between @account, receiver, out_price: 100, in_price: 100
+
+    second = daily_returns(account_ids: [ @account.id, receiver.id ]).rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  test "a move between two selected accounts priced apart keeps the difference in market" do
+    receiver = create_portfolio_account(family: @family)
+    move_between @account, receiver, out_price: 100, in_price: 105
+
+    second = daily_returns(account_ids: [ @account.id, receiver.id ]).rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
+    assert_equal BigDecimal("50"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  test "a Sweep In day reconciles" do
+    open_with_cash @account, 1_000
+    sweep account: @account, qty: 10, price: 100, label: "Sweep In"
+    calculate_balances @account
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("1000"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  test "a sweep between two selected accounts is no external flow" do
+    receiver = create_portfolio_account(family: @family)
+    move_between @account, receiver, out_price: 100, in_price: 100, labels: [ "Sweep Out", "Sweep In" ]
+
+    second = daily_returns(account_ids: [ @account.id, receiver.id ]).rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  # Kraken books a conversion inside the account as a sweep of each coin. It is
+  # no journal, so a coin with no price that day does not hold the day back.
+  test "a dust conversion day is unchanged, unpriced coin included" do
+    other = Security.create!(ticker: "OTHER", name: "Other")
+    open_with_cash @account, 2_000
+    held_from_the_open @account, qty: 10, price: 100
+    sweep account: @account, qty: -10, price: 100, label: "Sweep Out", source: "kraken"
+    sweep account: @account, qty: 20, price: 0, label: "Sweep In", source: "kraken", security: other
+    calculate_balances @account
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
+    assert_equal BigDecimal("-1000"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+    assert_not second.suppressed
+  end
+
+  test "a coin bought with fiat through a Kraken conversion is no external flow" do
+    open_with_cash @account, 1_000
+    @account.entries.create!(name: "Conversion", date: @day_two, amount: 1_000, currency: "USD", source: "kraken",
+                             entryable: Transaction.new(investment_activity_label: "Sweep Out"))
+    sweep account: @account, qty: 10, price: 100, label: "Sweep In", source: "kraken"
+    calculate_balances @account
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
+    assert_equal BigDecimal("1000"), second.market
+  end
+
+  # The balance leaves a transfer Kraken had no price for in market.
+  test "a Kraken transfer with no price for its day stays taken out of market" do
+    open_with_cash @account, 1_000
+    journal = security_journal account: @account, date: @day_two, qty: 10, price: 100
+    journal.entryable.update!(extra: { "kraken" => { "price_missing" => true } })
+    calculate_balances @account
+    assert_equal BigDecimal("0"), @account.balances.find_by!(date: @day_two).non_cash_inflows, "the balance booked no flow"
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("1000"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  # IbkrAccount::HistoricalBalancesSync writes both non-cash flows as 0 and
+  # keeps the day's trades out of them.
+  test "a journal beside a buy on a row IBKR's equity summary wrote" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 2_000, market_flow: 1_000
+    security_journal account: @account, date: @day_two, qty: 10, price: 100
+    buy_trade(account: @account, date: @day_two, qty: 5, price: 100)
+      .entryable.update!(security: Security.create!(ticker: "OTHER", name: "Other"))
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("1000"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  test "an unpriced transfer carried to its first priced day is a flow there" do
+    day_three = @day_two + 1.day
+    open_with_cash @account, 1_000
+    security_journal account: @account, date: @day_two, qty: 10, price: 0
+    holding_snapshot account: @account, date: day_three, qty: 10, price: 100, cost_basis: nil
+    calculate_balances @account
+
+    third = daily_returns(end_date: day_three).rows.last
+
+    assert_equal BigDecimal("1000"), third.external_flow
+    assert_equal BigDecimal("0"), third.market
+    assert_equal BigDecimal("0"), third.unexplained
+  end
+
+  # BalanceComponentMigrator wrote the whole change in holdings as the flow on
+  # rows older than the components, so they need not match the day's trades.
+  test "a day with no journal keeps its market figure" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000, bought: 550, start_non_cash: 100
+    buy_trade account: @account, date: @day_two, qty: 5, price: 100
+
+    assert_equal BigDecimal("0"), daily_returns.rows.last.market
+  end
+
   private
     # The other leg of an internal journal out of an arriving account on day
     # two: `qty` units land in @account, priced at 110 there.
@@ -3359,6 +3556,46 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
       lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000 + qty * 110,
                   market_flow: qty * 110, start_non_cash: 1_000
       security_journal account: @account, date: @day_two, qty: qty, price: 110
+    end
+
+    def open_with_cash(account, amount)
+      account.entries.create!(name: "Opening balance", date: @day_one, amount: amount, currency: account.currency,
+                              entryable: Valuation.new(kind: "opening_anchor"))
+    end
+
+    # Held the day before the opening balance too, so day one does not read the
+    # position as gained that day.
+    def held_from_the_open(account, qty:, price:, security: nil)
+      [ @day_one - 1.day, @day_one ].each do |date|
+        holding_snapshot account: account, date: date, qty: qty, price: price, cost_basis: price, security: security
+      end
+    end
+
+    # The rows a sync writes from the entries and holdings laid so far.
+    def calculate_balances(*accounts)
+      accounts.each do |account|
+        rows = Balance::ForwardCalculator.new(account.reload).calculate
+        account.balances.insert_all!(rows.map { |row| row.to_h.except(:account) })
+      end
+    end
+
+    # A journal on day two under one of the labels a position moves without
+    # cash by.
+    def sweep(account:, qty:, price:, label:, source: nil, security: security_under_test)
+      entry = security_journal(account: account, date: @day_two, qty: qty)
+      entry.update!(source: source)
+      entry.entryable.update!(security: security, investment_activity_label: label)
+      holding_snapshot account: account, date: @day_two, qty: [ qty, 0 ].max, price: price, cost_basis: nil, security: security
+    end
+
+    # Ten units leave `from`, which held them on day one, for `to` on day two.
+    def move_between(from, to, out_price:, in_price:, labels: %w[Transfer Transfer])
+      open_with_cash from, 2_000
+      open_with_cash to, 1_000
+      held_from_the_open from, qty: 10, price: out_price
+      sweep account: from, qty: -10, price: out_price, label: labels.first
+      sweep account: to, qty: 10, price: in_price, label: labels.last
+      calculate_balances from, to
     end
 
     def daily_returns(account_ids: [ @account.id ], start_date: @day_one, end_date: @day_two, currency: @family.currency)

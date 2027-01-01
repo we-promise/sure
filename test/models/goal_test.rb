@@ -914,6 +914,16 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), goal.market_value_money.amount
   end
 
+  # Shares moved in from another broker as a sweep at no price arrive worth
+  # what the holdings say, none of it earned here.
+  test "shares swept in count as contributions" do
+    assert_equal BigDecimal("1000"), swept_goal(source: nil).current_balance.to_d
+  end
+
+  test "a Kraken conversion leaves contributions as they were" do
+    assert_equal BigDecimal("0"), swept_goal(source: "kraken").current_balance.to_d
+  end
+
   test "reopen transitions a completed goal back to active" do
     fresh = goals(:emergency_fund)
     fresh.complete!
@@ -2855,6 +2865,27 @@ class GoalTest < ActiveSupport::TestCase
       account = Account.create!(family: @family, accountable: Investment.new, name: "Reserve brokerage", currency: "USD", balance: 6_000)
       account.balances.create!(date: 10.days.ago.to_date, balance: 6_000, currency: "USD", net_market_flows: 2_000)
       @family.goals.create!(name: "Invested reserve", target_amount: 5_000, currency: "USD", kind: "maintained", progress_basis: progress_basis) do |g|
+        g.goal_accounts.build(account: account)
+      end
+    end
+
+    # An investment account opened empty two days ago that ten units worth 100
+    # each were swept into yesterday, with the balance rows a sync writes.
+    def swept_goal(source:)
+      account = Account.create!(family: @family, accountable: Investment.new, name: "Swept", currency: "USD", balance: 1_000)
+      security = Security.create!(ticker: "SWEPT", name: "Swept")
+      swept_on = 1.day.ago.to_date
+      account.entries.create!(name: "Opening balance", date: 2.days.ago.to_date, amount: 0, currency: "USD",
+                              entryable: Valuation.new(kind: "opening_anchor"))
+      account.entries.create!(name: "Sweep", date: swept_on, amount: 0, currency: "USD", source: source,
+                              entryable: Trade.new(security: security, qty: 10, price: 0, currency: "USD", investment_activity_label: "Sweep In"))
+      [ swept_on, Date.current ].each do |date|
+        account.holdings.create!(security: security, date: date, qty: 10, price: 100, amount: 1_000, currency: "USD")
+      end
+      rows = Balance::ForwardCalculator.new(account.reload).calculate
+      account.balances.insert_all!(rows.map { |row| row.to_h.except(:account) })
+
+      @family.goals.create!(name: "Swept goal", target_amount: 20_000, currency: "USD", progress_basis: "contributions") do |g|
         g.goal_accounts.build(account: account)
       end
     end

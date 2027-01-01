@@ -1430,10 +1430,10 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
   # End to end, with nothing set by hand between the layers. Every other
   # journal test lays the balance row's market flow itself, so it assumes the
   # two valuations of the arriving position agree rather than checking it:
-  # Balance::BaseCalculator books the journal's value as market movement from
+  # Balance::BaseCalculator books the journal's value as a non-cash flow from
   # the holdings it materialises, and DailyReturns values the same journal as
-  # an external flow from the same holding's price and takes it back out of
-  # market. If those two numbers ever differ, `unexplained` carries the gap.
+  # an external flow from the same holding's price. If those two numbers ever
+  # differ, `unexplained` carries the gap.
   #
   # So the journal arrives through the real Balance::Materializer: 1,000 cash,
   # five units journalled in at 100 on day two, the price 110 on day three.
@@ -1454,8 +1454,9 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     result = performance(end_date: day_three)
     journal_day = result.daily_returns.rows.find { |row| row.date == @day_two }
 
-    assert_equal BigDecimal(500), booked.net_market_flows, "the calculator books the arrival as market movement"
-    assert_equal booked.net_market_flows, journal_day.external_flow,
+    assert_equal BigDecimal(500), booked.non_cash_inflows, "the calculator books the arrival as a flow"
+    assert_equal BigDecimal(0), booked.net_market_flows, "and not as market movement"
+    assert_equal booked.non_cash_inflows, journal_day.external_flow,
                  "and DailyReturns values the same journal at the same 500"
     assert_not journal_day.suppressed
     assert_equal BigDecimal(0), journal_day.market, "so the arrival is a flow and not a gain"
