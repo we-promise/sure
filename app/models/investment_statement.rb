@@ -1702,11 +1702,17 @@ class InvestmentStatement
         records: accounts,
         associations: [
           { account_providers: :provider },
-          :plaid_account,
+          { plaid_account: :plaid_item },
           :simplefin_account,
           { logo_attachment: :blob }
         ]
       ).call
+      plaid_providers = accounts.flat_map { |account| account.account_providers.map(&:provider) }
+        .select { |provider| provider.is_a?(PlaidAccount) }
+        .uniq
+      return if plaid_providers.empty?
+
+      ActiveRecord::Associations::Preloader.new(records: plaid_providers, associations: :plaid_item).call
     end
 
     def monetizable_currency

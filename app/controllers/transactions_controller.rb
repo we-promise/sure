@@ -34,7 +34,7 @@ class TransactionsController < ApplicationController
     base_scope = @search.transactions_scope
                        .merge(Entry.reverse_chronological)
                        .includes(
-                         { entry: { account: [ { account_providers: :provider }, :plaid_account, :simplefin_account, { logo_attachment: :blob } ] } },
+                         { entry: :account },
 
                          :category, { merchant: { logo_attachment: :blob } }, :tags,
                          # Union of #2643 counterpart UI + Skylight category-menu N+1:
@@ -64,7 +64,6 @@ class TransactionsController < ApplicationController
     end
 
     @pagy, @transactions = pagy(base_scope, limit: safe_per_page(effective_per_page))
-    Transaction::ActivitySecurityPreloader.new(@transactions).preload
 
     @compact_view = Current.user.preview_features_enabled? && Current.user.transactions_compact?
     @group_by_date = Current.user.transactions_group_by_date?
@@ -83,7 +82,7 @@ class TransactionsController < ApplicationController
       split_parent_ids = @transactions.filter_map { |t| t.entry.parent_entry_id }.uniq
       if split_parent_ids.any?
         Entry.where(id: split_parent_ids)
-             .includes({ account: [ { account_providers: :provider }, :plaid_account, :simplefin_account, { logo_attachment: :blob } ] }, entryable: [ :category, { merchant: { logo_attachment: :blob } } ])
+             .includes(:account, entryable: [ :category, { merchant: { logo_attachment: :blob } } ])
              .index_by(&:id)
       else
         {}
@@ -91,6 +90,8 @@ class TransactionsController < ApplicationController
     else
       {}
     end
+
+    Transaction::ActivitySecurityPreloader.new(@transactions + @split_parents.values).preload
 
     # Preload which entries on this page are split parents (have children) to avoid N+1
     @split_parent_entry_ids = Entry.split_parent_ids_among(entry_ids)

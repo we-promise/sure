@@ -3795,6 +3795,25 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     end
   end
 
+  test "holdings_with_avg_costs batches plaid items for fund-scheme account logos" do
+    item = PlaidItem.create!(family: @family, plaid_id: "item_#{SecureRandom.hex(4)}", access_token: "token", name: "Bank")
+    security = Security.create!(ticker: "0P0000YWL1", name: "Fund Scheme")
+    2.times do
+      account = create_investment_account(balance: 1000)
+      plaid_account = item.plaid_accounts.create!(
+        name: account.name, plaid_id: SecureRandom.hex(4), plaid_type: "investment", currency: "USD", current_balance: account.balance
+      )
+      AccountProvider.create!(account: account, provider: plaid_account)
+      Holding.create!(account: account, security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    end
+    statement = InvestmentStatement.new(@family, user: nil)
+    holdings = statement.holdings_with_avg_costs
+
+    queries = capture_sql_queries { holdings.each { |holding| holding.account.institution_domain } }
+
+    assert_empty queries.grep(/FROM "plaid_items"/)
+  end
+
   test "holdings_table_rows issues no query per holding" do
     account = create_investment_account(balance: 10_000)
     5.times do |i|

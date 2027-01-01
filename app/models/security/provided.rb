@@ -62,7 +62,7 @@ module Security::Provided
     # still allowing recovery after a transient outage or a later data change.
     NEGATIVE_CACHE_TTL = 7.days
 
-    # An identifier mismatch may clear on the provider's own cache expiry, so
+    # A rejected identifier may clear on the provider's own cache expiry, so
     # retry it sooner than a confirmed empty answer without asking on every sync.
     MISMATCH_RETRY = 12.hours
 
@@ -512,6 +512,7 @@ module Security::Provided
               !brand_logo_lookup_matches?(response.data, ticker, by_name: false) &&
               !brand_logo_lookup_matches?(response.data, name, by_name: true)
             metadata_mismatch = true
+            invalidate_provider_lookup(provider, ticker)
             Rails.logger.warn("Provider returned unrelated metadata for #{ticker}; skipping writes")
             next
           end
@@ -547,6 +548,9 @@ module Security::Provided
           update_columns(details_fetched_at: tried_at, details_fetched_from: provider_key)
         end
       else
+        if response.error.is_a?(Provider::TinkoffInvest::UnknownInstrumentError) && (needs_details || clear_cache)
+          update_columns(details_fetched_at: Time.current, details_fetched_from: provider_key)
+        end
         Rails.logger.warn("Failed to fetch security info for #{ticker} from #{provider.class.name}: #{response.error.message}")
         DebugLogEntry.capture(
           category: "security_metadata_fetch",
@@ -614,6 +618,7 @@ module Security::Provided
       # symbol, name lookups must resolve to the same name.
       unless brand_logo_lookup_matches?(response.data, symbol, by_name: by_name)
         mismatched = true
+        invalidate_provider_lookup(provider, symbol)
         next
       end
 
@@ -639,6 +644,14 @@ module Security::Provided
       provider: brand_logo_provider,
       metadata: { security_id: self.id, ticker: ticker, provider_error: e.message }
     )
+  end
+
+  def invalidate_provider_lookup(provider, symbol)
+    return unless provider.respond_to?(:invalidate_security_lookup)
+
+    provider.invalidate_security_lookup(symbol, exchange_operating_mic: exchange_operating_mic)
+  rescue => e
+    Rails.logger.warn("Could not invalidate #{provider.class.name} lookup for #{symbol}: #{e.message}")
   end
 
   # A fuzzy provider search can return a different instrument whose name only

@@ -50,6 +50,18 @@ class Provider::TinkoffInvestTest < ActiveSupport::TestCase
     assert_equal "stock", response.data.kind
   end
 
+  test "invalidate_security_lookup clears cached instrument resolutions" do
+    stub_find("WRONG", [ instrument_short(ticker: "OTHER", type: "share", class_code: "TQBR", uid: "uid-other") ])
+    stub_instrument_by("uid-other", instrument_full(name: "Other Instrument", logo_name: nil))
+    response = @provider.fetch_security_info(symbol: "WRONG", exchange_operating_mic: "MISX")
+    assert_equal "OTHER", response.data.symbol
+
+    @provider.invalidate_security_lookup("WRONG", exchange_operating_mic: "MISX")
+
+    assert_nil Rails.cache.read("tinkoff_invest:find:wrong")
+    assert_nil Rails.cache.read("tinkoff_invest:short:wrong:MISX")
+  end
+
   test "fetch_security_info preserves the ETF instrument type" do
     stub_find("TMOS", [ instrument_short(ticker: "TMOS", type: "etf", class_code: "TQTF", uid: "uid-etf") ])
     stub_instrument_by("uid-etf", instrument_full(name: "Index ETF", logo_name: nil))

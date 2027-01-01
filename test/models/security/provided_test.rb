@@ -895,6 +895,47 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal "https://example.com/aapl.png", security.reload.logo_url
   end
 
+  test "import_provider_details stamps T-Invest unknown instruments so metadata is not retried every sync" do
+    security = Security.create!(
+      ticker: "0P0000YWL1",
+      name: "Unknown Fund Scheme",
+      logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.stubs(:supplies_classification?).returns(false)
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).once.returns(
+      provider_error_response(Provider::TinkoffInvest::UnknownInstrumentError.new("Unknown T-Invest instrument: 0P0000YWL1"))
+    )
+    security.stubs(:price_data_provider).returns(provider)
+    security.stubs(:brand_logo_provider).returns(nil)
+
+    security.import_provider_details
+    assert security.reload.details_fetched_at.present?
+
+    security.import_provider_details
+  end
+
+  test "import_provider_details keeps retrying T-Invest transport failures" do
+    security = Security.create!(
+      ticker: "0P0000YWL1",
+      name: "Unknown Fund Scheme",
+      logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.stubs(:supplies_classification?).returns(false)
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).twice.returns(
+      provider_error_response(Provider::Error.new("outage")),
+      provider_error_response(Provider::Error.new("outage"))
+    )
+    security.stubs(:price_data_provider).returns(provider)
+    security.stubs(:brand_logo_provider).returns(nil)
+
+    2.times { security.import_provider_details }
+    assert_nil security.reload.details_fetched_at
+  end
+
   test "import_provider_details retries a wrong-ISIN mismatch on the next day" do
     logo = "https://cdn.brandfetch.io/INF879O01019/icon/fallback/lettermark/w/40/h/40?c=test"
     security = Security.create!(ticker: "INF879O01019", name: "Nippon India Small Cap Fund", logo_url: logo)

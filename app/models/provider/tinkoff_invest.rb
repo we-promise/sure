@@ -113,6 +113,14 @@ class Provider::TinkoffInvest < Provider
     end
   end
 
+  # A rejected lookup must not be served from this provider's 24-hour
+  # instrument cache on the next attempt.
+  def invalidate_security_lookup(symbol, exchange_operating_mic: nil)
+    key = symbol.to_s.strip.sub(SUFFIX, "")
+    Rails.cache.delete("tinkoff_invest:find:#{key.downcase}")
+    Rails.cache.delete("tinkoff_invest:short:#{key.downcase}:#{exchange_operating_mic}")
+  end
+
   def fetch_security_price(symbol:, exchange_operating_mic:, date:)
     with_provider_response do
       historical = fetch_security_prices(
