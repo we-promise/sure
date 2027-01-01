@@ -1,6 +1,37 @@
 ---
 fr:
   mercury_items:
+    syncer:
+      transactions_failed:
+        other: "L'import des transactions a échoué pour %{count} comptes Mercury."
+        one: "L'import des transactions a échoué pour %{count} compte Mercury."
+      processing_transactions: "Traitement des transactions…"
+      importing_accounts: "Import des comptes depuis Mercury…"
+      import_failed_with_error: "L'import Mercury a échoué : %{error}"
+      import_failed: "L'import Mercury a échoué."
+      failed: "La synchronisation a échoué. Veuillez réessayer ou contacter l'assistance."
+      credentials_invalid: "Jeton API Mercury ou autorisations du compte non valides"
+      checking_account_configuration: "Vérification de la configuration des comptes…"
+      calculating_balances: "Calcul des soldes…"
+      accounts_need_setup:
+        other: "%{count} comptes doivent être configurés…"
+        one: "%{count} compte doit être configuré…"
+      accounts_failed:
+        other: "L'import de %{count} comptes Mercury a échoué."
+        one: "L'import de %{count} compte Mercury a échoué."
+      account_sync_failed:
+        other: "La synchronisation de %{count} comptes Mercury n'a pas pu être planifiée."
+        one: "La synchronisation de %{count} compte Mercury n'a pas pu être planifiée."
+      account_processing_failed:
+        other: "Le traitement de %{count} comptes Mercury a échoué."
+        one: "Le traitement de %{count} compte Mercury a échoué."
+    subtype_select:
+      placeholder:
+        type: "Sélectionnez un type"
+        subtype: "Sélectionnez un sous-type"
+    errors:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
+    default_connection_name: "Connexion Mercury"
     api_error:
       check_provider_settings: Vérifier les paramètres du fournisseur
       common_issues: 'Problèmes courants :'
@@ -18,6 +49,10 @@ fr:
       title: Erreur de connexion Mercury
       unable_to_connect: Impossible de se connecter à Mercury
     complete_account_setup:
+      unexpected_error: "Une erreur inattendue s'est produite"
+      partial_success: "%{created_count} compte(s) créé(s), mais %{failed_count} compte(s) en échec."
+      partial_skipped: "%{created_count} compte(s) créé(s) ; %{skipped_count} compte(s) ignoré(s)."
+      creation_failed_count: "Échec de la création de %{count} compte(s)."
       all_skipped: Tous les comptes ont été ignorés. Aucun compte n'a été créé.
       creation_failed: 'Échec de la création des comptes : %{error}'
       no_accounts: Aucun compte à configurer.
@@ -29,6 +64,7 @@ fr:
     index:
       title: Connexions Mercury
     link_accounts:
+      invalid_account_type: "Type de compte Mercury non pris en charge"
       all_already_linked:
         one: Le compte sélectionné (%{names}) est déjà lié
         other: 'Les %{count} comptes sélectionnés sont déjà liés : %{names}'
@@ -49,6 +85,7 @@ fr:
         one: "%{count} compte lié avec succès"
         other: "%{count} comptes liés avec succès"
     link_existing_account:
+      no_account_specified: "Aucun compte indiqué"
       account_already_linked: Ce compte est déjà lié à un fournisseur
       api_error: 'Erreur API : %{message}'
       invalid_account_name: Impossible de lier un compte sans nom
@@ -117,6 +154,8 @@ fr:
       token_placeholder: Collez le jeton ici
       update_connection: Mettre à jour la connexion
     select_accounts:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
+      credit_accounts_temporarily_unavailable: "Les comptes de crédit Mercury sont temporairement indisponibles. Veuillez réessayer."
       accounts_selected: comptes sélectionnés
       api_error: 'Erreur API : %{message}'
       cancel: Annuler
@@ -135,6 +174,7 @@ fr:
       select_connection: Choisissez une connexion Mercury dans les paramètres du fournisseur.
       title: Sélectionner les comptes Mercury
     select_existing_account:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
       account_already_linked: Ce compte est déjà lié à un fournisseur
       all_accounts_already_linked: Tous les comptes Mercury sont déjà liés
       api_error: 'Erreur API : %{message}'

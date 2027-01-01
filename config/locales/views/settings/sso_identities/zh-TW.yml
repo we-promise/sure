@@ -3,5 +3,5 @@ zh-TW:
   settings:
     sso_identities:
       destroy:
-        cannot_unlink_last: 無法取消連結最後一個身分
+        cannot_unlink_last: 無法解除最後一個身分的連結
         success: 成功

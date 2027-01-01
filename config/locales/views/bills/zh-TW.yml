@@ -20,7 +20,7 @@ zh-TW:
       create:
         title: '%{name} 的 AI 建議'
         waiting: 正在讀取這筆帳單的付款紀錄，以檢查它的設定。
-        worker_unhealthy: 負責 AI 作業的背景工作可能已停止或積壓。
+        worker_unhealthy: 負責 AI 作業的背景工作可能已停止，或還有很多工作在排隊。
         failed: 無法開始分析。這筆帳單的設定沒有變更。
       show:
         stop: 停止
@@ -45,7 +45,7 @@ zh-TW:
       current: 目前
       next_payment: 下次付款
       around: "%{date} 左右"
-      overview: 總覽
+      overview: 概覽
       rules: 這筆帳單的比對方式
       once_kind_hint: 將這筆交易標記為一次性，就不會計入平均值。
       rule_named: '%{name}'
@@ -89,7 +89,7 @@ zh-TW:
       pulse_until: 至 %{date}
       pulse_bar_aria: 本月帳單已支付 %{percent}%
       next_up: 下一筆
-      view_calendar: 檢視行事曆
+      view_calendar: 查看行事曆
       date_today: 今天
       date_tomorrow: 明天
       unconvertible:
@@ -99,7 +99,7 @@ zh-TW:
       remaining: 剩餘 %{amount}
       paid_headline: 已付 %{amount}
     add_bill: 新增帳單
-    manage: 檢視
+    manage: 查看
     find_payment: 尋找付款
     add_payment: 新增付款
     review_match: 檢查配對
@@ -151,7 +151,7 @@ zh-TW:
         other: '%{count} 天後到期，%{date}'
     views:
       aria_label: 帳單檢視
-      overview: 總覽
+      overview: 概覽
       calendar: 行事曆
       paycheck: 收入規劃
       all: 所有帳單
@@ -176,11 +176,11 @@ zh-TW:
       no_upcoming_income: 之後沒有已排定的收入。
       empty:
         title: 設定您的收入時程
-        description: 新增您的收入，即可查看每個發薪日需要支付哪些款項。偵測到的入帳絕不會自行設定您的發薪日——由您決定。
+        description: 新增您的收入，即可查看每個發薪日需要支付哪些款項。偵測到的入帳絕不會自行設定您的發薪日，由您決定。
         action: 新增收入
       all_clear:
         title: 沒有需要支付的款項
-        description: 從現在到 %{date} 沒有帳單到期，因此這段期間的資金都尚未被占用。
+        description: 從現在到 %{date} 沒有帳單到期，這段期間不需要預留任何款項。
       safe_after_bills: 扣除帳單後可用
       short_after_bills: 扣除帳單後不足
       period_source: ' · %{source}'
@@ -214,12 +214,12 @@ zh-TW:
       shortfall_label: 下次發薪日前資金不足
       shortfall_amount: · %{amount}
       shortfall_split: '%{date} 前有 %{obligations} 到期，而您的帳戶中只有 %{cash}。'
-      shortfall_largest: 即將到期的最大筆款項：
+      shortfall_largest: 金額最大的即將到期款項：
       review_plan: 檢查規劃
       allocation_aria: 在 %{income} 的收入中，%{due} 為本期應付，%{reserved} 預先保留給之後的帳單，%{safe} 可以放心花用。
       allocation_aria_short: '%{income} 的收入全數用於此處的應付款項，仍不足 %{short}。'
     reset_feed_token:
-      done: 訂閱連結已重設。使用舊連結的行事曆 App 將停止更新，請用新連結重新訂閱。
+      done: 訂閱連結已重設。使用舊連結的行事曆應用程式將停止更新，請用新連結重新訂閱。
       confirm: 要重設行事曆訂閱連結嗎？先前分享的所有連結都將失效。
     calendar:
       subscribe_ical: 訂閱 (iCal)

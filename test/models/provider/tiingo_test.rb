@@ -303,6 +303,26 @@ class Provider::TiingoTest < ActiveSupport::TestCase
     %w[AAPL MSFT].each { |symbol| store&.delete("tiingo:symbol:#{month}:#{symbol}") }
   end
 
+  test "taking a symbol back at the monthly limit leaves the counter's 35-day expiry in place" do
+    store = ActiveSupport::Cache::RedisCacheStore.new(
+      url: ENV.fetch("REDIS_URL", "redis://localhost:6379"),
+      namespace: "test:tiingo:#{SecureRandom.hex(8)}",
+      expires_in: 2.days
+    )
+    Rails.stubs(:cache).returns(store)
+    count_key = "tiingo:symbol_count:#{Date.current.strftime('%Y-%m')}"
+    store.increment(count_key, Provider::Tiingo::MAX_SYMBOLS_PER_MONTH - 1, expires_in: 35.days)
+
+    provider = Provider::Tiingo.new("test_api_key")
+    assert_raises(Provider::Tiingo::RateLimitError) { provider.send(:track_symbol, "AAPL") }
+
+    assert_equal Provider::Tiingo::MAX_SYMBOLS_PER_MONTH - 1, store.read(count_key, raw: true).to_i
+    ttl = store.redis.then { |redis| redis.ttl("#{store.options[:namespace]}:#{count_key}") }
+    assert_in_delta 35.days.to_i, ttl, 60
+  ensure
+    store&.delete(count_key) if count_key
+  end
+
   test "client sets explicit open and read timeouts" do
     options = @provider.send(:client).options
 

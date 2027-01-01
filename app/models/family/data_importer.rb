@@ -31,9 +31,15 @@ class Family::DataImporter
     end
   end
 
-  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
+  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding EquityGrant Valuation Budget BudgetCategory Rule].freeze
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
+  EQUITY_GRANT_ATTRIBUTES = %w[grant_identifier ticker grant_type grant_date total_units strike_price forfeited_on notes].freeze
+  # On every record that names a security, as the first one restored creates it.
+  SECURITY_PRICING_ATTRIBUTES = %w[offline offline_reason price_provider].freeze
+  SECURITY_ATTRIBUTES = (%w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url] + SECURITY_PRICING_ATTRIBUTES).freeze
+  OFFLINE_REASONS = %w[provider_disabled health_check_failed resolution_pending].freeze
+  EQUITY_VEST_ATTRIBUTES = %w[vest_date units units_withheld net_proceeds currency].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
   ACCOUNTABLE_TYPE_CLASSES = {
     "Depository" => Depository, "Investment" => Investment, "Crypto" => Crypto,
@@ -70,6 +76,7 @@ class Family::DataImporter
     transactions: "Transaction",
     budgets: "Budget",
     securities: "Security",
+    equity_grants: "EquityGrant",
     rules: "Rule"
   }.freeze
   SUMMARY_KEYS = {
@@ -90,6 +97,7 @@ class Family::DataImporter
     "RejectedTransfer" => "rejected_transfers",
     "Trade" => "trades",
     "Holding" => "holdings",
+    "EquityGrant" => "equity_grants",
     "Valuation" => "valuations",
     "Budget" => "budgets",
     "BudgetCategory" => "budget_categories",
@@ -114,6 +122,7 @@ class Family::DataImporter
       transactions: {},
       budgets: {},
       securities: {},
+      equity_grants: {},
       rules: {}
     }
     account_targets.each { |source_id, account| @id_mappings[:accounts][source_id] = account.id }
@@ -152,6 +161,7 @@ class Family::DataImporter
       import_rejected_transfers(records["RejectedTransfer"] || [])
       import_trades(records["Trade"] || [])
       import_holdings(records["Holding"] || [])
+      import_equity_grants(records["EquityGrant"] || [])
       import_valuations(records["Valuation"] || [])
       import_budgets(records["Budget"] || [])
       import_budget_categories(records["BudgetCategory"] || [])
@@ -472,7 +482,7 @@ class Family::DataImporter
           assign_property_details(accountable, accountable_data) if accountable.is_a?(Property)
           assign_vehicle_details(accountable, accountable_data) if accountable.is_a?(Vehicle)
 
-          account = @family.accounts.build(accountable: accountable)
+          account = @family.accounts.build(accountable: accountable, owner: @import&.publisher)
         end
 
         account.assign_attributes(
@@ -496,6 +506,7 @@ class Family::DataImporter
         account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
 
         account.save!
+        account.auto_share_with_family! if created && @family.share_all_by_default?
 
         # Set opening balance if we have a historical balance and the import
         # does not provide either an explicit opening-anchor valuation or an
@@ -1393,7 +1404,8 @@ class Family::DataImporter
           data["currency"],
           old_security_id: data["security_id"],
           name: data["security_name"],
-          exchange_operating_mic: data["exchange_operating_mic"]
+          exchange_operating_mic: data["exchange_operating_mic"],
+          **data.slice(*SECURITY_PRICING_ATTRIBUTES).symbolize_keys
         )
 
         entry = session_imported_entry(account, "Trade", old_id)
@@ -1429,7 +1441,7 @@ class Family::DataImporter
 
         entry.save!
         imported[old_id] = entry
-        import_lot_total_cost(entry, data["lot_total_cost"])
+        import_lot_total_cost(entry, data["lot_total_cost"], data["lot_total_cost_currency"])
         @created_entry_ids << entry.id if created
         increment_summary("Trade", created ? :created : :updated)
       end
@@ -1483,8 +1495,9 @@ class Family::DataImporter
     # The lot is rebuilt from its trade on the next sync, which keeps a cost
     # already on the row, so the user's cost is seeded on the row now. A file
     # without one clears a cost an earlier import of this trade set. A value
-    # the lot cannot hold drops the cost, not the trade.
-    def import_lot_total_cost(entry, raw)
+    # the lot cannot hold drops the cost, not the trade. A file from before the
+    # cost had a currency means the account's.
+    def import_lot_total_cost(entry, raw, raw_currency)
       trade = entry.trade
       # Only a buy's entry keys a lot (source_entry_id is the acquiring
       # trade's entry), so a sell never queries. A buy's lookup is per row
@@ -1501,7 +1514,14 @@ class Family::DataImporter
 
       lot ||= HoldingLot.new(account_id: entry.account_id, source_entry: entry, security: trade.security,
                              acquired_on: entry.date, qty: trade.qty, currency: entry.account.currency)
-      lot.manual_total_cost = total
+      currency = missing_import_value?(raw_currency) ? entry.account.currency : raw_currency
+      return invalid_record!("Trade", "lot_total_cost_currency", raw_currency) unless currency.is_a?(String) && Money::Currency.all.key?(currency.downcase)
+
+      # Currencies are compared as written: rates use the ISO spelling, and an
+      # account keeps the file's.
+      currency = currency.casecmp?(entry.account.currency) ? entry.account.currency : Money::Currency.new(currency).iso_code
+
+      lot.assign_attributes(manual_total_cost: total, manual_total_cost_currency: currency)
       invalid_record!("Trade", "lot_total_cost", raw) unless lot.save
     end
 
@@ -1576,7 +1596,8 @@ class Family::DataImporter
           country_code: data["country_code"],
           country_source: data["country_source"],
           kind: data["kind"],
-          website_url: data["website_url"]
+          website_url: data["website_url"],
+          **data.slice(*SECURITY_PRICING_ATTRIBUTES).symbolize_keys
         )
 
         holding_date = Date.parse(data["date"].to_s)
@@ -1598,6 +1619,77 @@ class Family::DataImporter
 
         created = upsert_imported_holding!(account, security, holding_date, holding_currency, holding_attributes)
         increment_summary("Holding", created ? :created : :updated)
+      end
+    end
+
+    # A grant and its vests are restored together: one the app can't hold is
+    # dropped whole and counted, and the rest still import.
+    def import_equity_grants(records)
+      records.each do |record|
+        data = record["data"]
+        old_id = data["id"]
+
+        require_source_id!("EquityGrant", old_id)
+
+        new_account_id = mapped_id(:accounts, data["account_id"], record_type: "EquityGrant")
+        next unless new_account_id
+
+        account = @family.accounts.find(new_account_id)
+        grant = mapped_record(:equity_grants, old_id, account.equity_grants, record_type: "EquityGrant") || EquityGrant.new(account: account)
+        created = grant.new_record?
+
+        # The database refuses a NUL character, which would stop the whole
+        # restore, and saving it as a session's error would fail as well.
+        if (field = data.keys.find { |key| nul_character?(data[key]) })
+          invalid_record!("EquityGrant", field, "(invalid text)")
+          next
+        end
+
+        if (field = %w[grant_date forfeited_on].find { |date| data[date].present? && parse_import_date(data[date]).nil? })
+          invalid_record!("EquityGrant", field, data[field])
+          next
+        end
+
+        vests = data["vests"].nil? ? [] : data["vests"]
+        field = "vests" unless vests.is_a?(Array) && vests.all?(Hash)
+        field = "security" unless data["security"].blank? || (data["security"].is_a?(Hash) && data["security"]["exchange_operating_mic"].then { |mic| mic.nil? || mic.is_a?(String) })
+        if field
+          invalid_record!("EquityGrant", field, data[field])
+          next
+        end
+
+        # Only an edited file repeats a date, and saving both would keep the last.
+        vest_dates = vests.filter_map { |vest| parse_import_date(vest["vest_date"]) }
+        if (repeated = vest_dates.find { |date| vest_dates.count(date) > 1 })
+          invalid_record!("EquityGrant", "vests", repeated.iso8601)
+          next
+        end
+
+        begin
+          EquityGrant.transaction(requires_new: true) do
+            # The listing the grant was priced from. A grant exported before one
+            # was found has none, and looks its ticker up again.
+            security = data["security"].presence && find_or_create_grant_security(data["security"])
+            grant.assign_attributes(data.slice(*EQUITY_GRANT_ATTRIBUTES))
+            grant.security = security if security
+            grant.save!
+            vests.each do |vest_data|
+              vest = grant.vests.find_or_initialize_by(vest_date: parse_import_date(vest_data["vest_date"]))
+              vest.update!(vest_data.slice(*EQUITY_VEST_ATTRIBUTES))
+            end
+          end
+        rescue ActiveRecord::RecordInvalid => e
+          field = e.record.errors.attribute_names.first
+          invalid_record!("EquityGrant", field.to_s, e.record.try(field))
+          # What the grant changed on its listing is undone as well, so the next
+          # record reads the listing again.
+          @security_cache.clear
+          @id_mappings[:securities].delete(data["security"]["id"]) if data["security"].present?
+          next
+        end
+
+        map_source!(:equity_grants, old_id, grant)
+        increment_summary("EquityGrant", created ? :created : :updated)
       end
     end
 
@@ -1698,7 +1790,7 @@ class Family::DataImporter
       return if value.blank?
 
       Date.parse(value.to_s)
-    rescue Date::Error
+    rescue ArgumentError # Date::Error, or a text too long to be a date
       nil
     end
 
@@ -2103,6 +2195,14 @@ class Family::DataImporter
       ActiveModel::Type::Boolean.new.cast(value)
     end
 
+    def nul_character?(value)
+      case value
+      when String then value.include?("\0")
+      when Array then value.any? { |item| nul_character?(item) }
+      when Hash then nul_character?(value.values)
+      end
+    end
+
     # No value: nil or an empty string. blank? also takes false, [] and {},
     # which are malformed values to refuse, not missing ones to skip.
     def missing_import_value?(value)
@@ -2137,6 +2237,21 @@ class Family::DataImporter
       security
     end
 
+    # A security without an exchange, such as one no provider knows, is matched
+    # only to another without one: a listed company can share its ticker, and
+    # would give the grant that company's value.
+    def find_or_create_grant_security(data)
+      attributes = data.slice(*SECURITY_ATTRIBUTES).symbolize_keys
+      if data["exchange_operating_mic"].present?
+        return find_or_create_security(data["ticker"], nil, old_security_id: data["id"], **attributes)
+      end
+
+      ticker = data["ticker"].to_s.upcase
+      security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker)
+      apply_security_metadata(security, ticker, attributes)
+      security
+    end
+
     def find_security_by_identity(ticker, exchange_operating_mic)
       if exchange_operating_mic.present?
         return Security.find_or_initialize_by(ticker: ticker, exchange_operating_mic: exchange_operating_mic)
@@ -2149,6 +2264,10 @@ class Family::DataImporter
     end
 
     def apply_security_metadata(security, ticker, attributes)
+      if security.new_record?
+        security.offline = truthy?(attributes[:offline]) || false
+        restore_price_source(security, attributes)
+      end
       assign_if_blank_or_placeholder(security, :name, attributes[:name].presence, placeholder: ticker)
       assign_if_blank(security, :exchange_operating_mic, attributes[:exchange_operating_mic].presence&.upcase)
       assign_if_blank(security, :exchange_mic, attributes[:exchange_mic].presence)
@@ -2164,6 +2283,23 @@ class Family::DataImporter
       security.kind = security_kind_for(attributes[:kind]) if security.new_record? || security.kind.blank?
 
       security.save! if security.new_record? || security.changed?
+    end
+
+    # The provider the prices came from, and why they stopped. The provider is kept
+    # even if it can't be used here: the ticker can be its own code, such as an
+    # MFAPI scheme, which another provider would price as something else. One that
+    # is off takes the listing offline, as turning it off in the settings does,
+    # and turning it on brings the prices back.
+    def restore_price_source(security, attributes)
+      provider = attributes[:price_provider].presence_in(Security.valid_price_providers)
+      reason = attributes[:offline_reason].presence_in(OFFLINE_REASONS) if security.offline?
+      if !security.offline? || reason == "provider_disabled"
+        reason = ("provider_disabled" if provider && Setting.enabled_securities_providers.exclude?(provider))
+        security.offline = reason.present? if provider
+      end
+
+      security.offline_reason = reason
+      security.price_provider = provider
     end
 
     def assign_if_blank(record, attribute, value)

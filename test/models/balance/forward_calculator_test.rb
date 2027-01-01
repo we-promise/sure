@@ -321,6 +321,22 @@ class Balance::ForwardCalculatorTest < ActiveSupport::TestCase
   end
 
 
+  # The new account form tells users this.
+  test "the opening balance is the balance at the end of its day" do
+    { 6 => 1000, 5 => 1000, 4 => 950 }.each do |days_ago, expected|
+      account = create_account_with_ledger(
+        account: { type: Depository, currency: "USD" },
+        entries: [
+          { type: "opening_anchor", date: 5.days.ago.to_date, balance: 1000 },
+          { type: "transaction", date: days_ago.days.ago.to_date, amount: 50 }
+        ]
+      )
+
+      latest = Balance::ForwardCalculator.new(account).calculate.max_by(&:date)
+      assert_equal expected, latest.balance, "purchase #{days_ago} days ago"
+    end
+  end
+
   test "transactions on credit card accounts affect cash balance inversely" do
     account = create_account_with_ledger(
       account: { type: CreditCard, currency: "USD" },

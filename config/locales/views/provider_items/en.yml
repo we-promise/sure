@@ -5,3 +5,8 @@ en:
       unlink_failed:
         one: Could not unlink %{count} account. Please try again.
         other: Could not unlink %{count} accounts. Please try again.
+    provider_errors:
+      access_forbidden: The saved credentials can't read these accounts. Check their permissions and your plan with the provider.
+      rate_limited: The provider is limiting requests. Wait a few minutes, then try again.
+      unauthorized: The provider rejected the saved credentials. Update them in Provider Settings.
+      unavailable: Could not load accounts from the provider. Please try again later.

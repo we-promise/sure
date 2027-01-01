@@ -16,7 +16,7 @@ zh-TW:
       missed: 已標記為錯過
       payments: 付款紀錄
       manual_payment: 手動付款
-      unlink: 取消連結
+      unlink: 解除連結
       review_heading: 核對付款
       find_heading: 尋找付款
       add_heading: 新增另一筆付款
@@ -28,7 +28,7 @@ zh-TW:
       no_search_results: "找不到符合「%{query}」的項目。"
       link_payment: 連結付款
       amount_left: "剩餘 %{amount}"
-      used_up: 已用完
+      used_up: 已用於其他款項
       used_up_hint: 其他帳單已用掉這筆交易的全部金額。
       not_this_one: 不是這筆
       cant_find: 找不到這筆交易嗎？
@@ -37,11 +37,11 @@ zh-TW:
       manual_date_label: 日期
       record_payment: 記錄付款
       mark_paid: 標記為已付款
-      mark_paid_hint: 不記錄交易，直接結清剩餘金額。
+      mark_paid_hint: 不記錄交易，直接把剩餘金額標記為已付清。
       skip: 跳過
       snooze_week: 延後一週
       reopen: 重新開啟
-      view_bill: 檢視帳單
+      view_bill: 查看帳單
     mark_paid:
       success: 帳單已標記為已付款
     skip:

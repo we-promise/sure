@@ -2,6 +2,7 @@
 # Handles authentication and requests to the CoinStats OpenAPI.
 class Provider::Coinstats < Provider
   include HTTParty
+  include SameOriginRedirects
   include Provider::RateLimitable
   extend SslConfigurable
 
