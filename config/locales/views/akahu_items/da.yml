@@ -60,7 +60,7 @@ da:
       steps:
         enter_token: Indtast dit Akahu-app-token og dit brugertoken
         find_section_html: Find afsnittet om <strong>Akahu</strong>
-        open_settings_html: Gå til <strong>Indstillinger &gt; Udbydere</strong>
+        open_settings_html: Gå til <strong>Indstillinger > Udbydere</strong>
         return_to_link: Gå tilbage hertil for at sammenkæde dine konti
       title: Akahu-opsætning påkrævet
     subtype_select:
@@ -91,7 +91,7 @@ da:
       importing_accounts: Import af konti fra Akahu...
       processing_transactions: Behandler transaktioner...
       transactions_failed:
-        one: 'Akahu-import: Hentning af transaktion mislykkedes for konto nr. %{count}'
+        one: 'Akahu-import: Hentning af transaktion mislykkedes for %{count} konto'
         other: 'Akahu-import: Hentning af transaktioner mislykkedes for %{count} konti'
     provider_panel:
       add_connection: Tilføj Akahu-forbindelse

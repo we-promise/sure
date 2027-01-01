@@ -72,7 +72,7 @@ da:
       title: Tilknyt en eksisterende Interactive Brokers-konto
       no_accounts_available: Der er endnu ingen Interactive Brokers-konti, der ikke
         er tilknyttet.
-      run_sync_hint: Kør en synkronisering fra Indstillinger >; Udbydere, når du
+      run_sync_hint: Kør en synkronisering fra Indstillinger > Udbydere, når du
         har opdateret din Flex-forespørgsel.
       wait_for_sync: Vent, indtil synkroniseringen af kontooplysningerne er afsluttet.
       balance: Saldo

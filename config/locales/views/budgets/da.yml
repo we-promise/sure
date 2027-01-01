@@ -90,7 +90,7 @@ da:
     allocation_progress:
       budget_exceeded_html: Budgettet overskredet med <span class="text-red-500 privacy-sensitive">%{amount}</span>
       left_to_allocate: tilbage til fordeling
-      over_set: '&gt; 100 % fordelt'
+      over_set: '> 100 % fordelt'
       percent_set: '%{percent} % fordelt'
     budget_category:
       rolled_over: + %{amount} blev overført
