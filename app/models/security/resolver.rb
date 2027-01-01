@@ -211,7 +211,7 @@ class Security::Resolver
       return nil unless match
       # The row held back from the DB fast path is an exact ticker match;
       # a search that only offers other tickers does not replace it.
-      return nil if @db_match_held_for_retry && !exchange_blind_ticker_matches?(match)
+      return nil if @db_match_held_for_retry && ticker_match_rank(match) != 0
 
       find_or_create_provider_match!(match)
     end
@@ -323,6 +323,7 @@ class Security::Resolver
     end
 
     CRYPTO_QUERY_PREFIX = "CRYPTO:"
+    CRYPTO_QUOTE_SUFFIXES = %w[USD USDT USDC BUSD FDUSD TUSD EUR JPY BRL TRY GBP BTC ETH BNB].freeze
 
     # Exchange-blind close matching must reject unrelated prefix hits (e.g. plan
     # code O24L vs O24LH.NX) while still accepting provider-normalized forms
@@ -362,7 +363,15 @@ class Security::Resolver
       return false if base.blank?
 
       compact_listing = compact_ticker_symbol(listing_ticker)
-      compact_listing == base || compact_listing.start_with?(base)
+      return true if compact_listing == base
+
+      # Binance lists USDT pairs with a USD suffix, so CRYPTO:BTCUSDT is BTCUSD.
+      base = base.delete_suffix("USDT") + "USD" if base.end_with?("USDT")
+      return true if compact_listing == base
+
+      # The listing may add a quote currency (CRYPTO:BTC -> BTCUSD), but a
+      # longer coin name is a different coin (CRYPTO:BAN is not BANDUSD).
+      compact_listing.start_with?(base) && CRYPTO_QUOTE_SUFFIXES.include?(compact_listing.delete_prefix(base))
     end
 
     def yahoo_suffixed_query_matches_listing?(query, candidate)

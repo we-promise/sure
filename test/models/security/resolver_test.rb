@@ -891,4 +891,49 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "SAP.DE", resolved.ticker
     refute resolved.offline?
   end
+
+  test "keeps the held literal row when the search only offers a normalized ticker" do
+    listed = Security.create!(ticker: "ABC.L", exchange_operating_mic: "XLON", country_code: "GB", price_provider: "yahoo_finance")
+    Security.create!(ticker: "ABC.L", offline: true, offline_reason: "resolution_pending")
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "ABCL", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    ])
+
+    resolved = Security::Resolver.new("ABC.L").resolve
+
+    assert_equal listed, resolved
+  end
+
+  test "crypto prefix matching does not accept a different coin with a longer name" do
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "BANDUSD", exchange_operating_mic: "BNCX", country_code: nil, price_provider: "binance_public")
+    ])
+
+    resolved = Security::Resolver.new("CRYPTO:BAN").resolve
+
+    assert resolved.offline?
+    assert_equal "CRYPTO:BAN", resolved.ticker
+  end
+
+  test "crypto prefix matching still accepts a listing with a quote currency" do
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "BTCUSD", exchange_operating_mic: "BNCX", country_code: nil, price_provider: "binance_public")
+    ])
+
+    resolved = Security::Resolver.new("CRYPTO:BTC").resolve
+
+    assert_equal "BTCUSD", resolved.ticker
+    refute resolved.offline?
+  end
+
+  test "a CRYPTO USDT query matches the USD listing Binance returns" do
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "BTCUSD", exchange_operating_mic: "BNCX", country_code: nil, price_provider: "binance_public")
+    ])
+
+    resolved = Security::Resolver.new("CRYPTO:BTCUSDT").resolve
+
+    assert_equal "BTCUSD", resolved.ticker
+    refute resolved.offline?
+  end
 end
