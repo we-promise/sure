@@ -287,6 +287,8 @@ de:
       whole_balance: "Alles, was auf dem Konto übrig ist"
       fixed: "Fester Betrag"
       over_reserved: "Deine Ziele beanspruchen mehr, als auf diesem Konto liegt. Jedes zählt daher anteilig."
+      missing_rate: "Einige getaggte Einzahlungen in %{currencies} können noch nicht umgerechnet werden und fehlen in diesen Beträgen."
+      unknown: "Unbekannt"
 
   email_confirmations:
     new:

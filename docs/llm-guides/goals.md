@@ -121,6 +121,9 @@ Such a link stores `allocated_amount` 0, never NULL: NULL is a whole-account
 claim. Read earmarks through `Goal.pooled_allocations_for` or
 `Account#goal_earmarked_total`, not the raw column. Deleting the tag keeps the
 amount reached as a typed earmark; replacing it moves the link to the new tag.
+A deposit without an exchange rate is left out and reported, so anything that
+makes the amount final (deleting the tag, completing the goal) is refused until
+the rate is available.
 
 The target is optional for one-off goals: without one, the goal only sets
 money aside. `Goal#targeted?` is the test. Such a goal has no target date, no

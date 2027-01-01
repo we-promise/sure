@@ -234,6 +234,21 @@ class Api::V1::TagsControllerTest < ActionDispatch::IntegrationTest
     assert_response :no_content
   end
 
+  test "destroy is refused while a goal's deposits have no exchange rate" do
+    tag = @user.family.tags.create!(name: "Unconverted")
+    account = Account.create!(family: @user.family, accountable: Depository.new, name: "No rate", currency: "USD", balance: 500)
+    account.entries.create!(name: "Pay", date: Date.current, amount: -100, currency: "GBP", entryable: Transaction.new(tags: [ tag ]))
+    @user.family.goals.create!(name: "Trip", currency: "USD") { |goal| goal.goal_accounts.build(account: account, fill_tag: tag) }
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+    assert_no_difference -> { Tag.count } do
+      delete api_v1_tag_url(tag), headers: read_write_headers
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", response.parsed_body["error"]
+  end
+
   test "destroy returns 404 for non-existent tag" do
     delete api_v1_tag_url(id: SecureRandom.uuid), headers: read_write_headers
 

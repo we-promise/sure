@@ -16,7 +16,7 @@ class UI::Account::GoalReservations < ApplicationComponent
 
   def rows
     @rows ||= links.empty? ? [] : goals.map do |goal|
-      Row.new(goal: goal, amount_money: goal.account_native_backing(account), link: links.fetch(goal.id))
+      Row.new(goal: goal, amount_money: goal.account_reserved(account), link: links.fetch(goal.id))
     end.sort_by { |row| -row.amount_money.amount }
   end
 
@@ -26,6 +26,13 @@ class UI::Account::GoalReservations < ApplicationComponent
 
   def free_money
     Money.new([ account.balance.to_d - reserved_money.amount, 0 ].max, account.currency)
+  end
+
+  # Currencies of tagged deposits left out of the total for want of a rate.
+  # What is free is then unknown, not merely approximate.
+  def missing_currencies
+    @missing_currencies ||= Goal::TagFill.for_links(GoalAccount.where(id: rows.map { |row| row.link.id }))
+                                         .values.flat_map(&:missing_currencies).uniq
   end
 
   def over_reserved?

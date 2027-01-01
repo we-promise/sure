@@ -37,7 +37,10 @@ class GoalsFormTest < ApplicationSystemTestCase
 
     fill_in "goal[name]", with: "Holiday"
     check "goal_account_ids_#{account.id}"
-    select "Holiday fund", from: "goal[fill_tags][#{account.id}]"
+    within("[data-tag-fills*='#{tag.id}']") do
+      click_button I18n.t("goals.form.fields.fill_tag_none")
+      find("[role='option']", text: "Holiday fund").click
+    end
 
     assert_text "$250.00 so far"
     assert_no_field "goal[allocations][#{account.id}]", disabled: :all

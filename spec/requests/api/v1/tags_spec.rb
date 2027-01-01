@@ -212,10 +212,24 @@ RSpec.describe 'API V1 Tags', type: :request do
     delete 'Delete a tag' do
       tags 'Tags'
       security [ { apiKeyAuth: [] } ]
+      produces 'application/json'
 
       let(:id) { recurring_tag.id }
 
       response '204', 'tag deleted' do
+        run_test!
+      end
+
+      response '422', "a goal's tagged deposits have no exchange rate yet" do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        before do
+          allow(ExchangeRate).to receive(:find_or_fetch_rate).and_return(nil)
+          account = family.accounts.create!(name: 'Checking', currency: 'USD', balance: 500, accountable: Depository.new)
+          account.entries.create!(name: 'Pay', date: Date.current, amount: -100, currency: 'GBP', entryable: Transaction.new(tags: [ recurring_tag ]))
+          family.goals.create!(name: 'Trip', currency: 'USD') { |goal| goal.goal_accounts.build(account: account, fill_tag: recurring_tag) }
+        end
+
         run_test!
       end
 

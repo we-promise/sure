@@ -8,6 +8,7 @@ en:
       deleted: Tag deleted
     destroy_all:
       all_deleted: All tags deleted
+      some_kept: "Some tags were kept: %{tags}. %{error}"
     edit:
       edit: Edit tag
     form:

@@ -96,9 +96,24 @@ class Tag < ApplicationRecord
 
   private
     # Deleting a label must not take back money set aside for a goal: each link
-    # keeps what the tag had put in it, as a fixed amount.
+    # keeps what the tag had put in it, as a fixed amount. That amount is final,
+    # so a deposit that cannot be converted yet stops the deletion.
     def keep_filled_goal_amounts
-      Goal::TagFill.for_links(filled_goal_accounts).each do |id, fill|
+      # The whole family is going, its goals included.
+      return if destroyed_by_association
+
+      # Locked before the fills are read, so a spend being recorded is either in
+      # them or waits and finds the fixed amount.
+      link_ids = filled_goal_accounts.order(:id).lock.pluck(:id)
+      fills = Goal::TagFill.for_links(GoalAccount.where(id: link_ids))
+
+      missing = fills.values.flat_map(&:missing_currencies).uniq
+      if missing.any?
+        errors.add(:base, :missing_exchange_rate, currencies: missing.to_sentence)
+        throw :abort
+      end
+
+      fills.each do |id, fill|
         GoalAccount.where(id: id).update_all(
           allocated_amount: fill.amount, fill_tag_id: nil, fill_released_amount: 0, updated_at: Time.current
         )

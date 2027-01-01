@@ -1,5 +1,12 @@
 ---
 fr:
+  activerecord:
+    errors:
+      models:
+        tag:
+          attributes:
+            base:
+              missing_exchange_rate: "Cette étiquette alimente un objectif avec des dépôts en %{currencies}, pour lesquels il n'y a pas encore de taux de change. Attribuez une autre étiquette ou réessayez plus tard."
   models:
     tag:
       untagged: Sans étiquette

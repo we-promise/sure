@@ -24,6 +24,7 @@ de:
       updated: Tag aktualisiert
     destroy_all:
       all_deleted: Alle Tags gelöscht
+      some_kept: "Einige Tags wurden behalten: %{tags}. %{error}"
     menu:
       label: "Tags bearbeiten"
     summary:

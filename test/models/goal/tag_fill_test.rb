@@ -118,6 +118,63 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     assert_equal 200, balance
   end
 
+  test "a spend recorded while the tag is being deleted is not lost" do
+    deposit 300
+    # Commits just before the deletion takes its lock on the link.
+    GoalAccount.where(id: @link.id).update_all(fill_released_amount: 100)
+    @tag.filled_goal_accounts.load
+    locked = capture_sql { @tag.destroy! }
+
+    lock = locked.index { |sql| sql.include?("goal_accounts") && sql.include?("FOR UPDATE") }
+    read = locked.index { |sql| sql.include?("INNER JOIN taggings") }
+    assert lock && read && lock < read, "the fill was read before its link was locked"
+    assert_equal 200, @link.reload.allocated_amount
+  end
+
+  test "a tag is not deleted while one of its deposits cannot be converted" do
+    without_rates
+    deposit 300
+    deposit 100, currency: "GBP"
+
+    assert_not @tag.destroy
+    assert @tag.errors.added?(:base, :missing_exchange_rate, currencies: "GBP")
+    assert_equal @tag, @link.reload.fill_tag
+
+    replacement = @family.tags.create!(name: "Travel")
+    @tag.replace_and_destroy!(replacement)
+    assert_equal replacement, @link.reload.fill_tag
+  end
+
+  test "a missing rate does not stop the family from being deleted" do
+    without_rates
+    deposit 100, currency: "GBP"
+    @tag.stubs(:destroyed_by_association).returns(Family.reflect_on_association(:tags))
+
+    assert @tag.destroy
+  end
+
+  test "a goal is not completed on a partial fill" do
+    without_rates
+    deposit 300
+    deposit 100, currency: "GBP"
+    whole = create_goal("Rest")
+
+    [ @goal, whole ].each do |goal|
+      goal = Goal.find(goal.id)
+      assert_not goal.complete!
+      assert goal.errors.added?(:base, :missing_exchange_rate)
+      assert_nil goal.reload.completed_amount
+    end
+  end
+
+  test "a spend past a partial fill names the missing rate" do
+    without_rates
+    deposit 100, currency: "GBP"
+
+    error = assert_raises(Goal::ConsumptionRefused) { @goal.consume!(50) }
+    assert_equal :missing_exchange_rate, error.reason
+  end
+
   test "replacing the tag moves the goal to the replacement" do
     deposit 300
     replacement = @family.tags.create!(name: "Travel")
@@ -158,6 +215,8 @@ class Goal::TagFillTest < ActiveSupport::TestCase
   end
 
   private
+    def without_rates = ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
     def balance = Goal.find(@goal.id).current_balance
 
     def deposit(amount, account: @account, tags: [ @tag ], **options)

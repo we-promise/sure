@@ -168,7 +168,7 @@
         <div class="mt-4">
           <% if @goal.tag_filled? %>
             <%= render DS::Link.new(
-              text: t(".tagged_deposits_cta"),
+              text: t(".tagged_transactions_cta"),
               variant: "secondary",
               size: "sm",
               href: goal_tagged_transactions_path(@goal),

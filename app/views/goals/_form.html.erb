@@ -169,7 +169,7 @@
               <div class="px-3 py-2.5 hover:bg-surface-hover <%= "border-t border-subdued" if idx > 0 %>"
                    data-balance="<%= account.balance.to_d %>"
                    data-currency="<%= account.currency %>"
-                   data-tag-fills="<%= goal_tag_fill_amounts(account, tag_fills).to_json %>"
+                   data-tag-fills="<%= goal_tag_fill_amounts(account, tag_fills, linked_ga).to_json %>"
                    data-rate="<%= earmark_conversion_rate(goal, account, goal_currency) %>"
                    data-earmarked-by-others="<%= earmarked_by_other_goals(account, pooled: pooled_allocations, current_goal: goal) %>"
                    data-whole-account-claimed="<%= whole_account_claimed_by_other_goals?(account, pooled: pooled_allocations, current_goal: goal) %>">
@@ -211,11 +211,14 @@
                 <% if fill_tags.any? %>
                   <div class="mt-2 hidden" data-goal-earmark-target="tagField">
                     <%= f.fields_for :fill_tags do |tf| %>
-                      <%= tf.select account.id,
-                                    options_for_select(fill_tags.map { |tag| [ tag.name, tag.id ] }, linked_ga&.fill_tag_id),
-                                    { label: t("goals.form.fields.fill_tag"), include_blank: t("goals.form.fields.fill_tag_none") },
-                                    aria: { label: t("goals.form.fields.fill_tag_for", account: account.name) },
-                                    data: { goal_earmark_target: "tagSelect", action: "change->goal-earmark#refresh" } %>
+                      <%= tf.collection_select account.id,
+                                               fill_tags,
+                                               :id,
+                                               :name,
+                                               { selected: linked_ga&.fill_tag_id, label: t("goals.form.fields.fill_tag"),
+                                                 include_blank: t("goals.form.fields.fill_tag_none"),
+                                                 variant: :badge, searchable: true, scoped_ids: true },
+                                               { data: { goal_earmark_target: "tagSelect", action: "change->goal-earmark#refresh" } } %>
                     <% end %>
                   </div>
                 <% end %>

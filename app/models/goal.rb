@@ -630,6 +630,12 @@ class Goal < ApplicationRecord
     Money.new(account_amount_for(account), account.currency)
   end
 
+  # What the goal claims of the account's actual balance, whatever its progress
+  # counts: market gains are as unavailable to spend elsewhere as the rest.
+  def account_reserved(account)
+    Money.new(backing_share_for(account, account.balance.to_d), account.currency)
+  end
+
   attr_writer :currency_converter
 
   # Strict conversion is used for writes, so an unavailable rate cannot record
@@ -787,7 +793,7 @@ class Goal < ApplicationRecord
   # contributions on an investment-backed goal.
   def market_value_money
     amount = linked_accounts.sum do |account|
-      convert_money(Money.new(backing_share_for(account, account.balance.to_d), account.currency)).amount
+      convert_money(account_reserved(account)).amount
     end
     Money.new(amount, currency)
   end
@@ -847,8 +853,10 @@ class Goal < ApplicationRecord
       stamp_consumption!(transaction) if transaction
 
       if link.tag_filled?
-        available = TagFill.for_links(GoalAccount.where(id: link.id))[link.id].amount
-        raise ConsumptionRefused.new(:exceeds_earmark) if native_amount > available
+        fill = TagFill.for_links(GoalAccount.where(id: link.id))[link.id]
+        if native_amount > fill.amount
+          raise ConsumptionRefused.new(fill.missing_currencies.any? ? :missing_exchange_rate : :exceeds_earmark)
+        end
 
         # The deposits keep their tag, so the spend is taken off beside them.
         link.update!(fill_released_amount: link.fill_released_amount + native_amount)
@@ -1665,8 +1673,15 @@ class Goal < ApplicationRecord
 
     def prepare_completion_conversion
       linked_accounts.each { |account| convert_money!(account_native_backing(account)) }
+      errors.add(:base, :missing_exchange_rate) if tag_fills_incomplete?
     rescue Money::ConversionError
       errors.add(:base, :missing_exchange_rate)
+    end
+
+    # Another goal's fill counts too: a whole-account link takes what it leaves.
+    def tag_fills_incomplete?
+      linked_accounts.any? { |account| (pooled_allocations[account.id] || []).any? { |row| row[:missing_currencies].any? } } ||
+        own_tag_fills.values.any? { |fill| fill.missing_currencies.any? }
     end
 
     def apply_state_change_side_effects

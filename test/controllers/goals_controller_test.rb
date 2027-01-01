@@ -1148,8 +1148,9 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     get new_goal_pledge_url(goal), headers: { "Turbo-Frame" => "modal" }
     assert_response :success
 
-    %i[pause resume complete archive].each do |event|
+    { pause: "paused", resume: "active", complete: "completed", archive: "archived" }.each do |event, state|
       patch public_send("#{event}_goal_url", goal)
+      assert_equal state, goal.reload.state
       get goal_url(goal)
       assert_response :success, event.to_s
     end
@@ -1178,11 +1179,26 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match ERB::Util.html_escape(I18n.t("goals.show.funding_accounts.filled_by_tag", tag: tag.name)), response.body
     get edit_goal_url(goal)
-    assert_select "select[name='goal[fill_tags][#{account.id}]'] option[selected][value='#{tag.id}']"
+    assert_select "input[name='goal[fill_tags][#{account.id}]'][value='#{tag.id}']"
 
     patch goal_url(goal), params: { goal: { account_ids: [ account.id ], fill_tags: { account.id => "" }, allocations: { account.id => "120" } } }
     assert_nil link.reload.fill_tag_id
     assert_equal 120, link.allocated_amount
+  end
+
+  test "a tag-filled goal shows what is left after a spend and links to the transactions behind it" do
+    account = unclaimed_account("Spent Pot")
+    tag = families(:dylan_family).tags.create!(name: "Spent")
+    account.entries.create!(name: "Pay", date: Date.current, amount: -300, currency: account.currency, entryable: Transaction.new(tags: [ tag ]))
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: account.currency) { |g| g.goal_accounts.build(account: account, fill_tag: tag) }
+    goal.consume!(100)
+
+    get edit_goal_url(goal)
+    fills = css_select("[data-tag-fills]").map { |row| JSON.parse(row["data-tag-fills"])[tag.id] }.compact
+    assert_equal [ Money.new(200, account.currency).format ], fills
+
+    get goal_url(goal)
+    assert_select "a[href='#{transactions_path(q: { tags: [ "Spent" ], account_ids: [ account.id ] })}']"
   end
 
   test "another family's tag is ignored" do

@@ -38,6 +38,28 @@ class UI::Account::GoalReservationsTest < ViewComponent::TestCase
     assert_equal 0, component.free_money.amount
   end
 
+  test "reserves market gains a contributions goal does not count" do
+    investment = Account.create!(family: @family, accountable: Investment.new, name: "Broker", currency: "USD", balance: 2_000)
+    investment.balances.create!(date: Date.current, balance: 2_000, currency: "USD", net_market_flows: 1_000)
+    goal = @family.goals.create!(name: "House", currency: "USD", progress_basis: "contributions") { |g| g.goal_accounts.build(account: investment) }
+    assert_equal 1_000, Goal.find(goal.id).current_balance
+
+    card = UI::Account::GoalReservations.new(account: investment)
+    assert_equal [ 2_000, 0 ], [ card.reserved_money.amount, card.free_money.amount ]
+  end
+
+  test "does not claim to know what is free when a deposit has no exchange rate" do
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    create_transaction(account: @account, amount: -300, currency: "GBP", tags: [ @tag ])
+    create_goal("Holiday", fill_tag: @tag)
+
+    render_inline(component)
+
+    assert_text I18n.t("accounts.goal_reservations.missing_rate", currencies: "GBP")
+    assert_text I18n.t("accounts.goal_reservations.unknown")
+    assert_no_text "$1,000.00"
+  end
+
   test "renders nothing without a goal or without preview features" do
     assert_not component.render?
 

@@ -54,13 +54,19 @@ module GoalsHelper
   end
 
   def goal_tagged_transactions_path(goal)
-    transactions_path(q: { tags: goal.goal_accounts.filter_map { |link| link.fill_tag&.name }.uniq })
+    links = goal.goal_accounts.select(&:tag_filled?)
+    account_ids = Current.user.accessible_accounts.where(id: links.map(&:account_id)).pluck(:id)
+    transactions_path(q: { tags: links.map { |link| link.fill_tag.name }.uniq, account_ids: account_ids })
   end
 
   # What each tag would put into the goal from `account`, formatted for the hint
-  # under the account while a tag is being picked.
-  def goal_tag_fill_amounts(account, fills)
-    (fills[account.id] || {}).transform_values { |amount| Money.new(amount, account.currency).format }
+  # under the account while a tag is being picked. What was spent comes off the
+  # current tag only: picking another one starts afresh.
+  def goal_tag_fill_amounts(account, fills, link)
+    (fills[account.id] || {}).to_h do |tag_id, amount|
+      spent = tag_id == link&.fill_tag_id ? link.fill_released_amount : 0
+      [ tag_id, Money.new([ amount - spent, 0 ].max, account.currency).format ]
+    end
   end
 
   # Today's account-to-goal rate, so the earmark hint can show the goal-currency

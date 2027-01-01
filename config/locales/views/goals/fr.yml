@@ -82,7 +82,6 @@ fr:
         target_amount_placeholder: "Sans cible"
         fill_tag: "Alimenter par une étiquette"
         fill_tag_none: "Aucune étiquette"
-        fill_tag_for: "Étiquette qui alimente cet objectif depuis %{account}"
       save: Enregistrer les modifications
       subtypes:
         cd: Compte à terme
@@ -378,7 +377,7 @@ fr:
         pace_unknown: impossible de mesurer un rythme à partir de ces comptes pour l'instant ; il faut une mise à jour du solde au cours de la dernière année et un an d'historique de solde
         on_track: atteindra l'objectif vers %{date}
       unarchive: Restaurer
-      tagged_deposits_cta: "Voir les dépôts étiquetés"
+      tagged_transactions_cta: "Voir les transactions étiquetées"
       set_aside:
         heading: "Argent mis de côté"
         body: "Il n'y a pas de cible à atteindre. Cet argent reste à part de vos autres soldes jusqu'à ce que vous l'utilisiez."

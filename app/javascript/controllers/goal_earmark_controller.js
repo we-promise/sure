@@ -149,7 +149,9 @@ export default class extends Controller {
     if (!field) return "";
 
     field.classList.toggle("hidden", unchecked);
-    const tagId = field.querySelector("select").value;
+    const tagId = field.querySelector(
+      '[data-goal-earmark-target="tagSelect"]',
+    ).value;
     input.disabled = tagId !== "";
     input
       .closest('[data-goal-earmark-target="amountField"]')

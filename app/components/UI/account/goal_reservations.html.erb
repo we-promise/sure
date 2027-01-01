@@ -6,7 +6,7 @@
     </div>
     <div class="shrink-0 text-right">
       <p class="text-sm text-secondary"><%= t("accounts.goal_reservations.free") %></p>
-      <p class="mt-1 text-xl font-medium text-primary tabular-nums privacy-sensitive"><%= free_money.format %></p>
+      <p class="mt-1 text-xl font-medium text-primary tabular-nums privacy-sensitive"><%= missing_currencies.any? ? t("accounts.goal_reservations.unknown") : free_money.format %></p>
     </div>
   </div>
 
@@ -16,6 +16,10 @@
       <div class="h-full" style="width: <%= percent_for(row.amount_money) %>%; background-color: <%= row.goal.color.presence || Goal::COLORS.first %>;"></div>
     <% end %>
   </div>
+
+  <% if missing_currencies.any? %>
+    <p class="mt-2 text-xs text-warning"><%= t("accounts.goal_reservations.missing_rate", currencies: missing_currencies.to_sentence) %></p>
+  <% end %>
 
   <% if over_reserved? %>
     <p class="mt-2 text-xs text-secondary"><%= t("accounts.goal_reservations.over_reserved") %></p>

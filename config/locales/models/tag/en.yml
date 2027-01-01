@@ -1,5 +1,12 @@
 ---
 en:
+  activerecord:
+    errors:
+      models:
+        tag:
+          attributes:
+            base:
+              missing_exchange_rate: "This tag fills a goal with deposits in %{currencies}, and there's no exchange rate for them yet. Assign another tag instead, or try again later."
   models:
     tag:
       untagged: Untagged

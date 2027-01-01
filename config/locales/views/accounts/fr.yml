@@ -291,6 +291,8 @@ fr:
       whole_balance: "Tout ce qui reste sur le compte"
       fixed: "Montant fixe"
       over_reserved: "Vos objectifs réclament plus que le solde de ce compte : chacun compte sa part au prorata."
+      missing_rate: "Des dépôts étiquetés en %{currencies} ne peuvent pas encore être convertis : ils manquent dans ces montants."
+      unknown: "Inconnu"
   email_confirmations:
     new:
       invalid_token: Lien de confirmation invalide ou expiré.

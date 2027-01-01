@@ -268,7 +268,7 @@ en:
         heading: No deposits yet
         body: Make a transfer into your linked account. Sure will catch it on the next sync. Or update your manual account balance.
         body_tag_filled: "Tag a deposit on a linked account and it will count toward this goal."
-      tagged_deposits_cta: "See tagged deposits"
+      tagged_transactions_cta: "See tagged transactions"
       set_aside:
         heading: "Money set aside"
         body: "There's no target to reach. This money is kept apart from the rest of your accounts until you use it."
@@ -404,7 +404,6 @@ en:
         target_amount_placeholder: "No target"
         fill_tag: "Fill from a tag"
         fill_tag_none: "No tag"
-        fill_tag_for: "Tag that fills this goal from %{account}"
       subtypes:
         checking: Checking
         savings: Savings
