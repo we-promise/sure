@@ -14,6 +14,9 @@ const FOCUSABLE_SELECTOR = [
 // one that takes its place in the same frame.
 const returnFocusByFrame = new WeakMap();
 
+// Frames whose dialog was replaced while still due to reload the page on close.
+const reloadOnCloseFrames = new WeakSet();
+
 // Connects to data-controller="dialog"
 export default class extends Controller {
   static targets = ["content"]
@@ -27,12 +30,15 @@ export default class extends Controller {
   connect() {
     this._priorFocus = null;
     this._frame = this.element.closest("turbo-frame");
+    if (reloadOnCloseFrames.has(this._frame)) this.reloadOnCloseValue = true;
     this._onKeydown = this.#onKeydown.bind(this);
     this._onClose = this.#onClose.bind(this);
+    this._onSubmitEnd = this.#onSubmitEnd.bind(this);
     this._pressTarget = null;
 
     this.element.addEventListener("keydown", this._onKeydown);
     this.element.addEventListener("close", this._onClose);
+    this.element.addEventListener("turbo:submit-end", this._onSubmitEnd);
 
     if (this.element.matches(":modal")) return;
     // Back restores a dialog cached open as a plain open one: no backdrop, no
@@ -49,6 +55,7 @@ export default class extends Controller {
   disconnect() {
     this.element.removeEventListener("keydown", this._onKeydown);
     this.element.removeEventListener("close", this._onClose);
+    this.element.removeEventListener("turbo:submit-end", this._onSubmitEnd);
 
     // Replaced while still open: one drawer linking to the next inside the
     // same frame. The link that did it left with this dialog, so focus would
@@ -58,6 +65,11 @@ export default class extends Controller {
       const frame = this._frame;
       returnFocusByFrame.set(frame, this._priorFocus);
       queueMicrotask(() => returnFocusByFrame.delete(frame));
+    }
+    if (this.reloadOnCloseValue && this._frame) {
+      const frame = this._frame;
+      reloadOnCloseFrames.add(frame);
+      queueMicrotask(() => reloadOnCloseFrames.delete(frame));
     }
   }
 
@@ -88,10 +100,11 @@ export default class extends Controller {
     // Now as well as on the close event: a reload-on-close visit can cache
     // the page before that event fires.
     this.#clearParentModalFrame();
+    this.#reloadIfRequested();
+  }
 
-    if (this.reloadOnCloseValue) {
-      Turbo.visit(window.location.href);
-    }
+  reloadOnCloseAfterSave(e) {
+    if (e.detail.success) this.reloadOnCloseValue = true;
   }
 
   // Whatever had focus as this opened, unless that went with the dialog this
@@ -139,6 +152,21 @@ export default class extends Controller {
     }
     // Escape closes the dialog natively, without close().
     this.#clearParentModalFrame();
+    this.#reloadIfRequested();
+  }
+
+  #onSubmitEnd() {
+    if (!this.element.open) this.#reloadIfRequested();
+  }
+
+  // Reloading removes the dialog's forms, and an edit not yet submitted would
+  // be lost with them. While one is saving, its turbo:submit-end reloads.
+  #reloadIfRequested() {
+    if (!this.reloadOnCloseValue) return;
+    if (this.element.querySelector("form[data-auto-submit-pending], form[aria-busy]")) return;
+
+    this.reloadOnCloseValue = false;
+    Turbo.visit(window.location.href);
   }
 
   #focusables() {

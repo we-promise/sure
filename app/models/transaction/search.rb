@@ -179,6 +179,9 @@ class Transaction::Search
 
   ATTACHMENT_STATUSES = %w[with without].freeze
 
+  SORTS_WITHOUT_DATE_GROUPS = %w[amount_desc amount_asc name_asc name_desc].freeze
+  SORTS = (%w[date_desc date_asc] + SORTS_WITHOUT_DATE_GROUPS).freeze
+
   attribute :search, :string
   attribute :amount, :string
   attribute :amount_operator, :string
@@ -267,6 +270,31 @@ class Transaction::Search
     end
   end
 
+  # A transfer is listed once, by its outflow, unless only its inflow matches.
+  def listed_transactions_scope
+    transfer_with_listed_outflow = Transfer.where("transfers.inflow_transaction_id = transactions.id")
+                                           .where(outflow_transaction_id: transactions_scope.select(:id))
+    transactions_scope.where.not(transfer_with_listed_outflow.arel.exists)
+  end
+
+  # Amounts are ordered by size, ignoring direction, in the family's currency.
+  # Ones with no exchange rate go last either way.
+  def sorted_transactions_scope(sort)
+    scope = listed_transactions_scope
+    amount_sql = "ABS(entries.amount * #{family_currency_rate_sql})"
+
+    sorted = case sort
+    when "date_asc" then return scope.merge(Entry.chronological)
+    when "amount_desc" then scope.order(Arel.sql("#{amount_sql} DESC NULLS LAST"))
+    when "amount_asc" then scope.order(Arel.sql("#{amount_sql} ASC NULLS LAST"))
+    when "name_asc" then scope.order(Arel.sql("LOWER(entries.name) ASC"))
+    when "name_desc" then scope.order(Arel.sql("LOWER(entries.name) DESC"))
+    else scope
+    end
+
+    sorted.merge(Entry.reverse_chronological)
+  end
+
   # Compute totals for the specific search, excluding tax-advantaged accounts
   def totals
     @totals ||= begin
@@ -281,20 +309,17 @@ class Transaction::Search
       # old logic (or by the merged-in branch) must not be loaded into the
       # new Totals: the field sets differ, and a size mismatch makes
       # Marshal.load raise a TypeError that the cache store does not rescue.
-      Rails.cache.fetch("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+      # v6: excluded_scheduled_count counts a transfer once, as the list does.
+      Rails.cache.fetch("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         # The list still shows scheduled entries, so count how many the totals
         # left out -- the summary uses it to say how many of the listed rows
         # are scheduled. (Tax-advantaged accounts also stay out of the money
         # figures; this count deliberately ignores that.)
-        excluded_scheduled_count = look_ahead? ? 0 : transactions_scope.where("entries.date > ?", Date.current).count
+        excluded_scheduled_count = look_ahead? ? 0 : listed_transactions_scope.where("entries.date > ?", Date.current).count
         scope = totals_scope
 
         # Left out, not counted at 1, when the currency has no rate.
-        rate = ExchangeRate.rate_sql(
-          from: "entries.currency",
-          to: ActiveRecord::Base.connection.quote(family.currency),
-          on: "entries.date"
-        )
+        rate = family_currency_rate_sql
 
         # The list shows excluded entries; the sums leave them out, as the
         # reports do. The counts ignore the excluded flag
@@ -386,6 +411,14 @@ class Transaction::Search
       :transfer_inflow_money,
       :transfer_outflow_money
     )
+
+    def family_currency_rate_sql
+      ExchangeRate.rate_sql(
+        from: "entries.currency",
+        to: ActiveRecord::Base.connection.quote(family.currency),
+        on: "entries.date"
+      )
+    end
 
     # The listed rows `totals` covers.
     #

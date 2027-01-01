@@ -26,7 +26,9 @@ export default class extends Controller {
     const target = event.target;
 
     clearTimeout(this.timeout);
+    this.element.toggleAttribute("data-auto-submit-pending", true);
     this.timeout = setTimeout(() => {
+      this.element.toggleAttribute("data-auto-submit-pending", false);
       this.element.requestSubmit();
     }, this.#debounceTimeout(target));
   };

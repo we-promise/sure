@@ -303,6 +303,25 @@ class TransactionsTest < ApplicationSystemTestCase
     end
   end
 
+  test "closing the drawer mid-save keeps the edit and reloads the list in its new order" do
+    entry = @transactions.find_by!(name: "eight")
+    visit transactions_url(sort: "name_asc", per_page: 50)
+    find("##{dom_id(entry)}").click_on("eight", match: :first)
+
+    within "turbo-frame#drawer" do
+      find("input[name='entry[name]']").set("zulu").send_keys(:tab)
+    end
+    assert_selector "##{dom_id(entry)}", text: "zulu"
+
+    within "turbo-frame#drawer" do
+      find("input[name='entry[amount]']").set("77")
+      find("button[data-action='DS--dialog#close']").click
+    end
+
+    assert_text(/two.*zulu/m)
+    assert_equal 77, entry.reload.amount
+  end
+
   test "the Match? pill opens the suggested transfer with both transactions' names and amounts" do
     @user.update!(show_ai_sidebar: false)
     page.current_window.resize_to(1440, 900)

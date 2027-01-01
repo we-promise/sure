@@ -51,23 +51,33 @@
         </div>
       <% end %>
 
-      <div class="space-y-6">
-        <%= entries_by_date(@transactions.map(&:entry), totals: true) do |entries| %>
-          <% if Current.user.show_split_grouped? %>
-            <% group_split_entries(entries, @split_parents).each do |item| %>
-              <% if item.is_a?(EntriesHelper::SplitGroup) %>
-                <%= render "entries/split_group", split_group: item, view_ctx: "global", is_filtered: q.present? %>
-              <% else %>
-                <%= render item, view_ctx: "global", is_filtered: q.present? %>
-              <% end %>
-            <% end %>
-          <% else %>
-            <% entries.each do |entry| %>
+      <% if @list_without_date_groups %>
+        <div class="bg-container-inset rounded-xl p-1">
+          <div class="bg-container shadow-border-xs rounded-lg">
+            <% @transactions.map(&:entry).each do |entry| %>
               <%= render entry, view_ctx: "global", is_filtered: q.present? %>
             <% end %>
+          </div>
+        </div>
+      <% else %>
+        <div class="space-y-6">
+          <%= entries_by_date(@transactions.map(&:entry), totals: true) do |entries| %>
+            <% if Current.user.show_split_grouped? %>
+              <% group_split_entries(entries, @split_parents).each do |item| %>
+                <% if item.is_a?(EntriesHelper::SplitGroup) %>
+                  <%= render "entries/split_group", split_group: item, view_ctx: "global", is_filtered: q.present? %>
+                <% else %>
+                  <%= render item, view_ctx: "global", is_filtered: q.present? %>
+                <% end %>
+              <% end %>
+            <% else %>
+              <% entries.each do |entry| %>
+                <%= render entry, view_ctx: "global", is_filtered: q.present? %>
+              <% end %>
+            <% end %>
           <% end %>
-        <% end %>
-      </div>
+        </div>
+      <% end %>
     </div>
   <% else %>
     <%= render "entries/empty" %>

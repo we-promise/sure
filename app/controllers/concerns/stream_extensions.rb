@@ -19,6 +19,7 @@ module StreamExtensions
   # resolve through here so the two paths cannot disagree.
   def assign_compact_row_context
     @view_ctx, @is_filtered = resolve_compact_row_context
+    assign_transactions_sort(transactions_sort_from_params_or_referer)
   end
 
   def resolve_compact_row_context
@@ -63,6 +64,22 @@ module StreamExtensions
 
     def fallback_filtered_from_referer
       !!request.referer&.match?(FILTERED_REFERER_PATTERN)
+    end
+
+    # Sorted by amount or name, the transactions page has no date groups and
+    # each row shows its own date.
+    def assign_transactions_sort(sort)
+      @sort = sort.presence_in(Transaction::Search::SORTS)
+      @list_without_date_groups = Transaction::Search::SORTS_WITHOUT_DATE_GROUPS.include?(@sort)
+    end
+
+    def transactions_sort_from_params_or_referer
+      return params[:sort] if params[:sort].present?
+
+      referer = URI.parse(request.referer.to_s)
+      Rack::Utils.parse_query(referer.query)["sort"] if referer.path == transactions_path
+    rescue URI::InvalidURIError
+      nil
     end
 
     def custom_stream_redirect(path, redirect_back: false, notice: nil, alert: nil)

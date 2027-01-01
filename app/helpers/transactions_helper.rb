@@ -153,7 +153,8 @@ module TransactionsHelper
   # - per-user or per-request state (locale, user and their show-notes
   #   setting, family display settings, whether the user may annotate the
   #   account, see the counterpart or read the transfer's note,
-  #   whether the entry is a split parent, grouped rendering, view context)
+  #   whether the entry is a split parent, grouped rendering, view context,
+  #   the list's sort)
   # - a digest of the row's templates, the helpers and DS components it
   #   renders and the locale files (TRANSACTION_ROW_SOURCES), plus the image
   #   build or app version, so a deploy with new markup or translations never
@@ -186,6 +187,7 @@ module TransactionsHelper
       view_ctx,
       is_filtered,
       in_split_group,
+      @sort,
       split_parent,
       # The "Transfer?" hint is drawn inside the cached row.
       @transfer_hint_transaction_ids&.include?(transaction.id) || false,

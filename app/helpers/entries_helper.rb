@@ -48,8 +48,9 @@ module EntriesHelper
   def compact_row_context_fields(view_ctx: @view_ctx, is_filtered: @is_filtered)
     safe_join([
       hidden_field_tag(:view_ctx, view_ctx || "global", id: nil),
-      hidden_field_tag(:is_filtered, is_filtered ? "1" : "0", id: nil)
-    ])
+      hidden_field_tag(:is_filtered, is_filtered ? "1" : "0", id: nil),
+      (hidden_field_tag(:sort, @sort, id: nil) if @sort)
+    ].compact)
   end
 
   # Drops the inflow leg of transfers whose both legs are listed, keeping the
@@ -70,12 +71,12 @@ module EntriesHelper
     end
   end
 
-  # Groups entries by date (newest first) after transfer dedup, yielding each
-  # day's entries for rendering inside an entry-group section.
+  # Groups entries by date, in the order given, after transfer dedup, yielding
+  # each day's entries for rendering inside an entry-group section.
   def entries_by_date(entries, totals: false, compact: false)
     deduped_entries = dedupe_transfer_entries(entries)
 
-    deduped_entries.group_by(&:date).sort.reverse_each.map do |date, grouped_entries|
+    deduped_entries.group_by(&:date).map do |date, grouped_entries|
       content = capture do
         yield grouped_entries
       end

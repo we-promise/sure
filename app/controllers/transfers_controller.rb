@@ -124,17 +124,13 @@ class TransfersController < ApplicationController
     # would clobber the compact layout (e.g. after editing tags in the
     # transfer drawer, whose form auto-submits here).
     @is_compact = Current.user.preview_features_enabled? && Current.user.transactions_compact?
-    is_flat_compact = @is_compact && !Current.user.transactions_group_by_date?
     assign_compact_row_context
+    is_flat_compact = @is_compact && (@list_without_date_groups || !Current.user.transactions_group_by_date?)
     @accessible_account_ids ||= Current.user.accessible_accounts.pluck(:id) if @is_compact
+    hide_balance = !is_flat_compact || @view_ctx != "account" || @is_filtered
     @transfer_legs = [ @transfer.outflow_transaction.entry, @transfer.inflow_transaction.entry ].map do |entry|
       entry.reload
-      running_balance = nil
-      hide_balance = true
-      if is_flat_compact
-        running_balance = Account::RunningBalanceCalculator.new([ entry ]).running_balances[entry.id]
-        hide_balance = @view_ctx != "account" || @is_filtered ? true : false
-      end
+      running_balance = Account::RunningBalanceCalculator.new([ entry ]).running_balances[entry.id] unless hide_balance
       { entry: entry, in_split_group: helpers.in_split_group?(entry, params[:grouped]), running_balance: running_balance, hide_balance: hide_balance, flat: is_flat_compact }
     end
 
@@ -275,6 +271,7 @@ class TransfersController < ApplicationController
       return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
 
       @view_ctx = view_ctx_from_referer
+      assign_transactions_sort(transactions_sort_from_params_or_referer)
       # Locked, so a confirmation landing meanwhile cannot change what the
       # rejection undoes after the response was chosen.
       begin
