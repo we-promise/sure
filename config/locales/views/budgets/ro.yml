@@ -5,7 +5,7 @@ ro:
       setup: Configurare
       categories: Categorii
     budgeted_summary:
-      includes_rollover: "Include %{amount} din luna anterioară"
+      includes_rollover: "Include un sold reportat de %{amount}"
     edit:
       global_rollover: "Reportează soldul rămas ca sumă unică"
       category_rollover: "Pe categorii"

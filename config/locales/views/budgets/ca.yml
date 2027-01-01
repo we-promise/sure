@@ -77,7 +77,7 @@ ca:
       categories: Categories
       setup: Configuració
     budgeted_summary:
-      includes_rollover: "Inclou %{amount} del mes anterior"
+      includes_rollover: "Inclou %{amount} acumulats"
       budgeted: Pressupostat
       earned: "%{amount} guanyats"
       expected_income: Ingressos esperats

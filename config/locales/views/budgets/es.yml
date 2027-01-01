@@ -21,7 +21,7 @@ es:
       income: Ingresos
       expenses: Gastos
     budgeted_summary:
-      includes_rollover: "Incluye %{amount} del mes anterior"
+      includes_rollover: "Incluye %{amount} de saldo acumulado"
       expected_income: Ingresos previstos
       budgeted: Presupuestado
       earned: '%{amount} ganado'

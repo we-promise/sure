@@ -20,6 +20,7 @@ class Api::V1::BudgetsController < Api::V1::BaseController
   end
 
   def show
+    @budget.reload_with_rollover if @budget.global_rollover?
     render :show
   end
 

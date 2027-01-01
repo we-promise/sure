@@ -21,7 +21,7 @@ id:
       income: "Pemasukan"
       expenses: "Pengeluaran"
     budgeted_summary:
-      includes_rollover: "Termasuk saldo bulan lalu sebesar %{amount}"
+      includes_rollover: "Termasuk saldo bawaan sebesar %{amount}"
       expected_income: "Pemasukan yang diharapkan"
       budgeted: "Dianggarkan"
       earned: "%{amount} diperoleh"

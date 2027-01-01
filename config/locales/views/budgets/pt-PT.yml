@@ -21,7 +21,7 @@ pt-PT:
       income: "Rendimentos"
       expenses: "Despesas"
     budgeted_summary:
-      includes_rollover: "Inclui %{amount} do mês anterior"
+      includes_rollover: "Inclui %{amount} de saldo transitado"
       expected_income: "Rendimentos esperados"
       budgeted: "Orçamentado"
       earned: "%{amount} ganho"

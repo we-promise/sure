@@ -8,6 +8,16 @@ class Assistant::Function::UpdateBudgetTest < ActiveSupport::TestCase
     @function = Assistant::Function::UpdateBudget.new(@user)
   end
 
+  test "initializing a month includes the inherited global surplus" do
+    previous = Budget.find_or_bootstrap(@family, start_date: 2.months.ago.to_date)
+    previous.configure!({ budgeted_spending: 60 }, global_rollover: true)
+
+    result = @function.call("month" => 1.month.ago.strftime("%Y-%m"), "budgeted_spending" => 200)
+
+    assert result[:success]
+    assert_equal Money.new(260, @family.currency).format, result[:totals][:available_to_allocate]
+  end
+
   test "has correct name" do
     assert_equal "update_budget", @function.name
   end

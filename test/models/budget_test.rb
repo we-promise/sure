@@ -7,6 +7,22 @@ class BudgetTest < ActiveSupport::TestCase
     @family = families(:empty)
   end
 
+  test "scheduled spending reduces cached global carry when its date arrives" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = @family.accounts.create!(name: "Checking", currency: "USD", balance: 0, accountable: Depository.new)
+    travel_to Date.current.beginning_of_month
+    create_transaction(account: account, amount: 40, date: Date.tomorrow)
+    first = Budget.find_or_bootstrap(@family, start_date: Date.current)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    second = Budget.find_or_bootstrap(@family, start_date: Date.current.next_month)
+    second.configure!({ budgeted_spending: 200 })
+    assert_equal 100, second.reload_with_rollover.rolled_over_amount
+
+    travel 1.day
+
+    assert_equal 60, second.reload_with_rollover.rolled_over_amount
+  end
+
   test "category rollover remains the default until the owner opts in" do
     assert_not budgets(:one).global_rollover?
     first = Budget.find_or_bootstrap(@family, start_date: 1.month.ago.to_date)

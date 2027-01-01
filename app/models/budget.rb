@@ -158,6 +158,11 @@ class Budget < ApplicationRecord
     Budget::RolloverCalculator.new(family: family, user: user).recompute!
   end
 
+  def reload_with_rollover
+    Budget::RolloverCalculator.new(family: family, user: user).recompute! if global_rollover?
+    reload
+  end
+
   def sync_budget_categories
     # Category changes can leave the association memoized before this sync runs.
     current_categories_by_id = family.categories.reload.index_by(&:id)

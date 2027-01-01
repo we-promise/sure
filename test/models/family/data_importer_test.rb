@@ -7,6 +7,22 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     @family = families(:empty)
   end
 
+  test "restores global budgets without categories and recalculates their carry" do
+    ndjson = build_ndjson([
+      { type: "Budget", data: { id: "jan", start_date: "2024-01-01", end_date: "2024-01-31", budgeted_spending: "60", global_rollover: true } },
+      { type: "Budget", data: { id: "feb", start_date: "2024-02-01", end_date: "2024-02-29", budgeted_spending: "200", global_rollover: true, rolled_over_amount: "999" } },
+      { type: "Budget", data: { id: "mar", start_date: "2024-03-01", end_date: "2024-03-31", budgeted_spending: "200" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    january, february, march = @family.budgets.order(:start_date)
+    assert january.global_rollover?
+    assert february.global_rollover?
+    assert_equal 60, february.rolled_over_amount
+    assert_not march.global_rollover?
+  end
+
   test "imports accounts with accountable data" do
     ndjson = build_ndjson([
       {

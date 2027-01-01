@@ -21,7 +21,7 @@ nl:
       income: "Inkomsten"
       expenses: "Uitgaven"
     budgeted_summary:
-      includes_rollover: "Inclusief %{amount} uit de vorige maand"
+      includes_rollover: "Inclusief %{amount} aan overgedragen saldo"
       expected_income: "Verwachte inkomsten"
       budgeted: "Gebudgetteerd"
       earned: "%{amount} verdiend"

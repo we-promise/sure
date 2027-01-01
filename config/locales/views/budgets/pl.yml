@@ -89,7 +89,7 @@ pl:
       categories: Kategorie
       setup: Konfiguracja
     budgeted_summary:
-      includes_rollover: "W tym %{amount} z poprzedniego miesiąca"
+      includes_rollover: "W tym przeniesione środki: %{amount}"
       budgeted: Zabudżetowano
       earned: Zarobiono %{amount}
       expected_income: Oczekiwany przychód

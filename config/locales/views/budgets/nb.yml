@@ -21,7 +21,7 @@ nb:
       income: Inntekter
       expenses: Utgifter
     budgeted_summary:
-      includes_rollover: "Inkluderer %{amount} fra forrige måned"
+      includes_rollover: "Inkluderer %{amount} i overført saldo"
       expected_income: Forventet inntekt
       budgeted: Budsjettert
       earned: '%{amount} tjent'

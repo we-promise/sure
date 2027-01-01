@@ -48,7 +48,7 @@ de:
       categories: Kategorien
       setup: Setup
     budgeted_summary:
-      includes_rollover: "Davon %{amount} aus dem Vormonat"
+      includes_rollover: "Davon %{amount} Übertrag"
       budgeted: Budgetiert
       earned: "%{amount} eingenommen"
       expected_income: Erwartete Einnahmen

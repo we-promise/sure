@@ -21,7 +21,7 @@ pt-BR:
       income: Receitas
       expenses: Despesas
     budgeted_summary:
-      includes_rollover: "Inclui %{amount} do mês anterior"
+      includes_rollover: "Inclui %{amount} de saldo acumulado"
       expected_income: Receita prevista
       budgeted: Orçado
       earned: "%{amount} recebidos"

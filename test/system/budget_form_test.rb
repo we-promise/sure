@@ -4,8 +4,8 @@ class BudgetFormTest < ApplicationSystemTestCase
   test "global rollover replaces category toggles in setup" do
     sign_in users(:family_admin)
     visit edit_budget_path(Budget.date_to_param(Date.current))
-    assert_equal "false", find("#budget_global_rollover").value
-    select "Carry unused budget as one balance", from: "budget_global_rollover"
+    click_button "Use category settings"
+    find('[role="option"]', text: "Carry unused budget as one balance").click
     fill_in "budget_budgeted_spending", with: "1000"
     click_button "Continue"
     assert_current_path budget_budget_categories_path(Budget.date_to_param(Date.current))

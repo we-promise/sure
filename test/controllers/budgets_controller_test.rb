@@ -10,6 +10,19 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     ensure_tailwind_build
   end
 
+  test "show includes global carry when the full limit is allocated" do
+    previous = Budget.find_or_bootstrap(@user.family, start_date: 1.month.ago.to_date)
+    previous.configure!({ budgeted_spending: previous.actual_spending + 60 }, global_rollover: true)
+    budget = Budget.find_or_bootstrap(@user.family, start_date: Date.current)
+    budget.budget_categories.find_by!(category: categories(:food_and_drink)).update_budgeted_spending!(5060)
+    assert_equal 0, budget.reload.available_to_allocate
+
+    get budget_url(budget)
+
+    assert_response :success
+    assert_select "span", text: I18n.t("budgets.budgeted_summary.includes_rollover", amount: "$60.00")
+  end
+
   test "index redirects to the current month budget" do
     get budgets_url
 

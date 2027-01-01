@@ -6492,6 +6492,8 @@ paths:
         format: uuid
     get:
       summary: Retrieve a budget
+      description: Available amounts include the recalculated carry when global rollover
+        is enabled.
       tags:
       - Budgets
       security:

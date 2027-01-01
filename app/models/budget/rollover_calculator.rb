@@ -146,6 +146,7 @@ class Budget::RolloverCalculator
       accounts = user ? family.accounts.where(owner_id: user.id) : family.accounts
 
       [
+        Date.current, # Scheduled entries become actual spending without a write.
         digest_of(budgets),
         digest_of(BudgetCategory.where(budget_id: budgets.select(:id))),
         digest_of(accounts.select(:id, :owner_id, :status, :exclude_from_reports)),

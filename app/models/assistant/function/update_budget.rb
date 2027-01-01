@@ -125,7 +125,7 @@ class Assistant::Function::UpdateBudget < Assistant::Function
       end
     end
 
-    budget.reload
+    budget.reload_with_rollover
     {
       success: true,
       month: budget.to_param,
