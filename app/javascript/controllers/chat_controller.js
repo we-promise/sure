@@ -44,9 +44,10 @@ export default class extends Controller {
 
   submitSampleQuestion(event) {
     clearTimeout(this.sendTimer);
+    // Remember what was typed, in case another suggestion cancels this send.
+    const draft = this.#typedDraft();
     this.inputTarget.value = event.params.question;
-    // A suggestion picked before this one sends replaces it.
-    this.prefill = { value: this.inputTarget.value, draft: "" };
+    this.prefill = { value: this.inputTarget.value, draft };
     this.#updateSubmitState();
 
     this.sendTimer = setTimeout(() => {
@@ -56,10 +57,7 @@ export default class extends Controller {
 
   prefillSampleQuestion(event) {
     clearTimeout(this.sendTimer);
-    // Swap out an untouched suggestion, but keep anything the person wrote.
-    const current = this.inputTarget.value;
-    const draft =
-      current === this.prefill?.value ? this.prefill.draft : current.trim();
+    const draft = this.#typedDraft();
     this.inputTarget.value = [draft, event.params.question]
       .filter(Boolean)
       .join("\n\n");
@@ -76,6 +74,13 @@ export default class extends Controller {
         this.formTarget.requestSubmit();
       }
     }
+  }
+
+  // What the person wrote, without a suggestion they have not edited.
+  #typedDraft() {
+    const current = this.inputTarget.value;
+    if (current === this.prefill?.value) return this.prefill.draft;
+    return current.trim() ? current.trimEnd() : "";
   }
 
   #hasContent() {

@@ -101,12 +101,14 @@ class ChatsTest < ApplicationSystemTestCase
         docker = I18n.t("chats.ai_greeting.self_host_with_docker", locale: :en)
         buttons = [ I18n.t("chats.ai_greeting.evaluate_portfolio", locale: :en), docker ].map { find("button", text: _1) }
 
+        find("textarea[name='chat[content]']").set("    indented note")
+
         assert_no_difference -> { @user.chats.count } do
           # Both clicks land inside the instant question's 200 ms send delay.
           page.execute_script("arguments[0].click(); arguments[1].click()", *buttons)
           sleep 0.5
         end
-        assert_field "chat[content]", with: /\A#{Regexp.escape(docker)}\r?\n\r?\n\S/
+        assert_field "chat[content]", with: /\A    indented note\r?\n\r?\n#{Regexp.escape(docker)}\r?\n\r?\n\S/
       end
     end
   end
