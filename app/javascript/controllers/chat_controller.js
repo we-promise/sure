@@ -5,9 +5,11 @@ export default class extends Controller {
 
   connect() {
     this.#configureAutoScroll();
-    // Grow the box to fit a prefilled message (e.g. "Dig in with AI").
-    if (this.hasInputTarget) this.autoResize();
-    this.#updateSubmitState();
+  }
+
+  inputTargetConnected() {
+    // Size the composer when it arrives inside a Turbo Frame or has a draft.
+    this.autoResize();
   }
 
   messagesTargetConnected(element) {
@@ -40,13 +42,28 @@ export default class extends Controller {
     this.#updateSubmitState();
   }
 
-  submitSampleQuestion(e) {
-    this.inputTarget.value = e.target.dataset.chatQuestionParam;
+  submitSampleQuestion(event) {
+    clearTimeout(this.sendTimer);
+    // Remember what was typed, in case another suggestion cancels this send.
+    const draft = this.#typedDraft();
+    this.inputTarget.value = event.params.question;
+    this.prefill = { value: this.inputTarget.value, draft };
     this.#updateSubmitState();
 
-    setTimeout(() => {
+    this.sendTimer = setTimeout(() => {
       this.formTarget.requestSubmit();
     }, 200);
+  }
+
+  prefillSampleQuestion(event) {
+    clearTimeout(this.sendTimer);
+    const draft = this.#typedDraft();
+    this.inputTarget.value = [draft, event.params.question]
+      .filter(Boolean)
+      .join("\n\n");
+    this.prefill = { value: this.inputTarget.value, draft };
+    this.inputTarget.focus();
+    this.inputTarget.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   // Newlines require shift+enter, otherwise submit the form (same functionality as ChatGPT and others)
@@ -57,6 +74,13 @@ export default class extends Controller {
         this.formTarget.requestSubmit();
       }
     }
+  }
+
+  // What the person wrote, without a suggestion they have not edited.
+  #typedDraft() {
+    const current = this.inputTarget.value;
+    if (current === this.prefill?.value) return this.prefill.draft;
+    return current.trim() ? current.trimEnd() : "";
   }
 
   #hasContent() {

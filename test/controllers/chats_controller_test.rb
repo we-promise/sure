@@ -47,6 +47,32 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_select "textarea[name='chat[content]'][autofocus]", text: /#{Regexp.escape(insight.title)}/
   end
 
+  test "new chat grocery suggestion leaves the month to be resolved when it is sent" do
+    @user.update!(ai_enabled: true, locale: "en")
+
+    get new_chat_url
+
+    assert_response :success
+    assert_select "button[data-action='chat#prefillSampleQuestion']" do |buttons|
+      grocery = buttons.find { |button| button.text.include?(I18n.t("chats.ai_greeting.groceries_last_month", locale: :en)) }
+      assert grocery
+      assert_includes grocery["data-chat-question-param"], I18n.t("chats.ai_greeting.grocery_period_details", locale: :en)
+      assert_no_match(/\d{4}-\d{2}-\d{2}/, grocery["data-chat-question-param"])
+    end
+  end
+
+  test "new chat does not offer a guest the rule preview they cannot run" do
+    guest = users(:intro_user)
+    guest.update!(ai_enabled: true, locale: "en")
+    sign_in guest
+
+    get new_chat_url
+
+    assert_response :success
+    assert_select "button", text: /#{I18n.t("chats.ai_greeting.groceries_last_month", locale: :en)}/
+    assert_select "button", text: /#{I18n.t("chats.ai_greeting.uber_transport_rule", locale: :en)}/, count: 0
+  end
+
   test "Dig in with AI asks a user with AI off to turn it on before anything is sent" do
     @user.update!(ai_enabled: false)
 
