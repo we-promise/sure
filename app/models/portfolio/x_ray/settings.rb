@@ -38,6 +38,12 @@ class Portfolio::XRay::Settings
     end
   end
 
+  # Stores `changes` and returns true, or returns false and stores nothing when
+  # the settings, re-read under the row lock, do not accept them.
+  def save(changes)
+    user.with_lock { accepts?(changes) && update!(changes) }
+  end
+
   # `changes` is { rule_key => { "enabled" => ..., threshold_name => ... } },
   # merged into what is stored rule by rule.
   def update!(changes)
