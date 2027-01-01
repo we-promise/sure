@@ -23,7 +23,7 @@ da:
       scheduled: Planlagt
       projected: Forventet saldo
     account:
-      complete_setup: Fuldstændig opsætning
+      complete_setup: Fuldfør opsætning
       edit: Rediger
       link_lunchflow: Forbindelse med Lunch Flow
       link_provider: Link til udbyder
@@ -216,7 +216,7 @@ da:
         edit: Rediger
         import: Importer
         import_trades: Importer handler
-        import_transactions: Importtransaktioner
+        import_transactions: Import transaktioner
         manage: Administrer konti
         reconcile_all:
           cleared: Markér alle som afklaret

@@ -50,7 +50,7 @@ da:
       minimum_payment_rule_description: Hvis minimumsbeløbet for dit kort udgør en
         procentdel af hvert kontoudtog, skal du indtaste procentdelen og det mindste
         beløb, det kan udgøre. Minimumsbeløbet beregnes derefter ud fra saldoen på
-        hvert kontoudtog, afkortet til hele ører, og erstatter det faste minimumsbeløb
+        hvert kontoudtog, afkortet til hele øre, og erstatter det faste minimumsbeløb
         ovenfor. En nedre grænse i sig selv har ingen virkning; den gælder kun sammen
         med en procentdel. På et kort, der er tilknyttet via Plaid, har det minimumsbeløb,
         som din bank rapporterer, forrang. Beløb, der overstiger grænsen, eller som
