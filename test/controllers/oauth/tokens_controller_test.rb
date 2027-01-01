@@ -22,7 +22,8 @@ class Oauth::TokensControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "using a refreshed token at /mcp retires the token it replaced" do
-    replaced = refresh!(issue_token.plaintext_refresh_token)
+    @oauth_app.update!(scopes: "mcp:read_write")
+    replaced = refresh!(issue_token(scopes: "mcp:read_write").plaintext_refresh_token)
     current = refresh!(replaced["refresh_token"])
 
     post "/mcp", params: { jsonrpc: "2.0", id: 1, method: "initialize" }.to_json,
@@ -119,11 +120,11 @@ class Oauth::TokensControllerTest < ActionDispatch::IntegrationTest
 
   private
 
-    def issue_token(resource_owner_id: @user.id)
+    def issue_token(resource_owner_id: @user.id, scopes: "read_write")
       Doorkeeper::AccessToken.create!( # pipelock:ignore
         application: @oauth_app,
         resource_owner_id: resource_owner_id,
-        scopes: "read_write",
+        scopes: scopes,
         expires_in: 2.hours,
         use_refresh_token: true
       )
@@ -171,5 +172,160 @@ class Oauth::TokensControllerTest < ActionDispatch::IntegrationTest
         client_id: @oauth_app.uid,
         client_secret: @oauth_app.plaintext_secret
       }
+    end
+end
+
+require "test_helper"
+
+class Oauth::LegacyMcpTokensControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    started_at = Time.current.utc.change(usec: 0)
+    Setting.create!(var: "mcp_legacy_scope_transition", value: true, created_at: started_at)
+    @deadline = started_at + 90.days
+    @oauth_application = Doorkeeper::Application.create!(
+      name: "Migrated MCP Client",
+      redirect_uri: "https://claude.ai/callback",
+      confidential: false,
+      scopes: "mcp:read_write"
+    )
+    @token = create_token(scopes: "read_write")
+  end
+
+  test "expired access tokens retain their scope when refreshed after application migration" do
+    travel_to @deadline - 1.day
+    @token.update!(created_at: 2.years.ago)
+    assert @token.expired?
+
+    refresh
+
+    assert_response :ok
+    body = JSON.parse(response.body)
+    assert_equal "read_write", body["scope"]
+    refreshed = Doorkeeper::AccessToken.by_token(body.fetch("access_token"))
+    assert refreshed.accessible?
+    assert_equal @oauth_application.id, refreshed.application_id
+    assert_equal @token.resource_owner_id, refreshed.resource_owner_id
+  end
+
+  test "an implicit refresh cannot retain legacy API access at the cutoff" do
+    travel_to @deadline
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh
+    end
+    assert_response :bad_request
+    assert_equal "invalid_scope", response.parsed_body["error"]
+  end
+
+  test "mobile refresh never accepts a legacy MCP token, even before the cutoff" do
+    [ -1, 0, 1 ].each do |offset|
+      travel_to(@deadline + offset.seconds) do
+        token = create_token(scopes: "read_write")
+        assert_no_difference "Doorkeeper::AccessToken.count" do
+          post "/api/v1/auth/refresh", params: { refresh_token: token.plaintext_refresh_token }
+        end
+        assert_response :unauthorized
+        assert_not token.reload.revoked?
+      end
+    end
+  end
+
+  test "unrelated public API applications can still refresh after the cutoff" do
+    @oauth_application.update!(scopes: "read_write")
+    travel_to @deadline + 1.day
+    refresh
+    assert_response :ok
+    assert_equal "read_write", response.parsed_body["scope"]
+  end
+
+  test "an explicit refresh cannot retain legacy API access after the cutoff" do
+    travel_to @deadline + 1.second
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh(scope: "read_write")
+    end
+    assert_response :bad_request
+    assert_equal "invalid_scope", response.parsed_body["error"]
+  end
+
+  test "does not override an explicitly requested scope" do
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh(scope: "mcp:read_write")
+    end
+
+    assert_response :bad_request
+    assert_equal "invalid_scope", JSON.parse(response.body)["error"]
+  end
+
+  test "does not override an explicitly requested scopes alias" do
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh(scopes: "mcp:read_write")
+    end
+
+    assert_response :bad_request
+    assert_equal "invalid_scope", JSON.parse(response.body)["error"]
+  end
+
+  test "rejects refresh credentials belonging to a different client" do
+    other_app = Doorkeeper::Application.create!(
+      name: "Other MCP Client",
+      redirect_uri: "https://other.example/callback",
+      confidential: false,
+      scopes: "mcp:read_write"
+    )
+
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh(client_id: other_app.uid)
+    end
+
+    assert_response :bad_request
+    assert_equal "invalid_grant", JSON.parse(response.body)["error"]
+  end
+
+  test "rejects revoked refresh credentials" do
+    @token.revoke
+
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh
+    end
+
+    assert_response :bad_request
+    assert_equal "invalid_grant", JSON.parse(response.body)["error"]
+  end
+
+  test "rejects unknown refresh credentials" do
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh(refresh_token: SecureRandom.hex(32))
+    end
+
+    assert_response :bad_request
+    assert_equal "invalid_grant", JSON.parse(response.body)["error"]
+  end
+
+  test "MCP-only tokens keep their scope on refresh" do
+    token = create_token(scopes: "mcp:read_write")
+
+    refresh(refresh_token: token.plaintext_refresh_token)
+
+    assert_response :ok
+    assert_equal "mcp:read_write", JSON.parse(response.body)["scope"]
+  end
+
+  private
+
+    def create_token(scopes:)
+      Doorkeeper::AccessToken.create!( # pipelock:ignore
+        application: @oauth_application,
+        resource_owner_id: users(:family_admin).id,
+        scopes: scopes,
+        expires_in: 1.year,
+        use_refresh_token: true
+      )
+    end
+
+    def refresh(overrides = {})
+      post "/oauth/token", params: {
+        grant_type: "refresh_token",
+        client_id: @oauth_application.uid,
+        refresh_token: @token.plaintext_refresh_token
+      }.merge(overrides)
     end
 end

@@ -1,6 +1,6 @@
 class Import::TagMapping < Import::Mapping
   class << self
-    def mappables_by_key(import)
+    def mappables_by_key(import, user: nil)
       unique_values = if import.is_a?(QifImport)
         import.row_tags
       else

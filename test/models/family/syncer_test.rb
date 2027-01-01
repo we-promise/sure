@@ -62,6 +62,21 @@ class Family::SyncerTest < ActiveSupport::TestCase
     assert_no_enqueued_jobs(only: RuleJob)
   end
 
+  test "a database error while matching transfers is retried in a job and rolls back nothing else" do
+    @family.define_singleton_method(:auto_match_transfers!) { self.class.connection.execute("SELECT 1 / 0") }
+
+    assert_enqueued_with(job: AutoMatchTransfersJob, args: [ @family ]) do
+      assert_enqueued_with(job: ApplyRulesJob, args: [ @family, { warm_reports: true } ]) do
+        Family.transaction do
+          @family.update_columns(name: "Finished")
+          Family::Syncer.new(@family).perform_post_sync
+        end
+      end
+    end
+
+    assert_equal "Finished", Family.find(@family.id).name
+  end
+
   # Issue #2925: merchants whose website arrived before Brandfetch was
   # configured get their logo on the next sync.
   test "backfills provider merchant logos after sync" do

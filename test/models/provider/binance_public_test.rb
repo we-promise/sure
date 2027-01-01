@@ -405,6 +405,60 @@ class Provider::BinancePublicTest < ActiveSupport::TestCase
   #       Historical prices
   # ================================
 
+  test "fetch_security_prices reads a prefixed coin ending like a quote as the coin Binance lists" do
+    @provider.stubs(:exchange_info_listings).returns([ info_row("AEUR", "USDT"), info_row("A", "USDT") ])
+    request = capture_klines_request([ kline_row("2026-01-15", "1.17") ])
+
+    response = @provider.fetch_security_prices(
+      symbol: "CRYPTO:AEUR",
+      exchange_operating_mic: "BNCX",
+      start_date: Date.parse("2026-01-15"),
+      end_date: Date.parse("2026-01-15")
+    )
+
+    assert response.success?
+    assert_equal "AEURUSDT", request.params["symbol"]
+    assert_equal "USD", response.data.first.currency
+  end
+
+  test "fetch_security_prices still reads the coin while its pair is in a trading break" do
+    @provider.stubs(:exchange_info_listings).returns([ info_row("AEUR", "USDT", status: "BREAK") ])
+    request = capture_klines_request([ kline_row("2026-01-15", "1.17") ])
+
+    @provider.fetch_security_prices(
+      symbol: "CRYPTO:AEUR",
+      exchange_operating_mic: "BNCX",
+      start_date: Date.parse("2026-01-15"),
+      end_date: Date.parse("2026-01-15")
+    )
+
+    assert_equal "AEURUSDT", request.params["symbol"]
+  end
+
+  test "search_securities leaves out a pair in a trading break" do
+    @provider.stubs(:exchange_info_listings).returns([ info_row("BTC", "USDT"), info_row("BTC", "EUR", status: "BREAK") ])
+
+    tickers = @provider.search_securities("BTC").data.map(&:symbol)
+
+    assert_equal [ "BTCUSD" ], tickers
+  end
+
+  test "fetch_security_prices keeps a prefixed pair ticker as a pair" do
+    @provider.stubs(:exchange_info_listings).returns(sample_exchange_info)
+    request = capture_klines_request([ kline_row("2026-01-15", "40000") ])
+
+    response = @provider.fetch_security_prices(
+      symbol: "CRYPTO:BTCEUR",
+      exchange_operating_mic: "BNCX",
+      start_date: Date.parse("2026-01-15"),
+      end_date: Date.parse("2026-01-15")
+    )
+
+    assert response.success?
+    assert_equal "BTCEUR", request.params["symbol"]
+    assert_equal "EUR", response.data.first.currency
+  end
+
   test "fetch_security_prices returns rows across a small range" do
     rows = (0..4).map { |i| kline_row(Date.parse("2026-01-01") + i.days, (40000 + i).to_s) }
     mock_client_returning_klines(rows)
@@ -722,6 +776,14 @@ class Provider::BinancePublicTest < ActiveSupport::TestCase
         open_time_ms + (24 * 60 * 60 * 1000 - 1),  # 6: Close time
         "0", 0, "0", "0", "0"
       ]
+    end
+
+    def capture_klines_request(rows)
+      request = Struct.new(:params).new({})
+      client = mock
+      client.stubs(:get).yields(request).returns(stub(body: rows.to_json))
+      @provider.stubs(:client).returns(client)
+      request
     end
 
     def mock_client_returning_klines(rows)

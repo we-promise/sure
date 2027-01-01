@@ -10,7 +10,8 @@
 module Oauth::AccessTokenLifetime
   def self.mobile_app_token?(access_token)
     access_token.mobile_device_id.present? &&
-      access_token.application_id == MobileDevice.shared_oauth_application.id
+      access_token.application&.name == MobileDevice::OAUTH_APPLICATION_NAME &&
+      access_token.application.redirect_uri == MobileDevice::CALLBACK_URL
   end
 
   def self.usable?(access_token)

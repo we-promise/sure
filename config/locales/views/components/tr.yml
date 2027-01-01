@@ -141,6 +141,7 @@ tr:
       stale_unmatched_count:
         one: "%{count} işlem"
         other: "%{count} işlem"
+      sync_failed: Son eşitleme başarısız oldu
       title: Sağlık
       view_data_quality: Veri kalitesi ayrıntılarını görüntüle
       view_duplicate_suggestions: Önerilen mükerrer işlemleri görüntüle

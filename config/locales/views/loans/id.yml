@@ -136,6 +136,7 @@ id:
         type: Jenis
         unknown: Tidak Diketahui
         edit_loan_details: Edit detail pinjaman
+        loan_to_value: "%{percentage} loan-to-value (dari harga beli)"
     subtypes:
       auto:
         long: "Pinjaman Kendaraan"

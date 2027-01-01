@@ -23,15 +23,15 @@ This is the best option for Claude.ai and other MCP clients that support OAuth. 
 - `/.well-known/oauth-authorization-server`
 - `POST /register` for dynamic client registration
 
-These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the `read_write` scope.
+These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the MCP-only `mcp:read_write` scope.
 
-Access tokens issued this way expire after 2 hours. The token response also contains a refresh token, and clients renew access with the `refresh_token` grant at `/oauth/token` without asking you to sign in again. A client that does not support refresh tokens has to be re-authorized when its token expires. Refresh tokens do not expire on their own; each refresh replaces the previous one once the new access token is used. To disconnect a client, revoke all of its entries under Settings > MCP.
+Access tokens issued this way expire after 2 hours. The token response also contains a refresh token, and clients renew access with the `refresh_token` grant at `/oauth/token` without asking you to sign in again. A client that does not support refresh tokens has to be re-authorized when its token expires. Refresh tokens do not expire on their own; each refresh replaces the previous one once the new access token is used. To disconnect a client, choose Revoke under Settings > MCP. This invalidates the client's outstanding grants and non-device tokens for your user, including tokens refreshed since the page loaded.
 
-> **Upgrade note:** Older versions issued OAuth access tokens that were valid for 1 year. The upgrade revokes every existing OAuth token that was issued with a lifetime longer than 2 hours, except the mobile app sessions described below, so each connected MCP client and third-party OAuth app must be re-authorized once (reconnect it in the client). The static `MCP_API_TOKEN` is not affected. The revocation runs as a database migration and cannot be undone by rolling back.
+> **Upgrading from one-year tokens**
 >
-> Mobile app sessions stay signed in, with one exception: sessions that started on a mobile app release from before device-bound sign-in, and were kept alive by refreshing since then, are revoked too. Those users see the sign-in screen once and sign in to the app again.
+> The migration shortens existing OAuth access tokens to at most 2 hours from issue. Older access tokens may expire immediately. Clients can still use their refresh tokens at `/oauth/token` during the 90-day MCP scope transition described below. A compromised refresh token also stays valid until rotated or revoked. Rolling back cannot restore the original lifetimes.
 >
-> During a rolling upgrade, replicas still running the previous release can issue 1-year tokens after the migration has run. Sure accepts any OAuth access token other than a mobile app session for at most 2 hours after it was issued, so such a token stops working after 2 hours and the client renews it with its refresh token.
+> During a rolling upgrade, API v1 and MCP enforce the same cap on tokens issued by older replicas. Device-bound Sure Mobile sessions keep their 30-day lifetime and use `/api/v1/auth/refresh`. The static `MCP_API_TOKEN` is unaffected.
 
 ### 2. Static bearer token via environment variables
 
@@ -109,9 +109,29 @@ POST /mcp
 
 MCP supports OAuth authorization-code flow for clients such as Claude Code.
 Clients should discover the protected-resource metadata, register dynamically,
-request the advertised `read_write` scope, and send the resulting access token
-as a Bearer token. Dynamically registered clients are assigned this scope so
-their tokens can authenticate to MCP.
+request the advertised MCP scope, and send the resulting access token as a
+Bearer token. Dynamically registered clients are assigned the MCP-only `mcp:read_write`
+scope so their tokens can authenticate to MCP without granting global JSON API
+write access.
+
+**Reconnect within 90 days of upgrading.** The upgrade migration records its
+first run in the installation database. Restarts and migration retries do not
+extend this window. Fresh schema loads without the marker have no legacy window.
+
+Older public OAuth registrations do not identify whether they were created for
+MCP or the JSON API. The scope transition preserves their scopes, refresh tokens and grants.
+Reauthorize with `mcp:read_write`. If your registration only supports
+`read_write`, remove and re-add the connector to register a new client.
+Clients can omit the scope on the new registration or request `mcp:read_write`
+explicitly. Revoke obsolete authorizations separately to retire broad credentials.
+
+Before the cutoff, valid legacy `read_write` tokens can still access MCP. At
+the cutoff and afterward, `/mcp` returns HTTP 403 `insufficient_scope` for
+tokens without MCP access. OAuth refresh stops renewing legacy `read_write` tokens for
+MCP-only public applications when the window closes. The mobile refresh
+endpoint never accepts third-party OAuth tokens.
+The deadline does not extend token lifetimes, revoke JSON API permissions,
+or change refresh behavior for ordinary API applications or Sure Mobile.
 
 For self-hosted deployments or clients without OAuth support, requests may use
 the legacy `MCP_API_TOKEN` as a Bearer token:
@@ -163,7 +183,8 @@ At the time of writing, `tools/list` includes:
 | `update_transfer` | Switch a confirmed transfer into an investment or crypto account between an investment contribution (counted as spending) and a plain transfer, e.g. when a brokerage or crypto account only converts currency. Supports `dry_run` |
 | `create_tag` / `update_tag` | Manage tags |
 | `create_category` / `update_category` / `delete_category` | Manage categories: create, rename, recolor, move between parents, and delete (optionally moving transactions to a replacement) |
-| `update_transaction` | Edit a transaction's metadata (name, notes, category, merchant, tags, investment activity label) |
+| `update_transaction` | Edit a transaction's name, date, amount, notes, category, merchant, tags and investment activity label, or mark it one-time |
+| `split_transaction` / `unsplit_transaction` | Split a transaction into parts with their own amounts, categories and tags (optionally excluding some, e.g. a flatmate's share), re-split it, or undo the split |
 | `get_transfer_match_candidates` | A transaction's current transfer (including a pending auto-match) or the transactions it could be matched with, as in the "Match transfer" dialog |
 | `match_transfer` | Match a transaction as a transfer with an existing counterpart, or create the counterpart in a target account (e.g. a manual loan). Supports `dry_run` |
 | `review_transfer` | Confirm or reject a pending auto-matched transfer |
@@ -194,16 +215,18 @@ permissions enforced in the web UI.
 | `list_account_statements` | List vault documents with their SHA-256, period, linked account and review status |
 | `get_account_statement` | One statement's details and its reconciliation checks against the ledger — present only once someone has entered the statement's opening/closing balances in the web UI, since nothing extracts them from the document. Does not return the file: stored documents are served only to a signed-in browser session |
 | `get_statement_coverage` | Month-by-month statement coverage for an account: `covered`, `missing`, `mismatched`, `ambiguous`, `duplicate`, `not_expected`, each with a reconciliation status |
-| `record_valuation` | Record an account's value on a date, with a required source citation |
+| `record_valuation` | Record an account's value on a date, with a required source citation. `replace_notes` replaces an outdated citation, but only if the notes still match what the caller read |
 | `get_valuations` | List recorded valuations newest first, including the citation stored in each entry's notes; the read pair for `record_valuation` |
 | `get_insights` | Read the proactive insights feed (spending anomalies, cash-flow warnings, subscription audits and more) without marking anything read |
 | `get_bills` | List bills, subscriptions and other recurring obligations with each one's current payment state |
 | `get_bill_details` | One bill's full configuration, open occurrences, payment history, price-change history and cost analytics |
 | `get_paycheck_plan` | Income plan sliced into pay periods: what is due before the next payday, what stays reserved for later bills, what is safe to spend |
 | `get_bill_audit` | Deterministic bills review: possible duplicates, price changes, trials about to convert, upcoming renewals, long-overdue bills and undeclared recurring patterns |
-| `create_bill` | Create a bill, subscription, installment plan or income schedule |
-| `update_bill` | Update one bill's configuration; amount changes apply from today forward |
+| `create_bill` | Create a bill, subscription, installment plan or income schedule, including a custom every-N-weeks/months/years cadence |
+| `update_bill` | Update one bill's configuration; amount changes apply from today forward. Can set a custom cadence, re-anchor the series on a new next due date (rebuilding only open future occurrences), and preview the occurrence changes with `dry_run` |
 | `record_bill_payment` | Record a partial payment against a bill's open occurrence, or settle it in full |
+| `skip_bill_occurrence` | Mark one open occurrence skipped (a duplicate or phantom date), as Skip does on the Bills page |
+| `prepare_trade_import` | Map a broker's trade CSV to a pending trade import with the manual import's own steps, and report the mapping, detected date format, invalid rows and a sample. Nothing is imported: the import stays pending until it is published from the Imports page |
 | `suggest_security_classification` | Propose an asset class, sub-class, sector and region for held securities. Records a proposal for a person to approve and changes no security; securities classified by hand or locked are skipped. The app cannot list or approve proposals yet |
 
 Because tool calls never pass through the Bills pages' controllers, the bills
@@ -284,7 +307,7 @@ The authorization-server metadata includes:
 - `authorization_endpoint`: `https://your-sure-instance/oauth/authorize`
 - `token_endpoint`: `https://your-sure-instance/oauth/token`
 - `registration_endpoint`: `https://your-sure-instance/register`
-- `scopes_supported`: `["read_write"]`
+- `scopes_supported`: `["mcp:read_write"]`
 
 ### Call a Tool
 
@@ -470,6 +493,17 @@ MCP does not depend on the in-app assistant. To use only your own agent, set the
 - The user exists in the database
 - The user is active (deactivated users are rejected)
 - There are no typos or extra spaces
+
+### "insufficient_scope" error
+
+**Symptom:** Requests return HTTP 403 with `insufficient_scope`.
+
+**Fix:** The bearer token is valid but does not grant MCP access. Reauthorize
+with the `mcp:read_write` scope. If the existing client registration does not allow that
+scope, remove and re-add the connector to register a new MCP-only client.
+The `WWW-Authenticate` header advertises the required scope and the protected
+resource metadata URL. Missing, expired, revoked, or otherwise invalid
+credentials continue to return HTTP 401.
 
 ### Pipelock connection refused
 

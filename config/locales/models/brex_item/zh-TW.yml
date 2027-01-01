@@ -5,7 +5,7 @@ zh-TW:
       brex_item:
         base_url: Base URL
         name: 連線名稱
-        token: 權杖 (Token)
+        token: Token
     errors:
       models:
         brex_item:

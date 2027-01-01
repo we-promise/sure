@@ -142,6 +142,7 @@ ca:
       stale_unmatched_count:
         one: "%{count} transacció"
         other: "%{count} transaccions"
+      sync_failed: L'última sincronització ha fallat
       title: Estat
       view_data_quality: Veure detalls de qualitat de dades
       view_duplicate_suggestions: Veure duplicades suggerides

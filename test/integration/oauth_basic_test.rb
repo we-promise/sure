@@ -85,7 +85,7 @@ class OauthBasicTest < ActionDispatch::IntegrationTest
   end
 
   test "using a refreshed token on mcp revokes the old refresh token" do
-    oauth_app, access_token = create_public_client_token
+    oauth_app, access_token = create_public_client_token(scopes: "mcp:read_write")
     refreshed = refresh_through_token_endpoint(oauth_app, access_token.plaintext_refresh_token)
 
     post "/mcp", params: { jsonrpc: "2.0", id: 1, method: "initialize", params: {} }.to_json,
@@ -160,18 +160,18 @@ class OauthBasicTest < ActionDispatch::IntegrationTest
 
   private
 
-    def create_public_client_token(expires_in: Doorkeeper.configuration.access_token_expires_in)
+    def create_public_client_token(scopes: "read_write", expires_in: Doorkeeper.configuration.access_token_expires_in)
       oauth_app = Doorkeeper::Application.create!(
         name: "MCP Client",
         redirect_uri: "https://client.example.com/callback",
-        scopes: "read_write",
+        scopes: scopes,
         confidential: false
       )
       access_token = Doorkeeper::AccessToken.create!(
         application: oauth_app,
         resource_owner_id: users(:family_admin).id,
         expires_in: expires_in,
-        scopes: "read_write",
+        scopes: scopes,
         use_refresh_token: true
       )
       [ oauth_app, access_token ]

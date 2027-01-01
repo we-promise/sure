@@ -4,14 +4,16 @@ class ProviderConnectionStatus
   PROVIDERS = Provider::Factory.connection_declarations.freeze
 
   class << self
-    def for_family(family)
+    def for_family(family, user: nil)
+      accessible_account_ids = user ? family.accounts.accessible_by(user).pluck(:id).to_set : Set.new
+
       PROVIDERS.flat_map do |provider|
         relation = family.public_send(provider[:association])
         items = relation.includes(association_includes_for(relation, provider)).ordered.to_a
         sync_contexts = sync_contexts_for(provider[:type], items)
 
         items.map do |item|
-          new(provider, item, sync_contexts.fetch(item.id, {})).to_h
+          new(provider, item, sync_contexts.fetch(item.id, {}), accessible_account_ids).to_h
         end
       end
     end
@@ -19,7 +21,9 @@ class ProviderConnectionStatus
     private
 
       def association_includes_for(relation, provider)
-        includes = [ { provider[:accounts] => :account_provider } ]
+        account_includes = [ :account_provider ]
+        account_includes << :account if %w[plaid simplefin].include?(provider[:key])
+        includes = [ { provider[:accounts] => account_includes } ]
         includes << provider[:linked_accounts] if provider[:linked_accounts]
         includes << :accounts if relation.klass.reflect_on_association(:accounts)
         includes
@@ -56,10 +60,11 @@ class ProviderConnectionStatus
       end
   end
 
-  def initialize(provider, item, sync_context = {})
+  def initialize(provider, item, sync_context = {}, accessible_account_ids = Set.new)
     @provider = provider
     @item = item
     @sync_context = sync_context
+    @accessible_account_ids = accessible_account_ids
   end
 
   def to_h
@@ -83,7 +88,7 @@ class ProviderConnectionStatus
 
   private
 
-    attr_reader :provider, :item, :sync_context
+    attr_reader :provider, :item, :sync_context, :accessible_account_ids
 
     def credentials_configured?
       item_boolean(:credentials_configured?)
@@ -124,7 +129,8 @@ class ProviderConnectionStatus
         {
           total_count: total,
           linked_count: linked,
-          unlinked_count: [ total - linked, 0 ].max
+          unlinked_count: [ total - linked, 0 ].max,
+          linked_account_ids: linked_account_ids
         }
       end
     end
@@ -139,7 +145,7 @@ class ProviderConnectionStatus
 
     def linked_account_count
       records = provider_account_records
-      return records.count { |provider_account| linked_provider_account?(provider_account) } if records
+      return records.count { |provider_account| linked_account_id(provider_account).present? } if records
       return item.linked_accounts_count if item.respond_to?(:linked_accounts_count)
 
       if provider[:linked_accounts] && item.respond_to?(provider[:linked_accounts])
@@ -157,11 +163,22 @@ class ProviderConnectionStatus
       @provider_account_records ||= item.public_send(provider[:accounts]).to_a
     end
 
-    def linked_provider_account?(provider_account)
-      return false unless provider_account.respond_to?(:account_provider)
+    def linked_account_ids
+      # Replacement devices retain the old device's lineage and provider link.
+      return [] if provider[:key] == "financekit" && item.status == "revoked"
 
-      association = provider_account.association(:account_provider)
-      association.loaded? ? association.target.present? : provider_account.account_provider.present?
+      Array(provider_account_records).filter_map do |provider_account|
+        id = linked_account_id(provider_account)
+        id if accessible_account_ids.include?(id)
+      end.uniq.sort
+    end
+
+    def linked_account_id(provider_account)
+      id = provider_account.account_provider&.account_id
+      return id if id
+
+      # Older Plaid and SimpleFIN links live on accounts, not account_providers.
+      provider_account.account&.id if %w[plaid simplefin].include?(provider[:key])
     end
 
     def sync_payload
