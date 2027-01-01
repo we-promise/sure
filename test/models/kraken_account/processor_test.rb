@@ -352,6 +352,376 @@ class KrakenAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 250, account.opening_anchor_balance
   end
 
+  test "resolves a slash-form pair via wsname metadata and finds its ledger quantity" do
+    paxg = Security.create!(ticker: "CRYPTO:PAXG", name: "PAXG", exchange_operating_mic: "XKRA", offline: true)
+    @kraken_account.update!(
+      raw_payload: {
+        "asset_metadata" => {
+          "PAXG" => { "altname" => "PAXG" },
+          "USDC" => { "altname" => "USDC" }
+        },
+        "pair_metadata" => {
+          "PAXGUSDC" => { "altname" => "PAXGUSDC", "wsname" => "PAXG/USDC", "base" => "PAXG", "quote" => "USDC" }
+        }
+      },
+      raw_transactions_payload: {
+        "trades" => {
+          "paxg_tx" => trade_payload("buy", "1.0", "2600.00", "5.20", pair: "PAXG/USDC")
+        },
+        "ledgers" => {
+          "l1" => ledger_row("paxg_tx", "PAXG", amount: "1.00000000", fee: "0.00200000"),
+          "l2" => ledger_row("paxg_tx", "USDC", amount: "-2600.00", fee: "0.00")
+        }
+      }
+    )
+    KrakenAccount::SecurityResolver.expects(:resolve).with("PAXG").returns(paxg)
+
+    KrakenAccount::Processor.new(@kraken_account).process
+
+    buy = @account.entries.find_by!(external_id: "kraken_trade_paxg_tx", source: "kraken")
+    assert_equal paxg, buy.trade.security
+    assert_equal "Buy 0.998 PAXG", buy.name
+    assert_equal "USDC", buy.currency
+    assert_equal 0.998.to_d, buy.trade.qty
+    assert_equal 2600.to_d, buy.amount
+  end
+
+  test "resolves key, altname, and wsname pair forms identically" do
+    @kraken_account.update!(
+      raw_payload: {
+        "asset_metadata" => {
+          "XXBT" => { "altname" => "XBT" },
+          "ZUSD" => { "altname" => "USD" }
+        },
+        "pair_metadata" => {
+          "XXBTZUSD" => { "altname" => "XBTUSD", "wsname" => "XBT/USD", "base" => "XXBT", "quote" => "ZUSD" }
+        }
+      },
+      raw_transactions_payload: {
+        "trades" => {
+          "key_tx" => trade_payload("buy", "0.001", "50.00", "0.10", pair: "XXBTZUSD"),
+          "alt_tx" => trade_payload("buy", "0.001", "50.00", "0.10", pair: "XBTUSD"),
+          "ws_tx" => trade_payload("buy", "0.001", "50.00", "0.10", pair: "XBT/USD")
+        }
+      }
+    )
+    KrakenAccount::SecurityResolver.expects(:resolve).with("BTC").times(3).returns(@security)
+
+    KrakenAccount::Processor.new(@kraken_account).process
+
+    %w[key_tx alt_tx ws_tx].each do |txid|
+      entry = @account.entries.find_by!(external_id: "kraken_trade_#{txid}", source: "kraken")
+      assert_equal "Buy 0.001 BTC", entry.name
+      assert_equal "USD", entry.currency
+      assert_equal @security, entry.trade.security
+    end
+  end
+
+  test "splits and normalizes slash-form pairs when pair metadata is absent" do
+    paxg = Security.create!(ticker: "CRYPTO:PAXG", name: "PAXG", exchange_operating_mic: "XKRA", offline: true)
+    @kraken_account.update!(
+      raw_payload: {
+        "asset_metadata" => {},
+        "pair_metadata" => {}
+      },
+      raw_transactions_payload: {
+        "trades" => {
+          "paxg_tx" => trade_payload("buy", "1.0", "2600.00", "5.20", pair: "PAXG/USDC"),
+          "btc_tx" => trade_payload("buy", "0.001", "50.00", "0.10", pair: "XBT/USD")
+        },
+        "ledgers" => {
+          "l1" => ledger_row("paxg_tx", "PAXG", amount: "1.00000000", fee: "0.00200000"),
+          "l2" => ledger_row("paxg_tx", "USDC", amount: "-2600.00", fee: "0.00")
+        }
+      }
+    )
+    KrakenAccount::SecurityResolver.expects(:resolve).with("PAXG").returns(paxg)
+    KrakenAccount::SecurityResolver.expects(:resolve).with("BTC").returns(@security)
+
+    KrakenAccount::Processor.new(@kraken_account).process
+
+    paxg_buy = @account.entries.find_by!(external_id: "kraken_trade_paxg_tx", source: "kraken")
+    assert_equal paxg, paxg_buy.trade.security
+    assert_equal "Buy 0.998 PAXG", paxg_buy.name
+    assert_equal "USDC", paxg_buy.currency
+    assert_equal 0.998.to_d, paxg_buy.trade.qty
+
+    btc_buy = @account.entries.find_by!(external_id: "kraken_trade_btc_tx", source: "kraken")
+    assert_equal @security, btc_buy.trade.security
+    assert_equal "Buy 0.001 BTC", btc_buy.name
+    assert_equal "USD", btc_buy.currency
+  end
+
+  test "splits slash-form pairs with quotes outside the suffix list" do
+    paxg = Security.create!(ticker: "CRYPTO:PAXG", name: "PAXG", exchange_operating_mic: "XKRA", offline: true)
+    eth = Security.create!(ticker: "CRYPTO:ETH", name: "ETH", exchange_operating_mic: "XKRA", offline: true)
+    @kraken_account.update!(
+      raw_payload: {
+        "asset_metadata" => {},
+        "pair_metadata" => {}
+      },
+      raw_transactions_payload: {
+        "trades" => {
+          "jpy_tx" => trade_payload("buy", "1.0", "400000.00", "800.00", pair: "PAXG/JPY"),
+          "xbt_tx" => trade_payload("buy", "1.0", "0.05", "0.0001", pair: "ETH/XBT")
+        }
+      }
+    )
+    KrakenAccount::SecurityResolver.expects(:resolve).with("PAXG").returns(paxg)
+    KrakenAccount::SecurityResolver.expects(:resolve).with("ETH").returns(eth)
+
+    KrakenAccount::Processor.new(@kraken_account).process
+
+    jpy_buy = @account.entries.find_by!(external_id: "kraken_trade_jpy_tx", source: "kraken")
+    assert_equal "Buy 1.0 PAXG", jpy_buy.name
+    assert_equal "JPY", jpy_buy.currency
+
+    xbt_buy = @account.entries.find_by!(external_id: "kraken_trade_xbt_tx", source: "kraken")
+    assert_equal "Buy 1.0 ETH", xbt_buy.name
+    assert_equal "BTC", xbt_buy.currency
+  end
+
+  test "skips a trade with a blank pair even when pair metadata has no wsname" do
+    @kraken_account.update!(
+      raw_transactions_payload: {
+        "trades" => {
+          "blank_tx" => trade_payload("buy", "0.001", "50.00", "0.10", pair: "")
+        }
+      }
+    )
+
+    assert_no_difference -> { @account.entries.where(source: "kraken").count } do
+      KrakenAccount::Processor.new(@kraken_account).process
+    end
+  end
+
+  test "skips ledger reconciliation for a legacy slash-pair trade whose currency and security do not match" do
+    legacy_security = Security.create!(ticker: "CRYPTO:PAXG/JPY", name: "PAXG/JPY", exchange_operating_mic: "XKRA", offline: true)
+    legacy_entry = @account.entries.create!(
+      date: Date.current,
+      name: "Buy 1.0 PAXG/JPY",
+      amount: 400_000.to_d,
+      currency: "USD",
+      external_id: "kraken_trade_legacy_jpy_tx",
+      source: "kraken",
+      entryable: Trade.new(
+        security: legacy_security,
+        qty: 1.0.to_d,
+        price: 400_000.to_d,
+        currency: "USD",
+        fee: 800.to_d,
+        investment_activity_label: "Buy"
+      )
+    )
+    @kraken_account.update!(
+      raw_payload: { "asset_metadata" => {}, "pair_metadata" => {} },
+      raw_transactions_payload: {
+        "trades" => {
+          "legacy_jpy_tx" => trade_payload("buy", "1.0", "400000.00", "800.00", pair: "PAXG/JPY")
+        },
+        "ledgers" => {
+          "l1" => ledger_row("legacy_jpy_tx", "PAXG", amount: "1.00000000", fee: "0.00200000"),
+          "l2" => ledger_row("legacy_jpy_tx", "JPY", amount: "-400000.00", fee: "800.00")
+        }
+      }
+    )
+
+    assert_no_difference -> { @account.entries.where(source: "kraken").count } do
+      assert_no_difference -> { DebugLogEntry.where(provider_key: "kraken").count } do
+        2.times { KrakenAccount::Processor.new(@kraken_account).process }
+      end
+    end
+
+    legacy_entry.reload
+    assert_equal "USD", legacy_entry.currency
+    assert_equal 400_000.to_d, legacy_entry.amount
+    assert_equal "Buy 1.0 PAXG/JPY", legacy_entry.name
+    assert_equal legacy_security, legacy_entry.trade.security
+    assert_equal "USD", legacy_entry.trade.currency
+    assert_equal 1.0.to_d, legacy_entry.trade.qty
+  end
+
+  test "skips ledger reconciliation when stored security does not match even if currency matches" do
+    legacy_security = Security.create!(ticker: "CRYPTO:PAXG/", name: "PAXG/", exchange_operating_mic: "XKRA", offline: true)
+    legacy_entry = @account.entries.create!(
+      date: Date.current,
+      name: "Buy 1.0 PAXG/",
+      amount: 2600.to_d,
+      currency: "USDC",
+      external_id: "kraken_trade_legacy_usdc_tx",
+      source: "kraken",
+      entryable: Trade.new(
+        security: legacy_security,
+        qty: 1.0.to_d,
+        price: 2600.to_d,
+        currency: "USDC",
+        fee: 5.20.to_d,
+        investment_activity_label: "Buy"
+      )
+    )
+    @kraken_account.update!(
+      raw_payload: { "asset_metadata" => {}, "pair_metadata" => {} },
+      raw_transactions_payload: {
+        "trades" => {
+          "legacy_usdc_tx" => trade_payload("buy", "1.0", "2600.00", "5.20", pair: "PAXG/USDC")
+        },
+        "ledgers" => {
+          "l1" => ledger_row("legacy_usdc_tx", "PAXG", amount: "1.00000000", fee: "0.00200000"),
+          "l2" => ledger_row("legacy_usdc_tx", "USDC", amount: "-2600.00", fee: "0.00")
+        }
+      }
+    )
+
+    assert_no_difference -> { @account.entries.where(source: "kraken").count } do
+      2.times { KrakenAccount::Processor.new(@kraken_account).process }
+    end
+
+    legacy_entry.reload
+    assert_equal "USDC", legacy_entry.currency
+    assert_equal 2600.to_d, legacy_entry.amount
+    assert_equal "Buy 1.0 PAXG/", legacy_entry.name
+    assert_equal legacy_security, legacy_entry.trade.security
+    assert_equal 1.0.to_d, legacy_entry.trade.qty
+  end
+
+  test "leaves a protected legacy slash-pair entry unchanged across replays" do
+    legacy_security = Security.create!(ticker: "CRYPTO:PAXG/JPY", name: "PAXG/JPY", exchange_operating_mic: "XKRA", offline: true)
+    legacy_entry = @account.entries.create!(
+      date: Date.current,
+      name: "User edited PAXG",
+      amount: 400_000.to_d,
+      currency: "USD",
+      external_id: "kraken_trade_protected_jpy_tx",
+      source: "kraken",
+      user_modified: true,
+      entryable: Trade.new(
+        security: legacy_security,
+        qty: 1.0.to_d,
+        price: 400_000.to_d,
+        currency: "USD",
+        fee: 800.to_d,
+        investment_activity_label: "Buy"
+      )
+    )
+    @kraken_account.update!(
+      raw_payload: { "asset_metadata" => {}, "pair_metadata" => {} },
+      raw_transactions_payload: {
+        "trades" => {
+          "protected_jpy_tx" => trade_payload("buy", "1.0", "400000.00", "800.00", pair: "PAXG/JPY")
+        },
+        "ledgers" => {
+          "l1" => ledger_row("protected_jpy_tx", "PAXG", amount: "1.00000000", fee: "0.00200000"),
+          "l2" => ledger_row("protected_jpy_tx", "JPY", amount: "-400000.00", fee: "800.00")
+        }
+      }
+    )
+
+    assert_no_difference -> { @account.entries.where(source: "kraken").count } do
+      2.times { KrakenAccount::Processor.new(@kraken_account).process }
+    end
+
+    legacy_entry.reload
+    assert_equal "USD", legacy_entry.currency
+    assert_equal 400_000.to_d, legacy_entry.amount
+    assert_equal "User edited PAXG", legacy_entry.name
+    assert_equal legacy_security, legacy_entry.trade.security
+    assert_equal 1.0.to_d, legacy_entry.trade.qty
+  end
+
+  test "reconciles a matching slash-pair trade once ledger rows arrive and stays idempotent on replay" do
+    paxg = Security.create!(ticker: "CRYPTO:PAXG", name: "PAXG", exchange_operating_mic: "XKRA", offline: true)
+    @kraken_account.update!(
+      raw_payload: { "asset_metadata" => {}, "pair_metadata" => {} },
+      raw_transactions_payload: {
+        "trades" => {
+          "jpy_tx" => trade_payload("buy", "1.0", "400000.00", "800.00", pair: "PAXG/JPY")
+        }
+      }
+    )
+    KrakenAccount::SecurityResolver.expects(:resolve).with("PAXG").returns(paxg)
+
+    KrakenAccount::Processor.new(@kraken_account).process
+    buy = @account.entries.find_by!(external_id: "kraken_trade_jpy_tx", source: "kraken")
+    assert_equal "JPY", buy.currency
+    assert_equal 400_000.to_d, buy.amount
+    assert_equal 1.0.to_d, buy.trade.qty
+
+    set_ledgers(
+      "l1" => ledger_row("jpy_tx", "PAXG", amount: "1.00000000", fee: "0.00200000"),
+      "l2" => ledger_row("jpy_tx", "JPY", amount: "-400000.00", fee: "800.00")
+    )
+
+    assert_no_difference -> { @account.entries.where(source: "kraken").count } do
+      KrakenAccount::Processor.new(@kraken_account).process
+    end
+
+    buy.reload
+    assert_equal paxg, buy.trade.security
+    assert_equal "JPY", buy.currency
+    assert_equal "JPY", buy.trade.currency
+    assert_equal 400_800.to_d, buy.amount
+    assert_equal 0.998.to_d, buy.trade.qty
+    assert_equal "Buy 0.998 PAXG", buy.name
+
+    assert_no_changes -> { buy.reload.updated_at } do
+      KrakenAccount::Processor.new(@kraken_account).process
+    end
+  end
+
+  test "reconciles a trade whose security was remapped before ledger rows arrived" do
+    paxg = Security.create!(ticker: "CRYPTO:PAXG", name: "PAXG", exchange_operating_mic: "XKRA", offline: true)
+    remapped = Security.create!(ticker: "PAXGUSD", name: "PAX Gold", exchange_operating_mic: "XNAS", offline: true)
+    @kraken_account.update!(
+      raw_payload: {
+        "asset_metadata" => {
+          "PAXG" => { "altname" => "PAXG" },
+          "USDC" => { "altname" => "USDC" }
+        },
+        "pair_metadata" => {
+          "PAXGUSDC" => { "altname" => "PAXGUSDC", "wsname" => "PAXG/USDC", "base" => "PAXG", "quote" => "USDC" }
+        }
+      },
+      raw_transactions_payload: {
+        "trades" => {
+          "remap_tx" => trade_payload("buy", "1.0", "2600.00", "5.20", pair: "PAXG/USDC")
+        }
+      }
+    )
+    KrakenAccount::SecurityResolver.expects(:resolve).with("PAXG").returns(paxg)
+
+    KrakenAccount::Processor.new(@kraken_account).process
+    buy = @account.entries.find_by!(external_id: "kraken_trade_remap_tx", source: "kraken")
+    holding = @account.holdings.create!(
+      security: paxg,
+      qty: 1.0,
+      amount: 2600.0,
+      currency: "USDC",
+      date: Date.current,
+      price: 2600.0
+    )
+    holding.remap_security!(remapped)
+    assert_equal remapped, buy.trade.reload.security
+
+    set_ledgers(
+      "l1" => ledger_row("remap_tx", "PAXG", amount: "1.00000000", fee: "0.00200000"),
+      "l2" => ledger_row("remap_tx", "USDC", amount: "-2600.00", fee: "5.20")
+    )
+
+    assert_no_difference -> { @account.entries.where(source: "kraken").count } do
+      KrakenAccount::Processor.new(@kraken_account).process
+    end
+
+    buy.reload
+    assert_equal remapped, buy.trade.reload.security
+    assert_equal "USDC", buy.currency
+    assert_equal 0.998.to_d, buy.trade.qty
+    assert_equal 2605.20.to_d, buy.amount
+
+    assert_no_changes -> { buy.reload.updated_at } do
+      KrakenAccount::Processor.new(@kraken_account).process
+    end
+  end
+
   private
 
     def set_ledgers(ledgers)
@@ -369,12 +739,12 @@ class KrakenAccount::ProcessorTest < ActiveSupport::TestCase
       }
     end
 
-    def trade_payload(type, volume, cost, fee)
+    def trade_payload(type, volume, cost, fee, pair: "XBTUSD")
       price = volume.to_d.zero? ? 0.to_d : cost.to_d / volume.to_d
 
       {
         "ordertxid" => "order_#{type}",
-        "pair" => "XBTUSD",
+        "pair" => pair,
         "time" => Time.current.to_f,
         "type" => type,
         "price" => price.to_s("F"),

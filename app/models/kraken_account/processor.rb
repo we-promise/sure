@@ -154,6 +154,7 @@ class KrakenAccount::Processor
       qty_changed = signed_qty && signed_qty != trade.qty
       cash_changed = cash && cash != entry.amount
       return unless qty_changed || cash_changed
+      return unless trade_matches_identity?(entry, trade, quote_symbol)
 
       capture_partial_ledger(txid, qty, cash, base_symbol, quote_symbol)
 
@@ -167,6 +168,15 @@ class KrakenAccount::Processor
           name: qty_changed ? "#{label} #{qty.round(8)} #{base_symbol}" : entry.name
         )
       end
+    end
+
+    def trade_matches_identity?(entry, trade, quote_symbol)
+      expected_currency = quote_symbol.presence || "USD"
+      return false unless entry.currency.to_s.upcase == expected_currency.upcase
+      return false unless trade.currency.to_s.upcase == expected_currency.upcase
+
+      ticker = trade.security&.ticker.to_s
+      ticker.present? && !ticker.include?("/")
     end
 
     # Every existing trade entry for this payload, with its Trade, in one query
@@ -249,8 +259,12 @@ class KrakenAccount::Processor
     end
 
     def infer_pair_symbols(pair, trade)
+      return [ nil, nil ] if pair.blank?
+
       pair_metadata = kraken_account.raw_payload&.dig("pair_metadata") || {}
-      metadata = pair_metadata[pair] || pair_metadata.values.find { |candidate| candidate["altname"].to_s == pair }
+      metadata = pair_metadata[pair] || pair_metadata.values.find do |candidate|
+        candidate["altname"].to_s == pair || candidate["wsname"].to_s == pair
+      end
       normalizer = KrakenAccount::AssetNormalizer.new(kraken_account.raw_payload&.dig("asset_metadata") || {})
 
       if metadata
@@ -260,6 +274,13 @@ class KrakenAccount::Processor
       end
 
       altname = trade["pair"].to_s
+      if altname.include?("/")
+        raw_base, raw_quote = altname.split("/", 2).map(&:strip)
+        base = raw_base.present? ? normalizer.normalize(raw_base)[:symbol] : nil
+        quote = raw_quote.present? ? normalizer.normalize(raw_quote)[:symbol] : nil
+        return [ base, quote ]
+      end
+
       %w[USDT USDC USD EUR GBP BTC ETH].each do |quote|
         next unless altname.end_with?(quote)
 
