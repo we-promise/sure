@@ -1,0 +1,7 @@
+da:
+  activerecord:
+    errors:
+      models:
+        plaid_account:
+          no_balance: En Plaid-konto skal have enten en aktuel saldo eller en disponibel
+            saldo

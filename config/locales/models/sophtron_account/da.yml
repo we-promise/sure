@@ -1,0 +1,7 @@
+da:
+  activerecord:
+    errors:
+      models:
+        sophtron_account:
+          no_balance: En Sophtron-konto skal have enten en aktuel saldo eller en disponibel
+            saldo

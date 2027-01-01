@@ -1,0 +1,28 @@
+da:
+  depositories:
+    edit:
+      edit: Rediger %{account}
+    form:
+      none: Ingen
+      subtype_prompt: Vælg kontotype
+    new:
+      title: Indtast kontosaldo
+    subtypes:
+      cash:
+        long: Kontanter
+        short: Kontanter
+      cd:
+        long: Indskudsbevis
+        short: CD
+      checking:
+        long: Lønkonto
+        short: Lønkonto
+      hsa:
+        long: Sundhedssparekonto
+        short: HSA
+      money_market:
+        long: Pengemarkedet
+        short: MM
+      savings:
+        long: Opsparing
+        short: Opsparing

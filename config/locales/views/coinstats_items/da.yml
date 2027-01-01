@@ -1,0 +1,89 @@
+da:
+  coinstats_items:
+    create:
+      success: Forbindelsen til CoinStats-udbyderen er konfigureret korrekt.
+      default_name: CoinStats-forbindelse
+      errors:
+        validation_failed: 'Validering mislykkedes: %{message}.'
+    update:
+      success: Forbindelsen til CoinStats-udbyderen er blevet opdateret.
+      errors:
+        validation_failed: 'Validering mislykkedes: %{message}.'
+    destroy:
+      success: Forbindelsen til CoinStats-udbyderen er planlagt til sletning.
+    link_wallet:
+      success: '%{count} kryptovaluta-tegnebøger er nu tilknyttet.'
+      missing_params: 'Der mangler obligatoriske parametre: adresse og blockchain.'
+      failed: Det lykkedes ikke at forbinde kryptovaluta-tegnebogen.
+      error: 'Det lykkedes ikke at forbinde kryptopungen: %{message}.'
+    link_exchange:
+      success: '%{name}-børs er tilknyttet.'
+      missing_params: Der kræves en børskonto og loginoplysninger.
+      invalid_exchange: Den valgte børs understøttes ikke længere.
+      failed: Det lykkedes ikke at oprette forbindelse til børsen.
+      error: 'Det lykkedes ikke at oprette forbindelse til børsen: %{message}.'
+    new:
+      title: Forbind krypto med CoinStats
+      blockchain_fetch_error: Der opstod en fejl ved indlæsning af blockchains. Prøv
+        venligst igen senere.
+      link_wallet_title: Link til tegnebogsadresse
+      link_wallet_description: Spor en wallet, hvor du selv opbevarer dine aktiver,
+        eller en enkelt on-chain-adresse via CoinStats.
+      address_label: Adresse
+      address_placeholder: Påkrævet
+      blockchain_label: Blockchain
+      blockchain_placeholder: Påkrævet
+      blockchain_select_blank: Vælg en blockchain
+      link_wallet_submit: Link til kryptovaluta-tegnebog
+      link_exchange_title: API til børsforbindelse
+      link_exchange_description: Brug en skrivebeskyttet API-nøgle til børsen, så
+        CoinStats kan synkronisere saldi og transaktioner fra Bitvavo, Binance og
+        andre understøttede børser.
+      link_exchange_note: Hvis din børs kræver aktivering via API-nøgle eller bekræftelse
+        via e-mail, skal du gennemføre dette trin, før du opretter forbindelse her.
+      exchange_select_blank: Vælg en børs
+      exchange_label: Børs
+      link_exchange_submit: Forbind børs
+      not_configured_title: Forbindelsen til CoinStats-udbyderen er ikke konfigureret
+      not_configured_message: For at tilknytte en kryptovaluta-tegnebog eller en børs
+        skal du først konfigurere forbindelsen til CoinStats-udbyderen.
+      not_configured_step1_html: Gå til <strong>Indstillinger → Udbydere</strong>
+      not_configured_step2_html: Find <strong>CoinStats-udbyderen</strong>
+      not_configured_step3_html: Følg de medfølgende <strong>opsætningsvejledninger</strong>
+        for at fuldføre konfigurationen af udbyderen
+      go_to_settings: Gå til udbyderindstillinger
+      setup_instructions: 'Opsætningsvejledning:'
+      step1_html: Besøg <a href="https://openapi.coinstats.app/" class="link" target="_blank"
+        rel="noopener noreferrer">CoinStats’ offentlige API-dashboard</a> for at få
+        en API-nøgle.
+      step2: Indtast din API-nøgle nedenfor, og klik på »Konfigurer«.
+      step3_html: Når forbindelsen er oprettet, skal du gå til fanen <a href="%{accounts_url}"
+        class="link" data-turbo-frame="_top">Konti</a> for at opsætte dine kryptokonti.
+      api_key_label: API-nøgle
+      api_key_placeholder: Påkrævet
+      api_key_placeholder_update: Indtast en ny API-nøgle for at opdatere
+      configure: Konfigurer
+      update_configuration: Omkonfigurer
+      default_name: CoinStats-forbindelse
+    coinstats_item:
+      deletion_in_progress: Data fra kryptovaluta-tegnebogen slettes…
+      provider_name: CoinStats
+      syncing: Synkroniserer…
+      sync_status:
+        no_accounts: Der blev ikke fundet nogen kryptovaluta-tegnebøger
+        all_synced:
+          one: '%{count} kryptovaluta-tegnebog synkroniseret'
+          other: '%{count} krypto-tegnebøger synkroniseret'
+        partial_sync: '%{linked_count} kryptotegnebøger er synkroniseret, %{unlinked_count}
+          skal konfigureres'
+      reconnect: Opret forbindelse igen
+      status: Sidst synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      partial_sync_warning: Den seneste synkronisering blev gennemført med fejl –
+        nogle saldi eller DeFi-positioner blev ikke opdateret (se synkroniseringsoversigten)
+      status_with_summary: Senest synkroniseret for %{timestamp} • %{summary}
+      update_api_key: Opdater API-nøgle
+      delete: Slet
+      no_wallets_title: Der er ingen kryptovaluta-tegnebøger tilknyttet
+      no_wallets_message: Der er i øjeblikket ingen kryptovaluta-tegnebøger tilknyttet
+        CoinStats.

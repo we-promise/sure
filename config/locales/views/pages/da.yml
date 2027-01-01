@@ -1,0 +1,232 @@
+da:
+  pages:
+    feedback:
+      title: Feedback
+      heading: Giv feedback
+      description: Giv os besked, hvis du har specifikke kommentarer. Du er velkommen
+        til at vedlægge links til videoer eller skærmbilleder.
+      feature_request: Indsend et forslag til en ny funktion
+      bug_report: Indsend en fejlrapport
+      discuss: Diskuter %{product} med andre
+    intro:
+      not_authorized: Introduktionen er kun tilgængelig for gæstebrugere.
+      welcome: Velkommen!
+      coming_soon: Introduktionsoplevelsen kommer snart
+      description: Vi er i gang med at udvikle en mere omfattende onboarding-proces,
+        hvor vi lærer mere om dine mål, milepæle og daglige behov. Indtil videre kan
+        du gå over til chat-sidepanelet for at starte en samtale med Sure og fortælle
+        os, hvor du er i din økonomiske rejse.
+      start_chatting: Kom i gang med at chatte
+    redis_configuration_error:
+      page_title: Redis-konfiguration påkrævet – Sure
+      heading: Redis-konfiguration påkrævet
+      subheading: Din selvhostede Sure-installation kræver, at Redis er korrekt konfigureret.
+      why_required_title: Hvorfor er Redis nødvendigt?
+      why_required_body: Sure bruger Redis til at drive Sidekiq-baggrundsopgaver til
+        opgaver som synkronisering af kontodata, behandling af import og andre baggrundsoperationer,
+        der holder dine økonomiske data opdaterede.
+      view_setup_guide: Se installationsvejledningen
+      setup_guide_hint: Følg vores komplette vejledning til opsætning af Docker for
+        at konfigurere Redis
+      refresh_hint: Når du har konfigureret Redis, skal du opdatere denne side for
+        at fortsætte.
+      refresh_page: Opdater side
+    changelog:
+      title: Hvad er der nyt?
+    release_notes_unavailable:
+      name: Der findes ingen udgivelsesnoter
+      body_html: <p>Det er ikke muligt at hente de seneste udgivelsesnoter på nuværende
+        tidspunkt. Prøv igen senere, eller gå direkte til vores <a href='https://github.com/we-promise/sure/releases'
+        target='_blank' rel='noopener noreferrer'>GitHub-udgivelsesside</a>.</p>
+    privacy:
+      title: Fortrolighedspolitik
+      heading: Fortrolighedspolitik
+      placeholder: Indholdet af fortrolighedspolitikken vises her.
+    terms:
+      title: Brugsbetingelser
+      heading: Brugsbetingelser
+      placeholder: Indholdet af brugsbetingelserne vises her.
+    dashboard:
+      welcome: Velkommen tilbage, %{name}
+      welcome_no_name: Velkommen tilbage
+      subtitle: Her kan du se, hvordan det går med din økonomi
+      new: Ny
+      sections_aria_label: Kontrolpanelets sektioner
+      toggle_section: Vis eller skjul afsnit
+      customize:
+        start: Tilpas
+        done: Færdig
+        hide: Skjul %{title}
+        hidden_title: Skjulte widgets
+        hidden_description: Føj en widget tilbage til kontrolpanelet.
+        none_hidden: Alle widgets vises. Skjul en ved at klikke på øjeknappen.
+        all_hidden_title: Alle widgets er skjult
+        all_hidden_description: Tilpas kontrolpanelet for at tilføje widgets igen.
+      widget_size:
+        label: Juster størrelse
+        width_label: Bredde
+        half: Halv
+        full: Fuld
+        height_label: Højde
+        compact: Kompakt
+        auto: Auto
+        tall: Høj
+      net_worth_chart:
+        data_not_available: Der foreligger ingen data for den valgte periode
+        title: Nettoformue
+      no_account_empty_state:
+        new_account: Ny konto
+        no_account_subtitle: Da der ikke er tilføjet nogen konti, er der ingen data
+          at vise. Tilføj dine første konti for at kunne se dataene på kontrolpanelet.
+        no_account_title: Der er endnu ingen konti
+      balance_sheet:
+        title: Balance
+        no_items: Der er endnu ingen %{name}
+        add_accounts: Tilføj dine %{name}-konti for at se en fuldstændig oversigt
+        no_asset: Der er endnu ingen aktiver
+        no_liability: Der er endnu ingen passiver
+        add_asset_accounts: Tilføj dine aktivkonti for at se en fuldstændig oversigt
+        add_liability_accounts: Tilføj dine passivkonti for at få en fuldstændig oversigt
+        name: Navn
+        weight: Vægt
+        value: Værdi
+        expand_all: Vis alt
+        collapse_all: Skjul alt
+        classifications:
+          asset: Aktiver
+          liability: Passiver
+        net_cash: Nettokontantbeholdning
+        net_cash_hint: Kontanter på de konti, du vælger, fratrukket deres gæld
+        net_cash_accounts:
+          one: 1 konto
+          other: '%{count} konti'
+        search_accounts: Søg i konti
+        apply: Anvend
+      insights_feed:
+        title: Indsigt
+      cashflow_preview:
+        opt_in_title: Vis det nye diagram
+        opt_in_description: Sammenlign et eksperimentelt Sankey-diagram med diagrammet
+          ovenfor. Du kan til enhver tid slå denne funktion fra.
+        node_labels:
+          cash_flow: Pengestrøm
+          surplus: Overskud
+          deficit: Underskud
+          invested: Investeret
+        title: Nyt Sankey-diagram
+        preview: Forhåndsvisning
+        preview_tooltip: Dette vil erstatte ovenstående visualisering, da det bruger
+          et nyt fælles API med den mobile Swift-klient.
+        group_by_label: Vis forløb efter
+        group_by_category: Kategori
+        group_by_account: Konto
+        feedback_prompt: Sammenlign dette diagram med det oprindelige ovenfor, og
+          lad os vide, om det ser anderledes ud, bortset fra sorteringen.
+        positive: Det ser rigtigt ud
+        negative: Der er noget, der ser forkert ud
+        feedback_title: Feedback på pengestrømsdiagrammet
+        feedback_loading: Indlæser feedbackformular…
+        feedback_unavailable: Der er ikke nogen feedback tilgængelig lige nu. Prøv
+          venligst igen senere.
+        feedback_thanks: Tak for din hjælp til at forbedre diagrammet!
+        feedback_privacy: Dit svar sendes til PostHog. Beskriv problemet uden at nævne
+          kontonumre, saldi eller andre fortrolige økonomiske oplysninger.
+        feedback_submit: Send feedback
+        sort_label: Sorter strømme
+        sort_auto: Auto
+        sort_ascending: Mindste først
+        sort_descending: Største først
+      cashflow_sankey:
+        loading: Indlæser pengestrøm…
+        load_error: Det var ikke muligt at indlæse pengestrømmen. Prøv venligst igen.
+        retry: Prøv igen
+        title: Pengestrøm
+        zoom_out: Tilbage til samlet pengestrøm
+        show_all_labels: Navngiv hver kategori
+        compact_labels: Kompakt visning
+        no_data_title: Der foreligger ingen oplysninger om pengestrømme for denne
+          periode
+        no_data_description: Tilføj transaktioner for at vise pengestrømsdata, eller
+          udvid tidsperioden
+        add_transaction: Tilføj transaktion
+      no_accounts:
+        title: Der er endnu ingen konti
+        description: Opret en konto enten via en forbindelse, ved at importere eller
+          ved at indtaste oplysningerne manuelt.
+        add_account: Tilføj konto
+        import: Importer fra et andet værktøj
+        connect_bank: Tilknyt en bank
+        sample_data: Udforsk med eksempeldata
+        guide: Læs vejledningen til at komme i gang
+      outflows_donut:
+        title: Udgifter
+        total_outflows: Samlede udgifter
+        categories: Kategorier
+        value: Værdi
+        weight: Vægt
+      cashflow_donut:
+        title: Pengestrømsringe
+        date_range: '%{start_date} til %{end_date}'
+        month_picker_aria_label: Vælg måned
+        filter_accounts: Filtrer konti (%{count})
+        filter_accounts_all: Alle konti
+        period_scope_hint: Viser den måned, du vælger her - uafhængigt af den tidsperiode,
+          der er angivet øverst på oversigtssiden.
+        search_accounts: Søg i konti
+        apply: Anvend
+        no_data: Ingen pengestrøm i denne måned
+        spent: Brugt
+        of_income: '%{amount} indkomst'
+        left_amount: '%{amount} tilbage'
+        over_amount: '%{amount} over'
+        left: Tilbage at bruge
+        over: Over indkomst
+        inflows: Indbetalinger
+        outflows: Udbetalinger
+        weight: Vægt
+      investment_summary:
+        title: Investeringer
+        total_return: Samlet afkast
+        holding: Beholdning
+        weight: Vægt
+        value: Værdi
+        return: Afkast
+        top_holdings_label: Største positioner
+        period_activity: '%{period} aktivitet'
+        contributions: Indskud
+        withdrawals: Hævninger
+        trades: Handler
+        no_investments: Ingen investeringskonti
+        add_investment: Opret en investeringskonto for at holde styr på din portefølje
+      money_flow:
+        title: Indbetalinger / Udbetalinger
+        date_range: '%{start_date} til %{end_date}'
+        month_picker_aria_label: Vælg måned
+        filter_accounts: Filtrer konti (%{count})
+        filter_accounts_all: Alle konti
+        period_scope_hint: Viser de måneder, du vælger her - uafhængigt af tidsperioden
+          øverst på oversigtssiden.
+        search_accounts: Søg i konti
+        apply: Anvend
+        balance: Transaktionssaldo
+        chart_span: De sidste %{count} måneder
+        income: Indkomst
+        expenses: Udgifter
+      spending_trend:
+        title: Udgifter
+        date_range: '%{start_date} til %{end_date}'
+        date_range_short: '%{start_date} – %{end_day}, %{year}'
+        date_range_short_single: '%{date}, %{year}'
+        month_picker_aria_label: Vælg måned
+        compare_picker_aria_label: Vælg måneder, der skal sammenlignes
+        compare_months:
+          one: i forhold til sidste måned
+          other: sammenlignet med de sidste %{count} måneder
+        filter_categories: Filtrer kategorier (%{count})
+        filter_categories_all: Alle kategorier
+        search_categories: Søg i kategorier
+        apply: Anvend
+        period_scope_hint: Viser den måned, du vælger her - uafhængigt af den tidsperiode,
+          der er angivet øverst på oversigtssiden.
+        no_data: Der foreligger ingen udgiftsdata for denne måned
+        previous_comparison_days: (1–%{end_day})

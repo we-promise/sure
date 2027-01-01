@@ -1,0 +1,51 @@
+da:
+  web_push:
+    title: Browsernotifikationer
+    description: Få vigtige opdateringer i denne browser eller i den installerede
+      app. Notifikationerne skjuler følsomme økonomiske oplysninger på din låseskærm.
+    enable: Aktivér denne enhed
+    disable: Deaktiver denne enhed
+    test: Test denne enhed
+    preview: Forhåndsvisning
+    session_notice: Notifikationerne stopper, når du logger ud, eller når din session
+      udløber efter 30 dages inaktivitet. Åbn Sure regelmæssigt for at holde din session
+      aktiv.
+    ios_guidance: På iPhone eller iPad skal du åbne Sure i Safari, vælge Del → Tilføj
+      til startskærm og derefter aktivere notifikationer fra den installerede app.
+      Kræver iOS eller iPadOS 16.4 eller nyere.
+    notification:
+      body: Du har en ny økonomisk meddelelse. Åbn »Sure« for at læse den.
+      test_body: Du har modtaget en testnotifikation. Åbn »Sure« for at fortsætte.
+    status:
+      checking: Kontrollerer denne enhed…
+      enabled: Notifikationer er aktiveret for denne enhed og session.
+      disabled: Notifikationer er deaktiveret på denne enhed.
+      denied: Notifikationer er blokeret i browserindstillingerne. Tillad dem der,
+        og aktiver derefter denne enhed igen.
+      unsupported: Denne browser understøtter ikke notifikationer. Brug en kompatibel
+        browser eller en installeret app via HTTPS.
+      unconfigured: Browsernotifikationer er ikke konfigureret på denne server.
+      queued: Test er sat i kø. Venter på, at push-tjenesten godkender den.
+      accepted: Godkendt af push-tjenesten. Tjek denne enhed for notifikationen; godkendelsen
+        bekræfter ikke, at den er blevet vist.
+      skipped: Testen blev sprunget over, fordi denne session eller forhåndsvisningsadgangen
+        er ændret, eller fordi testen er udløbet. Aktivér denne enhed, og prøv igen.
+      rejected: Push-tjenesten afviste denne test. Deaktiver denne enhed, og aktiver
+        den derefter igen.
+      failed: Testen kunne ikke gennemføres. Prøv igen senere.
+      enqueue_failed: Testen kunne ikke sættes i kø. Prøv igen senere.
+      pending: Test er sat i kø eller forsøges igen. Det kan tage et øjeblik, før
+        den vises.
+      expired: Testen står stadig i kø. Tjek baggrundsprocesserne, eller prøv en ny
+        test senere.
+    errors:
+      registration: Det var ikke muligt at registrere denne enhed. Prøv at deaktivere
+        den og derefter aktivere den igen.
+      preview: Aktivér forhåndsvisningsfunktionerne, før du bruger browsernotifikationer.
+      unconfigured: Browsernotifikationer er ikke konfigureret på denne server.
+      rate_limited: Der er for mange anmodninger om notifikationer. Vent et øjeblik,
+        og prøv igen.
+      enqueue: Det var ikke muligt at sætte testnotifikationen i kø. Prøv igen senere.
+      request: Det var ikke muligt at opdatere browsernotifikationer. Kontroller din
+        internetforbindelse, og prøv igen.
+      permission: Der blev ikke givet tilladelse til notifikationer.

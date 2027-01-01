@@ -1,0 +1,172 @@
+da:
+  providers:
+    sharesight:
+      name: Sharesight
+      connection_description: Forbind dine Sharesight-porteføljer via Sharesight-API’en
+      institution_name: Sharesight
+  sharesight_accounts:
+    settings_fields:
+      title: 'Sharesight: Kontanter og udbytter'
+      description: Vælg, hvor denne porteføljes kontanter og udbytter skal placeres,
+        så Sure ikke tæller dem med to gange.
+      cash_mode: Kontanter
+      cash_modes:
+        broker: Opbevaret af mægleren
+        settlement: Afregnet via en anden konto
+        untracked: Spores ikke (kun aktier)
+      cash_mode_help: Hvis der er en anden konto, eller hvis der ikke føres regnskab
+        med kontante beløb, viser denne konto udelukkende aktier. De kontante beløb
+        for hver handel modregnes med en overførsel, der er knyttet til den konto,
+        hvorigennem handlen blev afregnet.
+      settlement_account: Afregningskonto
+      settlement_starts_on: Afregnes derfra fra
+      settlement_window_days: Antal dage, det kan tage for banken at bogføre det
+      settlement_help: Hvert køb og salg samt hvert udbetalt udbytte knyttes beløbsmæssigt
+        til en transaktion på den pågældende konto og registreres som en overførsel.
+        En manuel konto får transaktionen bogført på sig. Inden startdatoen opbevarede
+        mægleren kontanterne.
+      choose_account: Vælg en konto
+      no_account: Ingen
+      funding_account: Finansieringskonto
+      funding_match_terms: Tekst til finansieringstransaktion
+      funding_match_terms_placeholder: Overførsel af CMC-aktier, CMC Markets
+      funding_help: Indbetalinger og udbetalinger på den pågældende konto, hvis navn
+        eller bemærkninger indeholder et af disse ord (adskilt med komma), vises her
+        og markeres som overførsler.
+      cash_anchor_amount: Kontanter hos mægleren
+      cash_anchor_on: Den
+      cash_anchor_help: 'For kontanter kan Sharesight ikke se: saldoen på den pågældende
+        dato, opdateret med alle posteringer, der er foretaget her siden da. Opdater
+        den, hver gang du tjekker hos mægleren.'
+      dividend_mode: Udbytte og udlodninger
+      dividend_modes:
+        with_cash: Hvor pengene end er
+        other_account: Overført til en anden konto
+        skip: Importer dem ikke (de vises via en anden forbindelse)
+      dividend_mode_help: Udbetalte beløb regnes stadig som indtægt her og knyttes
+        derefter til indskuddet på den konto, de blev udbetalt til.
+      dividend_account: Betalt til
+      sync_start_date: Importer aktivitet fra
+      sync_start_date_help: Ældre handler og udbytter udelades, og eventuelle allerede
+        importerede fjernes.
+    errors:
+      settlement_account_missing: Vælg den konto, som porteføljen afregnes via.
+      dividend_account_missing: Vælg den konto, som udbyttet skal udbetales til.
+      cash_anchor_incomplete: Angiv både det beløb, du har stående hos mægleren,
+        og den dato, hvor du så det.
+      invalid_date:
+        settlement_starts_on: Den dato, hvorfra den afregnes, er ikke en gyldig dato.
+        cash_anchor_on: Den dato, hvor du så kontanterne hos mægleren, er ikke en
+          gyldig dato.
+        sync_start_date: Den dato, som aktiviteten skal importeres fra, er ikke en
+          gyldig dato.
+      account_not_in_family: '%{name} er ikke en af dine konti.'
+      account_is_portfolio: '%{name} er denne porteføljes egen konto.'
+    notices:
+      unsettled_debit: Der er endnu ingen debitering på %{amount} i %{account} for
+        %{description} den %{date}.
+      unsettled_credit: Der er endnu ingen kreditering på %{amount} i %{account} for
+        %{description} den %{date}.
+      units_drift: '%{account}: Sharesight viser %{held} %{ticker}, men handlerne udgør
+        i alt %{traded}.'
+  sharesight_items:
+    defaults:
+      name: Sharesight
+      portfolio_name: Sharesight-portefølje %{id}
+    sharesight_item:
+      deletion_in_progress: Sletning i gang
+      syncing: Synkroniserer
+      requires_update: API-klienten kræver opmærksomhed
+      error: Fejl
+      synced: Synkroniseret for %{time} siden. %{summary}.
+      synced_without_summary: Synkroniseret for %{time} siden.
+      never_synced: Aldrig synkroniseret.
+      setup_accounts: Opret porteføljer
+      delete: Slet
+      accounts_need_setup: Porteføljerne skal oprettes
+      accounts_need_setup_description: Dine Sharesight-porteføljer skal være knyttet
+        til Sure-konti.
+      no_accounts_discovered: Der er endnu ikke fundet nogen Sharesight-porteføljer.
+      no_accounts_discovered_description: Udfør en synkronisering, når du har gemt
+        din API-klient, for at få vist dine porteføljer.
+    setup_accounts:
+      page_title: Opsætning af Sharesight-porteføljer
+      dialog_title: Opsæt dine Sharesight-porteføljer
+      subtitle: Kobl dine Sharesight-porteføljer til dine investeringskonti.
+      info_box:
+        title: Sharesight API-import
+        items:
+          item_1: Aktuelle beholdninger med priser og mængder samt porteføljens værdi
+          item_2: Køb, salg, åbningssaldi, kapitaludlodninger og udbytter, herunder
+            geninvesterede
+          item_3: Indskud, hævninger, renter og gebyrer fra enhver Sharesight-kontantkonto
+      status:
+        fetching_accounts: Henter porteføljer fra Sharesight...
+        no_accounts_found_title: Der blev ikke fundet nogen porteføljer.
+        no_accounts_found_description: Det var ikke muligt at finde nogen Sharesight-porteføljer.
+          Tjek, om din API-klient er gyldig.
+      available_accounts:
+        title: Tilgængelige porteføljer
+        account_type_investment: Investering
+        account_summary: '%{account_type} • Saldo: %{balance}'
+        account_id: 'Portefølje-ID: %{account_id}'
+      link_existing:
+        description: Eller knyt en fundet portefølje til en eksisterende manuel investeringskonto.
+        manual_account_option: '%{name} (%{balance})'
+        select_prompt: Vælg en konto...
+      linked_accounts:
+        title: Allerede tilknyttet
+        linked_to_html: 'Tilknyttet: %{account}'
+      buttons:
+        refresh: Opdater
+        cancel: Annuller
+        back_to_settings: Tilbage til Indstillinger
+        create_selected_accounts: Opret de valgte konti
+        link: Tilknyt
+        done: Færdig
+    sync:
+      status:
+        checking_credentials: Kontrollerer Sharesight-loginoplysninger...
+        importing_portfolios: Importerer Sharesight-porteføljer...
+        checking_configuration: Kontrollerer porteføljesammensætningen...
+        accounts_need_setup:
+          one: 1 Sharesight-portefølje skal konfigureres...
+          other: '%{count} Sharesight-porteføljer skal konfigureres...'
+        processing_activity: Behandler beholdninger og aktiviteter...
+        calculating_balances: Beregner saldi...
+    sync_status:
+      no_accounts: Der er endnu ikke fundet nogen Sharesight-porteføljer
+      all_linked:
+        one: 1 portefølje tilknyttet
+        other: '%{count} tilknyttede porteføljer'
+      partial: '%{linked} er tilknyttet, %{unlinked} skal konfigureres'
+    select_existing_account:
+      title: Tilknyt Sharesight-portefølje
+      no_accounts_available: Der er endnu ingen ikke-tilknyttede Sharesight-porteføljer
+        tilgængelige.
+      run_sync_hint: Udfør en synkronisering under Indstillinger > Udbydere, når
+        du har gemt din API-klient.
+      wait_for_sync: Vent, indtil synkroniseringen af porteføljeoplysningerne er afsluttet.
+      balance: Saldo
+      link: Tilknyt
+      cancel: Annuller
+    create:
+      success: Sharesight er nu konfigureret.
+    update:
+      success: Sharesight-konfigurationen er blevet opdateret.
+    destroy:
+      success: Sharesight-forbindelsen er planlagt til sletning.
+    select_accounts:
+      not_configured: Sharesight er ikke konfigureret.
+    link_existing_account:
+      not_found: Konto eller Sharesight-portefølje blev ikke fundet.
+      only_manual_investment: Kun manuelle investeringskonti kan tilknyttes Sharesight.
+      already_linked: Denne Sharesight-portefølje er allerede tilknyttet.
+      success: Der er oprettet forbindelse til Sharesight-porteføljen.
+      failed: Det lykkedes ikke at oprette forbindelse til Sharesight-porteføljen.
+    complete_account_setup:
+      success:
+        one: '%{count} Sharesight-konto er oprettet.'
+        other: '%{count} Sharesight-konti er oprettet.'
+      none_selected: Der blev ikke valgt nogen porteføljer.
+      none_created: Der blev ikke oprettet nogen konti.

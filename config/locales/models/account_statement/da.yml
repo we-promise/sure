@@ -1,0 +1,29 @@
+da:
+  activerecord:
+    attributes:
+      account_statement:
+        account: Konto
+        account_last4_hint: De sidste fire cifre i kontonummeret
+        account_name_hint: Tip til kontonavn
+        closing_balance: Slutsaldo
+        content_sha256: Indholdsoversigt
+        currency: Valuta
+        filename: Filnavn
+        institution_name_hint: Tip til institutionen
+        opening_balance: Startsaldo
+        original_file: Kontoudtogsfil
+        period_end_on: Periodens afslutning
+        period_start_on: Periodens start
+    errors:
+      models:
+        account_statement:
+          attributes:
+            checksum:
+              duplicate_statement_file: er allerede blevet uploadet for denne familie
+            content_sha256:
+              duplicate_statement_file: er allerede blevet uploadet for denne familie
+            original_file:
+              invalid_format: skal være en PDF-, CSV- eller XLSX-fil
+              too_large: er for stor. Den maksimale størrelse er %{max_mb} MB
+            period_end_on:
+              on_or_after_start: skal være på eller efter periodens start

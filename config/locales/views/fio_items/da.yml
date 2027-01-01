@@ -1,0 +1,163 @@
+da:
+  providers:
+    fio:
+      name: Fio banka
+      description: Synkroniser en Fio banka-konto med et skrivebeskyttet API-token
+  family:
+    fio:
+      create_fio_item:
+        default_name: Fio banka-forbindelse
+  fio_item:
+    errors:
+      account_processing_failed: Det var ikke muligt at synkronisere Fio-kontoen
+      account_mismatch: Dette token hører til en anden Fio-konto end den, som denne
+        forbindelse allerede synkroniserer med. Tilføj det i stedet som en separat
+        forbindelse.
+      account_sync_schedule_failed: Det var ikke muligt at planlægge synkroniseringen
+        af Fio-kontoen
+      statement_too_large: Kontoudtoget indeholder flere transaktioner, end Fio kan behandle i én forespørgsel. Vælg en senere startdato for synkroniseringen, og synkroniser igen.
+      statement_fetch_failed: Det var ikke muligt at hente kontoudtoget fra Fio
+      history_locked: Fio har afvist denne afregningsperiode. Få adgang til kontoens fulde historik i netbanken under Indstillinger → API, og synkroniser derefter igen inden for 10 minutter.
+      sync_failed: Det var ikke muligt at synkronisere Fio-forbindelsen
+    sync:
+      status:
+        importing: Import af kontoudtog fra Fio...
+        checking_setup: Konfigurationen af kontoen kontrolleres...
+        needs_setup:
+          one: 1 konto skal oprettes...
+          other: Der er %{count} konti, der skal oprettes...
+        processing: Behandler transaktioner...
+        calculating: Beregner saldi...
+    sync_status:
+      no_accounts: Der er endnu ikke fundet nogen konto
+      all_synced:
+        one: 1 konto er synkroniseret
+        other: '%{count} synkroniserede konti'
+      partial: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+  fio_items:
+    account_types:
+      depository: Løbende konto eller opsparingskonto
+      loan: Lån, realkreditlån eller overtræk
+    provider_panel:
+      default_connection_name: Fio banka-forbindelse
+      add_connection: Tilføj Fio banka-forbindelse
+      update_connection: Opdater forbindelse
+      connection_name_label: Forbindelsesnavn
+      connection_name_placeholder: Min Fio-konto
+      token_label: API-token (skrivebeskyttet)
+      token_placeholder: Indsæt tokenet på 64 tegn
+      keep_token_placeholder: Lad feltet være tomt for at beholde det eksisterende
+        token
+      sync_start_date_label: Importer transaktioner fra
+      sync_start_date_hint: Fio viser de seneste 90 dage uden yderligere godkendelse.
+        For ældre oplysninger skal du låse kontoens fulde historik op i netbanken
+        under Indstillinger → API (hængelås-ikonet) - det åbner et 10-minutters vindue
+        - og synkronisere inden for dette tidsrum.
+      one_account_notice: Et token gælder for én Fio-konto, så du skal oprette en forbindelse for hver konto, du vil overvåge. Et token kan bruges én gang hvert 30. sekund; en synkronisering, der ankommer før det, overtages af den næste synkronisering.
+      connected_account: Tilknyttet konto
+      no_account_yet: Der er endnu ingen konto - den første synkronisering finder
+        den konto, som dette token når frem til.
+      account_needs_setup: Er endnu ikke knyttet til en Sure-konto.
+      requires_update: Der kræves et nyt token
+      requires_update_notice: Fio har afvist dette token. Tokens er gyldige i op til
+        180 dage, medmindre de forlænges automatisk ved hvert banklogin, så opret
+        et nyt skrivebeskyttet token under Indstillinger → API, og indsæt det nedenfor.
+      last_synced: Synkroniseret for %{timestamp} siden
+      never_synced: Aldrig synkroniseret
+      syncing: Synkroniserer...
+      sync: Synkronisering
+      setup_accounts: Opret konto
+      disconnect: Afbryd forbindelsen
+      disconnect_confirm: Er du sikker på, at du vil afbryde forbindelsen til %{name}?
+    create:
+      success: Fio banka-forbindelsen er gemt.
+      token_required: Indsæt API-tokenet fra Fios netbank.
+    update:
+      success: Fio banka-forbindelsen er opdateret.
+    destroy:
+      success: Fio banka-forbindelsen er sat til sletning.
+      unlink_failed: Det var ikke muligt at afbryde forbindelsen til Fio banka
+    select_accounts:
+      title: Kobl din Fio-konto til
+      description: Dette token sendes til én konto. Vælg, hvordan det skal spores
+        i Sure.
+      account_type_label: Kontotype
+      awaiting_first_sync: Fio har endnu ikke registreret kontoen for dette token.
+        Udfør en synkronisering, og prøv igen senere.
+      already_linked: Denne forbindelses konto er allerede knyttet til en Sure-konto.
+      sync_now: Synkroniser nu
+      no_credentials_configured: Konfigurer først Fio banka i udbyderindstillingerne.
+      cancel: Annuller
+      link_account: Knyt konto
+    link_accounts:
+      success: Du har knyttet din Fio-konto til %{account_name}.
+      no_account_found: Der blev ikke fundet nogen ikke-tilknyttet Fio-konto til denne
+        forbindelse.
+      no_credentials_configured: Konfigurer først Fio banka i udbyderindstillingerne.
+      unsupported_account_type: Fio understøtter ikke denne kontotype.
+      link_failed: Det var ikke muligt at sammenkæde kontoen.
+    select_existing_account:
+      title: Kobl Fio-kontoen til %{account_name}
+      description: Kobl den konto, som dette token henvender sig til, sammen med den
+        konto, du har valgt.
+      awaiting_first_sync: Fio har endnu ikke registreret kontoen for dette token.
+        Udfør en synkronisering, og prøv igen senere.
+      already_linked: Denne forbindelses konto er allerede knyttet til en Sure-konto.
+      sync_now: Synkroniser nu
+      no_credentials_configured: Konfigurer først Fio banka i udbyderindstillingerne.
+      account_already_linked: Denne konto er allerede knyttet til en udbyder.
+      cancel: Annuller
+      link_account: Knyt konto
+    link_existing_account:
+      success: Du har knyttet din Fio-konto til %{account_name}.
+      account_already_linked: Denne konto er allerede knyttet til en udbyder.
+      fio_account_already_linked: Denne Fio-konto er allerede tilknyttet.
+      no_account_selected: Der var ingen Fio-konto, der kunne tilknyttes.
+      unsupported_account_type: Fio kan kun synkronisere konti med kontanter og lån.
+    setup_accounts:
+      title: Kobl din Fio-konto til
+      subtitle: Vælg, hvordan den konto, som dette token skal sendes til, skal vises
+        i Sure.
+      choose_account_type: Vælg en kontotype
+      choose_account_type_description: Spring det over, hvis du ikke ønsker at følge
+        denne konto.
+      account_type_label: Kontotype
+      account_types:
+        skip: Spring over
+      create_account: Opret konto
+      awaiting_first_sync: Der er endnu ikke fundet nogen konto
+      awaiting_first_sync_description: Fio viser kun kontoen i en oversigt, så den
+        vises først efter den første vellykkede synkronisering.
+      sync_now: Synkroniser nu
+      nothing_to_setup: Der er intet, der skal konfigureres
+      account_already_handled: Denne forbindelses konto er allerede knyttet eller
+        sprunget over.
+      close: Luk
+      cancel: Annuller
+    complete_account_setup:
+      success: Oprettet %{account_name}.
+      skipped: Fio-kontoen blev sprunget over.
+      no_account: Der skal ikke oprettes en Fio-konto.
+      unsupported_account_type: Fio understøtter ikke denne kontotype.
+      creation_failed: Det var ikke muligt at oprette Sure-kontoen.
+    fio_item:
+      deletion_in_progress: Sletning i gang
+      syncing: Synkronisering
+      requires_update: Der kræves et nyt token
+      error: Fejl
+      status: Synkroniseret for %{timestamp} siden
+      status_with_summary: Synkroniseret for %{timestamp} · %{summary}
+      status_never: Aldrig synkroniseret
+      delete: Slet
+      requires_update_title: Der kræves et nyt token
+      requires_update_description: Fio har afvist tokenet til denne forbindelse. Opret
+        et nyt skrivebeskyttet token under Indstillinger → API i netbanken.
+      update_token: Opdater token
+      setup_needed: Der skal oprettes en konto
+      setup_description: Den konto, som dette token sendes til, er endnu ikke knyttet
+        til en Sure-konto.
+      setup_action: Opret konto
+      no_accounts_title: Der er endnu ikke importeret nogen konto
+      no_accounts_description: Fio viser kun kontoen i en oversigt, så den vises først
+        efter den første vellykkede synkronisering.
+      sync_now: Synkroniser nu

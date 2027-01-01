@@ -1,0 +1,11 @@
+da:
+  activerecord:
+    attributes:
+      family:
+        ai_prompt_chat_system: Meddelelse i chatsystemet
+        ai_prompt_categorizer_openai: Forespørgsel til transaktionskategorisering
+          (OpenAI)
+        ai_prompt_categorizer_anthropic: Forespørgsel til transaktionskategorisering
+          (Anthropic)
+        ai_prompt_merchant_openai: Forespørgsel fra Merchant Detector (OpenAI)
+        ai_prompt_merchant_anthropic: Forespørgsel fra Merchant Detector (Anthropic)

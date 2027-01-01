@@ -1,0 +1,9 @@
+da:
+  password_mailer:
+    password_reset:
+      cta: Nulstil din adgangskode
+      ignore_if_not_requested: Hvis du ikke har fremsat denne anmodning, kan du bare
+        ignorere denne e-mail.
+      request_made: Der er indsendt en anmodning om at nulstille din adgangskode til
+        %{product_name}. Klik på linket for at nulstille den.
+      subject: '%{product_name}: Nulstil din adgangskode'

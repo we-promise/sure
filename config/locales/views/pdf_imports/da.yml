@@ -1,0 +1,6 @@
+da:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Stoppet. Modellen kan muligvis stadig afslutte denne anmodning.
+        not_processing: Denne import er ikke længere under behandling.

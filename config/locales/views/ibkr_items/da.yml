@@ -1,0 +1,101 @@
+da:
+  providers:
+    ibkr:
+      named_connection: Interactive Brokers (%{name})
+      named_connection_description: Kobl konti sammen fra din %{name} Flex Query
+      name: Interactive Brokers
+      connection_description: Tilslut en rapport fra Interactive Brokers Flex Web
+        Service
+      institution_name: Interactive Brokers
+  ibkr_items:
+    defaults:
+      name: Interactive Brokers
+    ibkr_item:
+      deletion_in_progress: Sletning i gang
+      flex_web_service: Flex Web-tjeneste
+      syncing: Synkronisering
+      requires_update: Adgangsoplysninger kræver opmærksomhed
+      error: Fejl
+      synced: Synkroniseret for %{time} siden. %{summary}.
+      synced_without_summary: Synkroniseret for %{time} siden.
+      never_synced: Aldrig synkroniseret.
+      setup_accounts: Opret konti
+      delete: Slet
+      accounts_need_setup: Konti skal oprettes
+      accounts_need_setup_description: Nogle konti hos IBKR skal knyttes til Sure-konti.
+      no_accounts_discovered: Der er endnu ikke fundet nogen IBKR-konti.
+      no_accounts_discovered_description: Udfør en synkronisering, når du har konfigureret
+        din Flex-forespørgsel til at finde konti.
+    setup_accounts:
+      page_title: Oprette Interactive Brokers-konti
+      dialog_title: Opret dine Interactive Brokers-konti
+      subtitle: Vælg, hvilke IBKR-mæglerkonti der skal sammenkædes.
+      info_box:
+        title: IBKR Flex-forespørgsel – Import
+        items:
+          item_1: Beholdninger med aktuelle priser og mængder
+          item_2: Omkostningsgrundlag pr. position
+          item_3: Handler, udbytter, provisioner samt ind- og udbetalinger af kontanter
+        warning: Aktiviteter, der ligger længere tilbage end Flex Query-perioden,
+          importeres ved de næste synkroniseringer, op til fire år tilbage
+      status:
+        fetching_accounts: Henter konti fra Interactive Brokers...
+        no_accounts_found_title: Der blev ikke fundet nogen konti.
+        no_accounts_found_description: Kunne ikke finde nogen IBKR-konti i den seneste
+          Flex-rapport.
+      available_accounts:
+        title: Tilgængelige konti
+        account_type_investment: Investering
+        account_summary: '%{account_type} • Saldo: %{balance}'
+        account_id: 'Konto-ID: %{account_id}'
+      link_existing:
+        description: Eller knyt en fundet IBKR-konto til en eksisterende manuel investeringskonto.
+        manual_account_option: '%{name} (%{balance})'
+        select_prompt: Vælg en konto...
+      linked_accounts:
+        title: Allerede linket
+        linked_to_html: 'Relateret til: %{account}'
+      buttons:
+        refresh: Opdater
+        cancel: Annuller
+        back_to_settings: Tilbage til Indstillinger
+        create_selected_accounts: Opret de valgte konti
+        link: Link
+        done: Færdig
+    sync_status:
+      no_accounts: Der er endnu ikke fundet nogen IBKR-konti
+      all_linked:
+        one: 1 tilknyttet konto
+        other: '%{count} tilknyttede konti'
+      partial: '%{linked} er tilknyttet, %{unlinked} skal konfigureres'
+    select_existing_account:
+      title: Tilknyt en eksisterende Interactive Brokers-konto
+      no_accounts_available: Der er endnu ingen Interactive Brokers-konti, der ikke
+        er tilknyttet.
+      run_sync_hint: Kør en synkronisering fra Indstillinger > Udbydere, når du
+        har opdateret din Flex-forespørgsel.
+      wait_for_sync: Vent, indtil synkroniseringen af kontooplysningerne er afsluttet.
+      balance: Saldo
+      link: Link
+      cancel: Annuller
+    create:
+      success: Interactive Brokers er nu konfigureret.
+    update:
+      success: Konfigurationen af Interactive Brokers er blevet opdateret.
+    destroy:
+      success: Interactive Brokers-forbindelsen er planlagt til sletning.
+    select_accounts:
+      not_configured: Interactive Brokers er ikke konfigureret.
+    link_existing_account:
+      not_found: Der blev ikke fundet nogen konto eller Interactive Brokers-konfiguration.
+      only_manual_investment: Det er kun manuelle investeringskonti, der kan tilknyttes
+        Interactive Brokers.
+      already_linked: Denne Interactive Brokers-konto er allerede tilknyttet.
+      success: Der er oprettet forbindelse til Interactive Brokers-kontoen.
+      failed: Det lykkedes ikke at oprette forbindelse til Interactive Brokers-kontoen.
+    complete_account_setup:
+      success:
+        one: '%{count} Interactive Brokers-konto er oprettet.'
+        other: Der er oprettet %{count} Interactive Brokers-konti.
+      none_selected: Der blev ikke valgt nogen konti.
+      none_created: Der blev ikke oprettet nogen konti.

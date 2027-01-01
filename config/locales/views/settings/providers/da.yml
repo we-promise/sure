@@ -1,0 +1,545 @@
+da:
+  settings:
+    providers:
+      update:
+        updated_successfully: Udbyderindstillingerne er blevet opdateret
+        no_changes: Der blev ikke foretaget ændringer
+      not_authorized: Ikke godkendt
+      bank_sync:
+        page_title: Banksynkronisering
+        lede: Tilknyt eksterne konti, så transaktioner, saldi og beholdninger automatisk
+          overføres til Sure.
+      status:
+        ok: Forbundet
+        warn: Der skal handles
+        err: Fejl
+        'off': Ikke konfigureret
+      maturity:
+        beta: Beta
+        alpha: Alfa
+      drawer_trust_statement: Skrivebeskyttet adgang. Du kan naturligvis aldrig overføre
+        penge, og dine loginoplysninger gemmes i krypteret form.
+      drawer_trust_statement_encryption_unconfigured: Skrivebeskyttet adgang. Man
+        kan naturligvis aldrig overføre penge. Konfigurer eksplicitte krypteringsnøgler,
+        inden udbyderens loginoplysninger gemmes i produktionsmiljøet.
+      provider_setup_encryption_warning:
+        title: Manglende krypteringsnøgler
+        message: Denne selvhostede installation har ikke konfigureret eksplicitte
+          Active Record-krypteringsnøgler. Konfigurer `primary_key`, `deterministic_key`
+          og `key_derivation_salt`, inden du gemmer udbyderoplysningerne i produktionsmiljøet.
+      setup_steps:
+        eyebrow: Opsætning
+        need_help: Brug for hjælp?
+      connect: Opret forbindelse
+      financekit:
+        app_store: App Store
+        coming_soon: Kommer snart!
+        description: Du kan administrere Apple Wallet-forbindelser i Sure-appen til
+          iOS. Wallet-data synkroniseres, mens appen er åben; automatisk synkronisering
+          i baggrunden er endnu ikke tilgængelig.
+        summary: Synkronisering af tegnebogen
+        accounts: Forbundne konti
+        linked_accounts:
+          one: 1 tilknyttet konto
+          other: '%{count} tilknyttede konti'
+        status:
+          active: Synkronisering aktiv
+          repair_required: Der skal foretages en reparation - åbn Sure iOS-appen
+        last_accepted_at: Senest godkendt af Sure
+        last_imported_at: Senest importeret til din familie
+        not_yet: Ikke endnu
+      groups:
+        your_connections: Dine forbindelser
+        available: Tilgængelig
+        empty_available: Alle tilgængelige udbydere er tilsluttet.
+      health_strip:
+        connected: forbundet
+        needs_attention: kræver opmærksomhed
+        accounts_syncing: synkronisering af konti
+        last_synced: Sidst synkroniseret for %{time} siden
+      meta:
+        sync_error: Synkroniseringsfejl
+        no_recent_sync: Synkronisering er forsinket
+        reconsent_required: Der kræves nyt samtykke
+        login_required: Login påkrævet
+        login_expires_soon: Login udløber om %{time} (%{at})
+        reconsent_needed:
+          one: Der skal indhentes nyt samtykke inden for 1 dag
+          other: Der skal indhentes nyt samtykke om %{count} dage
+        last_synced: Synkroniseret for %{time} siden
+      sync_all: Synkroniser alt
+      sync_all_in_progress: Synkroniserer alle tilknyttede udbydere…
+      sync_all_recently: Synkroniseringen er allerede i gang. Prøv igen om et øjeblik.
+      sync_provider: Synkroniser nu
+      sync_provider_in_progress: Synkroniseringen er startet.
+      recently_synced: Der er netop blevet synkroniseret. Prøv igen om et øjeblik.
+      taglines:
+        financekit: Synkroniser (nogle) FinanceKit-konti via Sure-appen til iOS.
+        akahu: Synkroniser newzealandske finansielle institutioner via Akahu.
+        simplefin: Forbind amerikanske bankkonti via den åbne SimpleFIN-protokol.
+        lunchflow: Tilslut over 20.000 banker fra over 40 lande (Storbritannien, EU,
+          USA og flere!)
+        redbark: Synkroniser australske bankkonti via Redbark Open Banking.
+        up: Synkroniser australske Up-bankkonti med et personligt adgangstoken.
+        monobank: Synkroniser ukrainske Monobank-kort og -konti med et personligt
+          API-token.
+        fio: Synkroniser en Fio banka-konto med et skrivebeskyttet API-token.
+        enable_banking: Synkroniser europæiske bankkonti via PSD2 Open Banking.
+        truelayer: Synkroniser britiske bankkonti og kreditkort via TrueLayer Open
+          Banking.
+        coinstats: Få overblik over hele din kryptoportefølje på tværs af tegnebøger
+          og børser.
+        wise: Synkroniser automatisk dine Wise-saldi i flere valutaer og internationale
+          overførsler.
+        mercury: Synkroniser dine Mercury-erhvervskonti automatisk.
+        brex: Synkroniser transaktioner på Brex-kontanter og firmakort med skrivebeskyttet
+          adgang.
+        coinbase: Importer dine kryptovalutabeholdninger fra Coinbase, og følg udviklingen.
+        binance: Synkroniser dine Binance-spot-saldi ved hjælp af en API-nøgle, der
+          kun er til læsning.
+        kraken: Synkroniser Kraken-saldi og gennemførte spot-handler ved hjælp af
+          en skrivebeskyttet API-nøgle.
+        coinspot: Synkroniser CoinSpot-saldi, AUD-værdier, overførsler, indbetalinger,
+          udbetalinger og ordrehistorik ved hjælp af en skrivebeskyttet API-nøgle.
+        onchain_wallet: Spor Bitcoin-, EVM-, Solana-, Cosmos- og Polkadot-tegnebøger,
+          som du selv forvalter, ud fra deres offentlige adresser.
+        snaptrade: Forbind mæglerkonti via SnapTrade-aggregationsnetværket.
+        trading212: Synkroniser din Trading 212-investeringsportefølje ved hjælp af
+          en skrivebeskyttet API-nøgle.
+        sharesight: Synkroniser de porteføljer, du følger i Sharesight, ved hjælp
+          af programmets API.
+        trade_republic: Synkroniser din Trade Republic-investeringskonto via et sikkert,
+          skrivebeskyttet web-login.
+        ibkr: Synkroniser Interactive Brokers-investeringskonti via Flex Query-import.
+        questrade: Synkroniser dine Questrade-investeringskonti direkte via Questrade-API’en.
+        indexa_capital: Følg med i din automatiserede investeringsportefølje hos Indexa
+          Capital.
+        sophtron: Forbind banker og forsyningsselskaber i USA og Canada.
+        plaid: Forbind tusindvis af amerikanske finansielle institutioner via Plaid.
+        plaid_eu: Forbind europæiske finansielle institutioner via Plaid (PSD2 / Open
+          Banking).
+      search_filters:
+        aria_label: Søg i udbydere
+        placeholder: Søg i udbydere
+        chips:
+          all: Alle
+          bank: Banker
+          crypto: Krypto
+          investment: Investeringer
+      empty_filter: Der er ingen udbydere, der matcher dit filter.
+      clear_filter: Ryd filtre
+      encryption_error:
+        title: Manglende krypteringsnøgler
+        message: Banksynkronisering kræver, at Active Record-kryptering er konfigureret.
+          Indstil `primary_key`, `deterministic_key` og `key_derivation_salt` i dine
+          Rails-adgangskoder eller miljøvariabler.
+      provider_form:
+        save_and_connect: Gem og opret forbindelse
+      coinbase_panel:
+        setup_instructions: 'Sådan tilslutter du Coinbase:'
+        step1_html: Gå til <a href="https://portal.cdp.coinbase.com/projects/api-keys"
+          target="_blank" rel="noopener noreferrer" class="text-primary underline">Coinbase
+          API-indstillinger</a>
+        step2: Opret en ny API-nøgle med læseadgang (visning af konti, visning af
+          transaktioner)
+        step3: Kopier din API-nøgle og din API-hemmelighed, og indsæt dem nedenfor
+        api_key_label: API-nøgle
+        api_key_placeholder: Indtast din Coinbase API-nøgle
+        api_secret_label: API-hemmelighed
+        api_secret_placeholder: Indtast din Coinbase API-hemmelighed
+        connect_button: Tilslut Coinbase
+        syncing: Synkroniserer...
+        sync: Synkroniser
+        disconnect: Afbryd forbindelsen
+        disconnect_confirm: Er du sikker på, at du vil afbryde denne Coinbase-forbindelse?
+          Dine synkroniserede konti bliver herefter manuelle konti.
+      binance_panel:
+        setup_instructions: 'For at oprette forbindelse til Binance skal du oprette
+          en API-nøgle med læseadgang:'
+        step1_html: Gå til <a href="https://www.binance.com/en/my/settings/api-management"
+          target="_blank" rel="noopener noreferrer" class="underline">Binance API
+          Management</a>
+        step2: Opret en ny API-nøgle, der udelukkende har tilladelse til læsning
+        step3: Indsæt din API-nøgle og din hemmelige nøgle nedenfor
+        no_withdraw_title: Kun skrivebeskyttet nøgle
+        no_withdraw_body: Du skal ikke aktivere udbetalingsrettigheder, når du opretter
+          din Binance API-nøgle. Sure har kun brug for læseadgang.
+        ip_hint_title: IP-hvidliste er påkrævet
+        ip_hint_body: 'Føj app-serverens udgående IP-adresse til hvidlisten for Binance
+          API-nøgler:'
+        ip_hint_contact_admin: Kontakt din administrator for at få oplyst app-serverens
+          udgående IP-adresse.
+        api_key_label: API-nøgle
+        api_key_placeholder: Indsæt din Binance API-nøgle
+        api_secret_label: Hemmelig nøgle
+        api_secret_placeholder: Indsæt din hemmelige nøgle til Binance
+        connect_button: Tilslut Binance
+        syncing: Synkroniserer...
+        sync: Synkroniser
+        historical_import: Indstillinger for historiske importeringer
+        sync_start_date_label: Importer data fra
+        sync_start_date_help: Vælg, hvor langt tilbage i tiden de historiske handler
+          skal hentes.
+        disconnect: Afbryd forbindelsen
+        disconnect_confirm: Er du sikker på, at du vil afbryde forbindelsen til Binance?
+      kraken_panel:
+        step1_html: Gå til <a href="https://pro.kraken.com/app/settings/api" target="_blank"
+          rel="noopener noreferrer" class="underline">Kraken API-indstillinger</a>
+        step2: Opret en API-nøgle, der udelukkende giver adgang til »Query Funds«
+          og »Query Closed Orders & Trades«.
+        step3: Indsæt API-nøglen og den private nøgle nedenfor.
+        read_only_title: Kun skrivebeskyttet synkronisering af børs
+        read_only_body: Du må ikke tildele tilladelser til handel, annullering, udbetaling,
+          eksport, hovedbog, Earn, staking eller overførsel. Sure importerer kun saldi,
+          beholdninger og gennemførte spot-handler.
+        default_connection_name: Kraken
+        add_connection: Tilføj Kraken-forbindelse
+        update_connection: Opdater forbindelse
+        connection_name_label: Forbindelsesnavn
+        connection_name_placeholder: Hoved-Kraken
+        api_key_label: API-nøgle
+        api_key_placeholder: Indsæt din Kraken-API-nøgle
+        keep_api_key_placeholder: Lad feltet stå tomt for at beholde den eksisterende
+          API-nøgle
+        api_secret_label: Privatnøgle
+        api_secret_placeholder: Indsæt din private nøgle til Kraken
+        keep_api_secret_placeholder: Lad feltet være tomt for at beholde den eksisterende
+          private nøgle
+        setup_accounts: Opret konti
+        syncing: Synkroniserer...
+        sync: Synkroniser
+        disconnect: Afbryd forbindelsen
+        disconnect_confirm: Er du sikker på, at du vil afbryde forbindelsen til %{name}?
+      coinspot_panel:
+        step1_html: Gå til <a href="https://www.coinspot.com.au/my/api" target="_blank"
+          rel="noopener noreferrer" class="underline">CoinSpot API-indstillinger</a>
+        step2: Opret en API-nøgle med skrivebeskyttet adgang til saldi og historik.
+        step3: Indsæt API-nøglen og den hemmelige nøgle nedenfor.
+        read_only_title: Kun skrivebeskyttet synkronisering af børs
+        read_only_body: Du må ikke give tilladelse til afsendelse, udbetaling, handel
+          eller overførsel. Sure importerer kun saldi, AUD-værdier, overførsler, indbetalinger,
+          udbetalinger og historikken over gennemførte ordrer.
+        default_connection_name: CoinSpot
+        add_connection: Tilføj CoinSpot-forbindelse
+        update_connection: Opdater forbindelse
+        connection_name_label: Forbindelsesnavn
+        connection_name_placeholder: Hoved-CoinSpot
+        api_key_label: API-nøgle
+        api_key_placeholder: Indsæt din CoinSpot-API-nøgle
+        keep_api_key_placeholder: Lad feltet stå tomt for at beholde den eksisterende
+          API-nøgle
+        api_secret_label: Hemmelig nøgle
+        api_secret_placeholder: Indsæt din hemmelige nøgle til CoinSpot
+        keep_api_secret_placeholder: Lad feltet stå tomt for at beholde den nuværende
+          hemmelige nøgle
+        setup_accounts: Opret konti
+        syncing: Synkroniserer...
+        sync: Synkroniser
+        disconnect: Afbryd forbindelsen
+        disconnect_confirm: Er du sikker på, at du vil afbryde forbindelsen til %{name}?
+      onchain_wallet_panel:
+        add_wallet: Tilføj tegnebog
+        advanced: Avanceret
+        disconnect_all: Afbryd forbindelsen til alle tegnebøger
+        disconnect_all_confirm: Dette fjerner alle sporede adresser og de tilhørende
+          konti. Vil du fortsætte?
+        etherscan_api_key_label: Etherscan API-nøgle (valgfri)
+        etherscan_api_key_placeholder: Indsæt en Etherscan-API-nøgle
+        etherscan_hint: Ethereum-transaktioner fungerer uden en nøgle. Hvis man tilføjer
+          en Etherscan-nøgle, øges blot hastighedsbegrænsningen for Ethereum.
+        keep_etherscan_api_key: Lad feltet være tomt for at beholde den nuværende
+          nøgle
+        manage_wallets: Administrer tegnebøger
+        keyless_body: Sure læser udelukkende data fra den offentlige blokkæde. Der
+          er ingen nøgler, seed-sætninger eller signaturer involveret, og der kan
+          ikke bruges noget.
+        keyless_title: Skrivebeskyttet, ingen nøgler kræves
+        save: Gem
+        sync_start_date_hint: Overførsler, der er foretaget før denne dato, ignoreres.
+          Lad feltet stå tomt for at importere alt, hvad Explorer rapporterer.
+        sync_start_date_label: Se bort fra overførsler før
+      enable_banking_panel:
+        callback_url_instruction: Brug %{callback_url} som callback-URL.
+        connection_error: Forbindelsesfejl
+        step_1_html: Gå til %{link} og hent dine udvikleroplysninger.
+        step_2: Vælg dit land, og indsæt applikations-ID’et og den private nøgle nedenfor.
+        step_3: Gem, og brug derefter »Tilføj forbindelse« for at tilknytte din bank.
+        config_locked_title: Konfigurationen er låst
+        config_locked_message: Afbryd forbindelsen til alle tilknyttede banker, inden
+          du ændrer disse adgangsoplysninger.
+        application_id_label: Applikations-ID
+        application_id_placeholder_new: Indtast applikations-ID
+        application_id_placeholder_update: Indtast et nyt ID for at opdatere
+        client_certificate_label: Privatnøgle (.pem)
+        keep_client_certificate_hint: Lad feltet være tomt for at beholde den nuværende
+          private nøgle
+        save_and_connect: Gem og opret forbindelse
+        update_connection: Opdater forbindelse
+        connected_bank: Tilknyttet bank
+        session_expires: 'Sessionen udløber: %{date}'
+        unknown: Ukendt
+        connection: Forbindelse
+        session_expired_reconnect: Sessionen er udløbet – opret forbindelse igen
+        configured: Konfigureret
+        ready_to_link: Klar til at sammenkæde konti
+        sync: Synkroniser
+        reconnect: Opret forbindelse igen
+        connect_bank: Tilslut bank
+        remove: Fjern
+        remove_confirm: Er du sikker på, at du vil fjerne denne forbindelse?
+        add_connection: Tilføj forbindelse
+        syncing: Synkroniserer
+        select_country: Vælg land...
+        country_label: Land
+      lunchflow_panel:
+        step_1_html: Gå til %{link} og opret en API-nøgle.
+        step_2: Indsæt din nøgle nedenfor og opret forbindelse.
+        step_3: Gå derefter til »Konti« for at tilknytte dine synkroniserede konti.
+        api_key_label: API-nøgle
+        api_key_placeholder_new: Indsæt API-nøglen her
+        api_key_placeholder_update: Indtast en ny API-nøgle for at opdatere
+        sync_start_date_label: Importer transaktioner fra
+        sync_start_date_help: Lad feltet være tomt for at importere alt, hvad der
+          findes i Lunch Flow. Hvis du rykker datoen frem, importeres den manglende
+          periode ved den næste synkronisering. Hvis du rykker den tilbage, påvirker
+          det ikke de transaktioner, der allerede er importeret.
+        save_and_connect: Gem og opret forbindelse
+        update_connection: Opdater forbindelse
+      akahu_panel:
+        step_1_html: Gå til %{link} og opret en personlig app.
+        step_2: Kopier dit app-token og dit brugertoken.
+        step_3: Indsæt nedenstående tokens, gem, og forbind derefter dine synkroniserede
+          konti.
+      up_panel:
+        step_1_html: Gå til %{link} og opret et personligt adgangstoken.
+        step_2: Kopier dit personlige adgangstoken.
+        step_3: Indsæt tokenet nedenfor, gem, og forbind derefter dine synkroniserede
+          konti.
+      monobank_panel:
+        step_1_html: Gå til %{link}, log ind med Monobank-appen og generer et personligt
+          token.
+        step_2: Kopier tokenet - det vises kun én gang.
+        step_3: Indsæt tokenet nedenfor, gem, og knyt derefter de kort og sparebøsser,
+          du vil holde styr på.
+      fio_panel:
+        step_1_html: Log ind på %{link}-netbanken, og åbn Indstillinger → API.
+        step_2: Opret et token med skrivebeskyttet adgang ("Sledování účtu"). Det
+          kræver stærk godkendelse og er gyldigt i op til 180 dage.
+        step_3: Indsæt tokenet nedenfor, og gem. Ét token gælder for én konto, så
+          du skal oprette en forbindelse for hver Fio-konto.
+      simplefin_panel:
+        step_1_html: Gå til %{link} for at få en engangskode til opsætning.
+        step_2: Indsæt tokenet nedenfor og opret forbindelse.
+        step_3: Gå derefter til »Konti« for at tilknytte dine synkroniserede konti.
+        setup_token_label: Opsætningstoken
+        setup_token_placeholder: Indsæt SimpleFIN-opsætningstoken
+        save_and_connect: Gem og opret forbindelse
+      plaid_panel:
+        step_1_html: Åbn %{link}, og kopier dit klient-ID og din hemmelige nøgle.
+        step_2: Vælg et miljø. Brug sandkassen til test og produktionsmiljøet til
+          rigtige konti.
+        step_3: Indsæt dine loginoplysninger nedenfor og opret forbindelse.
+      plaid_eu_panel:
+        step_1_html: Åbn %{link}, og kopier dit EU-klient-ID og din hemmelige nøgle.
+      not_found: Udbyder ikke fundet.
+      sync_provider_no_items: Der er ingen forbindelser tilgængelige til synkronisering.
+      ibkr_panel:
+        add_connection: Tilføj en forbindelse til Interactive Brokers
+        connection_name_label: Forbindelsesnavn
+        connection_name_placeholder: f.eks. IBKR Irland, IBKR USA
+        disconnect: Afbryd forbindelsen
+        disconnect_confirm_named: Afbryd %{name}?
+        setup_accounts: Opret konti
+        steps:
+          step_1: Gå til »Performance & Reports« > »Flex Queries« i din IBKR-kundeportal.
+          step_2: Klik på »+«-ikonet i afsnittet »Activity Flex Query« for at oprette
+            en ny forespørgsel.
+          step_3: Giv din forespørgsel et navn (f.eks. »Sure Sync«), gennemgå derefter
+            detaljerne for Flex Query nedenfor, og aktiver de anførte sektioner, felter
+            og konfigurationsindstillinger.
+          step_4: Gem forespørgslen, noter dit »forespørgsels-ID«, og brug derefter
+            tandhjulsikonet i afsnittet »Flex Web Service Configuration« til at generere
+            et adgangstoken.
+          step_5: Indsæt dit forespørgsels-ID og dit token nedenfor, gem konfigurationen,
+            og gå derefter til »Konti« for at tilknytte de fundne IBKR-konti.
+        flex_query_details:
+          eyebrow: Flex-forespørgsel
+          title: Afsnit, felter og konfiguration
+          summary: Klik her for at se de nøjagtige sektioner, felter og indstillinger,
+            som din IBKR Activity Flex Query skal indeholde.
+          sections_heading: Aktivér disse afsnit og felter
+          configuration_heading: Indstil disse søgeindstillinger
+        sections:
+          account_information: 'Kontooplysninger: Konto-ID, valuta'
+          cash_report: 'Kasseopgørelse:'
+          cash_report_options: 'Valgmuligheder: Ingen'
+          cash_report_fields: 'Felter: Valuta, Kontantbeholdning ved regnskabsårets
+            afslutning'
+          cash_transactions: 'Kontanttransaktioner:'
+          cash_transactions_options: 'Valgmuligheder: Indskud og udbetalinger, udbytter,
+            betaling i stedet for udbytte, kildeskat, betalte mæglerrenter, modtagne
+            mæglerrenter, betalte obligationsrenter, modtagne obligationsrenter, øvrige
+            gebyrer, provisionsjusteringer, detaljer'
+          cash_transactions_fields: 'Felter: Beløb, Conid, Valuta, Valutakurs til
+            basisvaluta, Rapportdato, Transaktions-ID, Type'
+          change_in_position_value_summary: 'Oversigt over ændringer i positionsværdi:
+            Valuta, værdi ved periodens afslutning'
+          net_asset_value: 'Indre værdi (NAV) i basisvaluta:'
+          net_asset_value_options: 'Valgmuligheder: Ingen'
+          net_asset_value_fields: 'Felter: Valuta, Rapportdato, Total'
+          open_positions: 'Åbne positioner:'
+          open_positions_options: 'Indstillinger: Oversigt'
+          open_positions_fields: 'Felter: Aktivklasse, Conid, Anskaffelsespris, Valuta,
+            Valutakurs i forhold til basisvaluta, Markedspris, Mængde, Rapportdato,
+            Værdipapir-ID, Værdipapir-ID-type, Side, Symbol'
+          trades: 'Handler:'
+          trades_options: 'Valgmuligheder: Udførelse'
+          trades_fields: 'Felter: Aktivklasse, Køb/Salg, Conid, Valuta, Valutakurs
+            i forhold til basisvaluta, IB-provision, Valuta for IB-provision, Mængde,
+            Symbol, Handelsdato, Handels-ID, Handelspris, Transaktions-ID'
+        configuration:
+          models: 'Modeller: Valgfrit'
+          format: 'Format: XML'
+          period: 'Periode: De seneste 365 kalenderdage'
+          date_format: 'Datoformat: yyyy-MM-dd'
+          time_format: 'Tidsformat: HH:mm:ss'
+          date_time_separator: 'Dato-/tidsadskiller: ; (semikolon)'
+          profit_and_loss: 'Resultatopgørelse: Standardindstilling'
+          all_other_options: 'Alle øvrige konfigurationsindstillinger: »Nej«'
+        report_window_note: IBKR Flex-rapporter er begrænset til det forespørgselsvindue,
+          du har konfigureret i IBKR. Sure importerer den fulde aktuelle beholdning
+          samt aktiviteterne fra de seneste 365 dage fra denne rapport.
+        sync: Synkroniser
+        query_id_label: Forespørgsels-ID
+        query_id_placeholder_new: Indtast dit IBKR Flex-forespørgsels-ID
+        query_id_placeholder_existing: Lad feltet være tomt for at beholde det nuværende
+          forespørgsels-ID
+        token_label: Token
+        token_placeholder_new: Indtast dit IBKR Flex Web Service-token
+        token_placeholder_existing: Lad feltet stå tomt for at beholde det nuværende
+          token
+        update_configuration: Opdater konfiguration
+        not_configured: Ikke konfigureret.
+      trade_republic_panel:
+        encryption_warning:
+          title: Kryptering er ikke konfigureret
+          message: Trade Republic-loginoplysninger og sessionsdata kan ikke gemmes
+            sikkert, før Active Record Encryption er konfigureret.
+        steps:
+          step_1: Indtast det telefonnummer og den PIN-kode eller adgangskode, du
+            bruger til Trade Republic-appen, og gem derefter.
+          step_2: Indtast koden fra din autentificeringsapp, når du bliver bedt om
+            det.
+          step_3: Godkend login i din Trade Republic-app, når du bliver bedt om det.
+        phone_number_label: Telefonnummer
+        phone_number_placeholder_new: +49 170 1234567
+        phone_number_placeholder_existing: Lad feltet være tomt for at beholde det
+          nuværende telefonnummer
+        pin_label: PIN-kode eller adgangskode
+        pin_placeholder_new: Din Trade Republic-PIN-kode eller adgangskode
+        pin_placeholder_existing: Lad feltet stå tomt for at beholde den nuværende
+          PIN-kode eller adgangskode
+        currency_label: Kontovaluta
+        connect: Log ind
+        confirm_login: Kontroller login
+        complete_login: Fortsæt
+        authenticator_code_label: Autentificeringskode (hvis du bliver bedt om det)
+        authenticator_code_placeholder: 6-cifret kode
+        push_login_notice: Godkend loginet i din Trade Republic-app nu. Sure foretager
+          automatisk en kontrol i baggrunden. Du kan også selv tjekke status.
+        check_login_status: Tjek status nu
+        authenticator_code_notice: Indtast koden fra din autentificeringsapp.
+        approval_pending: Login er påbegyndt. Godkend det i Trade Republic-appen;
+          Sure foretager automatisk en kontrol.
+        awaiting_confirmation: Godkendelsen i Trade Republic-appen er endnu ikke afsluttet.
+        awaiting_authenticator_code: Der kræves en godkendelseskode.
+        login_expired: Godkendelsesanmodningen er udløbet.
+        restart_login: Prøv at logge ind igen
+        connection_success:
+          title: Trade Republic er oprettet
+          message: Din Trade Republic-forbindelse er klar.
+          description: Sure synkroniserer nu dine Trade Republic-data i baggrunden.
+          close: Færdig
+        qr_login: Log ind med QR-kode
+        qr_cancel: Annuller QR-login
+        qr_back_to_credentials: Tilbage til telefonnummer og PIN-kode eller adgangskode
+        qr_loading: QR-kode genereres …
+        qr_instruction: Scan QR-koden med kameraet på din telefon, og godkend derefter
+          login i Trade Republic-appen.
+        qr_success: Login godkendt. Systemet opdaterer nu udbydersiden.
+        qr_error: QR-login kunne ikke startes. Prøv igen.
+        requires_update: Log ind igen for at genoptage synkroniseringen.
+        session_expires_in: Login udløber om %{time} (%{at}).
+        add_account: Tilføj endnu en forbindelse
+        save_configuration: Gem og start login
+        update_configuration: Opdater konfiguration
+        sync: Synkroniser
+        syncing: Synkroniserer...
+        disconnect: Afmeld Trade Republic
+        disconnect_confirm: Vil du afmelde Trade Republic? Dine synkroniserede konti
+          bliver herefter manuelle konti.
+        disconnect_confirm_with_identifier: Vil du afbryde forbindelsen til Trade
+          Republic, der slutter på %{last4}? Dine synkroniserede konti bliver herefter
+          manuelle konti.
+        identifier_phone: Telefon
+        identifier_account: Konto
+        status_configured_prefix: Forbundet. Besøg
+        accounts_tab: Konti
+        setup_accounts: Opret konti
+        accounts_discovered:
+          one: Der er fundet 1 Trade Republic-konto.
+          other: Der er fundet %{count} Trade Republic-konti.
+        status_configured_suffix: faneblad til administration af fundne konti.
+        not_configured: Ikke konfigureret.
+      sharesight_panel:
+        steps:
+          step_1: Bed Sharesight-supporten om at aktivere API-adgang. Denne funktion
+            er tilgængelig på betalingsabonnementer.
+          step_2: Gå til API-siden i indstillingerne på din Sharesight-konto, og kopier
+            klient-ID’et og den hemmelige nøgle.
+          step_3: Indsæt begge nedenstående og gem. Derefter finder Sure dine porteføljer,
+            så du kan tilknytte dem.
+        client_id_label: Klient-ID
+        client_id_placeholder_new: Indsæt dit Sharesight-klient-ID
+        client_id_placeholder_existing: Lad feltet stå tomt for at beholde det nuværende
+          klient-ID
+        client_secret_label: Klienthemmelighed
+        client_secret_placeholder_new: Indsæt din Sharesight-klienthemmelighed
+        client_secret_placeholder_existing: Lad feltet stå tomt for at beholde den
+          nuværende klienthemmelighed
+        save_configuration: Gem konfiguration
+        update_configuration: Opdater konfiguration
+        status_configured_prefix: Konfigureret. Besøg
+        accounts_tab: Konti
+        status_configured_suffix: fanen for at tilknytte dine porteføljer.
+      trading212_panel:
+        steps:
+          step_1: Gå til Trading 212 → Indstillinger → API (web eller mobilapp).
+          step_2: Opret en ny API-nøgle - Trading 212 viser dig et API-ID og en hemmelig
+            nøgle.
+          step_3: Indsæt begge nedenstående, vælg dit miljø og din kontovaluta, og
+            gem derefter.
+        api_key_label: API-ID
+        api_key_placeholder_new: Indsæt dit Trading 212 API-ID
+        api_key_placeholder_existing: Lad feltet stå tomt for at beholde det nuværende
+          API-ID
+        api_secret_label: Hemmelig nøgle
+        api_secret_placeholder_new: Indsæt din hemmelige nøgle til Trading 212
+        api_secret_placeholder_existing: Lad feltet stå tomt for at beholde den nuværende
+          hemmelige nøgle
+        environment_label: Miljø
+        environment_live: Live-konto
+        environment_demo: Demokonto
+        currency_label: Kontovaluta
+        save_configuration: Gem konfiguration
+        update_configuration: Opdater konfiguration
+        sync: Synkroniser
+        syncing: Synkroniserer...
+        disconnect: Afmeld Trading 212-kontoen
+        disconnect_confirm: Vil du afbryde forbindelsen til Trading 212?
+        default_account_name: Trading 212-konto
+        add_account: Tilføj en ny konto
+        status_configured_prefix: Konfigureret. Besøg
+        accounts_tab: Konti
+        status_configured_suffix: faneblad til administration af fundne konti.
+        not_configured: Ikke konfigureret.

@@ -1,0 +1,24 @@
+da:
+  entries:
+    create:
+      success: Optegnelse oprettet
+    destroy:
+      success: Indlæg slettet
+    empty:
+      description: Prøv at tilføje en post, redigere filtre eller indsnævre din søgning
+      title: Der blev ikke fundet nogen poster
+    loading:
+      loading: Indlæsning af poster...
+    update:
+      success: Indlægget er opdateret
+    unlock:
+      success: Indtastningen er låst op. Den opdateres muligvis ved næste synkronisering.
+    protection:
+      tooltip: Beskyttet mod synkronisering
+      title: Beskyttet mod synkronisering
+      description: Dine ændringer til denne post vil ikke blive overskrevet ved synkronisering
+        med udbyderen.
+      locked_fields_label: 'Låste felter:'
+      unlock_button: Tillad synkronisering for at opdatere
+      unlock_confirm: Skal synkroniseringen opdatere denne post? Dine ændringer kan
+        blive overskrevet ved den næste synkronisering.

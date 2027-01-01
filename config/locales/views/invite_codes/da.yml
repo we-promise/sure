@@ -1,0 +1,10 @@
+da:
+  invite_codes:
+    create:
+      success: Kode genereret
+    destroy:
+      success: Kode slettet
+    index:
+      invite_code_description: Generer en ny kode for at få den vist her. Genererede
+        koder, der allerede er blevet brugt, vises ikke længere.
+      no_invite_codes: Der er ingen koder at vise

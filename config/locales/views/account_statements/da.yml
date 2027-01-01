@@ -1,0 +1,121 @@
+da:
+  account_statements:
+    account_tab:
+      coverage_title: Dækningsomfang
+      coverage_description: Tidligere måneder, underbygget af uploadede kontoudtog
+        og saldoafstemninger.
+      coverage_range: '%{start} - %{end}'
+      empty: Der er endnu ingen kontoudtog knyttet til denne konto.
+      open_inbox: Indbakke
+      statements_title: Kontoudtog
+      year_label: Dækningsår
+    balance:
+      unknown: Ukendt
+    coverage:
+      status:
+        ambiguous: Tvetydig
+        covered: Omfattet
+        duplicate: Duplikat
+        mismatched: Ikke-matchende
+        missing: Mangler
+        not_expected: Forventes ikke
+    create:
+      duplicates:
+        one: 1 gentaget kontoudtog blev sprunget over.
+        other: '%{count} dublerede kontoudtog blev sprunget over.'
+      invalid_file_type: Upload et kontoudtog i PDF-, CSV- eller XLSX-format, der overholder
+        størrelsesgrænsen.
+      no_files: Vælg mindst én kontoudtogsfil.
+      success:
+        one: 1 kontoudtog er uploadet.
+        other: Der er uploadet %{count} kontoudtog.
+    destroy:
+      failure: Det var ikke muligt at slette kontoudtoget.
+      success: Kontoudtoget er slettet.
+    form:
+      account_upload: Upload kontoudtog
+      files_hint: PDF, CSV eller XLSX. Højst %{max_size} MB pr. fil.
+      files_label: Rapportfiler
+      inbox_upload: Upload
+      period_hint: Sure henter datoen fra PDF-filen, hvis der er angivet en, eller fra en dato i filnavnet (f.eks. 2026-04). Du kan også indstille den på detaljesiden for kontoudtoget.
+    index:
+      account_label: Konto
+      confidence: '%{confidence} match'
+      empty_linked: Der er endnu ingen tilknyttede kontoudtog.
+      empty_unmatched: Indbakken med kontoudtog er tom.
+      leave_unmatched: Lad det stå umatchet
+      linked_title: Tilknyttede kontoudtog
+      no_suggestion: Ingen forslag
+      storage_used: Anvendt lagerplads
+      title: Kontoudtog
+      unmatched_title: Umatchet indbakke
+      upload_description: Upload kontoudtog til indbakken, eller vælg en konto, som
+        du vil tilknytte med det samme.
+      upload_title: Upload af kontoudtog
+    link:
+      no_account: Vælg en konto, før du knytter dette kontoudtog til den.
+      success: Tilknyttede kontoudtog til %{account}.
+    period:
+      unknown: Periode ukendt
+    reconciliation:
+      checks:
+        closing_balance: Slutsaldo
+        opening_balance: Startsaldo
+        period_movement: Periodebevægelse
+        unknown_check: Ukendt kontrol
+      matched: Matchet
+      mismatched: Ikke-matchende
+      unavailable: Ikke markeret
+    reject:
+      success: Matching af kontoudtog afvist.
+    show:
+      account_label: Konto
+      account_last4_hint: De sidste fire cifre i kontonummeret
+      account_name_hint: Tip til kontonavn
+      closing_balance: Slutsaldo
+      currency: Valuta
+      delete: Slet
+      difference: Forskel
+      download: Download
+      institution_name_hint: Tip til institutionen
+      ledger_amount: Sure Ledger
+      linked_to: Knyttet til %{account}.
+      linking_title: Kontoforbindelse
+      link_suggestion: Forslag til link
+      metadata_title: Metadata for kontoudtoget
+      no_suggestion: Der er endnu ikke noget forslag til en konto.
+      opening_balance: Startsaldo
+      period_end_on: Periodens afslutning
+      period_start_on: Periodens start
+      reconciliation_title: Afstemning
+      reconciliation_unavailable: Indtast en periode og en start- eller slutsaldo,
+        og sørg derefter for, at Sure har en saldooversigt for disse datoer.
+      reject: Afvis
+      save: Gem kontoudtog
+      statement_amount: Kontoudtog
+      suggested_account: Den foreslåede konto er %{account} (%{confidence} i tillid).
+      title: Kontoudtog
+      unlink: Fjern link
+      unmatched_account: Umatchet indbakke
+      unknown_value: Ukendt
+    status:
+      linked: Linket
+      rejected: Afvist
+      unmatched: Umatchet
+    table:
+      account: Konto
+      actions: Handlinger
+      download: Download
+      edit: Rediger
+      file: Fil
+      link_suggestion: Forslag til link
+      period: Periode
+      reconciliation: Afstemning
+      reject: Afvis forslag
+      suggestion: Forslag
+      unlink: Fjern link
+      view: Vis
+    unlink:
+      success: Kontoudtoget er flyttet tilbage til mappen »Umatchede«.
+    update:
+      success: Kontoudtoget er blevet opdateret.

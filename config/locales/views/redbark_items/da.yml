@@ -1,0 +1,258 @@
+da:
+  redbark_items:
+    default_name: Redbark-forbindelse
+    default_connection_name: Redbark-forbindelse
+    sync_status:
+      no_accounts: Der blev ikke fundet nogen konti
+      synced:
+        one: '%{count} konto synkroniseret'
+        other: '%{count} konti synkroniseret'
+      synced_with_setup: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+    institution_summary:
+      none: Ingen tilknyttede institutioner
+      count:
+        one: '%{count} institution'
+        other: '%{count} institutioner'
+    errors:
+      accounts_not_recognised: Redbark returnerede ingen af de konti, som denne forbindelse allerede har, så intet blev ændret. Hvis du har udskiftet alle dine banker i Redbark, skal du fjerne denne forbindelse og tilføje den igen.
+      provider_not_configured: Redbark-udbyderen er ikke konfigureret
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    syncer:
+      account_processing_failed:
+        one: '%{count} Redbark-konto kunne ikke behandles.'
+        other: '%{count} Redbark-konti kunne ikke behandles.'
+      account_sync_failed:
+        one: '%{count} synkronisering af Redbark-konto kunne ikke planlægges.'
+        other: '%{count} synkroniseringer af Redbark-konti kunne ikke planlægges.'
+      accounts_failed:
+        one: 'Redbark-import: Det lykkedes ikke at opdatere %{count} konto'
+        other: 'Redbark-import: Det lykkedes ikke at opdatere %{count} konti'
+      accounts_need_setup:
+        one: '%{count} konto skal konfigureres...'
+        other: '%{count} konti skal konfigureres...'
+      balances_failed: 'Konti, hvor saldoen ikke kunne opdateres: %{count}'
+      calculating_balances: Beregner saldi...
+      checking_account_configuration: Konfigurationen af kontoen kontrolleres...
+      credentials_invalid: Ugyldig Redbark API-nøgle. Opdater den under udbyderindstillingerne.
+      failed: Synkroniseringen mislykkedes. Prøv igen, eller kontakt supporten.
+      import_failed: Importen fra Redbark mislykkedes.
+      import_failed_with_error: 'Redbark-import: %{error}'
+      importing_accounts: Importerer konti fra Redbark...
+      processing_transactions: Behandler transaktioner...
+      transactions_failed:
+        one: 'Redbark-import: Hentning af transaktioner mislykkedes for %{count} konto'
+        other: 'Redbark-import: Hentning af transaktioner mislykkedes for %{count}
+          konti'
+    sync:
+      success: Synkroniseringen er startet
+    panel:
+      step_1: Opret en API-nøgle på app.redbark.com under »Indstillinger«
+      step_2: Indtast din API-nøgle nedenfor, og klik på knappen »Gem«
+      step_3: Når forbindelsen er oprettet, skal du gå til fanen »Konti« for at oprette
+        nye konti
+      optional: (Valgfrit)
+      optional_with_default: (valgfrit, standardværdien er %{default_value})
+      save_and_connect: Gem konfiguration
+      update_connection: Opdater konfiguration
+      fields:
+        api_key:
+          label: API-nøgle
+          placeholder_new: rbk_live_...
+          placeholder_update: Indtast en ny API-nøgle for at opdatere
+    create:
+      success: Redbark-forbindelsen er oprettet
+    update:
+      success: Redbark-forbindelsen er opdateret
+    destroy:
+      success: Redbark-forbindelsen er fjernet
+    index:
+      title: Redbark-forbindelser
+    loading:
+      loading_message: Indlæser Redbark-konti...
+      loading_title: Indlæser
+    redbark_item:
+      accounts_need_setup: Konti skal konfigureres
+      delete: Slet forbindelse
+      deletion_in_progress: Sletning i gang...
+      error: Fejl
+      no_accounts_description: Denne forbindelse har endnu ingen tilknyttede konti.
+      no_accounts_title: Ingen konti
+      requires_update: Forbindelsen skal opdateres
+      setup_action: Konfigurer nye konti
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet. Vælg kontotyper
+        til dine nyligt importerede Redbark-konti.'
+      setup_needed: Nye konti er klar til konfiguration
+      status: Synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Sidst synkroniseret for %{timestamp} siden – %{summary}
+      syncing: Synkroniserer...
+      total: I alt
+      unlinked: Ikke tilknyttet
+      update_credentials: Opdater adgangsoplysninger
+    select_accounts:
+      accounts_selected: valgte konti
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_redbark: Kan ikke importere – du skal konfigurere kontonavnet
+        i Redbark
+      description: Vælg de konti, du vil knytte til din %{product_name}-konto.
+      link_accounts: Tilknyt valgte konti
+      no_accounts_found: Der blev ikke fundet nogen konti. Kontroller venligst konfigurationen
+        af din API-nøgle.
+      no_api_token: Redbark API-nøglen er ikke konfigureret. Konfigurer den venligst
+        under Indstillinger.
+      no_credentials_configured: Du bedes først konfigurere dine Redbark-loginoplysninger
+        under »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      select_connection: Vælg en Redbark-forbindelse under »Udbyderindstillinger«.
+      title: Vælg Redbark-konti
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    link_accounts:
+      all_already_linked:
+        one: Den valgte konto (%{names}) er allerede tilknyttet
+        other: 'Alle %{count} valgte konti er allerede tilknyttet: %{names}'
+      api_error: 'API-fejl: %{message}'
+      invalid_account_names:
+        one: Det er ikke muligt at knytte en konto med et tomt navn
+        other: '%{count} konti med tomme navne kan ikke knyttes sammen'
+      invalid_account_type: Redbark-kontotype understøttes ikke
+      link_failed: Det lykkedes ikke at sammenkæde konti
+      no_accounts_selected: Vælg venligst mindst én konto
+      no_api_token: Redbark API-nøglen er ikke konfigureret. Konfigurer den venligst
+        under Indstillinger.
+      partial_invalid: '%{created_count} konto/konti er nu tilknyttet; %{already_linked_count}
+        var allerede tilknyttet; %{invalid_count} konto/konti havde ugyldige navne'
+      partial_success: '%{created_count} konto/konti er nu tilknyttet. %{already_linked_count}
+        konto/konti var allerede tilknyttet: %{already_linked_names}'
+      select_connection: Vælg en Redbark-forbindelse, inden du sammenkæder konti.
+      success:
+        one: '%{count} konto er nu tilknyttet'
+        other: '%{count} konti er nu tilknyttet'
+    select_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      all_accounts_already_linked: Alle Redbark-konti er allerede tilknyttet
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_redbark: Kan ikke importere – du skal konfigurere kontonavnet
+        i Redbark
+      description: Vælg en Redbark-konto, der skal knyttes til denne konto. Transaktionerne
+        synkroniseres og renses automatisk for dubletter.
+      link_account: Tilknyt konto
+      no_account_specified: Der er ikke angivet nogen konto
+      no_accounts_found: Der blev ikke fundet nogen Redbark-konti. Kontroller venligst
+        konfigurationen af din API-nøgle.
+      no_api_token: Redbark API-nøglen er ikke konfigureret. Konfigurer den venligst
+        under Indstillinger.
+      no_credentials_configured: Du bedes først konfigurere dine Redbark-loginoplysninger
+        under »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      select_connection: Vælg en Redbark-forbindelse under »Udbyderindstillinger«.
+      title: Tilknyt %{account_name} til Redbark
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    link_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      api_error: 'API-fejl: %{message}'
+      invalid_account_name: Det er ikke muligt at knytte en konto med et tomt navn
+      provider_account_already_linked: Denne Redbark-konto er allerede knyttet til
+        en anden konto
+      provider_account_not_found: Redbark-kontoen blev ikke fundet
+      missing_parameters: Der mangler obligatoriske parametre
+      no_account_specified: Der er ikke angivet nogen konto
+      no_api_token: Redbark API-nøgle blev ikke fundet. Konfigurer den venligst under
+        »Udbyderindstillinger«.
+      select_connection: Vælg en Redbark-forbindelse, inden du sammenkæder konti.
+      success: '%{account_name} er nu knyttet til Redbark'
+    setup_accounts:
+      account_type_label: 'Kontotype:'
+      accounts_count:
+        one: Der er %{count} konto til rådighed
+        other: Der er %{count} tilgængelige konti
+      all_accounts_linked: Alle dine Redbark-konti er allerede oprettet.
+      api_error: 'API-fejl: %{message}'
+      creating: Opretter konti...
+      fetch_failed: Det lykkedes ikke at hente konti
+      import_selected: Importer valgte konti
+      instructions: Vælg de konti, du vil importere fra Redbark. Du kan vælge flere
+        konti.
+      no_accounts: Der blev ikke fundet nogen ikke-tilknyttede konti via denne Redbark-forbindelse.
+      no_accounts_to_setup: Der er ingen konti, der skal konfigureres
+      no_api_token: Redbark API-nøglen er ikke konfigureret. Kontroller venligst dine
+        forbindelsesindstillinger.
+      select_all: Vælg alt
+      account_types:
+        skip: Spring denne konto over
+        depository: Lønkonto eller opsparingskonto
+        credit_card: Kreditkort
+        loan: Lån eller realkreditlån
+        other_asset: Andre aktiver
+      subtype_labels:
+        depository: 'Kontotype:'
+        credit_card: ''
+        loan: 'Lånetype:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Kreditkort oprettes automatisk som kreditkortkonti.
+        other_asset: Der kræves ingen yderligere indstillinger for »Andre aktiver«.
+      subtypes:
+        depository:
+          checking: Lønkonto
+          savings: Opsparing
+          hsa: Sundhedsopsparing (HSA)
+          cd: Indskudsbevis
+          money_market: Pengemarkedskonto
+        loan:
+          mortgage: Realkreditlån
+          student: Studielån
+          auto: Billån
+          other: Andet lån
+      balance: Saldo
+      cancel: Annuller
+      choose_account_type: 'Vælg den rigtige kontotype for hver Redbark-konto:'
+      create_accounts: Opret konti
+      creating_accounts: Opretter konti...
+      historical_data_range: 'Historisk dataperiode:'
+      subtitle: Vælg de rigtige kontotyper til dine importerede konti
+      sync_start_date_help: Vælg, hvor langt tilbage du vil synkronisere transaktionshistorikken.
+      sync_start_date_label: 'Start synkroniseringen af transaktioner fra:'
+      title: Opret dine Redbark-konti
+    subtype_select:
+      placeholder:
+        subtype: Vælg undertype
+        type: Vælg type
+    api_error:
+      title: Fejl i Redbark-forbindelsen
+      heading: Det er ikke muligt at oprette forbindelse til Redbark
+      common_issues: 'Almindelige problemer:'
+      invalid_token_label: 'Ugyldig API-nøgle:'
+      invalid_token: Tjek din API-nøgle under »Udbyderindstillinger«.
+      expired_credentials_label: 'Inddraget nøgle:'
+      expired_credentials: Opret en ny API-nøgle på app.redbark.com.
+      permissions_label: 'Bankforbindelse:'
+      permissions: Tilslut banken i Redbark igen, hvis den skal godkendes på ny.
+      network_label: 'Netværksproblem:'
+      network: Tjek din internetforbindelse.
+      service_label: 'Tjenesten er nede:'
+      service: Redbark API’en kan være midlertidigt utilgængelig.
+      settings_link: Gå til udbyderindstillinger
+    setup_required:
+      title: Tilslut Redbark først
+      setup_steps: 'Trin til opsætning:'
+      setup_step_1_html: Gå til <strong>Indstillinger → Udbydere</strong>
+      setup_step_2_html: Find afsnittet om <strong>Redbark</strong>
+      setup_step_3: Indtast din Redbark API-nøgle
+      setup_step_4: Gå tilbage hertil for at sammenkæde dine konti
+      not_configured_title: Redbark er endnu ikke tilsluttet
+      not_configured_description: Indtast din Redbark API-nøgle under »Udbyderindstillinger«,
+        og vend derefter tilbage hertil for at sammenkæde konti.
+      go_to_provider_settings: Gå til udbyderindstillinger
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Der blev ikke oprettet nogen konti.
+      creation_failed: 'Det lykkedes ikke at oprette konti: %{error}'
+      creation_failed_count: Det lykkedes ikke at oprette %{count} konto/konti.
+      partial_skipped: '%{created_count} konto/konti oprettet; %{skipped_count} konto/konti
+        sprunget over.'
+      partial_success: '%{created_count} konto/konti oprettet, men %{failed_count}
+        konto/konti kunne ikke oprettes.'
+      no_accounts: Der er ingen konti, der skal oprettes.
+      success: '%{count} konto/konti er oprettet.'
+      unexpected_error: Der opstod en uventet fejl

@@ -1,0 +1,111 @@
+da:
+  plaid_items:
+    auto_link_opener:
+      create_failed: Vi kunne ikke bekræfte, at denne forbindelse blev tilføjet. Genindlæs
+        siden for at kontrollere det, før du prøver igen.
+    create:
+      already_connected: Du har allerede en forbindelse til denne institution, så
+        denne blev ikke tilføjet.
+      exchange_failed: Det var ikke muligt at oprette denne forbindelse. Prøv igen,
+        og hvis problemet fortsætter, skal du tjekke serverlogfilerne.
+      success: Kontoen er nu tilknyttet. Vent venligst, mens kontiene synkroniseres.
+      token_expired: Denne forbindelse udløb, før den blev tilføjet. Opret forbindelse
+        til institutionen igen.
+    destroy:
+      success: Konti er planlagt til sletning.
+    duplicate_warning:
+      close: Luk
+      confirm: Bekræft denne forbindelse
+      connected_by: Forbundet via %{name}
+      eu_no_add_accounts: Plaid understøtter ikke tilføjelse af konti til en eksisterende
+        EU-forbindelse. Hvis du vil ændre, hvilke konti der er tilknyttet, skal du
+        fjerne denne konto og tilføje den igen.
+      linked_on: Tilknyttet %{date}
+      manage_connection: Gå til konti
+      mask: '****%{mask}'
+      no_accounts: Der er endnu ikke synkroniseret nogen konti via denne forbindelse.
+      overlap:
+        all_connected:
+          one: Den konto, du forsøgte at tilføje, er allerede tilknyttet, så hvis
+            du tilføjer den igen, vil det blot skabe en dublet.
+          other: De %{count} konti, du forsøgte at tilføje, er alle allerede tilknyttet,
+            så hvis du tilføjer dem igen, vil det blot skabe dubletter.
+        different_login: Hvis du vil tilknytte et andet %{institution}-login, skal
+          du vælge »Ny konto« igen og logge ind med det pågældende login via Plaid.
+        more_accounts: Hvis du vil tilføje flere konti til denne forbindelse, skal
+          du lukke dette vindue og vælge »Tilføj konti« på forbindelsen %{institution}.
+        others_connected:
+          one: Sure har allerede denne konto via %{name}s forbindelse, så hvis du
+            tilføjer din, vil det blot skabe en dublet.
+          other: Sure har allerede disse konti via %{name}s forbindelse, så hvis du
+            tilføjer dine, vil det blot skabe dubletter.
+        others_connected_several:
+          one: Sure har allerede denne konto via andre medlemmers forbindelser, så
+            hvis du tilføjer din, vil det blot skabe en dublet.
+          other: Sure har allerede disse konti via andre medlemmers forbindelser,
+            så hvis du tilføjer din, vil det blot skabe dubletter.
+        none_connected: Ingen af de konti, du har forsøgt at tilføje, er tilknyttet
+          endnu, så der er sandsynligvis tale om et andet login. Hvis du tilføjer
+          den, tæller det blot som endnu en Plaid-forbindelse.
+        some_connected:
+          connected:
+            one: Den anden er allerede tilknyttet, så hvis du tilføjer denne forbindelse,
+              vil den blive duplikeret og tælle som endnu en Plaid-forbindelse.
+            other: De øvrige %{count} er allerede tilknyttet, så hvis du tilføjer
+              denne forbindelse, vil den være en dublet og tælle som endnu en Plaid-forbindelse.
+          unconnected:
+            one: 'En af de konti, du har forsøgt at tilføje, er endnu ikke tilknyttet:'
+            other: '%{count} konti, som du har forsøgt at tilføje, er endnu ikke tilknyttet:'
+        unknown:
+          one: Disse konti kan ikke sammenlignes med din eksisterende forbindelse.
+            Hvis det er de samme konti, vil tilføjelsen af denne forbindelse medføre,
+            at de duplikeres og tæller som endnu en Plaid-forbindelse.
+          other: Disse konti kan ikke sammenlignes med dine eksisterende forbindelser.
+            Hvis det er de samme konti, vil tilføjelsen af denne forbindelse medføre,
+            at de duplikeres og tæller som endnu en Plaid-forbindelse.
+      title:
+        one: Du har allerede en forbindelse til denne institution
+        other: Du har allerede %{count} forbindelser til denne institution
+      title_all_connected: Du har allerede oprettet denne forbindelse
+      title_others_connected:
+        one: Denne konto er allerede tilknyttet
+        other: Disse konti er allerede tilknyttet
+      update_existing: Opdater eksisterende forbindelse
+    errors:
+      link_token_generic: Vi kunne ikke åbne Plaid lige nu. Prøv venligst igen, og
+        hvis problemet fortsætter, kan du tjekke serverlogfilerne for yderligere oplysninger.
+      link_token_with_message: 'Plaid kunne ikke oprette forbindelsen: %{message}'
+    plaid_item:
+      add_accounts: Tilføj konti
+      add_new: Opret ny forbindelse
+      confirm_accept: Slet institution
+      confirm_body: Dette vil slette alle konti i denne gruppe samt alle tilknyttede
+        data permanent.
+      confirm_title: Slet institution?
+      connection_lost: Forbindelsen er afbrudt
+      connection_lost_description: Denne forbindelse er ikke længere gyldig. Du skal
+        slette denne forbindelse og tilføje den igen for at fortsætte med at synkronisere
+        data.
+      delete: Slet
+      deletion_in_progress: (sletning i gang...)
+      error: Der opstod en fejl under synkroniseringen af data
+      no_accounts_description: Det var ikke muligt at indlæse nogen konti fra dette
+        pengeinstitut.
+      no_accounts_title: Der blev ikke fundet nogen konti
+      provider_name: Plaid
+      requires_update: Opret forbindelse igen
+      status: Sidst synkroniseret for %{timestamp} siden
+      status_never: Kræver datasynkronisering
+      syncing: Synkroniserer...
+      update: Opdater
+    select_existing_account:
+      no_available_accounts: Der er ingen Plaid-konti, der kan tilknyttes. Du skal
+        først tilknytte en ny Plaid-konto.
+      title: Tilknyt %{account_name} til Plaid
+      description: Vælg en Plaid-konto, som du vil knytte til din eksisterende konto
+      cancel: Annuller
+      link_account: Tilknyt konto
+    link_existing_account:
+      invalid_account: Der er valgt en ugyldig Plaid-konto
+      already_linked: Denne Plaid-konto er allerede tilknyttet
+      success: Kontoen er nu knyttet til Plaid

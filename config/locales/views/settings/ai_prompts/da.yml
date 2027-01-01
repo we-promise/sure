@@ -1,0 +1,57 @@
+da:
+  settings:
+    ai_prompts:
+      prompt_field:
+        provider_openai: OpenAI
+        reset: Nulstil til standardindstillingerne
+        reset_confirm_title: Vil du nulstille til standardindstillingerne?
+        reset_confirm_body: Dette vil fjerne din brugerdefinerede prompt og gendanne
+          de indbyggede standardinstruktioner.
+        status_custom: Bruger din egen brugerdefinerede prompt
+        status_default: Bruger den indbyggede standardindstilling
+        format_risk: 'Din %{provider}-prompt har fjernet eksemplet {"%{key}": ...}.
+          Hver anmodning beder stadig om denne form, så parsningen fungerer som regel
+          stadig, men en overskrivning, der beder om et andet outputformat, vil få
+          det til at fejle.'
+      show:
+        page_title: AI-prompter
+        disable_ai: Deaktiver AI-assistenten
+        save: Gem prompter
+        save_confirm:
+          title: Skal brugerdefinerede AI-prompter gemmes?
+          body: Brugerdefinerede indstillinger erstatter de indbyggede systeminstruktioner
+            og sikkerhedsforanstaltninger (f.eks. begrænsninger vedrørende finansiel
+            rådgivning) for din familie.
+          dont_show_again: Vis ikke denne advarsel igen
+          cancel: Annuller
+          confirm: Bekræft
+        main_system_prompt:
+          title: Hovedsystemets prompt
+          subtitle: Grundlæggende retningslinjer, der fastlægger, hvordan AI-assistenten
+            skal opføre sig i alle chatsamtaler
+          label: Prompt til chatsystemet
+        transaction_categorizer:
+          title: Transaktionskategorisator
+          subtitle: AI inddeler automatisk dine transaktioner i kategorier ud fra
+            de kategorier, du har defineret
+          label: Prompt til kategorisering
+        merchant_detector:
+          title: Forhandlerdetektor
+          subtitle: AI identificerer og beriger transaktionsdata med oplysninger om
+            forhandlere
+          label: Prompt til identifikation af forhandler
+        dropped:
+          title: En foreløbig tilsidesættelse blev ophævet
+          body: Kategorisering og forhandleridentifikation gemmer nu hver én overskrivning,
+            uanset hvilken udbyder der kører dem. Du havde to forskellige overskrivninger,
+            så den, der gælder for den udbyder, som denne installation bruger, blev
+            bevaret. Den anden vises nedenfor, indtil du gemmer denne side.
+          categorize_transactions: Din anden overskrivning af kategorisering
+          detect_merchants: Din anden overskrivning af forhandlergenkendelse
+        insight_dig_in:
+          title: Indsigt – Dyk ned
+          subtitle: Den første chatbesked, når du dykker ned i en indsigt med AI
+          label: »Gå i gang«-besked
+      update:
+        success: AI-prompter opdateret
+        multiple_errors: Flere indtastninger er for lange (maksimalt %{count} tegn)

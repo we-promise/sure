@@ -1,0 +1,137 @@
+da:
+  admin:
+    users:
+      index:
+        title: Brugeradministration
+        description: Administrer brugerroller, familie-/gruppemedlemskab og sletning
+          af konti for din instans. Superadministratorer har adgang til indstillingerne
+          for SSO-udbyderen og brugeradministration.
+        section_title: Familier / Grupper
+        you: (Du)
+        trial_ends_at: Prøveperioden slutter
+        not_available: ikke relevant
+        no_users: Der blev ikke fundet nogen brugere.
+        unnamed_family: Ukendt familie/gruppe
+        no_subscription: Intet abonnement
+        family_summary: '%{members} medlemmer · %{accounts} konti · %{transactions}
+          transaktioner'
+        filters:
+          role: Rolle
+          role_all: Alle roller
+          trial_status: Prøveperiodestatus
+          trial_all: Alle
+          trial_expiring_soon: Udløber om 7 dage
+          trial_trialing: I prøveperiode
+          submit: Filter
+        table:
+          user: Bruger
+          trial_ends_at: Prøveperioden slutter
+          family_accounts: Familiekonti
+          family_transactions: Transaktioner inden for familien
+          last_login: Sidste login
+          session_count: Antal sessioner
+          never: Aldrig
+          role: Rolle
+          family: Familie / Gruppe
+          keep_current_family: Behold nuværende familie/gruppe
+          create_new_family_option: + Opret ny familie/gruppe
+          new_family_name: Nyt familie-/gruppenavn
+          new_family_name_placeholder: Indtast et navn for at oprette en ny familie/gruppe
+          new_family_moniker: Ny familie-/gruppetype
+          set_password: Indstil ny adgangskode
+          password_placeholder: Lad feltet stå tomt for at beholde den nuværende indstilling
+          actions: Handlinger
+        family_monikers:
+          family: Familie
+          group: Gruppe
+        actions:
+          manage_user: Administrer bruger
+          update: Opdater bruger
+          delete_user: Slet bruger
+          self_edit_warning: Hvis du ændrer din egen rolle, vil det medføre ændringer
+            i dine administratorrettigheder.
+          self_update_confirm: Er du sikker på, at du vil opdatere din egen kontorolle
+            eller familie?
+          last_super_admin_role_locked: Ændringen af rolle er blokeret, fordi du er
+            den sidste superadministrator i systemet.
+        delete_confirm: Er du sikker på, at du vil slette denne bruger? Denne handling
+          kan ikke fortrydes.
+        delete_confirm_last_user: Er du sikker på, at du vil slette denne bruger?
+          Dette er den sidste bruger i familien/gruppen, så hvis du sletter vedkommende,
+          slettes også hele familien/gruppen samt alle tilknyttede data. Denne handling
+          kan ikke fortrydes.
+        remove: Slet bruger
+        role_descriptions_title: Rollebeskrivelser
+        removed_sso_identities:
+          title: Slettede SSO-identiteter
+          description: Disse identiteter kan ikke oprette eller genoprette en konto.
+            Du bør kun godkende en identitet igen, hvis sletningen var utilsigtet.
+          allow_again: Tillad igen
+          confirm: Skal %{email} have lov til at logge ind eller oprette en konto
+            via SSO igen?
+        roles:
+          guest: Gæst
+          member: Medlem
+          admin: Admin
+          super_admin: Superadministrator
+        auth_types:
+          sso: SSO
+          local: Lokalt
+          local_and_sso: Lokalt + SSO
+          sso_provider_tooltip: 'SSO-udbyder: %{providers}'
+        role_descriptions:
+          guest: Første erfaring med bevidst begrænsede rettigheder i introduktionsarbejdsgange.
+          member: Grundlæggende brugeradgang. Kan administrere egne konti, transaktioner
+            og indstillinger.
+          admin: Familieadministrator. Har adgang til avancerede indstillinger såsom
+            API-nøgler, import og AI-prompter.
+          super_admin: Instansadministrator. Kan administrere SSO-udbydere og brugerroller
+            samt påtage sig brugerens identitet i forbindelse med support.
+        invitations:
+          pending_label: Inviteret (afventer svar)
+          expires: Udløber %{date}
+          delete: Slet
+          delete_all: Slet alt
+        unused_families:
+          title: Ubenyttede familier/grupper
+          family_id: 'Familie-ID: %{id}'
+          delete: Slet ubrugt familie
+          delete_confirm: Er du sikker på, at du vil slette denne ubrugte familie/gruppe?
+            Denne handling kan ikke fortrydes.
+          empty: Der blev ikke fundet nogen ubrugte familier/grupper.
+      update:
+        success_role: Brugerrollen er blevet opdateret.
+        success_password: Brugeradgangskoden er blevet opdateret.
+        success_role_and_password: Brugerrolle og adgangskode er blevet opdateret.
+        success_family: Brugerens tilhørsforhold til familie/gruppe er blevet opdateret.
+        failure: Det lykkedes ikke at opdatere brugeroplysningerne (rolle eller tilhørsforhold
+          til familie/gruppe).
+        family_required: Vælg en eksisterende familie/gruppe, eller indtast et navn
+          til en ny.
+        password_and_family_conflict: Adgangskode og familie-/gruppemedlemskab kan
+          ikke opdateres på samme tid.
+        password_disabled: Indstilling af adgangskode er deaktiveret, da brugerne
+          kun kan logge ind via SSO.
+        last_super_admin_error: Det er ikke muligt at nedgradere den sidste superadministrator
+          i systemet.
+      destroy:
+        success: Brugeradgangen er ophævet, og der er planlagt en permanent sletning.
+        failure: Det lykkedes ikke at slette brugeren.
+        cannot_remove_self: Du kan ikke slette din egen konto herfra.
+        cannot_remove_last_super_admin: Du kan ikke fjerne den seneste aktive superadministrator.
+        confirmation_mismatch: E-mail-adressen stemte ikke overens. Brugeren blev
+          ikke slettet.
+      deletion:
+        title: Slet bruger permanent
+        warning: Dette medfører øjeblikkelig tilbagekaldelse af adgangen og indleder
+          en permanent sletning af brugeren og dennes data. Dette kan ikke fortrydes.
+        instruction: Indtast %{email} for at bekræfte.
+        email_label: Brugerens e-mailadresse
+        cancel: Annuller
+        submit: Slet bruger permanent
+    families:
+      destroy:
+        family_has_active_subscription: Familien/gruppen har et aktivt abonnement
+          og kan ikke slettes, før abonnementet opsiges.
+        family_has_users: Familien/gruppen har stadig brugere og kan derfor ikke slettes.
+        success: Familien/gruppen er blevet slettet.

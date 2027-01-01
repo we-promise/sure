@@ -1,0 +1,241 @@
+da:
+  settings:
+    classifiers:
+      account:
+        account_field: Medtag kontoen som ét token
+        account_field_hint: 'Hvilken konto en transaktion er registreret på, tæller
+          som bevis. Det er aldrig det eneste afgørende: En transaktion skal være
+          knyttet til et kendt ord eller en kendt forhandler.'
+      amount:
+        amount_by_direction: 'Angiv retningen: indgående eller udgående beløb'
+        amount_by_direction_hint: Hver kategori registrerer, hvor pengene går hen,
+          og refusioner og køb i samme butik holdes adskilt.
+        amount_field: Medtag beløbet
+        amount_field_hint: Sammenligner beløbet med de sædvanlige beløb for hver kategori
+          i samme valuta på en logaritmisk skala.
+      category_training:
+        apply: Anvend
+        categories: Kategorier
+        categories_all: Alle kategorier
+        categories_hint: Kategorier, der ikke er markeret, samt deres underkategorier,
+          udelades fra træningen, så Bayes aldrig vælger dem.
+        categories_some: '%{count} ud af %{total} kategori(er)'
+        exclude_transfers: Udelad overførsler
+        exclude_transfers_hint: Overførsler og betalinger mellem dine konti.
+        search_categories: Søg i kategorier
+        skip_self_labels: Lær ikke af Bayes’ egne gæt,
+          før de er bekræftet, eller før der er gået så mange dage
+        skip_self_labels_hint: »Bekræftet« betyder, at du har ændret eller låst det.
+          Et forkert gæt bliver ikke indlæst igen og dermed forstærket; et gæt,
+          der står uændret så længe, regnes som accepteret.
+      add_rule:
+        success: Reglen %{name} er blevet tilføjet øverst i dine regler.
+      classifier:
+        apply: Anvend
+        lock_results: Lås de kategorier, som klassifikatoren fastlægger
+        lock_results_hint: Reglerne ændrer ikke Bayes’ valg, medmindre du klikker
+          på »Anvend« for en regel. AI ændrer aldrig Bayes’ valg, uanset om de er
+          låst eller ej.
+        rule: Kategoriser med klassifikatoren
+        rule_hint: Reglen »Kategoriseringsreglen« – den kan slås til og fra under
+          »Regler«. Den kategoriserer ikke-kategoriserede transaktioner i den rækkefølge,
+          du har angivet i reglerne, efter hver synkronisering; de transaktioner,
+          den ikke er sikker på, overlades til en regel for automatisk kategorisering.
+        threshold: Tærskel
+        threshold_hint: Den laveste score, som Bayes tager udgangspunkt i (0,05–0,99).
+          Jo lavere score, desto flere kategorier tildeles, men med flere fejl.
+        min_category_examples: Færrest eksempler pr. kategori
+        min_category_examples_hint: En kategori vælges først, når dette antal af dine
+          transaktioner indeholder den (1–100). En kategori med meget få eksempler
+          vinder ellers ukendte transaktioner med en høj score.
+      clear_locks:
+        success: Bayes’ låse bliver ryddet. Det kan tage et øjeblik.
+      evaluation:
+        apply_best: Anvend disse indstillinger
+        best: Bedste fundet
+        best_changes: 'Bedste fundet, ændret i forhold til din:'
+        best_no_changes: Intet fik en bedre score end dine indstillinger.
+        buttons_hint: '»Test mine indstillinger« vurderer dine indstillinger. »Find
+          de bedste indstillinger« søger i de %{tuning} måneder, der ligger forud
+          for de viste, så det, den finder, vurderes ud fra måneder, den ikke har
+          set. Det vurderes ud fra ROC-AUC: hvor godt resultaterne rangerer hver kategoris
+          transaktioner over de øvrige, ved enhver tærskelværdi, og en ændring bevares
+          kun, når den samlet set er højere og i alle undtagen én af de %{tuning}
+          måneder alene. Først vælges input (alle kombinationer af forhandler-token,
+          beløb og konto; derefter vurderes forhandleren og kontoen hver for sig;
+          derefter forhandlerens navn og noterne som ord), derefter afprøves én ændring
+          ad gangen i de andre indstillinger og til sidst i vurderingen. Standardindstillingerne
+          er de oprindelige klassifikatorers, med dine valgte kategorier; »Nulstil
+          til standardindstillinger« skifter til disse og tester dem.'
+        categories_heading: Kategoriklassifikator
+        change: '%{setting}: %{value}'
+        confusion: '%{actual} → %{predicted}'
+        confusions: 'De mest almindelige fejl: %{column} ved %{threshold}'
+        current: Mine indstillinger
+        defaults: Standardindstillinger
+        description: Hver kolonne vurderes ud fra de seneste %{months} måneder som
+          nye transaktioner, hvor hver måned trænes på dataene fra den foregående
+          periode og derefter sammenlignes med dine kategorier. Testning ændrer ikke
+          nogen transaktioners kategori, og klassificeringsindstillingerne ændres
+          kun, når du anvender eller nulstiller dem.
+        find_best: Find de bedste indstillinger
+        matcher_confusions: 'De mest almindelige fejl hos forhandlere: %{column} ved %{similarity}'
+        matcher_description: 'Forhandlere, som matcheren finder i de samme %{months}
+          måneder: %{count} transaktioner med en forhandler, hvor hver enkelt sammenlignes
+          med historikken fra måneden før, hvor forhandleren er skjult; til højre
+          ses den forhandler, den har fundet. Hver grænseværdi og hvert antal forhandlere
+          tildeles en score; den bedste løsning er den, der har den bedste celle for
+          omkostningen ved en fejl, som »Anvend« fastsætter. Ved test udfyldes der ingen
+          forhandlere.'
+        merchants_heading: Forhandlermatcher
+        no_confusions: Ingen fejl ved denne tærskel.
+        no_matcher_confusions: Der er ingen fejl fra forhandlermatcheren i denne sammenligning.
+        no_uncategorized: Intet forbliver ukategoriseret ved denne tærskel.
+        no_unfilled: Der er ikke noget tilbage uden en forhandler i denne sammenhæng.
+        none: Er endnu ikke testet.
+        'off': fra
+        'on': til
+        ran_at: Scoret for %{time} siden på %{count} transaktioner (%{months}).
+        reset: Nulstil til standardindstillingerne
+        reset_confirm: Skal alle klassifikatorindstillinger nulstilles til standardværdierne
+          og derefter testes?
+        right_wrong: Hver celle er rigtig / forkert.
+        run: Test mine indstillinger
+        running: Tester… dette afsnit opdateres, når det er færdigt.
+        short_history: Der er endnu ikke nok historiske data til at finjustere kategoriklassifikatoren.
+          Der kræves ca. %{months} måneder med kategoriserede transaktioner, så indstillingerne
+          forbliver uændrede foreløbig.
+        similarity: Lighed
+        stale: Indstillingerne er blevet ændret siden denne test.
+        threshold: Tærskel
+        trying: Prøver %{changes}…
+        uncategorized: 'De mest almindelige ikke-kategoriserede: %{column} ved %{threshold}'
+        unfilled: 'De hyppigst forekommende ikke-udfyldte: %{column} ved %{similarity}'
+        weight: En fejl koster
+        weight_hint: 'Vælger de sæt, som »Anvend« angiver: de fedmarkerede celler,
+          hvor antallet af rigtige svar minus dette antal pr. fejl er højest. Den
+          bedst fundne tærskelværdi for kategorier; grænseværdien, ligheden og antallet
+          af forhandlere for matcheren.'
+        weight_option:
+          one: 1 rigtigt svar
+          other: '%{count} rigtige svar'
+      matcher:
+        lock_similar_merchants: Lås de forhandlere, som matcheren udvælger
+        lock_similar_merchants_hint: Regler, AI og synkroniseringer ændrer ikke disse,
+          medmindre du klikker på »Anvend« for en regel. Dens egne låsninger
+          tæller ikke som bekræftede (justering af Forhandlermatcher).
+        rule: Udfyld manglende forhandlere fra næsten-dubletter
+        rule_hint: Reglen for »Forhandlermatcher« kan slås til og fra under »Regler«.
+          I din regelrækkefølge tildeles en transaktion uden forhandler den forhandler,
+          som dens næsten identiske transaktioner – f.eks. »NETFLIX.COM 8812« og »Netflix
+          com« – alle har. Overførsler udelades.
+        similar_threshold: Lighed
+        similar_threshold_hint: Den laveste lighed mellem beskrivelserne, når man
+          ser bort fra tal og referencenumre (0,5–0,99). Jo lavere værdi, jo flere
+          udfyldninger og jo flere fejl. Autotune indstiller den også.
+      matcher_tuning:
+        similar_common_share: Grænseværdi
+        similar_common_share_hint: Et ord eller en bid tekst på 3 tegn (f.eks. »kor« eller »bet«),
+          der går igen i mere end denne andel af transaktionerne (0,01–1) og
+          mindst 50 gange, er for almindeligt til at skelne dem fra hinanden
+          og bliver ignoreret. Jo højere tal, jo flere tages med.
+          Det indstilles også af autotune.
+        similar_min_neighbours: Forhandlere, der tilslutter sig
+        similar_min_neighbours_hint: Antal næsten identiske transaktioner, der skal have samme forhandler uden modstridende forhandlere. Ved 1 kopieres også dens fejl.
+        similar_min_neighbours_option:
+          one: 1 forhandler
+          other: '%{count} forhandlere'
+        similar_skip_self: Kopiér ikke fra matcherens egne forhandlere, før
+          det er bekræftet, eller før der er gået så mange dage
+        similar_skip_self_hint: »Bekræftet« betyder, at du har ændret eller låst den.
+          En forkert kopi spredes ikke; en kopi, der har stået uændret så længe, betragtes
+          som godkendt.
+      merchant:
+        merchant_field: Medtag forhandleren som ét token
+        merchant_field_hint: Tæller efter identitet, så en omdøbt forhandler bevarer
+          sin historik.
+        merchant_name_words: Medtag forhandlerens navn som ord
+        merchant_name_words_hint: Læses som beskrivelsen, ligesom i originalen, så
+          navne, der ligner hinanden, deler bevismateriale. Der er overlap med token
+          nedenfor.
+      run:
+        success: Bayes er i gang med at kategorisere de endnu ikke kategoriserede
+          transaktioner. Det kan tage et øjeblik.
+      scoring:
+        complement: Brug komplementær naiv Bayes
+        complement_hint: Tildeler hver kategori en score ud fra, hvor dårligt transaktionen
+          passer ind i de øvrige, hvilket fungerer bedre med kategorier af meget forskellig
+          størrelse. »Fra« er den oprindelige multinomiale model.
+        prior: Medtag, hvor ofte hver kategori bruges
+        prior_hint: Fokuserer på de kategorier, du bruger mest. »Fra« behandler alle
+          kategorier ens, ligesom den oprindelige version.
+        separate_fields: Bedøm forhandleren og kontoen uafhængigt af teksten
+        separate_fields_hint: Hver enkelt får sin egen fordeling, så en lang beskrivelse
+          vejer ikke tungere end dem. Der skal angives enten forhandleren eller kontoen;
+          beløbet vurderes altid for sig.
+        smoothing: Udglatning
+        smoothing_hint: Lægges til hver tælling, så et ukendt ord ikke udelukker en
+          kategori (0,001–10). 1 er originalværdien; jo lavere værdi, desto større
+          vægt lægges der på det, der er set.
+      show:
+        add_rule_body: Der er ingen regel for %{name} i dine regler, så der er ikke
+          noget at aktivere. Skal den tilføjes øverst i dine regler?
+        add_rule_cancel: Nej
+        add_rule_confirm: Tilføj regel
+        add_rule_title: Skal reglen om %{name} tilføjes?
+        account: Kontooptimering
+        amount: Justering af beløb
+        auto_tune: Autotune
+        category_training: Justering af kategoriklassifikatoren
+        clear_locks: Ryd Bayes-låse
+        clear_locks_confirm_body: Låser de kategorier, som Bayes har låst, og de forhandlere,
+          som matcheren har låst, op, så regler og AI kan ændre dem igen. Kategorierne
+          og forhandlerne forbliver uændrede.
+        clear_locks_confirm_button: Ryd låse
+        clear_locks_confirm_title: Ryd Bayes-låse?
+        description: Bayes-kategoriklassifikatoren lærer af dine kategoriserede transaktioner
+          og kategoriserer nye transaktioner før nogen anden AI-udbyder. Ændringer
+          af disse indstillinger træder i kraft fra den næste kategoriseringskørsel;
+          transaktioner, der allerede er kategoriseret, beholder deres kategorier.
+        matcher: Matcher
+        matcher_description: Udfylder manglende forhandlere ud fra næsten identiske
+          poster, både via reglen »Forhandlermatcher« (efter hver synkronisering) og
+          ved kørsel. Dette ændrer de gemte forhandlere.
+        matcher_tuning: Justering af Forhandlermatcher
+        merchant: Tilpasning af forhandlere
+        run: Kør
+        scoring: Pointtælling
+        title: Klassifikator
+        training: Træning
+        words: Optimering af transaktioner
+      training:
+        max_training_transactions: Træningstransaktioner
+        max_training_transactions_hint: 'Hvor mange af de nyeste transaktioner skal
+          der bruges (100–20.000): de kategoriserede, som klassifikatoren lærer af,
+          og dem med en forhandler, som matcheren kopierer fra.'
+      words:
+        bigrams: Medtag ordpar
+        bigrams_hint: Ord, der står tæt på hinanden, tæller også sammen, f.eks. »kort betaling«.
+        binary: Udelad gentagne ord
+        binary_hint: Hvert ord tæller én gang pr. transaktion.
+        drop_codes: Udelad referencenumre
+        drop_codes_hint: Ord, der består af en blanding af bogstaver og 2 eller flere
+          cifre, f.eks. 2k4l19.
+        drop_numbers: Udelad tal
+        drop_numbers_hint: Tal, datoer og beløb i beskrivelsen.
+        include_notes: Medtag noter
+        include_notes_hint: Læser både noterne og navnet.
+        keep_single_chars: Medtag ord bestående af ét tegn
+        keep_single_chars_hint: Enkeltbogstaver og cifre, der er tilbage efter opdelingen,
+          som f.eks. »s«'et i McDonald’s.
+        spread_filter: Udelad ord, der går igen i alle kategorier
+        spread_filter_hint: Der står intet om kategorien. Tallet angiver, hvor meget
+          en bestemt kategoris andel skal ligge over en ligelig fordeling.
+        word_split: Ord består af
+        word_split_ascii: a–z og 0–9
+        word_split_hint: Alle øvrige tegn splitter ord. Bogstaver i alle skriftsystemer
+          holder ord som »Geschäft« eller »Кофейня« sammen; ved indre symboler forbliver
+          bogstaver, der er forbundet med ét symbol, også ét ord, f.eks. »mcdonald's«,
+          »s/o« og »m&s« (et symbol i hver ende, som i *netflix, fjernes stadig).
+        word_split_symbols: Bogstaver, tal, tegn
+        word_split_unicode: Bogstaver og tal, alle skrifttyper

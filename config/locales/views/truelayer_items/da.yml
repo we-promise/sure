@@ -1,0 +1,128 @@
+da:
+  truelayer_items:
+    default_name: TrueLayer-forbindelse
+    redirect_blocked: Det var ikke muligt at åbne TrueLayer. Prøv venligst igen.
+    create:
+      success: TrueLayer-loginoplysningerne er gemt. Du kan nu tilknytte en bank.
+    update:
+      success: TrueLayer-loginoplysningerne er blevet opdateret.
+    destroy:
+      success: TrueLayer-forbindelsen er planlagt til sletning.
+    connect:
+      credentials_required: Indtast først dit TrueLayer-klient-ID og din hemmelige
+        nøgle.
+    sync:
+      not_connected: Tilknyt en bank, inden du synkroniserer.
+    callback:
+      authorization_error: 'TrueLayer-godkendelsen mislykkedes: %{error}'
+      authorization_failed: 'Det var ikke muligt at oprette forbindelse til TrueLayer:
+        %{message}'
+      invalid_callback: TrueLayer-login er udløbet eller stemte ikke overens med denne
+        session. Prøv venligst igen.
+      success: Bankforbindelsen er oprettet. Dine konti importeres i øjeblikket; konfigurer
+        dem, når synkroniseringen er færdig.
+    truelayer_item:
+      consent_expiring: Adgangen til banken udløber den %{date}
+      delete: Slet forbindelse
+      deletion_in_progress: Sletning i gang...
+      error: Fejl
+      history_missed: Den ældre historik blev ikke importeret. Opret forbindelse igen
+        for at hente den.
+      no_accounts_description: Denne forbindelse har endnu ingen tilknyttede konti.
+      no_accounts_title: Ingen konti
+      reconnect: Opret forbindelse igen
+      requires_update: Genopret forbindelsen til denne bank for at fortsætte synkroniseringen
+      setup_action: Opsæt nye konti
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet. Vælg kontotyper
+        til dine nyligt importerede TrueLayer-konti.'
+      setup_needed: Nye konti, der er klar til opsætning
+      status: Synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Senest synkroniseret for %{timestamp} siden • %{summary}
+      syncing: Synkroniserer...
+      sync_status:
+        no_accounts: Der blev ikke fundet nogen konti
+        synced:
+          one: '%{count} konto synkroniseret'
+          other: '%{count} synkroniserede konti'
+        partial_setup:
+          one: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+          other: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+    subtype_select:
+      placeholder:
+        subtype: Vælg undertype
+        type: Vælg type
+    setup_accounts:
+      account_type_label: 'Kontotype:'
+      all_accounts_linked: Alle dine TrueLayer-konti er allerede oprettet.
+      cancel: Annuller
+      choose_account_type: 'Vælg den rigtige kontotype for hver TrueLayer-konto:'
+      create_accounts: Opret konti
+      creating_accounts: Opretter konti...
+      kind_account: Bankkonto
+      kind_card: Kort
+      no_accounts_to_setup: Der skal ikke opsættes nogen konti
+      page_title: Opsæt TrueLayer-konti
+      subtitle: Vælg de rigtige kontotyper til dine importerede konti
+      sync_start_date_help: Transaktioner fra før denne dato udelades. Lad feltet
+        stå tomt, hvis du vil beholde alle de oplysninger, banken har leveret.
+      sync_start_date_label: Importer transaktioner fra
+      title: Opsæt dine TrueLayer-konti
+      account_types:
+        skip: Spring denne konto over
+        depository: Løbende konto eller opsparingskonto
+        credit_card: Kreditkort
+        loan: Lån eller realkreditlån
+      subtype_labels:
+        depository: 'Kontotype:'
+        credit_card: ''
+        loan: 'Lånetype:'
+      subtype_messages:
+        credit_card: Kreditkort oprettes automatisk som kreditkortkonti.
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Der blev ikke oprettet nogen konti.
+      creation_failed: 'Det lykkedes ikke at oprette konti: %{error}'
+      success:
+        one: '%{count} konto oprettet.'
+        other: Der blev oprettet %{count} konti.
+    select_existing_account:
+      cancel: Annuller
+      description: Vælg den TrueLayer-konto, du vil tilknytte. Transaktionerne fra
+        denne konto vil blive synkroniseret med denne konto.
+      link_account: Tilknyt konto
+      no_accounts: Der er ingen ikke-tilknyttede TrueLayer-konti. Tilknyt først en
+        bank under Indstillinger → Udbydere.
+      title: Tilknyt %{account_name} med TrueLayer
+    link_existing_account:
+      already_linked: Den pågældende TrueLayer-konto er allerede knyttet til en anden
+        konto.
+      only_manual: Kun manuelle konti kan knyttes til TrueLayer.
+      success: Forbundet med TrueLayer (%{account_name}).
+  settings:
+    providers:
+      truelayer_panel:
+        client_id_label: Klient-ID
+        client_id_placeholder: f.eks. sure-abc123 (sandbox-... til Mock Bank)
+        client_secret_label: Klienthemmelighed
+        client_secret_placeholder_new: Indsæt din klienthemmelighed
+        client_secret_placeholder_update: Lad feltet stå tomt for at beholde den nuværende
+          hemmelighed
+        connect_bank: Tilknyt en bank
+        consent_expires: Adgangen til banken udløber den %{date}
+        reconnect: Opret forbindelse igen
+        reconnect_required: Der skal oprettes forbindelse igen
+        remove: Fjern
+        remove_confirm: Skal denne bankforbindelse fjernes? De tilknyttede konti beholder
+          deres historik, men synkroniseringen stopper.
+        save_credentials: Gem loginoplysninger
+        step_1_html: Opret en app hos %{link}, og kopier dens klient-ID og hemmelige
+          nøgle.
+        step_2_html: Føj %{callback_url} til appens liste over tilladte omdirigerings-URI’er.
+        step_3: Gem nedenstående loginoplysninger, og tilslut derefter en bank. Sure
+          importerer hele historikken inden for få minutter, efter at du har godkendt
+          adgangen.
+        step_4: Britiske banker beder dig om at oprette forbindelse igen hver 90.
+          dag; Sure viser en »Opret forbindelse igen«-knap, inden adgangen udløber.
+        sync: Synkroniser
+        syncing: Synkroniserer...
+        update_credentials: Opdater loginoplysninger

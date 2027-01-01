@@ -9,6 +9,7 @@ module InterfaceLocales
     "es",   # Spanish
     "it",   # Italian
     "tr",   # Turkish
+    "da",   # Danish
     "nb",   # Norwegian Bokmål
     "ca",   # Catalan
     "ro",   # Romanian

@@ -1,0 +1,38 @@
+da:
+  settings:
+    debugs:
+      show:
+        page_title: Fejlfinding
+        title: Fejlfindingslog
+        subtitle: Vigtige driftsbegivenheder for superadministratorer. De nyeste først.
+        empty: Der blev ikke fundet nogen fejlfindingshændelser.
+        missing_value: '-'
+        filters:
+          all: Alle
+          category: Kategori
+          level: Niveau
+          source: Kilde
+          provider: Udbyder
+          start_date: Fra
+          end_date: Til
+          family_id: Familie-ID
+          account_id: Konto-ID
+          user_id: Bruger-ID
+          account_provider_id: Kontoudbyder-ID
+          submit: Filter
+          reset: Nulstil
+        table:
+          time: Tid
+          level: Niveau
+          category: Kategori
+          source: Kilde
+          message: Besked
+          context: Kontekst
+          metadata: Metadata
+          view_metadata: Vis
+        context:
+          provider: udbyder=%{value}
+          family: familie=%{value}
+          account: konto=%{value}
+          user: bruger=%{value}
+          account_provider: account_provider=%{value}

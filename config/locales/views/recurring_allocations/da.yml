@@ -1,0 +1,20 @@
+da:
+  recurring_allocations:
+    over_allocation: Det ville medføre, at der afsættes et beløb, der er større end
+      transaktionens beløb
+    missing_rate: Der er ingen valutakurs tilgængelig; indtast beløbet direkte
+    already_allocated: Den transaktion er allerede bogført på denne regning
+    split_counterpart_allocated: Den pågældende transaktion er opdelt, og det oprindelige
+      beløb eller en del heraf er allerede medtaget på en regning
+    entry_exhausted: Det fulde beløb for den pågældende transaktion er allerede blevet
+      anvendt til andre regninger
+    invalid: Betalingen kunne ikke registreres
+    create:
+      success: Betaling er registreret
+    destroy:
+      success: Betaling afkoblet
+    confirm:
+      success: Beløbet er tilknyttet regningen
+    reject:
+      success: Afvist. Den pågældende transaktion vil ikke blive foreslået til denne
+        regning igen.

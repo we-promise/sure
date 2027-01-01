@@ -1,0 +1,70 @@
+da:
+  chats:
+    demo_banner_title: Demotilstand er aktiveret
+    demo_banner_message: Gratis LLM-tokens leveret af Vercel AI Gateway. Resultaterne
+      kan variere, da vi ofte ændrer modelvægtningerne i forbindelse med test. Se
+      Vercels dokumentation for at finde ud af, hvor dine samtaler ender! 🤖
+    thinking: Tænker ...
+    waiting_in_line: Står i kø ...
+    reservation:
+      ready_html: Jeg har sat nogle baggrundsopgaver på pause, så jeg kan gå direkte
+        i gang med din besked. De dukker op igen om %{countdown} sekunder, så bare
+        skriv løs!
+      busy: Jeg er lige ved at afslutte en baggrundsopgave, så er jeg helt til rådighed.
+        Bliv bare ved med at skrive!
+    worker_unhealthy_warning: AI-svar leveres muligvis ikke lige nu - baggrundsprocessen
+      ser ud til at være nede eller overbelastet. Kontroller, at din Sidekiq-proces
+      kører.
+    ai_greeting:
+      greeting: Hej %{name}! Jeg er en AI/et stort sprogmodel, der kan hjælpe dig
+        med dine finanser. Jeg har adgang til internettet og dine kontodata.
+      there: der
+      commands_hint_html: Du kan bruge <span class="bg-container border border-secondary
+        px-1.5 py-0.5 rounded font-mono text-xs">/</span> til at få adgang til kommandoer
+      questions_intro: 'Her er et par spørgsmål, du kan stille:'
+      evaluate_portfolio: Vurder investeringsporteføljen
+      spending_insights: Vis indsigt i udgifterne
+      unusual_patterns: Find usædvanlige mønstre
+    chat:
+      edit_chat_title: Rediger chat-titel
+      delete_chat: Slet chat
+    chat_nav:
+      all_chats: Alle chats
+      start_new_chat: Start en ny chat
+      edit_chat_title: Rediger chat-titel
+      delete_chat: Slet chat
+    error:
+      retry: Prøv igen
+    destroy:
+      notice: Chatten blev slettet uden problemer
+    index:
+      chats: Chats
+      new_chat: Ny chat
+    new:
+      default_title: Ny chat %{timestamp}
+    update:
+      success: Chatten er opdateret
+    ai_consent:
+      title: Aktivér AI-chats
+      available_description: AI-chatten kan besvare økonomiske spørgsmål og give indblik
+        baseret på dine data. For at kunne bruge denne funktion skal du aktivere den
+        udtrykkeligt.
+      unavailable_description_html: For at kunne bruge AI-assistenten skal du indstille
+        miljøvariablen <code class="bg-surface-inset px-1 py-0.5 rounded font-mono
+        text-xs">OPENAI_ACCESS_TOKEN</code> eller konfigurere den i indstillingerne
+        for selvhosting på din instans.
+      enable_button: Aktivér AI-chats
+      disable_note: Kan deaktiveres når som helst. Dette aktiverer AI til chat, regninger
+        og dokumentsøgning, hvilket betyder, at dine beskeder, transaktioner og dokumenter
+        sendes til denne instans’ AI-udbyder uden at blive anonymiseret.
+      family_note: Som familieadministrator aktiveres der også AI-kategorisering og
+        forhandlergenkendelse for din familie, hvilket sender transaktionsnavne, noter,
+        beløb og forhandlernavne, oplysninger om, hvorvidt der er tale om indtægter
+        eller udgifter, samt dine kategorinavne.
+  assistant_messages:
+    assistant_message:
+      assistant_reasoning: Begrundelse for assistentens svar
+    tool_calls:
+      tool_calls: Værktøjsopkald
+      function: 'Funktion:'
+      arguments: 'Argumenter:'

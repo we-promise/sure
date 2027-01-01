@@ -1,0 +1,8 @@
+da:
+  activerecord:
+    errors:
+      models:
+        merchant_import:
+          missing_columns: 'Manglende obligatoriske kolonner: %{columns}'
+          duplicate_columns: 'Dobbelt forekommende kolonnenavne efter normalisering:
+            %{columns}'

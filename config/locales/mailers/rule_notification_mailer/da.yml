@@ -1,0 +1,15 @@
+da:
+  rule_notification_mailer:
+    digest:
+      subject:
+        one: 1 ny transaktion opfyldte din regel på %{product_name}
+        other: '%{count} nye transaktioner matchede din regel på %{product_name}'
+      heading:
+        one: 1 ny transaktion opfyldte din regel
+        other: '%{count} nye transaktioner matchede din regel'
+      intro: 'Disse transaktioner opfyldte reglen »%{rule}«:'
+      date: Dato
+      name: Navn
+      account: Konto
+      amount: Beløb
+      cta: Vis transaktioner

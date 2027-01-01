@@ -1,0 +1,90 @@
+da:
+  settings:
+    preferences:
+      show:
+        show_balance_updates: Synkroniserede saldoopdateringer
+        show_balance_updates_hint: Vis altid de daglige saldi, som banksynkroniseringen
+          registrerer, i aktivitetsoversigten for de tilknyttede konti
+        country: Land
+        currency: Valuta
+        date_format: Datoformat
+        general_subtitle: Indstil dine præferencer
+        general_title: Generelt
+        transactions_title: Transaktioner
+        transactions_subtitle: Konfigurer, hvordan transaktioner fungerer
+        manual_reconciliation: Manuel afstemning
+        manual_reconciliation_hint: Vis afstemningsfunktioner på manuelt indtastede
+          konti. For konti med banksynkronisering anvendes i stedet kontoudtogsafstemning.
+        default_period: Standardperiode
+        default_account_order: Standardrækkefølge for konti
+        default_account_order_hint: I manuel tilstand kan du trække konti i sidepanelet
+          for at ændre rækkefølgen.
+        language: Sprog
+        language_auto: Browsersprog
+        page_title: Indstillinger
+        timezone: Tidszone
+        translations_notice: Bemærk venligst, at vi stadig arbejder på oversættelser
+          til forskellige sprog.
+        rule_suggestions: Forslag til regler
+        rule_suggestions_hint: Foreslå at oprette en regel, når du har ændret en transaktions
+          kategori
+        budget_title: Budget
+        budget_subtitle: Indstil, hvordan dine budgetter skal fungere
+        month_start_day: Budgetmåneden begynder den
+        month_start_day_hint: Indstil, hvornår din budgetmåned starter (f.eks. lønningsdag)
+        month_start_day_warning: Dine budgetter og MTD-beregninger vil anvende denne
+          brugerdefinerede startdag i stedet for den 1. i hver måned.
+        investment_contributions_as_spending: Betragt investeringer som udgifter
+        investment_contributions_as_spending_hint: Penge, der overføres til investeringskonti,
+          regnes som udgifter i budgetter, rapporter og pengestrømsopgørelsen. Deaktiver
+          denne indstilling for i stedet at vise dem som investeringer.
+        investments_title: Investeringer
+        investments_subtitle: Indstillinger, som porteføljesiden måles op imod
+        risk_free_rate_percent: Risikofri rente (% pr. år)
+        risk_free_rate_percent_hint: Det afkast, du kan opnå uden risiko, f.eks. kontantkursen
+          eller den kortfristede statsrente. Sharpe- og Sortino-koefficienterne måler
+          din portefølje i forhold til dette. Lad feltet være tomt for at skjule dem.
+        personal_budgets: Personlige budgetter
+        personal_budgets_hint: Aktivér individuelle budgetter for hvert familiemedlem.
+        household_budget_enabled: Husholdningsbudget
+        household_budget_enabled_hint: Før et fælles husholdningsbudget sideløbende
+          med de personlige budgetter. Deaktiver denne funktion for kun at bruge de
+          personlige budgetter.
+        budget_sharing_title: Deling af budgettet
+        budget_sharing_subtitle: Giv andre medlemmer mulighed for at se eller redigere
+          dit personlige budget
+        budget_sharing_no_members: Der er ingen andre medlemmer i din gruppe %{moniker},
+          som du kan dele med
+        budget_sharing_permission_label: '%{name}s adgang'
+        budget_sharing_permissions:
+          none: Ingen adgang
+          read_only: Kun visning
+          read_write: Kan redigeres
+        currencies_title: '%{moniker}-valutaer'
+        currencies_subtitle: Vælg, hvilke valutaer der skal vises i pengefelterne
+          for din %{moniker}
+        base_currency_label: Basisvaluta
+        base_currency_badge: Basisvaluta
+        additional_currencies_label: Andre valutaer
+        no_additional_currencies: Ingen valgt
+        currencies_more: + %{count} mere
+        manage_currencies: Administrer valutaer
+        manage_currencies_subtitle: Fjern markeringen fra de valutaer, du aldrig bruger,
+          eller begræns listen til blot et par stykker.
+        select_all_currencies: Vælg alt
+        select_base_only: Kun basisvaluta
+        currency_search_placeholder: Søg efter valutaer
+        no_matching_currencies: Der blev ikke fundet nogen valutaer
+        selected_currencies_count:
+          one: '%{count} valgt'
+          other: '%{count} valgt'
+        save_currencies: Gem valutaer
+        sharing_title: '%{moniker}-deling'
+        sharing_subtitle: Styr, hvordan konti deles i din %{moniker}
+        sharing_default_label: Standardindstillinger for deling for nye konti
+        sharing_shared: Del med alle medlemmer
+        sharing_private: Vær privat som standard
+        preview:
+          title: Aktivér forhåndsvisningsfunktioner
+          description: Tilmeld dig funktioner, der stadig er under udvikling, såsom
+            opsparingsmål, regninger og porteføljesiden.

@@ -1,0 +1,77 @@
+da:
+  categories:
+    bootstrap:
+      success: Standardkategorierne er oprettet uden problemer
+    locked: Kategorierne er låst. Lås dem op for at tilføje en ny kategori.
+    toggle_lock:
+      locked: Kategorier er låst
+      unlocked: Kategorier er låst op
+    category:
+      delete: Slet kategori
+      edit: Rediger kategori
+    create:
+      success: Kategorien er oprettet
+    destroy:
+      success: Kategorien er blevet slettet
+    edit:
+      edit: Rediger kategori
+    form:
+      placeholder: Kategorinavn
+      name_label: Navn
+      unassigned: (ikke tildelt)
+      parent_category_label: Overordnet kategori (valgfrit)
+      trigger_label: Vælg farve og ikon
+      color: Farve
+      icon: Ikon
+      auto_adjust: automatisk justering.
+      poor_contrast: Dårlig kontrast – vælg en mørkere farve eller
+    destroy_all:
+      success: Alle kategorier er slettet
+    index:
+      bootstrap: Brug standardindstillingerne (anbefales)
+      categories: Kategorier
+      categories_expenses: Udgiftskategorier
+      categories_incomes: Indkomstkategorier
+      delete_all: Slet alt
+      empty: Der blev ikke fundet nogen kategorier
+      lock_categories: Lås oprettelse af kategorier
+      locked_message: Oprettelse af kategorier er spærret. Der kan stadig tilføjes
+        kategorier via import og banksynkronisering.
+      merge: Flet kategorier
+      new: Ny kategori
+      unlock_categories: Aktiver oprettelse af kategorier
+    merge:
+      title: Flet kategorier
+      description: Vælg en målkategori og de kategorier, der skal sammenlægges med
+        den. De relevante transaktioner og budgetposter flyttes til målkategorien.
+      target_label: Flet ind i (mål)
+      select_target: Vælg målgruppe...
+      sources_label: Kategorier, der skal sammenlægges
+      sources_hint: De valgte kategorier slettes, når deres transaktioner og budgetposter
+        er flyttet til målet. Vælg ikke målet som kilde.
+      submit: Flet det valgte
+    new:
+      new_category: Ny kategori
+    perform_merge:
+      success:
+        one: '%{count} kategori er nu sammenlagt'
+        other: '%{count} kategorier er nu sammenlagt'
+      no_categories_selected: Der er ikke valgt nogen kategorier, der skal sammenlægges
+      target_not_found: Målkategori ikke fundet
+      invalid_categories: Der er valgt ugyldige kategorier
+      target_selected_as_source: Vælg forskellige kategorier for målet og kilderne.
+    update:
+      success: Kategorien er blevet opdateret
+    virtual:
+      transfer: Overførsel
+      payment: Betaling
+      trade: Handel
+  category:
+    dropdowns:
+      show:
+        bootstrap: Opret standardkategorier
+        empty: Der blev ikke fundet nogen kategorier
+        match_transfer: Match overførsel/betaling
+        one_time: Engangsbeløb %{type}
+        income: indkomst
+        expense: udgift

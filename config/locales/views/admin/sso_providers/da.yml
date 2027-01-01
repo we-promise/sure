@@ -1,0 +1,160 @@
+da:
+  admin:
+    unauthorized: Du har ikke adgang til dette område.
+    sso_providers:
+      index:
+        page_title: SSO-udbydere
+        title: SSO-udbydere
+        description: Administrer Single Sign-On-godkendelsesudbydere til din instans.
+        restart_required: Ændringerne træder først i kraft, når serveren er genstartet.
+        configured_providers: Konfigurerede udbydere
+        add_provider: Tilføj udbyder
+        no_providers_title: Ingen SSO-udbydere
+        no_providers_message: Der er endnu ikke konfigureret nogen SSO-udbydere.
+        note: Ændringer af SSO-udbydere kræver, at serveren genstartes, før de træder
+          i kraft. Alternativt kan du aktivere funktionsflagget AUTH_PROVIDERS_SOURCE=db
+          for at indlæse udbydere dynamisk fra databasen.
+        enabled: Aktiveret
+        disabled: Deaktiveret
+        edit: Rediger
+        enable: Aktivér
+        disable: Deaktiver
+        delete: Slet
+        configuration_mode: Konfigurationsmodus
+        db_backed_providers: Databasebaserede udbydere
+        db_backed_providers_description: Indlæs udbydere fra databasen i stedet for
+          fra YAML-konfigurationen
+        db_backed_providers_help_html: Indstil <code class="bg-surface px-1 py-0.5
+          rounded text-xs">AUTH_PROVIDERS_SOURCE=db</code> for at aktivere databasebaserede
+          udbydere. Dette gør det muligt at foretage ændringer uden at genstarte serveren.
+        table:
+          name: Navn
+          strategy: Strategi
+          status: Status
+          issuer: Udsteder
+          actions: Handlinger
+          enabled: Aktiveret
+          disabled: Deaktiveret
+        legacy_providers_title: Miljøkonfigurerede udbydere
+        legacy_providers_notice: Disse udbydere konfigureres via miljøvariabler eller
+          YAML og kan ikke administreres via denne grænseflade. Hvis du vil administrere
+          dem her, skal du migrere dem til databasebaserede udbydere ved at aktivere
+          AUTH_PROVIDERS_SOURCE=db og oprette dem på ny i brugergrænsefladen.
+        env_configured: Env/YAML
+      new:
+        title: Tilføj SSO-udbyder
+        description: Konfigurer en ny Single Sign-On-godkendelsesudbyder
+        provider_configuration: Konfiguration af udbyder
+      edit:
+        title: Rediger SSO-udbyder
+        description: Opdater konfiguration for %{label}
+        provider_configuration: Konfiguration af udbyder
+      create:
+        success: SSO-udbyderen er oprettet.
+      update:
+        success: SSO-udbyderen er blevet opdateret.
+      destroy:
+        success: SSO-udbyderen blev slettet.
+        confirm: Er du sikker på, at du vil slette denne udbyder? Denne handling kan
+          ikke fortrydes.
+      toggle:
+        success_enabled: SSO-udbyderen er nu aktiveret.
+        success_disabled: SSO-udbyderen er blevet deaktiveret.
+        confirm_enable: Er du sikker på, at du vil aktivere denne udbyder?
+        confirm_disable: Er du sikker på, at du vil deaktivere denne udbyder?
+      form:
+        basic_information: Grundlæggende oplysninger
+        oauth_configuration: OAuth/OIDC-konfiguration
+        strategy_label: Strategi
+        strategy_help: Den autentificeringsstrategi, der skal anvendes
+        strategy_openid_connect: OpenID Connect
+        strategy_saml: SAML 2.0
+        strategy_google_oauth2: Google OAuth2
+        strategy_github: GitHub
+        name_label: Navn
+        name_placeholder: f.eks. Keycloak, Authentik
+        name_help: Unik identifikator (kun små bogstaver, tal og understregninger)
+        label_label: Knaptekst
+        label_placeholder: f.eks. Log ind med Keycloak
+        label_help: Tekst på knapper, der vises for brugerne
+        icon_label: Ikon (valgfrit)
+        icon_placeholder: f.eks. nøgle, skjold
+        icon_help: Et klart og tydeligt ikonnavn til login-knappen
+        enabled_label: Aktivér denne udbyder
+        enabled_help: Brugere kan logge ind via denne udbyder, når funktionen er aktiveret
+        issuer_label: Udstederens URL
+        issuer_placeholder: https://your-idp.example.com/realms/your-realm
+        issuer_help: OIDC-udstederens URL (validerer .well-known/openid-configuration)
+        client_id_label: Kunde-ID
+        client_id_placeholder: dit-klient-id
+        client_id_help: OAuth-klient-ID fra din identitetsudbyder
+        client_secret_label: Kundens hemmelighed
+        client_secret_placeholder_new: din-klientnøgle
+        client_secret_placeholder_existing: ••••••••
+        client_secret_help: OAuth-klientnøgle (krypteret i databasen)
+        client_secret_help_existing: Lad feltet stå tomt for at beholde den nuværende
+          hemmelighed
+        redirect_uri_label: Tilbagekalds-URL
+        redirect_uri_placeholder: https://yourdomain.com/auth/openid_connect/callback
+        redirect_uri_help: Konfigurer denne URL hos din identitetsudbyder
+        saml_sp_callback_url_label: SP-tilbagekaldelses-URL (ACS-URL)
+        saml_sp_callback_url_help: Konfigurer denne URL som URL’en til Assertion Consumer
+          Service i din IdP
+        copy_button: Kopier
+        cancel: Annuller
+        submit: Gem udbyder
+        create_provider: Opret udbyder
+        update_provider: Opdateringsudbyder
+        errors_title:
+          one: 'En fejl forhindrede, at denne udbyder kunne gemmes:'
+          other: '%{count} fejl forhindrede, at denne udbyder kunne gemmes:'
+        provisioning_title: Brugeroprettelse
+        default_role_label: Standardrolle for nye brugere
+        default_role_help: Rolle, der tildeles brugere, der oprettes via Just-in-Time
+          (JIT)-SSO-kontooprettelse. Standardværdien er »Medlem«.
+        role_guest: Gæst
+        role_member: Medlem
+        role_admin: Admin
+        role_super_admin: Superadministrator
+        role_mapping_title: Tilknytning af grupper til roller (valgfrit)
+        role_mapping_help: Knyt IdP-grupper/claims til applikationsroller. Brugerne
+          tildeles den rolle, der matcher bedst. Lad feltet være tomt for at bruge
+          standardrollen ovenfor.
+        super_admin_groups: Superadministratorgrupper
+        admin_groups: Administratorgrupper
+        guest_groups: Gæstegrupper
+        member_groups: Medlemsgrupper
+        groups_help: En kommasepareret liste over IdP-gruppenavne. Brug * for at matche
+          alle grupper.
+        advanced_title: Avancerede OIDC-indstillinger
+        scopes_label: Brugerdefinerede omfang
+        scopes_help: Liste over OIDC-omfang, adskilt med mellemrum. Lad feltet være
+          tomt for at bruge standardindstillingerne (OpenID-e-mail-profil). Tilføj
+          »groups« for at hente gruppekrav.
+        prompt_label: Anmodning om godkendelse
+        prompt_default: Standard (IdP bestemmer)
+        prompt_login: Tving login (genautentificering)
+        prompt_consent: Tving samtykke (forny godkendelse)
+        prompt_select_account: Valg af konto (vælg konto)
+        prompt_none: Ingen prompt (stille godkendelse)
+        prompt_help: Bestemmer, hvordan IdP’en beder brugeren om oplysninger under
+          godkendelsen.
+        test_connection: Test forbindelse
+        saml_configuration: SAML-konfiguration
+        idp_metadata_url: IdP-metadata-URL
+        idp_metadata_url_help: URL til din IdP’s SAML-metadata. Hvis disse oplysninger
+          angives, vil de øvrige SAML-indstillinger blive konfigureret automatisk.
+        manual_saml_config: Manuel konfiguration (hvis der ikke anvendes en metadata-URL)
+        manual_saml_help: Brug kun disse indstillinger, hvis din IdP ikke stiller
+          en metadata-URL til rådighed.
+        idp_sso_url: IdP-SSO-URL
+        idp_slo_url: IdP SLO-URL (valgfrit)
+        idp_certificate: IdP-certifikat
+        idp_certificate_help: X.509-certifikat i PEM-format. Påkrævet, hvis der ikke
+          anvendes en metadata-URL.
+        idp_cert_fingerprint: Certifikatets fingeraftryk (alternativ)
+        name_id_format: NameID-format
+        name_id_email: E-mail-adresse (standard)
+        name_id_persistent: Vedvarende
+        name_id_transient: Forbigående
+        name_id_unspecified: Uspecificeret

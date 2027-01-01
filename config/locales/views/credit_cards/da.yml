@@ -1,0 +1,169 @@
+da:
+  credit_cards:
+    due:
+      in_days:
+        zero: Skal betales i dag
+        one: Skal betales i morgen
+        other: Forfalder om %{count} dage
+      overdue:
+        one: Skulle have været betalt i går
+        other: '%{count} dages forsinkelse'
+    edit:
+      edit: Rediger %{account}
+    form:
+      after_intro_apr: Rente efter introduktionsperiode
+      after_intro_apr_placeholder: '24.9'
+      annual_fee: Årligt gebyr
+      annual_fee_placeholder: '99'
+      apr: ÅOP
+      apr_placeholder: '15.99'
+      available_credit: Tilgængelig kredit
+      available_credit_placeholder: '10000'
+      credit_limit: Kreditgrænse
+      credit_limit_placeholder: '10000'
+      day_count_convention: Rentegrundlag
+      day_count_convention_actual_360: Faktisk/360
+      day_count_convention_actual_365: Faktisk/365
+      day_count_convention_hint: Sådan omregner dit kortudstedende selskab den årlige
+        rente til en dagsrente.
+      due_day: Forfaldsdato
+      due_days_after_close: Antal dage til forfald
+      due_days_after_close_hint: For et kort, hvor forfaldsdatoen er et bestemt antal
+        dage efter afslutningen af hvert kontoudtog. Når denne indstilling er aktiveret,
+        erstatter den den oprindelige forfaldsdato. De uploadede kontoudtog angiver
+        den faktiske afslutningsdato for hver måned.
+      expiration_date: Udløbsdato
+      intro_apr: Introduktionsrente
+      intro_apr_description: Hvis du ønsker en introduktionsrente, skal du indtaste
+        den ovenstående årlige rente (APR) som introduktionsrente, den dag, den udløber,
+        samt den efterfølgende rente. Renterne beregnes efter introduktionsrenten
+        indtil den pågældende dag og efter den efterfølgende rente fra og med den
+        dag. Slet slutdatoen for at gøre den efterfølgende rente til din årlige rente
+        (APR).
+      intro_apr_expires_on: Introduktionsrente udløber den
+      minimum_payment: Minimumsbetaling
+      minimum_payment_placeholder: '100'
+      minimum_payment_floor: Mindste betalingsgrænse
+      minimum_payment_floor_placeholder: '20'
+      minimum_payment_percent: Minimumsbetalingsprocent
+      minimum_payment_percent_placeholder: '2'
+      minimum_payment_rule_description: Hvis minimumsbeløbet for dit kort udgør en
+        procentdel af hvert kontoudtog, skal du indtaste procentdelen og det mindste
+        beløb, det kan udgøre. Minimumsbeløbet beregnes derefter ud fra saldoen på
+        hvert kontoudtog, afkortet til hele øre, og erstatter det faste minimumsbeløb
+        ovenfor. En nedre grænse i sig selv har ingen virkning; den gælder kun sammen
+        med en procentdel. På et kort, der er tilknyttet via Plaid, har det minimumsbeløb,
+        som din bank rapporterer, forrang. Beløb, der overstiger grænsen, eller som
+        ikke er betalt fra tidligere kontoudtog, medtages ikke.
+      statement_close_day: Afslutningsdag for kontoudtog
+      statement_cycle_description: Den dag i måneden, hvor dit kontoudtog afsluttes,
+        og den dag, hvor betalingen forfalder. Når disse datoer er angivet, viser
+        fanen »Oversigt«, hvad dit seneste kontoudtog lød på, og hvad der løbende
+        tilføjes til det næste. Et tilknyttet kort udfylder disse oplysninger automatisk
+        og bevarer de indstillinger, du har angivet manuelt.
+      sophtron_balance_sign_auto: Automatisk
+      sophtron_balance_sign_credit: Kredit (banken skylder dig)
+      sophtron_balance_sign_debt: Gæld (det, du skylder banken)
+      sophtron_balance_sign_description: Brug kun en overstyring, når Sophtron rapporterer
+        et tvetydigt fortegn. Systemet fortsætter automatisk med at negere kreditkortsaldoer
+        og -transaktioner. En overstyring korrigerer også fortegnene for dette kort
+        ved den næste synkronisering.
+      sophtron_balance_sign_label: Betydningen af Sophtron-saldoen
+      simplefin_balance_sign_auto: Automatisk
+      simplefin_balance_sign_credit: Kredit (banken skylder dig)
+      simplefin_balance_sign_debt: Gæld (det, du skylder banken)
+      simplefin_balance_sign_description: Brug kun en overstyring, når SimpleFIN rapporterer
+        et tvetydigt fortegn. Funktionen »Automatisk« fortsætter med at bruge transaktionshistorikken
+        og udbyderens saldo.
+      simplefin_balance_sign_label: Betydningen af SimpleFIN-saldoen
+      treat_balance_as_available_credit_description: Aktivér denne indstilling, hvis
+        din bank angiver saldoen på dette kort som »tilgængelig kredit« i stedet for
+        det skyldige beløb. Gælden beregnes da ud fra den kreditgrænse, som din bank
+        angiver, eller ud fra feltet »Tilgængelig kredit«, hvis din bank ikke angiver
+        en kreditgrænse.
+      treat_balance_as_available_credit_label: Saldoen er den disponible kredit
+      treat_balance_as_available_credit_limit_note: 'Hvis din bank ikke angiver en
+        kreditgrænse, skal du indtaste kortets samlede kreditgrænse i »Tilgængelig
+        kredit«: gælden beregnes ud fra dette beløb. Kreditgrænsen ændrer ikke gælden;
+        den angiver blot, hvor stor en del af grænsen der vises som brugt.'
+      treat_balance_as_available_credit_lunchflow_limit_note: 'Indtast kortets samlede
+        kreditgrænse i feltet »Tilgængelig kredit«: Gælden beregnes ud fra dette beløb.
+        Kreditgrænsen ændrer ikke gælden; den angiver blot, hvor stor en del af grænsen
+        der vises som brugt.'
+    tabs:
+      overview:
+        above_minimum: Dette beløb blev %{balance}, hvilket er over minimumsbeløbet
+          på %{minimum}. Hvis man kun betaler minimumsbeløbet, forbliver saldoen på
+          kortet med denne årlige rente.
+        unpaid_after_due_date: '%{remaining} af dette beløb er stadig ubetalt, og
+          der påløber renter til denne årlige rente.'
+        earlier_unpaid_after_due_date: '%{remaining} fra det tidligere kontoudtog pr.
+          %{date} er stadig ubetalt, og der påløber renter til denne årlige rente.'
+        unpaid_after_payment: '%{remaining} af dette beløb er stadig ubetalt. Der
+          pålægges renter herpå til denne årlige rente, hvis det ikke betales fuldt
+          ud inden forfaldsdatoen.'
+        annual_percentage_rate: Årlig rente
+        apr: ÅOP
+        balance_carried_label: Overført saldo
+        balance_updates: Opdateringer af saldoen
+        bank_minimum_label: Bankens minimumsbeløb
+        charges: Opkrævninger
+        estimated_interest_label: Anslået rente
+        interest_awaiting_sync: Renten er ukendt, indtil dine saldoer er opdateret.
+        interest_if_not_paid_by: '%{amount}, hvis beløbet ikke er betalt fuldt ud
+          senest den %{date}'
+        interest_not_paid_by: '%{amount}, ikke fuldt betalt senest den %{date}'
+        interest_if_not_paid: '%{amount}, hvis regningen ikke er betalt fuldt ud'
+        grace_line: Betal %{amount} senest den %{date}, og der påløber ingen renter på de
+          nye køb i den nuværende periode
+        intro_apr_until:
+          one: Indtil %{date} (1 dag), derefter %{rate}
+          other: Indtil %{date} (%{count} dage), derefter %{rate}
+        minimum_label: Minimum
+        interest_residual: '%{amount}, restbeløb fra et tidligere kontoudtog, der
+          ikke er betalt fuldt ud'
+        daily_rate_label: Dagssats
+        closes_on_days:
+          zero: Kontoudtoget lukkes %{date} (i dag)
+          one: Kontoudtoget lukkes %{date} (1 dag)
+          other: Kontoudtoget lukkes %{date} (%{count} dage)
+        due_overdue_days:
+          one: Forfalden %{date} (1 dag for sent)
+          other: Forfalden %{date} (%{count} dages forsinkelse)
+        due_on_days:
+          zero: Forfalder den %{date} (i dag)
+          one: Forfalder den %{date} (1 dag)
+          other: Forfalder den %{date} (%{count} dage)
+        credit_limit: Kreditgrænse
+        credit_toward_next: Godskrivning på det næste kontoudtog
+        earlier_bill_remaining: '%{amount}, som fremgår af et tidligere kontoudtog,
+          skal være betalt inden da'
+        earlier_bill_unknown: Et ukendt beløb fra et tidligere kontoudtog skal betales
+          inden da
+        edit_card_details: Rediger kortoplysninger
+        next_statement_forecast: Næste kontoudtog vil vise et beløb på ca. %{amount},
+          hvis der ikke indbetales eller opkræves yderligere beløb; forfalder den
+          %{date}.
+        payments_applied: Gennemførte betalinger
+        scheduled_payment: Planlagt betaling %{amount} den %{date}
+        since_last_statement: Siden sidste kontoudtog
+        statement_balance: Saldoopgørelse
+        statement_gap: Findes ikke i din kontos optegnelser
+        statement_gap_on_records: I dine optegnelser, ikke på kontoudtoget
+        status_paid: Betalt
+        status_partial: Delvist betalt
+        multi_currency_unavailable: Denne opgørelse summerer poster, der er registreret
+          i mere end én valuta, og som ikke kan summeres her uden en kurs for hver
+          enkelt af dem. Saldoerne er derfor udeladt i stedet for at blive anslået.
+        no_cycle_description: Indstil den dag, hvor dit kontoudtog afsluttes, og den
+          dag, hvor betalingen forfalder, så viser denne fane, hvad dit sidste kontoudtog
+          lød på, og hvad der løbende tilføjes til det næste. Et tilknyttet kort
+          udfylder normalt disse oplysninger automatisk for dig.
+        no_cycle_title: Der er ikke angivet nogen afregningsperiode
+        unknown: Ukendt
+        utilization: '%{percent} af grænsen er brugt'
+    new:
+      title: Indtast kreditkortoplysninger
+    update:
+      sophtron_balance_sign_error: Det var ikke muligt at anvende Sophtron-saldoens
+        betydning. Din tidligere indstilling blev bevaret. Prøv venligst igen.

@@ -1,0 +1,69 @@
+da:
+  settings:
+    profiles:
+      destroy:
+        cannot_remove_self: Du kan ikke slette dig selv fra kontoen.
+        member_owns_other_family_data: Dette medlem har stadig konti i en anden husstand
+          og kan derfor ikke fjernes. Overfør eller fjern først disse konti.
+        member_removal_failed: Der opstod et problem ved sletningen af medlemmet.
+        member_removed: Medlemmet blev fjernet.
+        not_authorized: Du har ikke tilladelse til at fjerne medlemmer.
+      show:
+        confirm_delete:
+          body: Er du sikker på, at du vil slette din konto permanent? Denne handling
+            kan ikke fortrydes.
+          title: Skal kontoen slettes?
+        confirm_reset:
+          body: Er du sikker på, at du vil nulstille din konto? Dette vil slette alle
+            dine konti, kategorier, forhandlere, tags og andre data. Denne handling
+            kan ikke fortrydes.
+          title: Nulstille kontoen?
+        confirm_reset_with_sample_data:
+          body: Er du sikker på, at du vil nulstille din konto og indlæse eksempeldata?
+            Dette vil slette dine eksisterende data og erstatte dem med demo-data,
+            så du kan udforske Sure på en sikker måde.
+          title: Nulstille kontoen og indlæse eksempeldata?
+        confirm_remove_invitation:
+          body: Er du sikker på, at du vil slette invitationen til %{email}?
+          title: Fjern invitation
+        confirm_remove_member:
+          body: Er du sikker på, at du vil slette %{name} fra din konto?
+          title: Fjern medlem
+        danger_zone_title: Farezone
+        delete_account: Slet konto
+        delete_account_warning: Hvis du sletter din konto, vil alle dine data blive
+          slettet permanent, og handlingen kan ikke fortrydes.
+        reset_account: Nulstil konto
+        reset_account_warning: Hvis du nulstiller din konto, slettes alle dine konti,
+          kategorier, forhandlere, tags og andre data, men din brugerkonto forbliver
+          intakt.
+        reset_account_with_sample_data: Nulstil og indlæs eksempeldata
+        reset_account_with_sample_data_warning: Slet alle dine eksisterende data,
+          og indlæs derefter nye eksempeldata, så du kan udforske miljøet med forudfyldte
+          data.
+        email: E-mail
+        first_name: Fornavn
+        group_form_input_placeholder: Indtast gruppens navn
+        group_form_label: Gruppens navn
+        group_title: Gruppemedlemmer
+        household_form_input_placeholder: Indtast et velkendt navn
+        household_form_label: Et navn, som alle kender
+        household_subtitle: De inviterede kan logge ind på din %{moniker}-konto og
+          få adgang til de delte ressourcer.
+        household_title: Husholdning
+        invitation_link: Invitationslink
+        invite_member: Tilføj medlem
+        invite_multiple: Tilføj flere medlemmer
+        last_name: Efternavn
+        page_title: Profiloplysninger
+        pending: Afventer
+        profile_subtitle: Tilpas, hvordan du vises på %{product_name}
+        profile_title: Personligt
+        remove_invitation: Fjern invitation
+        remove_member: Fjern medlem
+        resend_confirmation_link: anmod om en ny bekræftelsesmail
+        save: Gem
+        unconfirmed_email_notice_html: Du har anmodet om at ændre din e-mailadresse
+          til %{email}. Gå venligst ind på din e-mail og bekræft ændringen, for at
+          den kan træde i kraft. Hvis du ikke har modtaget e-mailen, bedes du tjekke
+          din spam-mappe eller %{resend_link}.

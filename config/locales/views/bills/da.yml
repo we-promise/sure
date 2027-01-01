@@ -1,0 +1,358 @@
+da:
+  bills:
+    row_overdue: Forfaldet
+    row_today: I dag
+    detect:
+      found:
+        one: Der blev fundet 1 mulig regning. Se den nedenfor.
+        other: Der blev fundet %{count} mulige regninger. Se dem nedenfor.
+      none_found: Der blev ikke fundet nye tilbagevendende mønstre. Du kan tilføje
+        regninger manuelt.
+      already_running: Registreringen er allerede i gang. Kom tilbage om et øjeblik.
+    feed:
+      calendar_name: Sure, Regninger
+    ai_prompts:
+      due_before_paycheck: Hvad skal jeg betale, inden jeg får min næste løn?
+      subscriptions_up: Hvilke abonnementer er blevet dyrere i år?
+      monthly_subscriptions: Hvor meget betaler jeg hver måned for abonnementer?
+      safe_to_spend: Hvor meget kan man med sikkerhed bruge i denne periode?
+    smart_configurations:
+      create:
+        title: AI-forslag til %{name}
+        waiting: Gennemgår denne regnings betalingshistorik for at kontrollere dens
+          opsætning.
+        worker_unhealthy: Den baggrundsproces, der kører AI-opgaver, kan være nede
+          eller køre med forsinkelse.
+        failed: Det var ikke muligt at starte analysen. Konfigurationen af denne regning
+          er uændret.
+      show:
+        stop: Stop
+        trigger: Lad AI stå for konfigurationen
+        title: AI-forslag til %{name}
+        intro: Markér de ændringer, der skal anvendes. De, der ikke er markeret, forbliver
+          nøjagtigt, som de er.
+        stopped: Stoppet. Modellen kan stadig afslutte denne anmodning; der vil ikke
+          ske nogen ændringer her.
+        back: Tilbage til regningen
+        no_changes: Denne regning stemmer allerede overens med betalingshistorikken.
+          Der er intet at ændre.
+        failed: Det var ikke muligt at analysere denne regning lige nu. Dens opsætning
+          er uændret.
+        field_name: Navn
+        field_amount: Beløb
+        field_schedule: Tidsplan
+        field_category: Kategori
+        field_kind: Type
+        field_autopay: Automatisk betaling
+        uncategorized: Ikke kategoriseret
+        autopay_off: Fra
+        autopay_on: Til
+        apply: Anvend det valgte
+    detail:
+      current: Aktuel
+      next_payment: Næste betaling
+      around: omkring %{date}
+      overview: Oversigt
+      rules: Sådan fordeles dette beløb
+      once_kind_hint: Markér transaktionen som en engangstransaktion, så den ikke
+        indgår i dine gennemsnit.
+      rule_named: '%{name}'
+      rule_amount_range: fra %{min} til %{max}
+      rule_reference: Betalinger med »%{reference}« i bemærkningen passer til denne
+        regning, uanset beløb eller dato
+      rule_reference_only: Kun betalinger med »%{reference}« i bemærkningen stemmer
+        overens med denne regning, uanset beløb eller dato
+      rule_aliases: Matcher også %{names}
+      rule_detected: Matcher %{name}
+      rule_learned_tolerance: Beløb, der ligger inden for %{percent} af det sædvanlige
+        beløb, stemmer overens med denne regning
+      history_title: De seneste 12 måneder
+      history_aria: Betalinger i løbet af de seneste tolv måneder
+      key_metrics: Om året
+      year: År
+      spent_per_year: Brugt
+      avg_payment: Gennemsnitlig betaling
+      average: Gennemsnitlig betaling
+      range: '%{min} til %{max}'
+      annualized: Et år
+      ytd: Betalt i år
+      last_account: Senest anvendte konto
+      upcoming: Snart
+      manual_payment: Manuel betaling
+      history: Historik
+      payment_count:
+        one: 1 betaling
+        other: '%{count} betalinger'
+      notes: Noter
+      trial_chip: Prøveperioden slutter %{date}
+      renews_chip: Fornyes %{date}
+      cancelled_chip: Annulleret %{date}
+      price_changes: Prisændringer
+      price_change_line: '%{from} → %{to}'
+    month_pulse:
+      bill_count:
+        one: 1 regning
+        other: '%{count} regninger'
+      left_to_pay: restbeløb
+      pulse_paid: betalt
+      pulse_overdue: forfaldet
+      pulse_next_seven: de næste 7 dage
+      pulse_until: indtil %{date}
+      pulse_bar_aria: '%{percent} % af denne måneds regninger er betalt'
+      next_up: Næste punkt
+      view_calendar: Se kalenderen
+      date_today: I dag
+      date_tomorrow: I morgen
+      unconvertible:
+        one: 1 regning er ikke medregnet, der foreligger ingen valutakurs
+        other: '%{count} regninger er ikke inkluderet, der er ingen valutakurs tilgængelig'
+    summary:
+      remaining: '%{amount} tilbage'
+      paid_headline: '%{amount} betalt'
+    add_bill: Tilføj regning
+    manage: Vis
+    find_payment: Find betalingsoplysninger
+    add_payment: Tilføj betaling
+    review_match: Gennemgå match
+    resolve: Beslutning
+    manage_payments: Administrer betalinger
+    match:
+      same_merchant: Samme forhandler
+      name_matches: Navne, der matcher
+      same_transfer: Overførsel til samme konto
+      reference: Betalingsnotatet indeholder »%{reference}«
+      exact_amount: Det nøjagtige beløb
+      amount_off: '%{amount} i forskel'
+      due_date: Sammenligning af forfaldsdatoer
+      days_before:
+        one: 1 dag før forfaldsdatoen
+        other: '%{count} dage før forfaldsdatoen'
+      days_after:
+        one: 1 dag efter forfaldsdatoen
+        other: '%{count} dage efter forfaldsdatoen'
+    attention:
+      paused: Sat på pause
+      needs_review: Match skal gennemgås
+      partial: Delvis
+      amount_changed: Ændret beløb
+      overdue:
+        one: 1 dag for sent
+        other: '%{count} dages forsinkelse'
+    paid_label: Betalt
+    paid_over_short: Betalt mere end forventet
+    installment_progress: Betaling %{done_plus_one} af %{total}
+    partial_progress: '%{paid} ud af %{expected} er betalt'
+    cancelled_still_scheduled: Du har markeret dette som annulleret den %{date}, men
+      det er stadig planlagt, så der vil fortsat komme regninger.
+    paid_over: Betalt %{paid}, mere end forventet
+    remaining_label: resterende
+    debt_payment: Gældsafvikling
+    paid_from: fra %{account}
+    amount_range: værdier fra %{min} til %{max}
+    possible_duplicate: Mulig dublet
+    due_label:
+      overdue:
+        one: 1 dag forsinket, skulle have været betalt den %{date}
+        other: '%{count} dages forsinkelse, skulle have været betalt den %{date}'
+      today: Skal betales i dag
+      settled: Skulle have været %{date}
+      due_since: Forfalder den %{date}
+      snoozed: Udsat indtil %{date}
+      upcoming:
+        one: Skal betales i morgen, %{date}
+        other: '%{count} dage tilbage, %{date}'
+    views:
+      aria_label: Visninger for regninger
+      overview: Oversigt
+      calendar: Kalender
+      paycheck: Indtægtsplan
+      all: Alle regninger
+    pay_period:
+      paycheck_on: Løn %{date}
+      before_next_paycheck: Inden din næste lønudbetaling
+      due_before_date: '%{amount}, der skal betales inden %{date}'
+    paycheck:
+      unconvertible:
+        one: 1 forpligtelse er ikke medregnet; der foreligger ingen valutakurs
+        other: '%{count} forpligtelser er ikke medregnet; der foreligger ingen valutakurs'
+      income_section_title: Indkomstoversigt
+      manage: Administrer
+      add_income: Tilføj indkomst
+      income_paused: Sæt på pause, ikke planlagt
+      income_detected: Registreres automatisk, fastlægger ikke lønningsdage
+      income_next_payday: næste %{date}
+      income_source_count:
+        one: '%{count} indtægtskilde'
+        other: '%{count} indtægtskilder'
+      next_on: Næste %{date}
+      no_upcoming_income: Der er ikke planlagt nogen indtægter fremover.
+      empty:
+        title: Indsend din indkomstopgørelse
+        description: Indtast din indkomst for at se, hvad der skal dækkes på hver
+          lønningsdag. Registrerede indbetalinger bestemmer aldrig selv, hvornår dine
+          lønningsdage skal være – det gør du selv.
+        action: Tilføj indkomst
+      all_clear:
+        title: Der er ikke noget at dække
+        description: Der er ingen regninger, der forfalder mellem nu og %{date}, så
+          der er ikke noget planlagt i den periode.
+      safe_after_bills: I sikkerhed efter regningerne
+      short_after_bills: Underskud efter regningerne
+      period_source: ' · %{source}'
+      period_source_multiple: ' · %{count} indtægtskilder'
+      before_next_paycheck: Før %{date}
+      no_income_arriving: Der kommer ingen indtægter
+      income_amount: '%{amount} indkomst'
+      due_this_period: Forfalder i denne periode
+      reserved_ahead: Reserveret
+      safe_short: Sikker
+      short_short: Underskud
+      reserved_footer:
+        one: Forudbestilt til 1 senere regning
+        other: Der er reserveret beløb til %{count} senere regninger
+      bills_this_period:
+        one: Regninger i denne periode · 1
+        other: Regninger i denne periode · %{count}
+      bills_before_payday:
+        one: Regninger inden din næste løn · 1
+        other: Regninger inden din næste løn · %{count}
+      of_total: af %{amount}
+      bridge_label: Inden din næste lønudbetaling
+      bridge_amount: · %{amount} skyldig
+      bridge_split: Skal betales inden %{date}, dækket af %{cash} på dine konti.
+      bridge_left: '%{amount} tilbage efter betaling af regninger'
+      bridge_show_more:
+        one: Vis 1 mere
+        other: Vis yderligere %{count}
+      bridge_allocation_aria: Af de %{cash} på dine konti skal %{due} betales inden
+        din næste lønudbetaling, og der er %{left} tilbage.
+      item_overdue: Forfaldet
+      shortfall_label: Underskud inden din næste lønningsdag
+      shortfall_amount: · %{amount}
+      shortfall_split: '%{obligations} skal betales inden %{date}, og der står %{cash}
+        på dine konti.'
+      shortfall_largest: 'Største forestående forpligtelse:'
+      review_plan: Gennemgangsplan
+      allocation_aria: Af indtægten på %{income} skal %{due} betales nu, %{reserved}
+        skal gemmes til senere, og %{safe} kan roligt bruges.
+      allocation_aria_short: '%{income} af indtægterne går til det, der er afsat her,
+        og der mangler %{short} mere.'
+    reset_feed_token:
+      done: Feed-linket er blevet nulstillet. Kalender-apps, der bruger det gamle
+        link, vil ikke længere blive opdateret; du skal tilmelde dig igen med det
+        nye link.
+      confirm: Nulstille linket til kalenderfeeden? Alle tidligere delte links holder
+        op med at virke.
+    calendar:
+      subscribe_ical: Abonner (iCal)
+      reset_feed: Nulstil link
+      previous_month: Forrige måned
+      next_month: Næste måned
+      today: I dag
+      month_totals: '%{expected} forventet · %{paid} udbetalt'
+      empty_month: Der er ingen regninger, der skal betales denne måned.
+    all:
+      search_placeholder: Søg i regninger
+      current_bills: Aktuelle regninger
+      dismissed_hidden_description: Afviste regninger er skjult.
+      status_filters:
+        overdue: Forfaldet
+        due: Kommer snart
+        partial: Delvist betalt
+        paid: Betalt
+        paused: Sat på pause
+        ended: Afvist
+      subscription_monthly: Månedligt
+      subscription_annual: Årligt
+      subscription_active: Aktiv
+      subscription_price_changes: Prisændringer i år
+      subscription_price_change_line: '%{from} → %{to} (%{percent} %)'
+      any_type: Enhver type
+      sort_due: Senest ved næste forfaldsdato
+      sort_name: Efter navn
+      sort_amount: Efter beløb
+      no_matches_title: Intet passer sammen
+      no_matches_description: Prøv at rydde et filter eller søgningen.
+      col_name: Navn
+      col_amount: Beløb
+      col_next: Næste forfaldsdato
+      col_actions: Handlinger
+      monthly_equivalent: '%{amount} pr. måned'
+      types:
+        bill: Regning
+        subscription: Abonnement
+        installment: Afdragsordning
+        income: Indkomst
+        transfer: Overførsel
+        other: Andet
+    show:
+      edit: Rediger regning
+    index:
+      left_to_pay: restbeløb
+      paid_so_far: Betalt indtil videre
+      hero_past_due: '%{amount} forfaldne'
+      hero_next_seven: '%{amount}, der skal betales inden for de næste 7 dage'
+      add_bill: Ny regning
+      add_income: Ny indkomst
+      review_with_ai: Gennemgang med AI
+      detected_review:
+        one: Vi har fundet 1 tilbagevendende betaling blandt dine transaktioner. Tjek
+          den igennem, så beløbene her stemmer overens med det, du rent faktisk betaler.
+        other: Vi har fundet %{count} tilbagevendende betalinger blandt dine transaktioner.
+          Tjek dem igennem, så beløbene her stemmer overens med det, du rent faktisk
+          betaler.
+      detected_review_action: Gennemgå dem
+      notices_heading: Ændringer
+      needs_review: Skal gennemgås
+      notice_trial: Prøveperioden for %{name} slutter %{date}
+      notice_renewal: '%{name} fornyes %{date}'
+      notice_price: '%{name} ændret pris: %{from} → %{to} (%{percent})'
+      notices_routine:
+        one: 1 mindre ændring
+        other: '%{count} mindre ændringer'
+      suggestion_line: '%{entry} ligner en betaling på %{bill}'
+      suggestion_unknown_entry: En transaktion
+      confidence: '%{percent} % match'
+      accept: Anvend
+      reject: Ikke denne regning
+      title: Regninger
+      summary_label: Forfalder i denne måned
+      summary_count:
+        one: 1 regning, der skal betales
+        other: '%{count} regninger, der skal betales'
+      summary_needs_action:
+        one: 1 har brug for dig
+        other: '%{count} har brug for dig'
+      all_automatic: alt via automatisk betaling
+      recurring_label: Løbende forpligtelse
+      recurring_monthly: '%{amount} om måneden'
+      recurring_annual: '%{amount} om året'
+      unconvertible:
+        one: 1 regning er ikke medregnet, der foreligger ingen valutakurs
+        other: '%{count} regninger er ikke inkluderet, der er ingen valutakurs tilgængelig'
+      overdue: Forfaldet
+      needs_attention: Kræver opmærksomhed
+      attention_overdue_total: '%{amount} forfaldne'
+      this_month: Denne måned
+      later: Efter denne måned
+      paid_this_month: Betalt i denne måned
+      dormant: Sat på pause
+      kpi_remaining: Resterende i denne måned
+      kpi_paid: Betalt i denne måned
+      kpi_next_seven: Forfalder inden for de næste 7 dage
+      kpi_past_due: Forfaldet
+      paid_count:
+        one: 1 regning betalt
+        other: '%{count} regninger er betalt'
+      needs_action_count:
+        one: 1 har brug for dig
+        other: '%{count} har brug for dig'
+      empty:
+        title: Der er endnu ingen regninger
+        description: Regninger er dine tilbagevendende udgifter. Sure finder dem automatisk
+          i din transaktionshistorik, og du kan tilføje et betalingslink til hver
+          enkelt, så du kan betale direkte herfra.
+        action: Find tilbagevendende transaktioner
+        no_history_description: Der er endnu ingen transaktioner. Tilknyt en konto
+          eller importer din transaktionshistorik, så finder Sure automatisk dine
+          regninger, eller tilføj dem manuelt.

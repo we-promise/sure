@@ -1,0 +1,231 @@
+da:
+  UI:
+    net_worth_pace:
+      velocity: Hastighed
+      momentum: Momentum
+      per_month: "%{amount} / måned"
+    period_picker:
+      aria_label: 'Tidsperiode: %{period}'
+    account:
+      activity_feed:
+        toggle_selection_checkboxes: Skift valg
+      balance_reconciliation:
+        labels:
+          adjustments: Justeringer
+          buys: Køb
+          change_in_brokerage_cash: Ændring i mæglerkontantbeholdningen
+          change_in_holdings_market: Ændring i beholdninger (udvikling i markedspriser)
+          change_in_holdings_trades: Ændringer i beholdninger (køb/salg)
+          charges: Opkrævninger
+          end_balance: Slutsaldo
+          end_principal: Sluthovedstol
+          end_value: Slutværdi
+          final_balance: Endelig saldo
+          final_principal: Endelig hovedstol
+          final_value: Endelig værdi
+          market_changes: Ændringer på markedet
+          net_cash_flow: Nettopengestrøm
+          net_principal_change: Nettoændring i hovedstolen
+          net_value_change: Ændring i nettoværdi
+          payments: Betalinger
+          sells: Salg
+          start_balance: Startsaldo
+          start_principal: Starthovedstol
+          start_value: Startværdi
+        tooltips:
+          adjustments: Manuelle afstemninger eller andre justeringer
+          adjustments_asset: Manuelle værdiændringer eller vurderinger
+          buys: Kryptokøb i løbet af dagen
+          change_in_brokerage_cash: Nettoændring i likvide midler som følge af indskud,
+            udbetalinger og handler
+          change_in_holdings_market: Ændring i beholdningernes værdi som følge af
+            kursudsving
+          change_in_holdings_trades: Indvirkning på beholdninger ved køb og salg af
+            værdipapirer
+          charges: Nye opkrævninger foretaget i løbet af dagen
+          end_balance: Den beregnede saldo efter alle transaktioner
+          end_balance_investment: Den beregnede saldo efter alle aktiviteter
+          end_principal: Den beregnede hovedstol efter alle transaktioner
+          end_value: Den beregnede værdi efter alle ændringer
+          final_balance: Dagens endelige kontosaldo
+          final_balance_credit: Det endelige restbeløb for dagen
+          final_balance_crypto: Dagens endelige værdi af kryptobeholdningerne
+          final_balance_investment: Dagens endelige porteføljeværdi
+          final_principal: Dagens endelige hovedstol
+          final_value: Dagens endelige aktivværdi
+          market_changes: Værdiændringer som følge af bevægelser i markedspriserne
+          net_cash_flow: Nettoændring i saldoen som følge af alle transaktioner i
+            løbet af dagen
+          net_principal_change: Afdrag på hovedstolen og nye lån i løbet af dagen
+          net_value_change: Alle værdiændringer, herunder værdiforøgelser og værdiforringelser
+          payments: Indbetalinger til kortet i løbet af dagen
+          sells: Kryptosalg i løbet af dagen
+          start_balance: Kontosaldoen ved dagens begyndelse
+          start_balance_credit: Det skyldige beløb ved dagens begyndelse
+          start_balance_crypto: Værdien af kryptobeholdningerne ved dagens begyndelse
+          start_balance_investment: Den samlede porteføljeværdi ved dagens begyndelse
+          start_principal: Restgælden ved dagens begyndelse
+          start_value: Aktivværdien ved dagens begyndelse
+      chart:
+        credit_card:
+          balance: Saldo
+          credit_limit: Kreditgrænse
+          legend: Diagramserier
+          near_limit: '%{share} eller mere af grænsen'
+        loan:
+          actual: Bogført saldo
+          scheduled: Oprindelig tidsplan
+          projected: Beregnet ud fra i dag
+          today: I dag
+          interactive_chart: interaktivt diagram
+          no_payoff: ikke i det aktuelle afdrag
+          aria_description: Oversigt over lånets saldo. Registreret saldo %{current_balance}.
+            Oprindelig planlagt afdrag %{scheduled_payoff_date}. Forventet afdrag
+            baseret på dagens saldo %{projected_payoff_date}.
+          aria_extra_payoff: Forventet afdrag med den ekstra indbetaling på %{date}.
+          extra: Med ekstra afdrag
+          aria_actual_history_starts: Den registrerede saldooversigt starter ved %{date}.
+          aria_interest_share: I løbet af det første års afdrag udgør renterne ca.
+            %{first} % af det betalte beløb; i løbet af det sidste års afdrag udgør
+            de ca. %{last} %.
+          aria_interest_share_overall: På tværs af alle afdrag udgør renterne ca.
+            %{share} % af det betalte beløb.
+          aria_composition: Værktøjstipet ved hver planlagt betaling opdeler den i
+            %{principal} og %{interest}.
+          interest_share: Renteandel
+          principal_share: Hovedstolsandel
+          projected_payoff: Forventet indfrielse
+          months_saved:
+            one: '%{count} måned tidligere end planlagt'
+            other: '%{count} måneder før planlagt'
+          on_schedule: Som planlagt
+          interest_saved: Besparelser på renter
+          not_converged: Ved den nuværende afdragssats er denne restgæld ikke afviklet
+            ved den oprindelige forfaldsdato; der vil stadig være en restgæld på %{balloon}.
+          projection_basis: Sammenligner dagens registrerede saldo med saldoen i tidsplanen
+            for samme dag. En betaling, der er bogført før den planlagte dato, betragtes
+            som forudgående indtil den pågældende dato; en betaling, der er bogført
+            efter, betragtes som forsinket.
+          legend: Diagramserier
+          since_start: siden lånet blev optaget
+        net_contributions:
+          difference: Forskel
+          incomplete: 'Nettoindbetalingerne er muligvis ufuldstændige: en indbetaling
+            eller udbetaling kunne ikke værdiansættes.'
+          label: Nettobidrag
+          legend: Diagramserier
+        no_data_available: Der foreligger ingen data
+        title:
+          balance: Saldo
+          cash_value: Kontantværdi
+          debt_balance: Gældssaldo
+          estimated_property_value: Anslået ejendomsværdi
+          estimated_vehicle_value: Anslået værdi af køretøjet
+          holdings_value: Værdi af beholdninger
+          loan_remaining_balance: Restbeløb
+          remaining_principal_balance: Resterende hovedstol
+          total_account_value: Samlet kontoværdi
+          total_gains: Samlede gevinster
+        views:
+          cash: Kontanter
+          gains: Gevinster / ROI
+          holdings: Beholdninger
+          total_value: Samlet værdi
+        vs_available_history: vs. tilgængelige historiske data
+      activity_date:
+        balance_tooltip: Dagens slutsaldo efter alle transaktioner og justeringer
+        no_balance_data: Der foreligger ingen saldodata for denne dato
+        projected: Forventet
+        projected_balance_tooltip: 'Et skøn: den aktuelle saldo plus planlagte posteringer
+          frem til denne dato'
+  ds:
+    alert:
+      variants:
+        info: Info
+        success: Succes
+        warning: Advarsel
+        error: Fejl
+        destructive: Fejl
+    pill:
+      aria_label: '%{label}'
+      default_label: Forhåndsvisning
+    dialog:
+      close: Luk
+    popover:
+      avatar_default_label: Åbn menu
+    tooltip:
+      trigger_label: Mere info
+    link:
+      opens_in_new_tab: (åbnes i et nyt faneblad)
+    icon_picker:
+      no_matching_icons: Der er ingen ikoner, der matcher
+      search_placeholder: Søg ikoner...
+  provider_sync_summary:
+    title: Oversigt over synkronisering
+    last_sync: 'Sidste synkronisering: for %{time_ago} siden'
+    accounts:
+      title: Konti
+      total: 'I alt: %{count}'
+      linked: 'Tilknyttede: %{count}'
+      unlinked: 'Ikke-tilknyttede: %{count}'
+      institutions: 'Institutioner: %{count}'
+    transactions:
+      title: Transaktioner
+      seen: 'Set: %{count}'
+      imported: 'Importeret: %{count}'
+      updated: 'Opdateret: %{count}'
+      skipped: 'Sprunget over: %{count}'
+      fetching: Henter data fra mæglerfirmaet...
+      protected:
+        one: '%{count} post beskyttet (ikke overskrevet)'
+        other: '%{count} poster er beskyttet (bliver ikke overskrevet)'
+      view_protected: Vis beskyttede poster
+    skip_reasons:
+      excluded: Undtaget
+      user_modified: Ændret af brugeren
+      import_locked: CSV-import
+      protected: Beskyttet
+    holdings:
+      title: Beholdninger
+      found: 'Fundet: %{count}'
+      processed: 'Behandlet: %{count}'
+    trades:
+      title: Handler
+      imported: 'Importeret: %{count}'
+      skipped: 'Sprunget over: %{count}'
+      fetching: Henter aktiviteter fra mæglervirksomheden...
+    health:
+      title: Tilstand
+      view_error_details: Vis fejloplysninger
+      rate_limited: Hastighedsbegrænset %{time_ago}
+      recently: for nylig
+      errors: 'Fejl: %{count}'
+      sync_failed: Den seneste synkronisering mislykkedes
+      pending_reconciled:
+        one: '%{count} dobbelttransaktion, der ventede på afstemning, er nu afstemt'
+        other: '%{count} dublerede transaktioner, der ventede på afstemning, er blevet
+          afstemt'
+      view_reconciled: Vis afstemte transaktioner
+      duplicate_suggestions:
+        one: '%{count} mulig dublet skal gennemgås'
+        other: '%{count} mulige dubletter skal gennemgås'
+      view_duplicate_suggestions: Se foreslåede dubletter
+      stale_pending:
+        one: '%{count} forældet transaktion, der afventer godkendelse (udelukket fra
+          budgetterne)'
+        other: '%{count} forældede transaktioner, der afventer behandling (udelukket
+          fra budgetterne)'
+      view_stale_pending: Se de berørte konti
+      stale_pending_count:
+        one: '%{count} transaktion'
+        other: '%{count} transaktioner'
+      stale_unmatched:
+        one: '%{count} uafklaret transaktion skal gennemgås manuelt'
+        other: '%{count} udestående transaktioner skal gennemgås manuelt'
+      view_stale_unmatched: Vis transaktioner, der skal gennemgås
+      stale_unmatched_count:
+        one: '%{count} transaktion'
+        other: '%{count} transaktioner'
+      data_warnings: 'Advarsler vedrørende data: %{count}'
+      notices: 'Meddelelser: %{count}'
+      view_data_quality: Se detaljer om datakvalitet

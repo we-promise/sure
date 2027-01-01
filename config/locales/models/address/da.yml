@@ -1,0 +1,10 @@
+da:
+  address:
+    attributes:
+      country: Land
+      line1: Adresse, linje 1
+      line2: Adresse, linje 2
+      locality: Lokalitet
+      postal_code: Postnummer
+      region: Region
+    format: '%{line1} %{line2}, %{locality}, %{region} %{postal_code} %{country}'

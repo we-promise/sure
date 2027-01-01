@@ -1,0 +1,9 @@
+da:
+  activerecord:
+    errors:
+      models:
+        entry:
+          attributes:
+            base:
+              invalid_sell_quantity: Du kan ikke sælge %{sell_qty} aktier af %{ticker},
+                da du kun ejer %{current_qty} aktier

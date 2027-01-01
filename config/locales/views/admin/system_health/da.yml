@@ -1,0 +1,638 @@
+da:
+  admin:
+    system_health:
+      hosted_usage:
+        loading: Indlæser data om brug af hostede tjenester…
+        title: Brug via hosting
+        snapshot: Database-snapshot, der kun kan læses, pr. %{time}
+        summary:
+          trial_households_count: Prøveabonnenter (de seneste 30 dage)
+          trial_members_count: Nuværende prøvekonti
+          trials_expiring_soon_count: Prøveperioder, der udløber inden for de næste
+            7 dage
+          cleanup_eligible_count: Husholdninger, der er berettiget til oprydning
+          active_supporter_households_count: Husholdninger, der aktivt støtter (lokalt)
+          supporter_subscription_count: Abonnementsrækker knyttet til Stripe
+        summary_help: Tallene for prøveabonnementer omfatter abonnementer, der er
+          registreret inden for de seneste 30 dage. Tallene for udløbne prøveabonnementer,
+          oprydning og støtter omfatter alle relevante aktuelle rækker uden begrænsninger
+          i tabellen.
+        limitations_title: Hvad disse tal kan fortælle os
+        limitations: De nuværende tabeller gemmer ikke den fulde historik over prøveperioder,
+          betalinger eller aktiviteter i sessioner. Oprettelsen af abonnementer kan
+          afspejle importerede data. Medlemskonti er ikke verificeret som unikke personer.
+          Denne visning ændrer ikke data om husstande eller abonnementer. Nulstilling
+          af delte demoer fjerner gamle husstande og sessioner, så besøgshistorikken
+          ikke kan rekonstrueres.
+        trials:
+          title: Nyligt udvalgte testhusholdninger
+          description: Abonnementer, der er registreret siden %{date}, og som stadig
+            har en udløbsdato for prøveperioden, herunder konverterede prøveabonnementer.
+            Viser op til %{limit} husstand.
+          sessions_help: Sessioner er gemte log-in-optegnelser for brugere, der har
+            aktiveret funktionen, og ikke for brugere, der er online i øjeblikket,
+            eller for besøg. Når man logger ud, slettes optegnelsen. Det seneste oprettelsestidspunkt
+            er ikke det tidspunkt, hvor brugeren sidst blev set online.
+          empty: Der er ikke registreret nogen testhusholdninger i dette vindue
+        cleanup:
+          title: Betingelser for oprydning
+          description: 'Overholder de gældende kriterier for oprydning: et pauset
+            eller prøveabonnement, der udløb for mere end 14 dage siden, eller ingen
+            abonnementer og en husstand, der er ældre end 45 + 14 dage. Viser op til
+            %{limit} husstande.'
+          eligibility_help: Nylige logins udelukker ikke, at der kan være et match.
+            At en konto opfylder kriterierne, betyder ikke, at den vil blive slettet;
+            90 dage er arkivopbevaringsperioden, ikke tærsklen for rydning af prøvekonti.
+          disabled: Planlagt oprydning af prøver er deaktiveret uden for den administrerede
+            tilstand. Der er udelukkende tale om sammenfald i anvendelsesområdet.
+          empty: Ingen husstande opfylder kriterierne for oprydningsomfanget
+          reasons:
+            expired_trial_grace_elapsed: Prøveperioden er afsluttet; den 14-dages frist
+              er udløbet
+            no_subscription_grace_elapsed: Intet abonnement; 45 + 14 dage er gået
+        supporters:
+          title: Status som lokal tilhænger
+          description: Aktuelle rækker med lokale abonnementer med Stripe-formaterede
+            kunde- og abonnements-ID’er; det syntetiske demo-abonnement er udeladt.
+            Statusoplysningerne bekræfter ikke modtagne betalinger eller datoer for
+            første betaling. Der sendes ingen Stripe-anmodning.
+          empty: Ingen abonnementslinjer knyttet til Stripe
+        columns:
+          household: Husholdnings-ID
+          recorded_at: Abonnement registreret
+          trial_ends_at: Prøveperioden slutter
+          status: Nuværende status
+          members: Medlemskonti
+          retained_sessions: Gemte loginsessioner
+          recent_sessions: Gemte sessioner oprettet inden for de seneste 30 dage
+          latest_session: Seneste gemte login
+          cleanup_eligible: Berettiget til oprydning
+          cleanup_reason: Begrundelse
+          subscription_rows: Abonnementsrækker
+        statuses:
+          unknown: Ukendt
+          incomplete: Ufuldstændig
+          incomplete_expired: Ufuldstændig, udløbet
+          trialing: Afprøvning
+          active: Aktiv
+          past_due: Forfaldet
+          canceled: Aflyst
+          unpaid: Ubetalt
+          paused: Sat på pause
+          no_subscription: Intet abonnement
+        not_recorded: Ikke registreret
+        eligible: Berettiget
+        not_eligible: Ikke berettiget
+        synthetic_demo: Syntetisk demo
+      push_notifications:
+        send_test: Send en test-push-besked
+        queueing: Venter…
+        title: Push-beskeder
+        requested_at: Seneste test bestilt kl. %{time}
+        result_help: At APN’erne er blevet accepteret, betyder ikke, at leveringen
+          til din enhed er bekræftet. Opdater siden for at se resultaterne fra worker’en.
+          Resultaterne gemmes i 24 timer.
+        results_label: Testresultater
+        device: Enhed %{number}
+        pending: Afventer
+        refresh: Opdater resultaterne
+        columns:
+          device: Enhed
+          environment: APN-miljøet
+          status: Resultat
+          checked_at: Seneste opdatering
+        environments:
+          sandbox: Sandkasse
+          production: Produktion
+        messages:
+          enqueue_failed: Testen kunne ikke sættes i kø. Tjek Sidekiq og opdater resultaterne
+            nedenfor.
+          ready: Send en testbesked til de aktiverede iOS-enheder, der er registreret
+            på din konto.
+          queued: Testmeddelelsen er sat i kø. Opdater resultaterne nedenfor for at
+            se status.
+          hosted_only: Push-beskeder er kun tilgængelige i hosted-tilstand.
+          ineligible: Kun en aktiv superadministrator kan sende en testbesked.
+          no_devices: Aktivér push-beskeder i Sure-appen til iOS for denne konto for
+            at sende en test.
+          disabled: Push-beskeder er blevet deaktiveret af operatøren.
+          not_configured: APN-legitimationsoplysningerne er ikke konfigureret.
+          cooldown: Vent venligst 30 sekunder, før du sender endnu en test.
+          storage_unavailable: Testanmodningen kunne ikke gemmes. Kontroller konfigurationen
+            af den delte cache.
+        statuses:
+          queued: I kø
+          accepted: Godkendt af APNs
+          skipped: 'Udeladt: opfylder ikke længere betingelserne'
+          rejected: Afvist af APN’er; tjek push-fejlfindingslogfilerne
+          unregistered: Enhedsregistreringen er ikke længere gyldig
+          retrying: Gentagelse af et forsøg efter en midlertidig fejl
+          failed: Mislykkedes; tjek fejlfindingslogfilerne for push-handlinger
+          enqueue_failed: Det var ikke muligt at sætte i kø; tjek Sidekiq
+          expired: Udløbet uden et endeligt resultat
+      push_notification:
+        title: Bekræftelse af testmeddelelse
+        body: Dette er en test-push-besked til din Sure-konto.
+      run_ai_checks:
+        queued: AI-kontroller står i kø. En medarbejder kører dem, og resultaterne
+          vises nedenfor, når processen er færdig – normalt inden for et minut.
+      optional_services:
+        title: Valgfri tjenester
+        description: Valgfri integration af operatører. Tjenester, der ikke er konfigureret,
+          er kun til orientering. Disse kontroller gennemgår udelukkende indstillingerne;
+          de tester ikke forbindelsen, sender ikke testbegivenheder og ændrer ikke
+          samtykket til analyse. Udvid en tjeneste for at se oplysninger om opsætningen.
+        missing_settings: 'Manglende indstillinger: %{settings}'
+        statuses:
+          configured: Konfigureret
+          not_configured: Ikke konfigureret
+          incomplete: Ufuldstændig konfiguration
+          disabled: Deaktiveret i denne proces
+          not_checked: Ikke bekræftet
+        notes:
+          environment_disabled: Den indlæste integration er deaktiveret for dette
+            Rails-miljø.
+          explicitly_disabled: SKYLIGHT_ENABLED deaktiverer instrumentering eksplicit.
+          self_hosted_checkout_disabled: Abonnementsbetalingen og faktureringsportalen
+            er deaktiveret i selvhostet tilstand. Stripe-webhooks kan stadig konfigureres;
+            her kræves der ikke betalings-ID’er.
+          browser_analytics_disabled: Browseranalyse er deaktiveret for dette miljø.
+            Dette deaktiverer ikke den separat konfigurerede serverklient.
+          shared_feedback_configured: Selvhostet feedback har et separat medfølgende
+            projekt og aktiveres via dets konfiguration. Det kræver ikke en POSTHOG_KEY-nøgle.
+            Muligheden for at fravælge i browseren og tilgængeligheden af SDK kontrolleres
+            ikke.
+          shared_feedback_disabled: Det separate, selvhostede feedbackprojekt er deaktiveret
+            via dets feedback- eller miljøindstillinger. Dette deaktiverer ikke operatørejede
+            analysefunktioner.
+          production_only: Denne integration anvendes udelukkende i produktionsmiljøet
+            i henhold til applikationens nuværende konfiguration.
+        services:
+          langfuse:
+            title: Langfuse
+            description: Valgfri AI-sporing og evalueringsrapportering. Denne kontrol
+              sender hverken sporingsdata eller evalueringsanmodninger.
+            guidance: Indstil både LANGFUSE_PUBLIC_KEY og LANGFUSE_SECRET_KEY. LANGFUSE_HOST
+              er valgfrit. Genstart de berørte tjenester, når du har ændret disse
+              indstillinger.
+          sentry:
+            title: Sentry
+            description: Valgfri fejl- og ydelsesrapportering. Den nuværende initialisator
+              tillader kun rapportering i produktionsmiljøet.
+            guidance: Indstil SENTRY_DSN og genstart de berørte tjenester. Dette kontrollerer
+              den indlæste SDK-konfiguration uden at registrere en fejl eller sende
+              en hændelse.
+          skylight:
+            title: Skylight
+            description: Valgfri overvågning af applikationsydelse. At konfigurationen
+              er til stede, er ikke ensbetydende med, at agenten kører eller indsender
+              data.
+            guidance: Indstil SKYLIGHT_AUTHENTICATION, og sørg for, at Skylight er
+              indlæst i det pågældende Rails-miljø. SKYLIGHT_ENABLED=false deaktiverer
+              instrumentering; flaget alene indlæser ikke gem’en. Genstart efter ændringer.
+          stripe:
+            title: Stripe
+            description: Valgfri webhooks til fakturering og betaling af abonnementer.
+              Denne kontrol opretter ikke en Stripe-klient, validerer ikke legitimationsoplysninger
+              og foretager ikke betalingsanmodninger.
+            guidance: Indstil STRIPE_SECRET_KEY og STRIPE_WEBHOOK_SECRET samtidigt.
+              Ved betaling via det administrerede abonnement skal der desuden angives
+              STRIPE_MONTHLY_PRICE_ID og STRIPE_ANNUAL_PRICE_ID.
+          posthog:
+            title: PostHog
+            description: Valgfri analyse, der ejes af operatøren, ved hjælp af den
+              konfiguration, der indlæses ved opstart. At systemet er konfigureret,
+              betyder ikke, at brugeren har givet samtykke til analysen.
+            guidance: Indstil POSTHOG_KEY og en POSTHOG_HOST, der ikke er tom, eller
+              lad værten være uindstillet for at bruge standardindstillingen. Browseranalyse
+              kræver produktionsmiljø eller POSTHOG_DEVELOPMENT_ENABLED i udviklingsmiljøet.
+              POSTHOG_FEEDBACK_ENABLED styrer separat, selvhostet feedback, ikke operatøranalyse.
+          logtail:
+            title: Logtail
+            description: Valgfri videresendelse af produktionslogfiler. Hvis denne
+              funktion ikke er konfigureret, fortsætter programmet med at logge til
+              standardudgangen.
+            guidance: Indstil LOGTAIL_API_KEY og LOGTAIL_INGESTING_HOST samtidigt,
+              og genstart de berørte tjenester. Denne kontrol genererer ingen testlog.
+      configuration:
+        description: Konfiguration, der er synlig for denne webproces. Disse kontroller
+          sender ikke e-mails, kontakter ikke udbydere og uploader eller downloader
+          ikke filer. »Konfigureret« betyder, at indstillingerne er til stede, ikke
+          at levering, adgang til udbydere eller adgang til lagerplads er blevet verificeret.
+        statuses:
+          configured: Konfigureret
+          not_configured: Ikke konfigureret
+          incomplete: Ufuldstændig konfiguration
+          disabled: Deaktiveret
+          not_checked: Ikke bekræftet
+        settings_needed: Indstillinger, der skal gennemgås
+        unknown_provider: Valg af ukendt udbyder
+        provider_statuses:
+          configured: Konfigureret
+          not_configured: API-nøgle mangler
+          invalid: Ugyldigt valg
+        configure_providers: Åbn indstillinger for selvhosting
+        storage_backend: 'Valgt lagerplads: %{backend}'
+        storage_backends:
+          local: Lokal disk
+          test: Testdisk
+          amazon: Amazon S3
+          cloudflare: Cloudflare R2
+          generic_s3: S3-kompatibel lagring
+          google: Google Cloud Storage
+          other: Brugerdefineret eller ukendt backend
+        checks:
+          smtp:
+            title: E-mail (SMTP)
+            statuses:
+              configured: SMTP-indstillingerne er angivet.
+              not_configured: SMTP er ikke konfigureret. Nulstilling af adgangskoder,
+                invitationer og andre system-e-mails kan ikke sendes via SMTP.
+              incomplete: Nogle e-mail-indstillinger mangler eller er ufuldstændige.
+                System-e-mails eller de links, de indeholder, fungerer muligvis ikke.
+              disabled: E-mail-levering er deaktiveret i den aktuelle mailer-konfiguration.
+              not_checked: Denne proces anvender en anden leveringsmetode end SMTP,
+                f.eks. en udviklerforhåndsvisning. SMTP-levering vurderes ikke.
+            guidance: SMTP kan ikke konfigureres i administrationsgrænsefladen. Indstil
+              e-mail-miljøvariablerne for både web- og arbejdstjenesterne, og genstart
+              derefter begge. SMTP_USERNAME og SMTP_PASSWORD kan begge udelades ved
+              en ikke-autentificeret videresendelse.
+            issues:
+              address: SMTP_ADDRESS
+              port: SMTP_PORT (et tal mellem 1 og 65535)
+              sender: EMAIL_SENDER (erstatt standardadressen sender@sure.local)
+              app_domain: APP_DOMAIN (bruges i e-mail-links)
+              authentication: SMTP_USERNAME og SMTP_PASSWORD (angiv begge eller ingen
+                af dem)
+          securities:
+            title: Markedspriser
+            statuses:
+              configured: Alle aktiverede udbydere af markedspriser har en konfiguration.
+              not_configured: De aktiverede udbydere af markedspriser mangler deres
+                API-nøgler. Automatiske sikkerhedssøgninger og prisopslag er ikke
+                tilgængelige via disse udbydere.
+              incomplete: Mindst én aktiveret udbyder af markedspriser mangler konfiguration
+                eller har et ugyldigt valg. Værdipapirer, der er tildelt denne udbyder,
+                modtager muligvis ikke prisopdateringer.
+              disabled: Der er ikke aktiveret nogen udbyder af markedspriser. Automatiske
+                værdipapirsøgninger og prisopslag er ikke tilgængelige.
+            guidance: Vælg udbydere, og tilføj eventuelle nødvendige API-nøgler i
+              indstillingerne for selvhosting, eller konfigurer dem i implementeringsmiljøet.
+              Indstillinger i miljøet har forrang. Offentlige udbydere kræver ikke
+              en API-nøgle.
+          exchange_rates:
+            title: Valutakurser
+            statuses:
+              configured: Den valgte valutakursudbyder har en konfiguration.
+              not_configured: Der er ikke konfigureret nogen brugbar valutakursudbyder.
+                Automatisk valutakonvertering er muligvis ikke tilgængelig, hvis der
+                mangler en gemt kurs.
+            guidance: Vælg en valutakursudbyder, og tilføj dennes API-nøgle, hvis
+              det kræves i indstillingerne for selvhosting, eller konfigurer den i
+              implementeringsmiljøet. Miljøoverskrivninger for EXCHANGE_RATE_PROVIDER
+              og udbyderens API-nøgle har forrang.
+            issues:
+              invalid_provider: Den valgte valutakursudbyder genkendes ikke. Automatiske
+                kursopslag mislykkes, indtil der vælges en understøttet udbyder.
+          storage:
+            title: Filoverførsel og lagring
+            statuses:
+              configured: Der findes lagringsindstillinger; den lokale disk kræver
+                ingen loginoplysninger til skyen.
+              not_configured: Det valgte lagringsbackend har ingen passende konfiguration.
+                Det kan være, at filoverførsler ikke er tilgængelige.
+              incomplete: De nødvendige lagringsindstillinger mangler eller er ufuldstændige.
+                Det kan være, at filoverførsler eller hentning af filer ikke fungerer.
+              not_checked: Dette backend bruger automatisk registrering af eksterne
+                legitimationsoplysninger eller en brugerdefineret konfiguration. Adgangen
+                hertil kan ikke fastslås ud fra disse indstillinger alene.
+            guidance: Gennemgå ACTIVE_STORAGE_SERVICE og implementeringsindstillingerne
+              for det valgte backend. Den lokale disk kræver permanent lagerplads,
+              der deles af web- og arbejdstjenesterne. Skift af backend medfører ikke
+              overførsel af eksisterende filer; planlæg eventuel overførsel separat.
+            issues:
+              root: Rodmappen for lokal lagring
+              bucket: Opbevaringsspand
+              region: Opbevaringsområde
+              credentials: Lagringsadgangsnøgle og hemmelig nøgle (angiv begge, eller
+                brug ekstern identitetsopdagelse)
+              endpoint: Lagringsendepunkt (og CLOUDFLARE_ACCOUNT_ID for R2)
+      show:
+        title: Systemtilstand
+        tabs:
+          hosted_usage: Anvendelse
+          background_jobs: Job
+          ai: AI
+          configuration: Konfiguration
+        alert:
+          title: Baggrundsopgaver kører ikke
+        status_section_title: Sidekiq-status
+        status_section_description: Den aktuelle status for den baggrundsproces, der
+          står for synkroniseringer, saldoopgørelser og beregninger af nettoformue.
+        counters_section_title: Jobtællere
+        counters_section_description: Samlet antal Sidekiq-tællere på tværs af alle
+          køer.
+        queues_section_title: Køer
+        queues_section_description: Dybde pr. kø og det ældste jobs ventetid. Ventetiden
+          angiver, hvor mange sekunder det ældste job har ventet.
+        labels:
+          status: Status
+          processes: Arbejdsprocesser
+          last_heartbeat: Seneste heartbeat
+          max_queue_latency: Maks. køventetid
+          enqueued: I kø
+          retries: Gentagelser
+          failed: Mislykket
+          processed_total: Samlet forarbejdet mængde
+          undelivered_ai_runs: AI-kørsler, der afventer genlevering
+          queue: Kø
+          size: Størrelse
+          latency: Forsinkelse
+        values:
+          healthy: Sund
+          unhealthy: Nedbrudt
+          time_ago: '%{time_ago} siden'
+          never: Aldrig
+          seconds: '%{seconds} sek.'
+          no_queues: Der er ikke registreret nogen køer. Arbejderen kører muligvis
+            ikke.
+        ai:
+          run_checks: Udfør kontrollerne igen
+          last_checked_in_worker: En medarbejder gennemførte sidst kontrollerne for
+            %{time_ago} siden.
+          run_checks_help: Udfør kontrollerne for at verificere, at tjenesten er aktiv.
+            En worker udfører dem på samme måde, som den udfører AI-opgaver.
+          loading_results: Indlæser de seneste kontrolresultater…
+          checked_ago: markeret for %{time_ago} siden
+          worker_unhealthy_warning: AI-kontrolkørslerne kører muligvis ikke lige nu
+            - baggrundsprocessen ser ud til at være nede eller overbelastet. Kontroller,
+            om din Sidekiq-proces kører.
+          alerts:
+            custom_openai:
+              title: Kontrollen af den hostede vektor-database mislykkedes ved dette
+                brugerdefinerede endpoint
+              message: Det konfigurerede endpoint bestod ikke livstest for /v1/vector_stores.
+                De fleste lokale og OpenAI-kompatible endpoints implementerer ikke
+                denne API. Chat og PDF-behandling fungerer muligvis stadig; brug pgvector
+                med et separat embeddings-endpoint til den sædvanlige lokale opsætning.
+                Fejlen blev registreret i Indstillinger → Debug-logfiler og Rails.logger.
+            function_calling_unsupported:
+              title: Modellen understøtter ikke funktionskald
+              message: Endpointet behandlede en almindelig chat-anmodning, men afviste
+                den samme anmodning, når den indeholdt parameteren »tools«. AI-assistenten
+                læser konti, transaktioner og beholdninger via funktionskald, så chatten
+                mislykkes hele tiden - ofte med en lidet hjælpsom 404-fejl - indtil
+                man bruger en model, der understøtter »tools«. Vælg en model, hvis
+                udbyder dokumenterer understøttelse af funktionskald. Fejlen blev
+                registreret i Indstillinger → Fejlfindingslogfiler og Rails.logger.
+            function_calling_not_used:
+              title: Modellen svarede uden at kalde det værktøj, den blev bedt om
+                at kalde
+              message: Endpointet accepterede parameteren »tools«, men modellen svarede
+                med tekst i stedet for at kalde health-check-værktøjet. AI-assistenten
+                kan ikke læse finansielle data uden værktøjskald, så chatten kan svare
+                med ingenting eller med opdigtede tal. Vælg helst en model, hvis udbyder
+                dokumenterer understøttelse af funktionskald.
+            llm_probe_failed:
+              title: LLM-livekontrollen mislykkedes
+              message: Det var ikke muligt at bekræfte hverken det konfigurerede endpoint
+                eller modellen. Fejlen blev registreret under Indstillinger → Fejlfindingslogfiler
+                og i Rails.logger.
+            llm_model_not_available:
+              title: Den konfigurerede AI-model er ikke tilgængelig
+              message: Endpointet svarede, men det viste ikke den konfigurerede model
+                og leverede den heller ikke. Vælg en aktiv model for den valgte udbyder,
+                og kør derefter kontrollerne igen. Hvis du bruger Gemini via et OpenAI-kompatibelt
+                oversættelseslag, skal du anvende en model, der i øjeblikket understøttes,
+                f.eks. gemini-3.8-flash.
+            pdf_text_extraction_failed:
+              title: Kontrollen af tekstudtræk fra den syntetiske PDF-fil mislykkedes
+              message: Det var desværre ikke muligt at gennemføre »text-first«-forløbet,
+                hvor indlejret PDF-tekst udtrækkes lokalt og sendes til den konfigurerede
+                model. Der blev ikke sendt nogen kundedata. Fejlen blev registreret
+                under Indstillinger → Fejlfindingslogfiler og i Rails.logger.
+            pdf_vision_processing_failed:
+              title: Den syntetiske PDF Vision-/native-kontrol mislykkedes
+              message: Det var tydeligvis ikke muligt at færdiggøre billedet eller
+                stien til det oprindelige PDF-dokument via den konfigurerede model.
+                Der blev ikke sendt nogen kundedata. Fejlen blev registreret under
+                Indstillinger → Fejlfindingslogfiler og i Rails.logger.
+            vector_probe_failed:
+              title: Live-kontrollen af dokumentsøgningen mislykkedes
+              message: Det var desværre ikke muligt at bekræfte den valgte vektorlager
+                og alle de nødvendige indlejringstjenester. Fejlen blev registreret
+                under Indstillinger → Fejlfindingslogfiler og i Rails.logger.
+            pgvector_extension_not_enabled:
+              title: PostgreSQL-vektorudvidelsen er ikke aktiveret
+              message: pgvector-adapteren er valgt, men PostgreSQL har ikke aktiveret
+                vektorudvidelsen for denne database. Brug et PostgreSQL-billede, der
+                indeholder pgvector, og aktiver derefter udvidelsen som databaseejer
+                eller superbruger, og kør migrationerne igen med VECTOR_STORE_PROVIDER=pgvector.
+            pgvector_table_not_found:
+              title: Tabellen »vector_store_chunks« mangler
+              message: pgvector-udvidelsen er aktiveret, men tabellen »chunks« blev
+                ikke fundet. Kontroller migrationsstatus, og kør derefter vektorlagringsmigreringen
+                igen med VECTOR_STORE_PROVIDER=pgvector, så Sure kan oprette »vector_store_chunks«.
+            pgvector_probe_failed:
+              title: Kontrollen af pgvector-lagringen mislykkedes
+              message: Det var tydeligvis ikke muligt at forespørge på tabellen »pgvector
+                chunks«. Tjek PostgreSQL-rettighederne, vektorudvidelsen og migreringen
+                »vector_store_chunks«. Fejlen blev registreret under Indstillinger
+                → Fejlfindingslogfiler og i Rails.logger.
+            embedding_dimensions_mismatch:
+              title: Indlejringsdimensionerne stemmer ikke overens
+              message: Embedding-endpointet returnerede en vektor, hvis længde ikke
+                stemmer overens med EMBEDDING_DIMENSIONS. Indstil EMBEDDING_MODEL
+                og EMBEDDING_DIMENSIONS til den dokumenterede vektorstørrelse for
+                modellen, genstart Sure, så miljøet bevares, og rediger eller opret
+                derefter pgvector-indlejringskolonnen/-tabellen på ny, og indlejr
+                dokumenterne igen, hvis de eksisterende data anvendte en anden størrelse.
+            embedding_probe_timeout:
+              title: Tidsgrænsen for kontrol af indlejringen i realtid er overskredet
+              message: Indlejringsendepunktet svarede ikke inden AI_HEALTH_PROBE_TIMEOUT.
+                Forøg tidsgrænsen for denne sundhedskontrol, hvis udbyderen er langsom,
+                og genstart derefter Sure, så miljøet bevares i alle processer. Hvis
+                normale AI-chat-anmodninger også går i timeout, skal du hæve OPENAI_REQUEST_TIMEOUT
+                separat.
+            embedding_probe_failed:
+              title: Kontrollen af indlejringen i realtid mislykkedes
+              message: Det var ikke muligt at oprette en kort test-embedding via det
+                konfigurerede endpoint og den konfigurerede model. Tjek EMBEDDING_URI_BASE,
+                EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN samt logfilerne fra embedding-udbyderen.
+                Fejlen er registreret under Indstillinger → Fejlfindingslogfiler og
+                i Rails.logger.
+            qdrant:
+              title: Understøttelse af Qdrant er endnu ikke implementeret
+              message: Qdrant-adapteren er kun delvist implementeret, så upload og
+                søgning efter dokumenter ikke fungerer endnu. Vælg OpenAI eller
+                pgvector til dokumentsøgning.
+            missing_vector_store:
+              title: Der er ikke konfigureret nogen vektorlager
+              message: Uploaded dokumenter kan ikke indekseres eller søges i, før
+                en vektorlagringsadapter og dens krav er konfigureret.
+            unavailable_vector_store:
+              title: Det valgte vektorlager er ikke tilgængeligt
+              message: Se adapterkravene nedenfor. For pgvector skal databasen understøtte
+                vektorudvidelsen eller indeholde en eksisterende vector_store_chunks-tabel.
+          llm:
+            title: Behandling af LLM- og PDF-filer
+            description: Live-kontrollerne verificerer den konfigurerede model, beder
+              den om at udføre et simpelt funktionskald på samme måde som assistenten
+              gør, og tester derefter separat tekstudtrækning samt billedbehandling
+              og indbygget databehandling ved hjælp af en syntetisk PDF-fil på én
+              side, der ikke indeholder kundedata. Værdier for legitimationsoplysninger
+              vises aldrig.
+          vector_store:
+            title: Vektorlagring og dokumentsøgning
+            description: Live-kontrollen forespørger API’et til den hostede vektorlager
+              eller tester pgvector-tabellen og opretter en kort indlejring uden at
+              gemme den.
+          labels:
+            selected_provider: Udvalgt udbyder
+            effective_provider: Effektiv udbyder
+            model: Model
+            endpoint: Endepunkt
+            function_calling: Funktionskald (værktøjer)
+            pdf_text_extraction: Fremgangsmåde til udtrækning af tekst fra PDF-filer
+            pdf_vision_processing: PDF Vision/indbygget sti
+            llm_request_timeout: Timeout for LLM-anmodning
+            probe_request_timeout: Timeout for sundhedstjek-sonde
+            probe_cache_ttl: Resultater gemmes i
+            openai_credentials: OpenAI-loginoplysninger
+            openai_compatible_credentials: API-adgangskoder, der er kompatible med
+              OpenAI
+            anthropic_credentials: Anthropics referencer
+            adapter: Adapter
+            adapter_available: Adapter fås
+            pgvector_extension: PostgreSQL-vektorudvidelse
+            pgvector_table: Tabel over vektorblokke
+            embedding_model: Indlejringsmodel
+            embedding_endpoint: Indlejret slutpunkt
+            embedding_dimensions: Indlejrede dimensioner
+            function_calling_failure_reason: Årsag til fejl ved funktionskald
+            pdf_text_extraction_failure_reason: Årsag til fejl ved tekstudtræk
+            pdf_vision_processing_failure_reason: Vision/årsag til fejl i den oprindelige
+              version
+            storage_probe: Kontrol af pgvector-lagring
+            embedding_probe: Indlejring af kontrol af slutpunkt
+            failure_reason: Årsag til fejl
+          providers:
+            openai: OpenAI
+            openai_compatible: OpenAI-kompatibel
+            anthropic: Anthropic
+            ollama: Ollama
+            openrouter: OpenRouter
+            together: Together
+            kilo: Kilo
+            cloudflare: Cloudflare
+            custom_openai_compatible: Brugerdefineret slutpunkt
+          adapters:
+            openai: OpenAI’s hostede vektorlager
+            pgvector: pgvector
+            qdrant: Qdrant
+          values:
+            configured: Konfigureret
+            not_configured: Ikke konfigureret
+            fallback: (reserve)
+            not_set: Ikke angivet
+            'yes': Ja
+            'no': Nej
+            enabled: Aktiveret
+            available_not_enabled: Tilgængelig, men ikke aktiveret
+            not_available: Ikke tilgængelig
+            available: Tilgængelig
+            not_found: Ikke fundet
+          function_calling_statuses:
+            supported: Opkald til live-værktøj lykkedes
+            unsupported: Understøttes ikke af den aktuelle udbyder/model
+            not_used: Værktøjer blev accepteret, men modellen kaldte ingen
+            failing: Live-kontrol mislykkedes
+            not_checked: Ikke markeret
+            unavailable: Ikke tilgængelig, indtil en LLM-udbyder er konfigureret
+          pdf_statuses:
+            supported: Kontrol af syntetisk PDF-fil bestået
+            failing: Kontrol af syntetisk PDF mislykkedes
+            unsupported: Deaktiveret eller understøttes ikke af den aktuelle udbyder/model
+            not_checked: Ikke markeret
+            unavailable: Ikke tilgængelig, indtil en LLM-udbyder er konfigureret
+          probe_statuses:
+            passing: Live-kontrol bestået
+            failing: Live-kontrol mislykkedes
+            not_checked: Ikke markeret
+            not_configured: Ikke konfigureret
+          vector_statuses:
+            passing: Live-kontrol gennemført
+            failing: Live-kontrol mislykkedes
+            not_checked: Ikke markeret
+            not_configured: Ikke konfigureret
+            scaffolded: Ikke færdigimplementeret
+            missing: Ikke konfigureret
+          failure_codes:
+            model_not_available: Udbyderen returnerede ikke den konfigurerede model.
+            no_tool_call: Modellen svarede uden at kalde sundhedstjekværktøjet
+            tools_refused: Tjenesten behandlede den samme anmodning uden værktøjer
+              og afviste den, når værktøjerne blev brugt
+            images_refused: Modellen tager ikke billeder. PDF-filer med et tekstlag
+              kan stadig importeres.
+            invalid_response: Tjenesten returnerede et uventet svar
+            dimensions_mismatch: Dimensionerne på indlejringsvektoren stemmer ikke
+              overens med de konfigurerede dimensioner
+            extension_not_enabled: PostgreSQL-vektorudvidelsen er ikke aktiveret
+            table_not_found: Tabellen »vector_store_chunks« blev ikke fundet
+            missing_binary: Rendereren pdftoppm (poppler-utils) er ikke tilgængelig
+              i denne container
+            render_failed: pdftoppm (poppler-utils) kunne ikke gengive testsiden i
+              denne container. Kontroller arbejdsprocessens hukommelsesgrænse og logfilerne.
+            timeout: Tjenesten svarede ikke inden sondens timeout udløb
+            no_credit: Tjenesten afviste anmodningen, fordi saldoen på nøglen er opbrugt
+            unauthorized: Tjenesten afviste API-nøglen
+            unreachable: Det var ikke muligt at få forbindelse til tjenesten
+            request_failed: Serviceanmodningen mislykkedes
+            unsupported_provider: Udbyderen understøtter ikke denne kontrol
+          worker:
+            ran_by_title: Den medarbejder, der foretog kontrollerne
+            ran_by_description: Ovenstående kontroller kører i en Sidekiq-arbejdsproces,
+              hvor også AI-opgaver – svar fra assistenten, PDF-behandling, embeddings,
+              automatisk kategorisering og identifikation af forhandlere – udføres.
+              Hver kørsel registrerer, hvilken proces der udførte den, og om den pågældende
+              proces anvendte samme konfiguration som denne webproces.
+            run_coverage_notice: Hver kørsel kontrollerer nøjagtigt én arbejdsproces
+              – nemlig den, der henter den fra køen. Hvis der er mere end én replika
+              af arbejdsprocessen, betyder et bestået resultat ikke, at alle arbejdsprocesser
+              fungerer korrekt; kør kontrollerne igen for at udvælge en anden.
+            empty:
+              title: Der er endnu ingen medarbejdere, der har tjekket ind
+              run_description: Klik på »Kør kontroller igen« for at sætte kontrollerne
+                i kø. Resultatet vises her, så snart en arbejdsproces har kørt dem.
+            labels:
+              process: Arbejdsproces
+              checked_at: Markeret
+              configuration: Konfiguration
+            configuration_statuses:
+              match: Matcher webprocessen
+              mismatch: Adskiller sig fra webversionen
+            statuses:
+              passing: Bestået
+              failing: Fejl
+              stale: Gammel
+            settings_origin:
+              title: Hvilke indstillinger kræver en genstart?
+              database_backed: Indstillinger for udbyder, model og API-nøgle, der
+                ændres under Indstillinger → Selvhosting, gemmes i databasen. rails-settings-cached
+                tømmer den delte cache ved skrivning, så både web- og worker-instanser
+                henter den nye værdi ved den næste anmodning eller det næste job i
+                køen – der er ikke behov for genstart.
+              env_backed: Indlejringskonfigurationen og alle værdier, der udelukkende
+                indstilles via en miljøvariabel, fastlægges, når hver container starter.
+                Rails kan ikke ændre en anden containers miljø, så ændringer heraf
+                kræver genstart eller genoprettelse af både web- og worker-tjenesterne
+                – og ethvert implementeringsværktøj, der kun genstarter én af dem
+                (delvis udrulning, en opdateret Secret uden genstart af pod'en), vil
+                ikke registrere ændringen.
+          local_setup:
+            title: Anbefalet lokal opsætning
+            description: Kør LLM’en via dit lokale OpenAI-kompatible endpoint, gem
+              dokumentvektorer i pgvector, og indstil indlejringsindstillingerne til
+              et OpenAI-kompatibelt indlejrings-endpoint. PostgreSQL-billedet skal
+              indeholde vektorudvidelsen, og indlejringsdimensionerne skal stemme
+              overens med den valgte model.

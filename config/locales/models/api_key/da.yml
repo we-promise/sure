@@ -1,0 +1,6 @@
+da:
+  activerecord:
+    errors:
+      models:
+        api_key:
+          cannot_destroy_demo_key: API-nøglen til demo-overvågning kan ikke slettes

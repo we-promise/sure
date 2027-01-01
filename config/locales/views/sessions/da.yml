@@ -1,0 +1,48 @@
+da:
+  sessions:
+    create:
+      invalid_credentials: Ugyldig e-mailadresse eller adgangskode.
+      local_login_disabled: Login med lokal adgangskode er deaktiveret. Brug venligst
+        Single Sign-On.
+      account_deactivated: Denne konto er blevet deaktiveret. Kontakt venligst en
+        administrator.
+    destroy:
+      logout_successful: Du er nu logget ud.
+    post_logout:
+      logout_successful: Du er nu logget ud.
+    openid_connect:
+      account_linked: Kontoen er nu knyttet til %{provider}
+      failed: Det var ikke muligt at godkende via OpenID Connect.
+      legacy_issuer_relink_required: Denne ældre OIDC-forbindelse skal verificeres
+        igen. Indtast din Sure-adgangskode for at oprette forbindelse igen; hvis du
+        ikke har en lokal adgangskode, skal du kontakte en administrator.
+    failure:
+      failed: Det var ikke muligt at godkende.
+      sso_provider_unavailable: SSO-udbyderen er i øjeblikket utilgængelig. Prøv venligst
+        igen senere, eller kontakt en administrator.
+      sso_invalid_response: Der blev modtaget et ugyldigt svar fra SSO-udbyderen.
+        Prøv venligst igen.
+      sso_failed: Single sign-on-godkendelsen mislykkedes. Prøv venligst igen.
+    mobile_sso_start:
+      redirecting_html: Du bliver nu omdirigeret til login-siden... <a href="%{url}">Klik
+        her,</a> hvis du ikke bliver omdirigeret.
+    new:
+      email: E-mailadresse
+      email_placeholder: you@example.com
+      forgot_password: Har du glemt din adgangskode?
+      password: Adgangskode
+      submit: Log ind
+      title: Sure
+      password_placeholder: Indtast din adgangskode
+      openid_connect: Log ind med OpenID Connect
+      oidc: Log ind med OpenID Connect
+      google_auth_connect: Log ind med Google
+      local_login_admin_only: Lokalt login er forbeholdt administratorer.
+      passkey_button: Log ind med en adgangsnøgle
+      passkey_unsupported: Denne browser understøtter ikke adgangsnøgler.
+      no_auth_methods_enabled: Der er i øjeblikket ingen aktiverede godkendelsesmetoder.
+        Kontakt venligst en administrator.
+      demo_banner_title: Demotilstand er aktiveret
+      demo_banner_message: Dette er et demonstrationsmiljø. Logindata er udfyldt på
+        forhånd for at gøre det nemmere for dig. Indtast venligst ikke reelle eller
+        følsomme oplysninger.

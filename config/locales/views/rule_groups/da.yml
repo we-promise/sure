@@ -1,0 +1,24 @@
+da:
+  rule_groups:
+    new:
+      title: Ny regelgruppe
+    edit:
+      title: Omdøb gruppen »%{name}«
+    form:
+      name_label: Navn
+      name_placeholder: f.eks. dagligvarer
+      hint: Grupperne fastlægger blot rækkefølgen på listen over regler. Reglerne
+        gælder stadig fra top til bund.
+    create:
+      success: Gruppe oprettet
+    update:
+      success: Gruppen har skiftet navn
+    destroy:
+      success: Gruppen er slettet. Dens regler forbliver gældende, selvom gruppen
+        ikke længere eksisterer.
+    activation:
+      activated: Alle regler i »%{name}« er aktiveret
+      deactivated: Alle regler i »%{name}« er deaktiveret
+      partially_switched:
+        one: 1 regel kunne ikke ændres. Åbn den for at se hvorfor.
+        other: '%{count} regler kunne ikke ændres. Åbn dem for at se hvorfor.'

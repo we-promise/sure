@@ -1,0 +1,168 @@
+da:
+  activerecord:
+    attributes:
+      doorkeeper/application:
+        name: Navn
+        redirect_uri: Omdirigerings-URI
+    errors:
+      models:
+        doorkeeper/application:
+          attributes:
+            redirect_uri:
+              fragment_present: kan ikke indeholde et fragment.
+              invalid_uri: skal være en gyldig URI.
+              unspecified_scheme: Der skal angives en ordning.
+              relative_uri: skal være en absolut URI.
+              secured_uri: skal være en HTTPS/SSL-URI.
+              forbidden_uri: er forbudt af serveren.
+            scopes:
+              not_match_configured: stemmer ikke overens med den konfiguration, der
+                er angivet på serveren.
+  doorkeeper:
+    scopes:
+      mcp:read_write: Se og rediger dine økonomiske data via MCP
+    applications:
+      confirmations:
+        destroy: Er du sikker?
+      buttons:
+        edit: Rediger
+        destroy: Slet
+        submit: Send
+        cancel: Annuller
+        authorize: Godkend
+      form:
+        error: Ups! Tjek din formular for eventuelle fejl
+      help:
+        confidential: Applikationen skal anvendes i situationer, hvor klienthemmeligheden
+          kan holdes fortrolig. Native mobilapps og Single Page Apps betragtes som
+          ikke-fortrolige.
+        redirect_uri: Brug én linje pr. URI
+        blank_redirect_uri: Lad feltet være tomt, hvis du har konfigureret din udbyder
+          til at bruge klientlegitimationsoplysninger, adgangskodeoplysninger for
+          ressourceejeren eller en anden godkendelsestype, der ikke kræver en omdirigerings-URI.
+        scopes: Adskil områderne med mellemrum. Lad feltet være tomt for at bruge
+          standardområderne.
+      edit:
+        title: Rediger applikation
+      index:
+        title: Dine applikationer
+        new: Ny applikation
+        name: Navn
+        callback_url: Tilbagekalds-URL
+        confidential: Fortroligt?
+        actions: Handlinger
+        confidentiality:
+          'yes': Ja
+          'no': Nej
+      new:
+        title: Ny applikation
+      show:
+        title: 'Applikation: %{name}'
+        application_id: UID
+        secret: Hemmelighed
+        secret_hashed: Hemmelighed hashet
+        scopes: Anvendelsesområder
+        confidential: Fortroligt
+        callback_urls: Callback-URL'er
+        actions: Handlinger
+        not_defined: Ikke defineret
+    authorizations:
+      buttons:
+        authorize: Godkend
+        deny: Afvis
+      error:
+        title: Der er opstået en fejl
+        go_back: Gå tilbage
+      new:
+        title: Der kræves godkendelse
+        prompt: Vil du give %{client_name} tilladelse til at bruge din konto?
+        able_to: Dette program vil kunne
+      show:
+        title: Godkendelseskode
+        authorization_code_label: 'Godkendelseskode:'
+        copy_instructions: Kopier denne kode, og indsæt den i applikationen.
+      form_post:
+        title: Send denne formular
+    authorized_applications:
+      confirmations:
+        revoke: Er du sikker?
+      buttons:
+        revoke: Tilbagekald
+      index:
+        title: Dine godkendte applikationer
+        application: Applikation
+        created_at: Oprettet den
+        date_format: '%Y-%m-%d %H:%M:%S'
+    pre_authorization:
+      status: Forhåndsgodkendelse
+    errors:
+      messages:
+        invalid_request:
+          unknown: Der mangler en obligatorisk parameter i anmodningen, den indeholder
+            en parameterværdi, der ikke understøttes, eller den er på anden måde fejlformateret.
+          missing_param: 'Der mangler en obligatorisk parameter: %{value}.'
+          request_not_authorized: Anmodningen skal godkendes. Den påkrævede parameter
+            til godkendelse af anmodningen mangler eller er ugyldig.
+          invalid_code_challenge: Der kræves en kodeudfordring.
+        invalid_redirect_uri: Den anmodede omdirigerings-URI er fejlformateret eller
+          stemmer ikke overens med klientens omdirigerings-URI.
+        unauthorized_client: Kunden har ikke tilladelse til at udføre denne anmodning
+          ved hjælp af denne metode.
+        access_denied: Ressourceejeren eller autorisationsserveren afviste anmodningen.
+        invalid_scope: Det anmodede omfang er ugyldigt, ukendt eller forkert angivet.
+        invalid_code_challenge_method:
+          zero: Autorisationsserveren understøtter ikke PKCE, da der ikke findes nogen
+            godkendte værdier for `code_challenge_method`.
+          one: code_challenge_method skal være %{challenge_methods}.
+          other: code_challenge_method skal være et tal mellem %{challenge_methods}.
+        server_error: Autorisationsserveren stødte på en uventet fejl, som forhindrede
+          den i at imødekomme anmodningen.
+        temporarily_unavailable: Autorisationsserveren kan i øjeblikket ikke behandle
+          anmodningen på grund af en midlertidig overbelastning eller vedligeholdelse
+          af serveren.
+        credential_flow_not_configured: Forløbet »Resource Owner Password Credentials«
+          mislykkedes, fordi Doorkeeper.configure.resource_owner_from_credentials
+          ikke er konfigureret.
+        resource_owner_authenticator_not_configured: Det var ikke muligt at finde
+          ressourceejeren, da Doorkeeper.configure.resource_owner_authenticator ikke
+          er konfigureret.
+        admin_authenticator_not_configured: Adgang til adminpanelet er forbudt, da
+          Doorkeeper.configure.admin_authenticator ikke er konfigureret.
+        unsupported_response_type: Autorisationsserveren understøtter ikke denne svarstype.
+        unsupported_response_mode: Autorisationsserveren understøtter ikke denne svarmodus.
+        invalid_client: Klientgodkendelsen mislykkedes, fordi klienten er ukendt,
+          der ikke er angivet nogen klientgodkendelse, eller fordi godkendelsesmetoden
+          ikke understøttes.
+        invalid_grant: Den angivne autorisationsbevilling er ugyldig, udløbet, tilbagekaldt,
+          stemmer ikke overens med den omdirigerings-URI, der blev brugt i autorisationsanmodningen,
+          eller blev udstedt til en anden klient.
+        unsupported_grant_type: Denne type autorisationsbevillinger understøttes ikke
+          af autorisationsserveren.
+        invalid_token:
+          revoked: Adgangstokenet blev tilbagekaldt
+          expired: Adgangstokenet er udløbet
+          unknown: Adgangstokenet er ugyldigt
+        revoke:
+          unauthorized: Du har ikke tilladelse til at tilbagekalde dette token
+        forbidden_token:
+          missing_scope: Adgang til denne ressource kræver omfang »%{oauth_scopes}«.
+    flash:
+      applications:
+        create:
+          notice: Applikationen er oprettet.
+        destroy:
+          notice: Applikationen er slettet.
+        update:
+          notice: Applikationen er opdateret.
+      authorized_applications:
+        destroy:
+          notice: Applikationen er blevet tilbagekaldt.
+    layouts:
+      admin:
+        title: Doorkeeper
+        nav:
+          oauth2_provider: OAuth2-udbyder
+          applications: Applikationer
+          home: Hjem
+      application:
+        title: OAuth-godkendelse kræves

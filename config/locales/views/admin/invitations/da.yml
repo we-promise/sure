@@ -1,0 +1,7 @@
+da:
+  admin:
+    invitations:
+      destroy:
+        success: Invitationen er slettet.
+      destroy_all:
+        success: Alle invitationer til denne familie er blevet slettet.

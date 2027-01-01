@@ -1,0 +1,87 @@
+da:
+  coinbase_items:
+    create:
+      default_name: Coinbase
+      success: Der er oprettet forbindelse til Coinbase! Dine konti synkroniseres
+        i øjeblikket.
+    update:
+      success: Coinbase-konfigurationen er blevet opdateret.
+    destroy:
+      success: Coinbase-forbindelsen er sat til sletning.
+    select_accounts:
+      connection_unavailable: Den pågældende Coinbase-forbindelse er ikke tilgængelig.
+        Vælg en i udbyderindstillingerne.
+      no_credentials_configured: Tilslut Coinbase i udbyderindstillingerne, før du
+        tilføjer dens tegnebøger.
+      select_connection: Vælg en Coinbase-forbindelse under »Udbyderindstillinger«.
+    setup_accounts:
+      title: Importer Coinbase-tegnebøger
+      subtitle: Vælg, hvilke tegnebøger der skal overvåges
+      instructions: Vælg de tegnebøger, du vil importere. De tegnebøger, der ikke
+        er valgt, forbliver tilgængelige, hvis du vil tilføje dem senere.
+      no_accounts: Alle tegnebøger er blevet importeret.
+      accounts_count:
+        one: '%{count} tegnebog til rådighed'
+        other: Der er %{count} tegnebøger til rådighed
+      select_all: Vælg alt
+      import_selected: Importer det valgte
+      cancel: Annuller
+      creating: Importerer...
+    complete_account_setup:
+      success:
+        one: Importeret %{count} tegnebog
+        other: '%{count} tegnebøger er importeret'
+      none_selected: Der er ikke valgt nogen tegnebøger
+      no_accounts: Der er ingen tegnebøger, der skal importeres
+    coinbase_item:
+      provider_name: Coinbase
+      syncing: Synkroniserer...
+      reconnect: Adgangsoplysninger skal opdateres
+      deletion_in_progress: Sletter...
+      sync_status:
+        no_accounts: Der blev ikke fundet nogen konti
+        all_synced:
+          one: '%{count} konto synkroniseret'
+          other: '%{count} synkroniserede konti'
+        partial_sync: '%{linked_count} synkroniseret, %{unlinked_count} skal konfigureres'
+      status: Sidst synkroniseret for %{timestamp} siden
+      status_with_summary: Sidst synkroniseret for %{timestamp} – %{summary}
+      status_never: Aldrig synkroniseret
+      update_credentials: Opdater adgangsoplysninger
+      delete: Slet
+      no_accounts_title: Der blev ikke fundet nogen konti
+      no_accounts_message: Dine Coinbase-tegnebøger vises her efter synkroniseringen.
+      setup_needed: Tegnebøger, der er klar til import
+      setup_description: Vælg de Coinbase-tegnebøger, du vil holde øje med.
+      setup_action: Importer tegnebøger
+      import_wallets_menu: Importer tegnebøger
+      more_wallets_available:
+        one: Der er %{count} mere tegnebog til rådighed til import
+        other: Der er %{count} flere tegnebøger til rådighed til import
+    select_existing_account:
+      title: Kobl Coinbase-konto til
+      no_accounts_found: Der blev ikke fundet nogen Coinbase-konti.
+      wait_for_sync: Vent, indtil Coinbase er færdig med at synkronisere
+      check_provider_health: Kontroller, at dine Coinbase API-loginoplysninger er
+        gyldige
+      balance: Saldo
+      currently_linked_to: 'I øjeblikket knyttet til: %{account_name}'
+      link: Link
+      cancel: Annuller
+    link_existing_account:
+      success: Der er oprettet forbindelse til Coinbase-kontoen
+      errors:
+        only_manual: Kun manuelle konti kan knyttes til Coinbase
+        invalid_coinbase_account: Ugyldig Coinbase-konto
+  coinbase_item:
+    syncer:
+      checking_credentials: Kontrollerer legitimationsoplysninger...
+      credentials_invalid: Ugyldige API-adgangsoplysninger. Kontroller venligst din
+        API-nøgle og din hemmelige nøgle.
+      importing_accounts: Import af konti fra Coinbase...
+      checking_configuration: Konfigurationen af kontoen kontrolleres...
+      accounts_need_setup:
+        one: '%{count} konto skal oprettes'
+        other: '%{count} konti skal oprettes'
+      processing_accounts: Behandler kontodata...
+      calculating_balances: Beregner saldi...

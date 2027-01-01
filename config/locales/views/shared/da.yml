@@ -1,0 +1,104 @@
+da:
+  concerns:
+    self_hostable:
+      redis_configured: Redis er nu konfigureret korrekt! Du kan nu konfigurere din
+        Sure-applikation.
+  shared:
+    ai_turn_on:
+      button: Aktivér AI
+      description: '%{feature} bruger AI, som er slået fra for dig.'
+    ai_suggestion_failure:
+      generation_failed: Analysen kunne ikke gennemføres. Dine indtastninger forbliver
+        uændrede.
+    preview: Forhåndsvisning
+    holding_value:
+      no_exchange_rate: ingen valutakurs
+      unavailable: —
+      unvalued_positions:
+        one: '%{count} position uden valutakurs'
+        other: '%{count} positioner uden valutakurs'
+    exchange_rate_notes:
+      missing:
+        one: Der er endnu ikke gemt nogen valutakurs fra %{currencies} til %{currency},
+          så nogle totaler kan udelade beløb i %{currencies}.
+        other: Der er endnu ikke gemt nogen valutakurser fra %{currencies} til %{currency},
+          så nogle totalbeløb kan muligvis ikke omfatte beløb i disse valutaer.
+      stale:
+        one: 'Den seneste valutakurs til %{currency} er forældet: %{rates}. Dagens
+          samlede tal er baseret på denne.'
+        other: 'De seneste valutakurser til %{currency} er forældede: %{rates}. Dagens
+          samlede tal er baseret på disse.'
+      stale_rate: '%{from} fra %{date}'
+    dot_separator: ·
+    pagination:
+      per_page: Antal rækker pr. side
+    sync_toast:
+      message: Der er nye data tilgængelige
+      refresh: Opdater
+    confirm_modal:
+      accept: Bekræft
+      body_html: <p>Du vil ikke kunne fortryde denne beslutning</p>
+      cancel: Annuller
+      title: Er du sikker?
+    money_field:
+      above_max: Indtast et tal på højst %{max}.
+      below_min: Indtast et tal på mindst %{min}.
+      invalid_amount: Indtast et gyldigt tal eller en gyldig formel.
+      label: Beløb
+      operator_add: Tilføj
+      operator_subtract: Træk fra
+      operator_multiply: Gange
+      operator_divide: Del
+      operator_equals: Beregn
+      calculator_show: Vis lommeregner
+      calculator_hide: Skjul lommeregneren
+      expression_placeholder: f.eks. %{example}
+    exchange_rate_tabs:
+      calculate_rate_tab: Beregn valutakurs
+      convert_tab: Omregn med valutakursen
+      destination_amount: Målbeløb
+      exchange_rate: Valutakurs
+      exchange_rate_help: Vælg, hvordan beløbet skal indtastes.
+    syncing_notice:
+      syncing: Synkroniserer kontodata...
+    require_admin: Kun administratorer kan udføre denne handling
+    require_non_guest: Gæster kan ikke udføre denne handling
+    require_connector_owner: Du kan kun administrere de forbindelser, du selv har
+      tilføjet
+    custom_confirm:
+      default_title: Er du sikker?
+      default_body: Dette kan ikke gøres om.
+      default_btn_text: Bekræft
+      resource_deletion_title: Skal %{resource} slettes?
+      resource_deletion_body: Er du sikker på, at du vil slette %{resource}? Dette
+        kan ikke fortrydes.
+      resource_deletion_btn_text: Slet %{resource}
+    family_moniker:
+      group_plural: Grupper
+      group_singular: Gruppe
+      plural: Familier
+      singular: Familie
+    trend_change:
+      no_change: ingen ændring
+    cancel: Annuller
+    transaction_tabs:
+      expense: Udgift
+      income: Indkomst
+      transfer: Overførsel
+    sidekiq_health_banner:
+      title: Nogle oplysninger kan være forældede
+      body: Baggrundsopgaver bliver ikke udført, så saldi, formue og kontosynkroniseringer
+        kan være forældede eller mangle.
+      cta: Vis systemstatus
+      reasons:
+        redis_unreachable: Appen kan ikke oprette forbindelse til Redis. Kontroller
+          din REDIS_URL, og sørg for, at Redis kører.
+        no_worker_processes: Der er ingen Sidekiq-arbejdsproces tilsluttet. Start
+          worker-containeren eller systemd-enheden.
+        stale_heartbeat: Sidekiq-workeren har ikke sendt et »heartbeat« på det seneste.
+          Den er muligvis gået i stå eller er gået ned.
+        ai_queues_not_polled: Der er ingen worker, der behandler AI-køerne (chat,
+          registrering af forhandlere, kategorisering). Kontroller, at workeren indlæser
+          filen config/sidekiq.yml.
+        queue_backed_up: Den ældste opgave i køen har ventet længere end det tilladte
+          ventetidsbudget. Workeren er stadig aktiv, men er ved at sakke bagud.

@@ -1,0 +1,54 @@
+da:
+  settings:
+    appearances:
+      show:
+        page_title: Udseende
+        theme_title: Tema
+        theme_subtitle: Vælg et foretrukket tema til appen
+        theme_dark: Mørkt
+        theme_light: Lyst
+        theme_system: System
+        modals_title: Modalvinduer
+        modals_subtitle: Tilpas modalvinduers adfærd
+        disable_modal_click_outside_title: Hold modalvinduer åbne ved klik udefra
+        disable_modal_click_outside_description: Forhindrer, at modalvinduer lukkes,
+          når man klikker uden for dem. Nyttigt for at undgå, at man ved et uheld
+          mister ugemte ændringer.
+        transactions_title: Transaktioner
+        transactions_subtitle: Tilpas visningen af transaktioner
+        compact_title: Kompakt tabel
+        compact_description: Brug en tættere rækkeopstilling, så flere transaktioner
+          kan ses på én gang. Gælder for transaktionssiden og oversigterne over kontoaktivitet.
+          Kræver forhåndsvisningsfunktioner.
+        group_by_date_title: Gruppér efter dato
+        group_by_date_description: I den kompakte tabel skal transaktionerne grupperes
+          efter dag med datooverskrifter. Når denne funktion er slået fra, vises transaktionerne
+          som en flad liste på begge sider.
+        show_notes_title: Vis noter
+        show_notes_description: 'Vis også bemærkningerne til hver transaktion i transaktionslisterne:
+          som en ekstra linje i standardlisten eller som en kolonne i den kompakte
+          tabel. Når denne indstilling er slået fra, vises bemærkningerne kun i transaktionsdetaljerne.'
+        per_page_title: Transaktioner pr. side
+        per_page_description: Standardantal transaktioner, der vises pr. side på begge
+          sider. Du kan stadig ændre dette på hver af siderne.
+        dashboard_title: Kontrolpanel
+        dashboard_subtitle: Tilpas visningen af kontrolpanelet
+        dashboard_two_column_title: To-kolonne-layout
+        dashboard_two_column_description: Vis widgets på kontrolpanelet i to kolonner på store
+          skærme, med indstillinger for bredde og højde for hver enkelt widget i den
+          pågældende widgets overskrift. Når funktionen er slået fra, vises widgets
+          i én kolonne.
+        dashboard_account_groups_title: Start som standard i udvidet tilstand
+        dashboard_account_groups_description: Disse kontoafsnit vises som udfoldede
+          på oversigtsskærmen og i kontoens sidepanel. Du kan stadig folde dem sammen
+          manuelt når som helst.
+        split_grouped_title: Gruppér opdelte transaktioner
+        split_grouped_description: Vis opdelte transaktioner grupperet under deres
+          overordnede transaktion på transaktionslisten. Når denne indstilling er
+          slået fra, vises de opdelte underordnede transaktioner som separate rækker.
+        auto_generate_transaction_names_title: Generer transaktionsnavne automatisk
+        auto_generate_transaction_names_description: Hvis navnet på en manuelt indtastet
+          transaktion er tomt, udfyldes det ud fra den valgte kategori og forhandler
+          (f.eks. »Underholdning – Netflix«). Der skal stadig angives et navn, hvis
+          ingen af delene er valgt. Dette gælder for hele familien og har kun betydning
+          for nye transaktioner.

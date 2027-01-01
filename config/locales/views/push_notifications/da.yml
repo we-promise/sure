@@ -1,0 +1,8 @@
+da:
+  push_notifications:
+    budget_description: Giv mig også besked, når en budgetkategori nærmer sig sin
+      grænse. Der sendes altid advarsler, når budgettet overskrides. Funktionen er
+      som standard slået fra.
+    budget_title: Budgetadvarsler
+    description: Gælder for alle de enheder, du har aktiveret, både browsere og iOS.
+    title: Push-beskeder

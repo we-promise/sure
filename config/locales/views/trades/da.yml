@@ -1,0 +1,79 @@
+da:
+  trades:
+    api_errors:
+      activity_label_must_match_type: investment_activity_label skal være %{label},
+        når type er %{type}
+      invalid_activity_label: Ugyldig betegnelse for investeringsaktivitet
+      invalid_type: Ugyldig type
+      supported_types: 'typen skal være en af følgende: %{types}'
+    form:
+      account: Overførselskonto (valgfri)
+      account_prompt: Søg efter konto
+      amount: Beløb
+      fee: Transaktionsgebyr
+      holding: Aktiesymbol
+      holding_optional: Børskode (valgfrit)
+      price: Pris pr. aktie
+      qty: Antal
+      submit: Tilføj transaktion
+      ticker_placeholder: AAPL
+      type: Type
+      type_buy: Køb
+      type_sell: Salg
+      type_deposit: Indskud
+      type_withdrawal: Udbetaling
+      type_dividend: Udbytte
+      type_interest: Renter
+      dividend_requires_security: Der kræves et værdipapir for udbytte
+      security_required: Der kræves et værdipapir (ticker)
+      trade_requires_security: Der kræves et værdipapir (ticker) ved købs- og salgstransaktioner
+    trade:
+      scheduled: Planlagt
+      scheduled_tooltip: Dateret i fremtiden - påvirker ikke din saldo før da
+    header:
+      buy: Køb
+      sell: Salg
+      dividend: Udbytte
+      interest: Renter
+      contribution: Indskud
+      exchange: Veksling
+      fee: Gebyr
+      other: Andet
+      reinvestment: Geninvestering
+      sweep_in: Overførsel ind (sweep)
+      sweep_out: Overførsel ud (sweep)
+      transfer: Overførsel
+      withdrawal: Udbetaling
+      current_market_price_label: Aktuel markedspris
+      overview: Oversigt
+      purchase_price_label: Købspris
+      purchase_qty_label: Købsmængde
+      symbol_label: Symbol
+      total_return_label: Urealiseret gevinst/tab
+    new:
+      title: Ny transaktion
+    show:
+      additional: Yderligere
+      amount_label: Beløb
+      buy: Køb
+      category_label: Kategori
+      cost_per_share_label: Omkostninger pr. aktie
+      date_label: Dato
+      delete: Slet
+      fee_label: Transaktionsgebyr
+      lot_label: Solgt fra parti
+      lot_oldest_first: Ældste først
+      lot_option: '%{date} · %{qty} til %{price}'
+      delete_subtitle: Denne handling kan ikke fortrydes
+      delete_title: Slet handel
+      details: Detaljer
+      provider_disabled_warning: Prisopdateringer er sat på pause - udbyderen %{provider} er deaktiveret. Du kan genaktivere den under Indstillinger eller gentilknytte beholdningens værdipapir til en anden udbyder.
+      exclude_subtitle: Denne handel vil ikke indgå i rapporter og beregninger
+      exclude_title: Udelad fra analyse
+      no_category: Ingen kategori
+      note_label: Note
+      note_placeholder: Skriv eventuelle yderligere bemærkninger her...
+      quantity_label: Antal
+      sell: Salg
+      settings: Indstillinger
+      type_label: Type

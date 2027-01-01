@@ -1,0 +1,17 @@
+da:
+  password_resets:
+    disabled: Nulstilling af adgangskode via Sure er deaktiveret. Du bedes nulstille
+      din adgangskode via din identitetsudbyder.
+    sso_only_user: Din konto bruger SSO til godkendelse. Kontakt venligst din administrator
+      for at administrere dine loginoplysninger.
+    edit:
+      submit: Nulstil adgangskode
+      title: Nulstil adgangskode
+    new:
+      requested: Tjek venligst din e-mail for et link til at nulstille din adgangskode.
+      submit: Nulstil adgangskode
+      title: Nulstil adgangskode
+      back: Tilbage
+    update:
+      invalid_token: Ugyldigt token.
+      success: Din adgangskode er blevet nulstillet.

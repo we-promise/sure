@@ -1,0 +1,11 @@
+da:
+  activerecord:
+    errors:
+      models:
+        transaction:
+          attributes:
+            attachments:
+              too_many: må ikke overstige %{max} filer pr. transaktion
+              empty_file: Fil %{index} er tom
+              too_large: Fil %{index} er for stor (maks. %{max_mb} MB)
+              invalid_format: Fil %{index} har et format, der ikke understøttes (%{file_format})

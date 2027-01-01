@@ -1,0 +1,142 @@
+da:
+  holdings:
+    cash:
+      brokerage_cash: Kontante midler hos mægleren
+    destroy:
+      success: Sletning af post
+      cannot_delete: Du kan ikke slette denne beholdning
+    update:
+      success: Indkøbspris gemt.
+      error: Ugyldig værdi for anskaffelsesværdien.
+    unlock_cost_basis:
+      success: Kostprisgrundlaget er nu tilgængeligt. Det opdateres muligvis ved næste
+        synkronisering.
+    remap_security:
+      success: Værdipapiropdateringen blev gennemført uden problemer.
+      security_not_found: Det var ikke muligt at finde det valgte værdipapir.
+      failed: Det var ikke muligt at opdatere værdipapiret. Der blev ikke foretaget
+        ændringer. Prøv venligst igen.
+    reset_security:
+      success: Værdipapirindstillingerne er blevet nulstillet til udbyderens standardværdier.
+      failed: Det var ikke muligt at nulstille værdipapiret. Der er ikke foretaget
+        ændringer. Prøv venligst igen.
+    sync_prices:
+      success: Markedsdataene er synkroniseret.
+      unavailable: Synkronisering af markedsdata er ikke tilgængelig for værdipapirer,
+        der handles offline.
+      provider_error: Det var ikke muligt at hente de seneste priser. Prøv igen om
+        et par minutter.
+    errors:
+      security_collision: 'Kan ikke omfordele: Der er allerede en tildeling på %{ticker}
+        på %{date}.'
+    cost_basis_sources:
+      manual: Brugerindstillinger
+      calculated: Fra handlerne
+      provider: Fra udbyder
+    cost_basis_cell:
+      unknown: --
+      set: Sæt
+      set_cost_basis_header: Indstil anskaffelsesværdien til %{ticker}
+      total_cost_basis_label: Samlet anskaffelsesværdi
+      per_share_label: Pr. aktie
+      cancel: Annuller
+      save: Gem
+      overwrite_confirm_title: Skal kostprisen overskrives?
+      overwrite_confirm_body: Dette vil erstatte det nuværende anskaffelsesgrundlag
+        på %{current}.
+    holding:
+      per_share: pr. aktie
+      shares: '%{qty} aktier'
+      unknown: --
+      no_cost_basis: Ingen anskaffelsesværdi
+    index:
+      average_cost: Gennemsnitlige omkostninger
+      holdings: Beholdninger
+      name: Navn
+      new_holding: Ny aktivitet
+      no_holdings: Der er ingen beholdninger at vise.
+      positions:
+        one: Position %{count}
+        other: '%{count} positioner'
+      return: Samlet afkast
+      weight: Vægt
+    lots:
+      title: Partier
+      opening: Afholdt inden den første handel
+      unknown: Ukendt pr. enhed
+      per_unit: '%{amount} pr. enhed'
+      total_cost_label: Samlet beløb betalt for dette parti
+      total_cost_hint: Hvad hele partiet kostede, da du købte det. Hvis du sletter
+        handlen, fjernes både partiet og den pris, du har angivet.
+      saved_currency_hint: Dette beløb er angivet i %{currency}, dvs. den valuta,
+        kontoen var i, da den blev gemt. Hvis du vil indtaste det i en anden valuta,
+        skal du først slette det.
+      save: Gem
+      unlock: Slet de manuelle omkostninger
+      provider_cost_hint: Din udbyder angiver prisen for denne position, så der kan
+        ikke fastsættes en pris pr. enhed.
+      provider_cost_clear_hint: En omkostning, du har angivet tidligere, kan stadig
+        slettes.
+    missing_price_tooltip:
+      description: Denne investering har manglende værdier, og vi har ikke kunnet
+        beregne afkastet eller værdien heraf.
+      missing_data: Manglende data
+    show:
+      avg_cost_label: Gennemsnitsomkostninger
+      current_market_price_label: Aktuel markedspris
+      delete: Slet
+      delete_subtitle: Dette vil slette beholdningen og alle dine tilknyttede handler
+        på denne konto. Denne handling kan ikke fortrydes.
+      delete_title: Slet beholdning
+      edit_security: Rediger værdipapir
+      history: Historik
+      no_trade_history: Der foreligger ingen handelshistorik for denne position.
+      overview: Oversigt
+      portfolio_weight_label: Porteføljevægt
+      settings: Indstillinger
+      security_label: Værdipapir
+      originally: var %{ticker}
+      search_security: Søg værdipapir
+      search_security_placeholder: Søg efter ticker eller navn
+      cancel: Annuller
+      remap_security: Gem
+      provider_disabled_warning: Prisopdateringer er sat på pause - %{provider}-udbyderen
+        er deaktiveret. Skift til en anden udbyder nedenfor, eller aktiver den igen
+        under Indstillinger.
+      truncated_history_warning: Prishistorikken er kun tilgængelig fra %{date} og
+        frem. For tidligere datoer findes der ingen data fra den valgte udbyder -
+        dette kan forekomme, hvis aktivet blev noteret efter din handelsdato, eller
+        hvis udbyderen kun tilbyder et begrænset historisk tidsrum i sit nuværende
+        abonnement.
+      switch_provider_label: Skift udbyder
+      switch_provider_description: '%{provider} er deaktiveret. Søg efter dette værdipapir
+        hos en anden aktiveret udbyder.'
+      switch_provider_button: Skift
+      no_security_provider: Værdipapirudbyderen er ikke konfigureret. Det er ikke
+        muligt at søge efter værdipapirer.
+      security_remapped_label: Værdipapir omkonfigureret
+      provider_sent: 'Udbyder sendt: %{ticker}'
+      reset_to_provider: Nulstil til udbyder
+      reset_confirm_title: Skal værdipapirindstillingerne nulstilles til udbyderens?
+      reset_confirm_body: Dette vil ændre værdipapiret fra %{current} tilbage til
+        %{original} og flytte alle tilknyttede handler.
+      ticker_label: Ticker
+      trade_history_entry: '%{qty} aktier af %{security} til %{price}'
+      total_return_label: Samlet afkast
+      unknown: Ukendt
+      cost_basis_locked_label: Anskaffelsesværdien er fastlåst
+      cost_basis_locked_description: Den kostpris, du har indstillet manuelt, ændres
+        ikke ved synkronisering.
+      unlock_cost_basis: Lås op
+      unlock_confirm_title: Frigive kostprisen?
+      unlock_confirm_body: Dette gør det muligt at opdatere anskaffelsesværdien via
+        udbydersynkroniseringer eller handelsberegninger. Enhver anskaffelsesværdi,
+        du har angivet på et tidligere tidspunkt for denne beholdning, frigives ligeledes.
+      shares_label: Aktier
+      book_value_label: Bogført værdi
+      market_value_label: Markedsværdi
+      market_data_label: Markedsdata
+      market_data_sync_button: Opdater
+      last_price_update: Seneste kursopdatering
+      syncing: Synkroniserer...
+      never: Aldrig

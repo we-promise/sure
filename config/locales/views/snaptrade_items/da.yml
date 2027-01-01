@@ -1,0 +1,250 @@
+da:
+  snaptrade_items:
+    default_name: SnapTrade-forbindelse
+    destroy:
+      success: Planlagt sletning af SnapTrade-forbindelse.
+    connect:
+      decryption_failed: Det er ikke muligt at læse SnapTrade-loginoplysningerne.
+        Slet venligst denne forbindelse, og opret den på ny.
+      connection_failed: 'Det lykkedes ikke at oprette forbindelse til SnapTrade:
+        %{message}'
+    callback:
+      success: Mæglerkonto tilknyttet! Vælg venligst, hvilke konti der skal tilknyttes.
+      no_item: SnapTrade-konfigurationen blev ikke fundet.
+    complete_account_setup:
+      success:
+        one: '%{count} konto er nu tilknyttet.'
+        other: '%{count} konti er nu tilknyttet.'
+      partial_success:
+        one: '%{count} konto er tilknyttet. %{failed_count} kunne ikke tilknyttes.'
+        other: '%{count} konti er blevet tilknyttet. %{failed_count} kunne ikke tilknyttes.'
+      link_failed: 'Det lykkedes ikke at sammenkæde konti: %{errors}'
+      no_accounts: Der blev ikke valgt nogen konti til sammenkædning.
+    preload_accounts:
+      not_configured: SnapTrade er ikke konfigureret.
+    select_accounts:
+      not_configured: SnapTrade er ikke konfigureret.
+    oauth_authorize:
+      not_configured: SnapTrade-browsergodkendelsen kræver både SNAPTRADE_OAUTH_CLIENT_SECRET
+        og SNAPTRADE_OAUTH_CLIENT_ID. Indtast disse oplysninger og genstart, eller
+        godkend i stedet med en enhedskode.
+    oauth_callback:
+      success: SnapTrade-godkendelsen er gennemført.
+      access_denied: SnapTrade-godkendelsen er blevet annulleret.
+      state_mismatch: SnapTrade-godkendelsen bestod ikke sikkerhedskontrollen. Prøv
+        venligst igen.
+      failed: Det var ikke muligt at gennemføre SnapTrade-godkendelsen. Prøv venligst
+        igen.
+    oauth_device_flow:
+      title: Opret forbindelse til SnapTrade
+      subtitle: Godkend Sure til SnapTrade ved hjælp af en enhedskode.
+      instructions: Åbn SnapTrade, bekræft denne enhedskode, og vend derefter tilbage
+        hertil for at afslutte.
+      code_label: Enhedskode
+      open_snaptrade: Åbn SnapTrade
+      start_button: Start godkendelse
+      complete_button: Jeg har godkendt SnapTrade
+      cancel_button: Annuller
+      missing_client_id: SnapTrade OAuth er ikke konfigureret. Tilføj SNAPTRADE_OAUTH_CLIENT_ID
+        til .env.local, genstart appen, og prøv derefter igen.
+    start_oauth_device_flow:
+      failed: Det var ikke muligt at starte godkendelsen af SnapTrade-enheden. Prøv
+        venligst igen.
+    personal_key:
+      success: SnapTrade personlig API-nøgle gemt. Synkroniserer dine konti...
+      missing_fields: Indtast både SnapTrade-klient-ID og forbrugernøgle.
+    complete_oauth_device_flow:
+      success: SnapTrade-godkendelsen er gennemført.
+      device_code_required: Der er ingen SnapTrade-enhedsgodkendelse i gang for denne
+        forbindelse. Start processen forfra for at få en ny kode.
+      authorization_pending: SnapTrade har endnu ikke modtaget din bekræftelse. Godkend
+        koden i SnapTrade, og prøv derefter igen.
+      expired: Denne enhedskode er udløbet. Start godkendelsen forfra.
+      access_denied: SnapTrade-godkendelsen blev afvist.
+      failed: Det var ikke muligt at gennemføre SnapTrade-enhedsgodkendelsen. Prøv
+        venligst igen.
+    select_existing_account:
+      not_found: Der blev ikke fundet nogen konto eller SnapTrade-konfiguration.
+      title: Tilknyt SnapTrade-konto
+      header: Tilknyt eksisterende konto
+      subtitle: Vælg en SnapTrade-konto, der skal knyttes til
+      no_accounts: Der er ingen SnapTrade-konti, der ikke er knyttet til en anden
+        konto.
+      connect_hint: Det kan være nødvendigt at oprette forbindelse til en mægler først.
+      settings_link: Gå til udbyderindstillinger
+      linking_to: 'Tilknytter til konto:'
+      balance_label: 'Saldo:'
+      link_button: Tilknyt
+      cancel_button: Annuller
+    link_existing_account:
+      success: Der er oprettet forbindelse til SnapTrade-kontoen.
+      failed: 'Det lykkedes ikke at knytte kontoen: %{message}'
+      not_found: Kontoen blev ikke fundet.
+      provider_account_already_linked: Denne SnapTrade-konto er allerede knyttet til
+        en anden konto
+    connections:
+      unknown_brokerage: Ukendt mæglerfirma
+    delete_connection:
+      success: Forbindelsen er blevet slettet. Der er frigjort én plads.
+      failed: 'Det lykkedes ikke at slette forbindelsen: %{message}'
+      missing_authorization_id: Manglende autorisations-ID
+      api_deletion_failed: Det var ikke muligt at slette forbindelsen fra SnapTrade
+        – dette element er ikke godkendt. Forbindelsen findes muligvis stadig på din
+        SnapTrade-konto.
+    setup_accounts:
+      title: Opret SnapTrade-konti
+      header: Opret dine SnapTrade-konti
+      subtitle: Vælg, hvilke mæglerkonti der skal sammenkædes
+      syncing: Henter dine konti...
+      loading: Henter konti fra SnapTrade...
+      loading_hint: Klik på »Opdater« for at søge efter konti.
+      refresh: Opdater
+      info_title: SnapTrade-investeringsdata
+      info_holdings: Beholdninger med aktuelle priser og mængder
+      info_cost_basis: Anskaffelsesværdi pr. position (hvis tilgængelig)
+      info_activities: Handelshistorik med aktivitetsmærker (Køb, Salg, Udbytte osv.)
+      info_history: Op til 3 års transaktionshistorik
+      free_tier_note: SnapTrades gratis abonnement giver mulighed for 20 mæglerforbindelser.
+      no_accounts_title: Der blev ikke fundet nogen konti
+      no_accounts_message: Der blev ikke fundet nogen mæglerkonti. Dette kan ske,
+        hvis du har afbrudt forbindelsen, eller hvis din mægler ikke understøttes.
+      try_again: Tilslut mæglervirksomhed
+      back_to_settings: Tilbage til Indstillinger
+      available_accounts: Tilgængelige konti
+      balance_label: 'Saldo:'
+      account_number: 'Konto:'
+      account_type_label: Kontotype
+      account_types:
+        depository: Lønkonto eller opsparingskonto
+        credit_card: Kreditkort
+        investment: Investeringskonto
+        crypto: Kryptokonto
+        loan: Lån eller kreditramme
+        other_asset: Andre aktiver
+      sync_start_date_label: 'Importer transaktioner fra:'
+      sync_start_date_help: Lad feltet være tomt for at se alle tilgængelige historiske
+        data
+      create_button: Opret de valgte konti
+      cancel_button: Annuller
+      creating: Opretter konti...
+      done_button: Færdig
+      or_link_existing: 'Eller opret en forbindelse til en eksisterende konto i stedet
+        for at oprette en ny:'
+      select_account: Vælg en konto...
+      link_button: Tilknyt
+      linked_accounts: Allerede tilknyttet
+      linked_to: 'Tilknyttet:'
+    snaptrade_item:
+      accounts_need_setup:
+        one: '%{count} konto skal oprettes'
+        other: '%{count} konti skal oprettes'
+      deletion_in_progress: Sletning i gang...
+      syncing: Synkroniserer...
+      requires_update: Forbindelsen skal opdateres
+      error: Synkroniseringsfejl
+      status: Sidst synkroniseret for %{timestamp} siden – %{summary}
+      status_without_summary: Sidst synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      reconnect: Opret forbindelse igen
+      connect_brokerage: Tilslut mæglervirksomhed
+      add_another_brokerage: Tilslut et andet mæglerfirma
+      delete: Slet
+      setup_needed: Konti skal oprettes
+      setup_description: Nogle konti fra SnapTrade skal knyttes til Sure-konti.
+      setup_action: Opret konti
+      setup_accounts_menu: Opret konti
+      manage_connections: Administrer forbindelser
+      more_accounts_available:
+        one: Der er %{count} konto tilbage, der kan oprettes
+        other: Der er %{count} flere konti til rådighed, der kan oprettes
+      no_accounts_title: Der blev ikke fundet nogen konti
+      no_accounts_description: Tilslut en mæglervirksomhed for at importere dine investeringskonti.
+  providers:
+    snaptrade:
+      name: SnapTrade
+      connection_description: Opret forbindelse til din mægler via SnapTrade (understøtter
+        over 25 mæglere)
+      description: SnapTrade er forbundet med over 25 store mæglerfirmaer (Fidelity,
+        Vanguard, Schwab, Robinhood osv.) og giver et fuldstændigt overblik over handelshistorikken
+        med aktivitetsmærker og anskaffelsespris.
+      oauth_setup_step_1_html: Registrer en OAuth-app på <a href="https://dashboard.snaptrade.com"
+        target="_blank" rel="noopener noreferrer" class="underline">dashboard.snaptrade.com</a>
+      oauth_setup_step_2_html: 'Gælder kun for browser-workflowet: Tilføj denne apps
+        callback-URL (<code>%{callback_url}</code>) som en registreret omdirigerings-URI'
+      oauth_setup_step_3: Indstil SNAPTRADE_OAUTH_CLIENT_ID i dit miljø, og genstart.
+        Det alene aktiverer enhedskode-flowet; tilføj også SNAPTRADE_OAUTH_CLIENT_SECRET
+        for browser-flowet
+      free_tier_warning: SnapTrades gratis abonnement omfatter 20 forbindelser til
+        mæglervirksomheder.
+      personal_key_title: SnapTrade API-nøgle til privat brug
+      personal_key_description_html: Brug den gratis personlige nøgle til dine egne
+        mæglerkonti. Opret den på <a href="https://dashboard.snaptrade.com" target="_blank"
+        rel="noopener noreferrer" class="underline">dashboard.snaptrade.com,</a> og
+        indsæt klient-ID’et og forbrugernøglen her.
+      personal_key_client_id_label: Klient-ID
+      personal_key_consumer_key_label: Forbrugernøgle
+      personal_key_save_button: Gem nøgle
+      oauth_alternative: 'Bruger du Sure på vegne af andre? Registrer i stedet en
+        SnapTrade OAuth-app:'
+      oauth_title: SnapTrade OAuth
+      oauth_status_ready: Giv tilladelse til, at Sure kan læse dataene fra din SnapTrade-konto.
+      oauth_status_ready_device: Giv Sure tilladelse via en enhedskode til at læse
+        dataene fra din SnapTrade-konto.
+      oauth_status_authorized: Godkendt via SnapTrade.
+      oauth_status_personal_key: Synkronisering med din personlige SnapTrade-API-nøgle.
+        Når du godkender via OAuth, skifter denne forbindelse til OAuth.
+      oauth_connect_button: Opret forbindelse til SnapTrade
+      oauth_device_button: Brug en enhedskode
+      oauth_reauthorize_button: Forny godkendelsen
+      status_connected:
+        one: '%{count} konto fra SnapTrade'
+        other: '%{count} konti fra SnapTrade'
+      needs_setup:
+        one: '%{count} skal konfigureres'
+        other: '%{count} skal konfigureres'
+      status_ready: Klar til at oprette forbindelse til mæglerfirmaer
+      setup_accounts_button: Opret konti
+      connect_button: Tilslut mæglervirksomhed
+      connected_brokerages: 'Forbundet:'
+      manage_connections: Administrer forbindelser
+      loading_connections: Indlæser forbindelser...
+      connections_error: 'Det lykkedes ikke at indlæse forbindelser: %{message}'
+      accounts_count:
+        one: '%{count} konto'
+        other: '%{count} konti'
+      orphaned_connection: Forældreløs forbindelse (ikke synkroniseret lokalt)
+      needs_linking: skal tilknyttes
+      no_connections: Der blev ikke fundet nogen forbindelser til mæglervirksomheder.
+      delete_connection: Slet
+      delete_connection_title: Skal mæglerforbindelsen slettes?
+      delete_connection_body: Dette vil permanent fjerne forbindelsen til %{brokerage}
+        fra SnapTrade. Alle konti fra denne mæglervirksomhed vil blive afkoblet. Du
+        skal oprette forbindelse igen for at synkronisere disse konti.
+      delete_connection_confirm: Slet forbindelse
+      manage_at_snaptrade: Administrer forbindelser på SnapTrade
+  snaptrade_item:
+    sync_status:
+      no_accounts: Der blev ikke fundet nogen konti
+      synced:
+        one: '%{count} konto synkroniseret'
+        other: '%{count} synkroniserede konti'
+      synced_with_setup: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+    institution_summary:
+      none: Ingen tilknyttede institutioner
+      count:
+        one: '%{count} institution'
+        other: '%{count} institutioner'
+    brokerage_summary:
+      none: Der er ingen tilknyttede mæglerfirmaer
+      count:
+        one: '%{count} mæglervirksomhed'
+        other: '%{count} mæglerfirmaer'
+    syncer:
+      discovering: Henter konti...
+      importing: Importerer konti fra SnapTrade...
+      processing: Behandler beholdninger og aktiviteter...
+      calculating: Beregner saldi...
+      checking_config: Konfigurationen af kontoen kontrolleres...
+      needs_setup: Der er %{count} konti, der skal oprettes...
+      activities_fetching_async: Aktiviteterne hentes i baggrunden. Det kan tage op
+        til et minut for nye mæglerforbindelser.

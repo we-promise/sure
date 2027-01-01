@@ -1,0 +1,53 @@
+da:
+  account_order:
+    balance_asc:
+      label: Saldo (fra lav til høj)
+      label_short: Saldo ↑
+    balance_desc:
+      label: Saldo (fra høj til lav)
+      label_short: Saldo ↓
+    manual:
+      label: Manuel (træk for at ændre rækkefølgen)
+      label_short: Manuel
+    name_asc:
+      label: Navn (A-Z)
+      label_short: Navn ↑
+    name_desc:
+      label: Navn (Z-A)
+      label_short: Navn ↓
+  activerecord:
+    attributes:
+      account:
+        balance: Saldo
+        currency: Valuta
+        family: '%{moniker}'
+        family_id: '%{moniker}'
+        logo: Logo
+        name: Navn
+        subtype: Undertype
+      depository:
+        subtype: Kontotype
+      investment:
+        subtype: Investeringstype
+      loan:
+        subtype: Lånetype
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: skal være et billede i formatet PNG, JPEG, GIF,
+                WebP eller ICO
+              too_large: skal være mindre end %{max_size} MB
+            base:
+              cost_tag_other_family: Prismærket skal være et af dine egne mærker
+    models:
+      account: Konto
+      account/credit: Kreditkort
+      account/depository: Bankkonto
+      account/investment: Investering
+      account/loan: Lån
+      account/other_asset: Andre aktiver
+      account/other_liability: Andre forpligtelser
+      account/property: Ejendomme
+      account/vehicle: Køretøj

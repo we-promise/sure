@@ -1,0 +1,97 @@
+da:
+  breadcrumbs:
+    bills: Regninger
+    account_sharings: Deling af konto
+    account_statements: Kontoudtog
+    accounts: Konti
+    ai_prompts: AI-prompter
+    api_key: API-nøgle
+    api_keys: API-nøgler
+    appearance: Udseende
+    appearances: Udseende
+    bank_sync: Synkronisering med banken
+    binance_items: Binance
+    brex_items: Brex
+    budget_categories: Budgetkategorier
+    budgets: Budgetter
+    categories: Kategorier
+    categorize: Kategorisere
+    changelog: Hvad er der nyt?
+    chats: Chats
+    classifier: Klassifikator
+    coinbase_items: Coinbase
+    coinstats_items: CoinStats
+    credit_cards: Kreditkort
+    cryptos: Krypto
+    dashboard: Dashboard
+    debug: Fejlfinding
+    debugs: Fejlfinding
+    depositories: Kontantkonti
+    enable_banking_items: Enable Banking
+    exports: Eksport
+    family_exports: Eksport
+    family_merchants: Forhandlere
+    feedback: Feedback
+    guides: Vejledninger
+    holdings: Beholdninger
+    home: Hjem
+    hostings: Selvhosting
+    ibkr_items: Interactive Brokers
+    impersonation_sessions: Efterligninger
+    imports: Import
+    indexa_capital_items: Indexa Capital
+    intro: Indledning
+    investments: Investeringer
+    invitations: Invitationer
+    invite_codes: Invitationskoder
+    kraken_items: Kraken
+    llm_usage: Anvendelse af LLM
+    llm_usages: Anvendelse af LLM
+    loans: Lån
+    lunchflow_items: Lunch Flow
+    mcp: MCP-server
+    merchants: Forhandlere
+    mercury_items: Mercury
+    messages: Beskeder
+    mfa: To-faktor-godkendelse
+    monobank_items: Monobank
+    oidc_accounts: SSO-konti
+    onboardings: Kom i gang
+    other_assets: Andre aktiver
+    other_liabilities: Andre forpligtelser
+    payments: Betalinger
+    pending_duplicate_merges: Kontrol af dubletter
+    plaid_items: Plaid
+    plan: Plan
+    retirement_plan: Pensionsplanlægger
+    portfolio: Portefølje
+    preferences: Indstillinger
+    profile: Profiloplysninger
+    profiles: Profiloplysninger
+    properties: Ejendomme
+    providers: Udbydere
+    recurring_transactions: Tilbagevendende
+    redbark_items: Redbark
+    registrations: Tilmeld dig
+    reports: Rapport
+    rules: Regler
+    securities: Værdipapirer
+    security: Sikkerhed
+    self_hosting: Selvhosting
+    sessions: Log ind
+    simplefin_items: SimpleFIN
+    snaptrade_items: SnapTrade
+    sophtron_items: Sophtron
+    splits: Split
+    sso_identities: SSO-forbindelser
+    sso_providers: SSO-udbydere
+    subscriptions: Abonnement
+    system_health: Systemtilstand
+    tags: Tags
+    trades: Handler
+    transactions: Transaktioner
+    transfer_matches: Overførselsmatch
+    transfers: Overførsler
+    users: Brugere
+    valuations: Værdiansættelser
+    vehicles: Køretøjer

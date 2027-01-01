@@ -1,0 +1,55 @@
+da:
+  splits:
+    new:
+      title: Opdel transaktion
+      description: Opdel denne transaktion i flere poster med forskellige kategorier
+        og beløb.
+      submit: Opdel transaktion
+      cancel: Annuller
+      add_row: Tilføj opdeling
+      remove_row: Fjern
+      remaining: Resterende
+      amounts_must_match: De opdelte beløb skal tilsammen svare til det oprindelige
+        transaktionsbeløb.
+      name_label: Navn
+      name_placeholder: Opdelingsnavn
+      amount_label: Beløb
+      category_label: Kategori
+      uncategorized: (ukategoriseret)
+      merchant_label: Forhandler
+      no_merchant: (forhandleren bag transaktionen)
+      tags_label: Tags
+      original_name: 'Navn:'
+      original_date: 'Dato:'
+      original_amount: Beløb
+      split_number: Opdeling nr. %{number}
+    create:
+      success: Transaktionen er blevet opdelt
+      not_splittable: Denne transaktion kan ikke opdeles.
+    destroy:
+      success: Opdelingen af transaktionen er blevet ophævet
+    show:
+      title: Opdelte poster
+      description: Denne transaktion er opdelt i følgende poster.
+      button_title: Opdel transaktion
+      button_description: Opdel denne transaktion i flere poster med forskellige kategorier
+        og beløb.
+      button: Opdel
+      unsplit_title: Ophæv opdeling
+      unsplit_button: Ophæv opdeling
+      unsplit_confirm: Dette vil fjerne alle opdelte poster og gendanne den oprindelige
+        transaktion.
+    edit:
+      title: Rediger opdeling
+      description: Rediger opdelingsposterne for denne transaktion.
+      submit: Opdater opdeling
+      not_split: Denne transaktion er ikke opdelt.
+      part_transferred: En del af denne opdeling er knyttet som en overførsel. Fjern
+        denne overførsel, før du redigerer eller ophæver opdelingen.
+    update:
+      success: Opdateringen af opdelingen er gennemført
+    child:
+      title: En del af en opdeling
+      description: Denne postering er en del af en opdelt transaktion.
+      edit_split: Rediger opdeling
+      unsplit: Ophæv opdeling

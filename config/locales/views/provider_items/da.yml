@@ -1,0 +1,17 @@
+da:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: Det var ikke muligt at fjerne forbindelsen til %{count} konto. Prøv
+          venligst igen.
+        other: Det var ikke muligt at fjerne forbindelsen til %{count} konti. Prøv
+          venligst igen.
+    provider_errors:
+      access_forbidden: De gemte adgangsoplysninger kan ikke få adgang til disse konti.
+        Tjek deres tilladelser og dit abonnement hos udbyderen.
+      rate_limited: Udbyderen begrænser antallet af anmodninger. Vent et par minutter,
+        og prøv derefter igen.
+      unauthorized: Udbyderen afviste de gemte loginoplysninger. Opdater dem under
+        »Udbyderindstillinger«.
+      unavailable: Det var ikke muligt at indlæse konti fra udbyderen. Prøv venligst
+        igen senere.

@@ -1,0 +1,22 @@
+da:
+  sync_schedules:
+    menu_item: Synkroniseringsfrekvens
+    intervals:
+      minutes: Hvert %{count}. minut
+      hours:
+        one: Hver time
+        other: Hver %{count}. time
+    edit:
+      title: Synkroniseringsfrekvens
+      description: Hver forbindelse synkroniseres med familiesynkroniseringen – hos
+        de fleste udbydere sker dette én gang om dagen. Vælg et interval, så %{name}
+        også synkroniseres på egen hånd i løbet af dagen.
+      interval_label: Synkronisering
+      no_schedule: Kun almindelig synkronisering
+      hint: Hyppige synkroniseringer tæller med i udbyderens begrænsninger for antallet
+        af anmodninger, og nogle udbydere fakturerer pr. anmodning.
+      save: Gem
+    update:
+      updated: Synkroniseringsfrekvensen er gemt.
+      cleared: Synkroniseringsfrekvensen er fjernet. Forbindelsen fungerer nu som
+        normalt.

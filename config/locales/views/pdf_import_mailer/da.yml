@@ -1,0 +1,26 @@
+da:
+  pdf_import_mailer:
+    next_steps:
+      greeting: Hej %{name},
+      intro: Vi er færdige med at analysere det PDF-dokument, du har uploadet til
+        %{product}.
+      document_type_label: Dokumenttype
+      summary_label: AI-opsummering
+      transactions_note: Dette dokument ser ud til at indeholde transaktioner. Du
+        kan udtrække dem og gennemgå dem nu.
+      review_flag_note: Nogle af de udtrukne transaktioner bestod ikke kontrollen,
+        så visse rækker kan være forkerte eller mangle. Gennemgå dem, inden du bogfører
+        dem.
+      unchecked_note: Åbnings- og slutbalancen i kontoudtoget blev ikke fundet, så
+        de udtrukne transaktioner kunne ikke kontrolleres fuldt ud. Gennemgå dem,
+        inden du bogfører dem.
+      document_stored_note: Dette dokument er blevet gemt til din orientering. Det
+        kan bruges til at give kontekst i fremtidige AI-samtaler.
+      next_steps_label: Hvad sker der nu?
+      next_steps_intro: 'Du har flere muligheder:'
+      option_extract_transactions: Udtræk transaktioner fra dette kontoudtog
+      option_keep_reference: Gem dette dokument til senere brug i AI-samtaler
+      option_delete: Slet denne import, hvis du ikke længere har brug for den
+      view_import_button: Se importoplysninger
+      footer_note: Dette er en automatisk besked. Du bedes ikke svare direkte på denne
+        e-mail.

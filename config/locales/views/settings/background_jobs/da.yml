@@ -1,0 +1,53 @@
+da:
+  settings:
+    background_jobs:
+      show:
+        page_title: Baggrundsopgaver
+        title: Worker-status
+        subtitle: 'Sidekiqs aktuelle kørselstilstand: arbejdsprocesser, kødybder samt
+          sæt med gentagelser og døde jobs.'
+        redis_unreachable: Sidekiq-tilstanden er utilgængelig (Redis kan ikke nås).
+          Det vides ikke, om systemet er aktivt, og derfor er handlinger deaktiveret.
+        operations_title: Igangværende opgaver
+        operations_subtitle: Synkroniseringer, importeringer og eksporteringer på tværs af
+          alle familier, der endnu ikke har nået en endelig status. Processer, der
+          har været inaktive i over 30 minutter uden et synligt job, antages at være
+          gået tabt og kan markeres som sådan.
+        empty: Der er ingen igangværende opgaver.
+        missing_value: '-'
+        stats:
+          workers: Workers
+          busy: Optaget
+          enqueued: I kø
+          retries: Gentagelser
+          scheduled: Planlagt
+          dead: Døde
+          queue_label: '%{name}: %{size} · %{latency} sekunders forsinkelse'
+        table:
+          type: Opgave
+          family: Familie
+          status: Status
+          last_activity: Seneste aktivitet
+          liveness: Status
+          action: Handling
+      operation:
+        ago: for %{time} siden
+        sync_label: Synkronisering · %{type}
+        running: Kører
+        queued: I kø
+        recent: Seneste
+        unknown: Ukendt
+        stuck: Sidder fast - formodes at være gået tabt
+        confirm: Skal denne handling markeres som mislykket? Posten flyttes til en
+          endelig status, så den kan forsøges igen. De underliggende data ændres ikke.
+        missing_value: '-'
+        actions:
+          mark_stale: Markér som forældet
+          mark_failed: Markér som mislykket
+          release_claim: Frigiv lås
+      cancel:
+        cancelled: '%{type} er markeret som gået tabt.'
+        not_cancellable: Denne handling kan ikke ændres lige nu - opgaven er muligvis
+          stadig i køen eller i gang. Prøv igen, når den har været inaktiv i 30 minutter.
+        cancelled_error: Markeret som mislykket af en administrator - baggrundsjobbet
+          blev anset for at være gået tabt.

@@ -1,0 +1,93 @@
+da:
+  settings:
+    api_keys_controller:
+      success: Din API-nøgle er blevet oprettet
+      revoked_successfully: API-nøglen er blevet tilbagekaldt
+      revoke_failed: Det lykkedes ikke at tilbagekalde API-nøglen
+    api_keys:
+      create:
+        success: Din API-nøgle er blevet oprettet
+        creation_failed: Det var ikke muligt at oprette din API-nøgle. Prøv venligst
+          igen.
+      destroy:
+        revoked_successfully: API-nøglen er blevet tilbagekaldt
+        revoke_failed: Det lykkedes ikke at tilbagekalde API-nøglen
+      shared:
+        active: Aktiv
+        created_ago: Oprettet for %{time} siden
+        last_used_ago: Sidst brugt for %{time} siden
+        never_used: Aldrig brugt
+        scope_read_only: Skrivebeskyttet
+        scope_read_write: Læs/Skriv
+      index:
+        title: API-nøgler
+        subtitle: Administrer API-nøgler til programmatisk adgang til dine data.
+        new_key: Ny API-nøgle
+        empty_heading: Der er endnu ingen API-nøgler
+        empty_description: Opret en API-nøgle for at få adgang til dine data programmatisk.
+        revoke_key: Tilbagekald
+        revoke_confirmation: Er du sikker på, at du vil tilbagekalde »%{name}«? Dette
+          vil med det samme deaktivere alle programmer, der bruger denne nøgle.
+      key_reveal:
+        copied: Kopieret!
+      show:
+        title: Administration af API-nøgler
+        newly_created:
+          page_title: API-nøgle oprettet
+          heading: API-nøgle oprettet!
+          key_ready: Din nye API-nøgle »%{name}« er blevet oprettet og er klar til
+            brug.
+          your_api_key: Din API-nøgle
+          copy_store_securely: Kopier denne nøgle, og opbevar den på et sikkert sted.
+            Du får brug for den til at godkende dine API-anmodninger.
+          copy_api_key: Kopier API-nøgle
+          how_to_use: Sådan bruger du din API-nøgle
+          continue: Gå videre til indstillinger for API-nøgle
+        current_api_key:
+          title: Din API-nøgle
+          permissions: Tilladelser
+          copy_api_key: Kopier API-nøgle
+          copy_store_securely: Kopier denne nøgle, og opbevar den på et sikkert sted.
+            Du får brug for den til at godkende dine API-anmodninger.
+          usage_instructions_title: Sådan bruger du din API-nøgle
+          usage_instructions: 'Angiv din API-nøgle i X-Api-Key-headeren, når du sender
+            anmodninger til %{product_name}-API’en:'
+          back_to_keys: Tilbage til API-nøgler
+          revoke_key: Tilbagekald nøgle
+          revoke_confirmation: Er du sikker på, at du vil tilbagekalde denne API-nøgle?
+            Denne handling kan ikke fortrydes og vil med det samme deaktivere alle
+            applikationer, der bruger denne nøgle.
+      new:
+        title: Opret API-nøgle
+        create_new_api_key: Opret ny API-nøgle
+        subtitle: Opret en ny API-nøgle for at få adgang til dine Sure-data programmatisk.
+        description: Konfigurer din nye API-nøgle med et beskrivende navn og de relevante
+          tilladelser.
+        name_label: Navn på API-nøgle
+        name_placeholder: f.eks. Min budget-app, Porteføljeoversigt
+        name_help_text: Vælg et beskrivende navn, så du senere lettere kan genkende
+          denne nøgle.
+        name_help: Vælg et beskrivende navn, der gør det lettere for dig at genkende,
+          hvad denne nøgle bruges til.
+        permissions_label: Tilladelser
+        permissions_help: 'Vælg de rettigheder, som denne API-nøgle skal have:'
+        scope_read_only: Skrivebeskyttet
+        scope_read_only_description: Se dine konti, transaktioner og saldi
+        scope_read_write: Læs/Skriv
+        scope_read_write_description: Se dine data og opret nye transaktioner
+        scope_details:
+          read_accounts: Se kontooplysninger, saldi og data på kontoniveau
+          read_transactions: Se transaktionsdata, kategorier og transaktionsoplysninger
+          read_balances: Se historiske saldodata og udviklingen i kontoværdien
+          write_transactions: Opret og opdater transaktionsposter (kommer snart)
+        security_warning_title: Sikkerhedsadvarsel
+        security_warning_body: Din API-nøgle vises kun én gang efter oprettelsen.
+          Sørg for at kopiere den og opbevare den sikkert. Enhver, der har adgang
+          til denne nøgle, kan få adgang til dine data i henhold til de tilladelser,
+          du vælger.
+        security_warning: Din API-nøgle vises kun én gang efter oprettelsen. Opbevar
+          den sikkert, og del den aldrig offentligt. Hvis du mister den, skal du oprette
+          en ny.
+        create_key: Opret API-nøgle
+        cancel: Annuller
+        save_api_key: Gem API-nøgle

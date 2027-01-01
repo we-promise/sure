@@ -1,0 +1,202 @@
+da:
+  providers:
+    trade_republic:
+      name: Trade Republic
+      connection_description: Tilslut en Trade Republic-investeringskonto via et sikkert
+        web-login
+      institution_name: Trade Republic
+  trade_republic_items:
+    portfolio_categories:
+      brokerage: Børsmægler
+      private_markets: Private markeder
+      interest_products: Renteprodukter
+      crypto_wallet: Kryptotegnebog
+    duplicate_connection: Denne Trade Republic-konto er allerede tilknyttet. Den nye
+      tilknytning er blevet fjernet.
+    defaults:
+      name: Trade Republic
+    trade_republic_item:
+      deletion_in_progress: Sletning i gang
+      syncing: Synkroniserer
+      requires_update: Der kræves genautentificering
+      session_expires_in: Login udløber om %{time} (%{at}).
+      error: Fejl
+      synced: Synkroniseret for %{time} siden. %{summary}.
+      synced_without_summary: Synkroniseret for %{time} siden.
+      never_synced: Aldrig synkroniseret.
+      setup_accounts: Opsæt konti
+      delete: Slet
+      accounts_need_setup: Kontoen skal opsættes
+      accounts_need_setup_description: Din Trade Republic-konto skal være knyttet
+        til en Sure-konto.
+      no_accounts_discovered: Der er endnu ikke fundet nogen Trade Republic-konto.
+      no_accounts_discovered_description: Log ind, og kør en synkronisering for at
+        finde din konto.
+      data_quality:
+        title: Oplysninger om datakvalitet og synkronisering
+        repair: Reparer importerede data
+        positions:
+          one: '%{count} position'
+          other: '%{count} positioner'
+        unpriced:
+          one: '%{count} uden aktuel pris'
+          other: '%{count} uden aktuel pris'
+        events:
+          one: '%{count} aktivitet'
+          other: '%{count} aktiviteter'
+        unknown:
+          one: '%{count} ukendt aktivitet'
+          other: '%{count} ukendte aktiviteter'
+        pending_trade_details:
+          one: '%{count} investeringsaktivitet, hvor der afventes nærmere oplysninger'
+          other: '%{count} investeringsaktiviteter, hvor der afventes nærmere oplysninger'
+        expenses:
+          one: '%{count} udgift i de seneste 30 dage (%{amount})'
+          other: '%{count} udgifter i de seneste 30 dage (%{amount})'
+        reconciliation: '%{matched} ud af %{total} kontosaldi er afstemt'
+        sync_history: Seneste synkroniseringer
+        sync_status:
+          completed: Afsluttet
+          failed: Mislykkedes
+          pending: Afventer
+          syncing: Synkroniserer
+          stale: Forældet
+    setup_accounts:
+      page_title: Opsæt en Trade Republic-konto
+      dialog_title: Opsæt din Trade Republic-konto
+      subtitle: Tilknyt din Trade Republic-investeringskonto.
+      info_box:
+        title: Import fra Trade Republic
+        items:
+          item_1: Aktuelle positioner med priser og mængder
+          item_2: Gennemførte handler (køb og salg)
+          item_3: Indskud, udbetalinger og renteudbetalinger
+      status:
+        fetching_accounts: Henter kontooplysninger fra Trade Republic...
+        no_accounts_found_title: Der blev ikke fundet nogen konto.
+        no_accounts_found_description: Det lykkedes ikke at finde en Trade Republic-konto.
+          Kontroller, om din session stadig er aktiv.
+      available_accounts:
+        title: Tilgængelig konto
+        account_type_investment: Investeringsportefølje
+        account_type_cash: Kontantkonto
+        account_type_crypto: Kryptokonto
+        account_summary: '%{account_type} • Saldo: %{balance}'
+        account_id: 'Konto-ID: %{account_id}'
+      link_existing:
+        description: Eller knyt den fundne Trade Republic-konto til en eksisterende
+          manuel investeringskonto.
+        manual_account_option: '%{name} (%{balance})'
+        select_prompt: Vælg en konto...
+      linked_accounts:
+        title: Allerede tilknyttet
+        linked_to_html: 'Tilknyttet: %{account}'
+      buttons:
+        refresh: Opdater
+        cancel: Annuller
+        back_to_settings: Tilbage til Indstillinger
+        create_selected_accounts: Opret de valgte konti
+        link: Tilknyt
+        done: Færdig
+    sync:
+      errors:
+        phone_number_missing: Trade Republics telefonnummer mangler.
+        reauthentication_required: Trade Republic-sessionen mangler eller er udløbet.
+          Opret forbindelse igen via Indstillinger > Udbydere.
+      status:
+        checking_credentials: Kontrollerer Trade Republic-loginoplysninger...
+        importing_account: Importerer Trade Republic-konto...
+        checking_configuration: Kontrollerer kontoens konfiguration...
+        accounts_need_setup:
+          one: 1 Trade Republic-konto skal opsættes...
+          other: '%{count} Trade Republic-konti skal opsættes...'
+        processing_activity: Behandler positioner og aktiviteter...
+        calculating_balances: Beregner saldi...
+    repair:
+      scheduled: Der er planlagt en datareparation for Trade Republic.
+    sync_status:
+      no_accounts: Der er endnu ikke fundet nogen Trade Republic-konto
+      all_linked:
+        one: 1 tilknyttet konto
+        other: '%{count} tilknyttede konti'
+      partial: '%{linked} er tilknyttet, %{unlinked} skal opsættes'
+    select_existing_account:
+      title: Tilknyt Trade Republic-konto
+      no_accounts_available: Der er endnu ingen ikke-tilknyttede Trade Republic-konti
+        tilgængelige.
+      run_sync_hint: Log ind, og kør en synkronisering under Indstillinger > Udbydere.
+      wait_for_sync: Vent, indtil synkroniseringen af kontooplysningerne er afsluttet.
+      balance: Saldo
+      link: Tilknyt
+      cancel: Annuller
+    create:
+      success: Trade Republic er gemt. Bekræft login i Trade Republic-appen for at
+        fuldføre tilkoblingen.
+    update:
+      success: Trade Republic-konfigurationen er blevet opdateret.
+      pin_required: Indtast din Trade Republic-PIN-kode eller adgangskode for at bekræfte
+        din identitet igen.
+    destroy:
+      success: Sletning af Trade Republic-forbindelsen er planlagt.
+      unlink_failed: Det var ikke muligt at afbryde forbindelsen til Trade Republic
+        fuldstændigt. Forbindelsen blev bevaret, så der kan gøres et nyt forsøg på
+        en sikker måde.
+    select_accounts:
+      not_configured: Trade Republic er ikke konfigureret.
+    initiate_login:
+      not_configured: Trade Republic er ikke konfigureret.
+      pin_required: Indtast din Trade Republic-PIN-kode eller adgangskode for at starte
+        en ny login-proces.
+      verification_required: Login er påbegyndt. Bekræft det ved at indtaste %{method},
+        og tryk derefter på »Bekræft login«.
+    initiate_qr_login:
+      not_configured: Trade Republic er ikke konfigureret.
+    poll_login:
+      no_pending_login: Der er i øjeblikket ingen ventende loginforsøg. Start først
+        et nyt login.
+      login_expired: Loginanmodningen er udløbet. Prøv igen.
+    poll_qr_login:
+      no_pending_login: Der er intet ventende QR-login.
+      success: Der blev oprettet forbindelse til Trade Republic.
+    complete_login:
+      no_pending_login: Der er i øjeblikket ingen ventende loginforsøg. Start først
+        et nyt login.
+      approval_pending: Det er endnu ikke bekræftet. Godkend login i Trade Republic-appen,
+        og prøv derefter igen.
+      still_pending: Det er endnu ikke bekræftet. Godkend login i Trade Republic-appen,
+        og prøv derefter igen.
+      success: Der blev oprettet forbindelse til Trade Republic.
+      login_expired: Loginanmodningen er udløbet. Prøv igen.
+    link_existing_account:
+      not_found: Der blev ikke fundet nogen konto eller Trade Republic-konfiguration.
+      only_manual_investment: Kun manuelle investeringskonti kan tilknyttes Trade
+        Republic.
+      already_linked: Denne Trade Republic-konto er allerede tilknyttet.
+      success: Der er oprettet forbindelse til Trade Republic-kontoen.
+      processing_failed: Kontoen blev tilknyttet, men den indledende databehandling
+        mislykkedes. Der er planlagt en synkronisering; tjek fejlfindingsloggen, hvis
+        den stadig er ufuldstændig.
+      failed: Det lykkedes ikke at forbinde Trade Republic-kontoen.
+    complete_account_setup:
+      success:
+        one: '%{count} Trade Republic-konto er oprettet.'
+        other: Der er oprettet %{count} Trade Republic-konti.
+      none_selected: Der blev ikke valgt nogen konti.
+      none_created: Der blev ikke oprettet nogen konti.
+      partial_failure:
+        one: Det var ikke muligt at gennemføre oprettelsen af 1 valgt Trade Republic-konto.
+          Tjek fejlfindingsloggen, og prøv igen.
+        other: '%{count} valgte Trade Republic-konti kunne ikke oprettes. Tjek fejlfindingsloggen,
+          og prøv igen.'
+    activities:
+      labels:
+        contribution: Indskud
+        withdrawal: Udbetaling
+        interest: Renter
+        dividend: Udbytte
+        card_payment: Kortbetaling
+        cash_withdrawal: Kontanthævning
+        card_fee: Kortgebyr
+        card_refund: Kortrefusion
+        tax_refund: Skatterefusion
+        round_up: Afrunding

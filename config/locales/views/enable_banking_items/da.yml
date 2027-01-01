@@ -1,0 +1,149 @@
+da:
+  enable_banking_items:
+    errors:
+      api_error: Der opstod en kommunikationsfejl med banken.
+      network_unreachable: Banktjenesten er midlertidigt utilgængelig. Prøv venligst
+        igen senere.
+      session_invalid: Sessionen er udløbet. Du bedes oprette forbindelse til din
+        bank igen.
+      unexpected: Der opstod en uventet fejl under synkroniseringen.
+    authorize:
+      authorization_failed: 'Det lykkedes ikke at igangsætte godkendelsen: %{message}'
+      bank_required: Vælg venligst en bank.
+      invalid_redirect: Den modtagne autorisations-URL er ugyldig. Prøv venligst igen.
+      redirect_uri_not_allowed: Omdirigering er ikke tilladt. Indstil venligst `%{callback_url}`
+        i indstillingerne for din Enable Banking-app.
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen.
+    callback:
+      authorization_error: Godkendelsen mislykkedes
+      invalid_callback: Ugyldige callback-parametre.
+      item_not_found: Forbindelsen blev ikke fundet.
+      session_failed: Det var ikke muligt at gennemføre godkendelsen
+      success: Der er oprettet forbindelse til din bank. Dine konti synkroniseres
+        i øjeblikket.
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen.
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Knyt den ene til en konto senere
+        for at starte synkroniseringen.
+      no_accounts: Der er ingen konti, der kan oprettes.
+      success: '%{count} konti er oprettet!'
+    create:
+      success: Konfigurationen af »Enable Banking« er gennemført.
+    destroy:
+      success: Enable Banking-forbindelsen er sat i kø til sletning.
+    link_accounts:
+      already_linked: De valgte konti er allerede sammenkædet.
+      link_failed: Det lykkedes ikke at sammenkæde konti
+      no_accounts_selected: Der er ikke valgt nogen konti.
+      no_session: Der er ingen aktiv »Enable Banking«-forbindelse. Opret venligst
+        først forbindelse til en bank.
+      success: '%{count} konti er nu tilknyttet.'
+    link_existing_account:
+      success: Kontoen er nu tilknyttet Enable Banking
+      errors:
+        only_manual: Kun manuelle konti kan knyttes sammen
+        invalid_enable_banking_account: Ugyldig Enable Banking-konto valgt
+    enable_banking_item:
+      deletion_in_progress: Sletning i gang
+      provider_name: Enable Banking
+      syncing: Synkroniserer...
+      reconnect: Opret forbindelse igen
+      last_synced: Sidst synkroniseret for %{time} siden
+      never_synced: Aldrig synkroniseret
+      update: Opdatering
+      delete: Slet
+      setup_needed: Der skal foretages en opsætning
+      setup_needed_description:
+        one: Der skal konfigureres 1 konto, der er importeret fra Enable Banking
+        other: '%{count} konti, der er importeret fra Enable Banking, skal konfigureres'
+      set_up_accounts: Opret konti
+      no_accounts_found: Der blev ikke fundet nogen konti
+      no_accounts_found_description: Der blev ikke fundet nogen konti fra Enable Banking.
+        Prøv at synkronisere igen.
+    select_existing_account:
+      title: 'Link: Enable Banking-konto'
+      all_linked: Det ser ud til, at alle Enable Banking-konti allerede er tilknyttet.
+      try_after_sync: Hvis du netop har oprettet forbindelse eller synkroniseret,
+        skal du prøve igen, når synkroniseringen er afsluttet.
+      unlink_to_move: Hvis du vil tilknytte en anden konto, skal du først fjerne tilknytningen
+        via kontoens handlingsmenu.
+      balance: Saldo
+      link: Link
+      cancel: Annuller
+    setup_accounts:
+      title: Opret dine Enable Banking-konti
+      header_subtitle: Vælg de rigtige kontotyper til dine importerede konti
+      choose_account_type: 'Vælg den rigtige kontotype for hver Enable Banking-konto:'
+      skip_notice: 'Oversprungne konti gemmes: Sure holder op med at importere dem,
+        indtil du knytter dem til en konto.'
+      historical_data_range: 'Historisk dataperiode:'
+      sync_start_date_label: 'Start synkroniseringen af transaktioner fra:'
+      sync_start_date_help: Valgfrit. Lad feltet være tomt for at importere så meget
+        historik, som din bank stiller til rådighed; hvor langt tilbage det går, afhænger
+        af banken. Hvis du vælger en dato, importeres transaktioner fra før denne
+        dato ikke.
+      account_type_label: 'Kontotype:'
+      account_types:
+        skip: Spring denne konto over
+        depository: Løbende konto eller opsparingskonto
+        credit_card: Kreditkort
+        investment: Investeringskonto
+        loan: Lån eller realkreditlån
+        other_asset: Andre aktiver
+      subtype_labels:
+        depository: 'Kontotype:'
+        investment: 'Investeringstype:'
+        loan: 'Lånetype:'
+      subtype_messages:
+        credit_card: Kreditkort oprettes automatisk som kreditkortkonti.
+        other_asset: Øvrige aktiver vil blive opført som almindelige aktiver.
+      balance: Saldo
+      create_accounts: Opret konti
+      creating_accounts: Oprettelse af konti...
+      cancel: Annuller
+      psd2_savings_notice: 'Bemærk: Der kan være begrænset eller ingen adgang til
+        visse regulerede franske opsparingskonti (Livret A, PEL, LEP, LDDS) via Open
+        Banking (PSD2). Hvis en opsparingskonto mangler, kan du tilføje den manuelt.'
+      select_subtype: Vælg undertype
+      select_type: Vælg type
+    new:
+      link_enable_banking_title: 'Link: Enable Banking'
+      session_expired: Sessionen er udløbet – der kræves ny godkendelse
+      connected_bank: Tilknyttet bank
+      session_expires: Sessionen udløber
+      unknown: Ukendt
+      connection: Forbindelse
+      configured: Konfigureret
+      ready_to_connect: Er du klar til at tilknytte en bank?
+      sync: Synkronisering
+      reconnect: Opret forbindelse igen
+      connect_bank: Tilknyt bank
+      remove_confirm: Er du sikker på, at du vil fjerne denne forbindelse?
+      remove: Fjern
+      add_connection: Tilføj forbindelse
+      not_configured: Enable Banking-forbindelse – ikke konfigureret
+      not_configured_description: Inden du kan sammenkæde Enable Banking-konti, skal
+        du konfigurere din Enable Banking-forbindelse.
+      setup_steps_title: 'Trin til opsætning:'
+      setup_step_1_html: Gå til <strong>Indstillinger → Udbydere</strong>
+      setup_step_2_html: Find afsnittet <strong>Enable Banking</strong>
+      setup_step_3: Indtast dine loginoplysninger til Enable Banking
+      setup_step_4: Gå tilbage hertil for at sammenkæde dine konti
+      go_to_provider_settings: Gå til udbyderindstillinger
+    reauthorize:
+      invalid_redirect: Den modtagne autorisations-URL er ugyldig. Prøv venligst igen.
+      reauthorization_failed: Fornyelsen mislykkedes
+    select_bank:
+      beta_label: Beta
+      cancel: Annuller
+      check_country: Kontroller venligst indstillingerne for din landekode.
+      credentials_required: Du bedes først konfigurere dine loginoplysninger til Enable
+        Banking.
+      description: Vælg den bank, du vil forbinde med dine konti.
+      no_banks: Der er ingen banker tilgængelige for dette land/denne region.
+      no_search_results: Der er ingen banker, der matcher din søgning.
+      search_label: Søg efter din bank
+      search_placeholder: Søg efter din bank...
+      title: Vælg din bank
+    update:
+      success: Konfigurationen for »Enable Banking« er blevet opdateret.

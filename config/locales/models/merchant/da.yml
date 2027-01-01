@@ -1,0 +1,13 @@
+da:
+  models:
+    merchant:
+      no_merchant: Ingen forhandler
+  activerecord:
+    errors:
+      models:
+        family_merchant:
+          attributes:
+            logo:
+              invalid_content_type: skal være et JPEG-, PNG- eller WebP-billede
+              invalid_file_size: Filstørrelsen skal være mindre end %{max_megabytes}
+                MB

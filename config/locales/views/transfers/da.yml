@@ -1,0 +1,65 @@
+da:
+  transfers:
+    create:
+      success: Overførsel oprettet
+      exchange_rate_unavailable: Der findes ingen valutakurs for de valgte valutaer
+        og datoen
+      date_invalid: er ugyldig
+      stale_form: Denne formular er allerede blevet indsendt med andre oplysninger.
+        Opdater venligst siden, og prøv igen.
+    destroy:
+      success: Overførsel fjernet
+    form:
+      amount: Beløb
+      bank_charges: Bankgebyrer
+      outgoing_fee: Gebyr ved udgående overførsel
+      incoming_fee: Gebyr ved indgående overførsel
+      date: Dato
+      destination_amount: Målbeløb
+      destination_amount_display: 'Modtagerbeløb: %{amount}'
+      exchange_rate_display: 'Valutakurs: %{rate}'
+      expense: Udgift
+      from: Fra
+      income: Indkomst
+      select_account: Vælg konto
+      source_amount: Kildebeløb
+      submit: Opret overførsel
+      to: Til
+      transfer: Overførsel
+    new:
+      title: Ny overførsel
+    show:
+      delete: Fjern overførsel
+      delete_subtitle: Dette annullerer overførslen. Det sletter ikke de underliggende
+        transaktioner.
+      delete_title: Skal overførslen fjernes?
+      details: Detaljer
+      investment_contribution_subtitle: Medregn denne overførsel som en udgift i budgetter
+        og rapporter. Deaktiver denne indstilling, når mægler- eller kryptokontoen
+        blot veksler pengene til en anden valuta.
+      investment_contribution_title: Investeringsbidrag
+      mark_recurring: Markér som tilbagevendende
+      mark_recurring_subtitle: Følg denne overførsel som et tilbagevendende mønster
+        i det kommende feed og på siden med tilbagevendende begivenheder.
+      mark_recurring_title: Markér overførslen som tilbagevendende
+      note_label: Noter
+      note_placeholder: Tilføj en bemærkning til denne overførsel
+      overview: Oversigt
+      settings: Indstillinger
+      from: Fra
+      to: Til
+      date: Dato
+      transfer_amount: Overførselsbeløb
+      transaction: Transaktion
+      total: I alt
+      bank_charges: Bankgebyrer
+      source_fee: Kildegebyr
+      destination_fee: Modtagergebyr
+      category: Kategori
+      uncategorized: Ikke kategoriseret
+    update:
+      busy: Denne overførsel opdateres et andet sted, så der blev ikke gemt noget.
+        Prøv venligst igen.
+      removed: Denne overførsel blev erstattet eller fjernet, så dine ændringer blev
+        ikke gemt.
+      success: Overførsel opdateret

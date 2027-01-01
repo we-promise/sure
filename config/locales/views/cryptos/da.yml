@@ -1,0 +1,21 @@
+da:
+  cryptos:
+    edit:
+      edit: Rediger %{account}
+    form:
+      subtype_label: Kontotype
+      subtype_prompt: Vælg kontotype
+      subtype_none: Ingen
+      tax_treatment_label: Skattebehandling
+      tax_treatment_hint: Størstedelen af kryptovalutaen opbevares på skattepligtige
+        konti. Vælg en anden mulighed, hvis den opbevares på en skattebegunstiget
+        konto.
+    new:
+      title: Indtast kontosaldo
+    subtypes:
+      wallet:
+        short: Pung
+        long: Kryptovaluta-tegnebog
+      exchange:
+        short: Børs
+        long: Kryptovalutabørs

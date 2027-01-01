@@ -1,0 +1,99 @@
+da:
+  coinspot_items:
+    provider_connection:
+      default_name: CoinSpot
+      default_description: Link til en CoinSpot-børskonto
+      name: CoinSpot - %{name}
+      description: Link til %{name}
+    create:
+      default_name: CoinSpot
+      success: Der er oprettet forbindelse til CoinSpot. Din børskonto synkroniseres
+        i øjeblikket.
+    update:
+      success: CoinSpot-forbindelsen er blevet opdateret.
+    destroy:
+      success: CoinSpot-forbindelsen er sat til sletning.
+      unlink_failed: Det var ikke muligt at afbryde forbindelsen til CoinSpot
+    select_accounts:
+      select_connection: Vælg en CoinSpot-forbindelse under »Udbyderindstillinger«.
+      no_credentials_configured: Indtast CoinSpot API-adgangsoplysningerne, inden
+        du opretter konti.
+    link_accounts:
+      select_connection: Vælg en CoinSpot-forbindelse, inden du sammenkæder konti.
+    select_existing_account:
+      title: Forbind CoinSpot-konto
+      no_accounts_found: Der blev ikke fundet nogen CoinSpot-konti.
+      wait_for_sync: Vent, indtil CoinSpot er færdig med at synkronisere.
+      check_provider_health: Kontroller, at dine CoinSpot API-loginoplysninger er
+        gyldige.
+      link: Link
+      cancel: Annuller
+    link_existing_account:
+      success: Der er oprettet forbindelse til CoinSpot-kontoen
+      select_connection: Vælg en CoinSpot-forbindelse, inden du sammenkæder konti.
+      errors:
+        only_manual: Kun manuelle kryptovalutakonti uden en eksisterende udbyderforbindelse
+          kan knyttes til CoinSpot
+        invalid_coinspot_account: Ugyldig CoinSpot-konto
+        coinspot_account_already_linked: Denne CoinSpot-konto er allerede tilknyttet
+    setup_accounts:
+      title: Importer CoinSpot-konto
+      subtitle: Vælg den valutakonto, du vil følge
+      instructions: CoinSpot importerer én samlet kryptovalutakonto til denne forbindelse,
+        herunder saldoer, beløb i AUD, overførsler, indbetalinger, udbetalinger og
+        ordrehistorik.
+      no_accounts: Alle CoinSpot-konti er blevet importeret.
+      accounts_count:
+        one: Der er %{count} konto til rådighed
+        other: Der er %{count} tilgængelige konti
+      select_all: Vælg alt
+      import_selected: Importer det valgte
+      cancel: Annuller
+      creating: Importerer...
+    complete_account_setup:
+      success:
+        one: '%{count} konto importeret'
+        other: '%{count} konti er importeret'
+      none_selected: Der er ikke valgt nogen konti
+      no_accounts: Der er ingen konti, der skal importeres
+      setup_failed:
+        one: Det lykkedes ikke at importere %{count} konto
+        other: Det lykkedes ikke at importere %{count} konti
+    coinspot_item:
+      provider_name: CoinSpot
+      syncing: Synkroniserer...
+      reconnect: Adgangsoplysninger skal opdateres
+      deletion_in_progress: Sletter...
+      sync_status:
+        no_accounts: Der blev ikke fundet nogen konti
+        all_synced:
+          one: '%{count} konto synkroniseret'
+          other: '%{count} synkroniserede konti'
+        partial_sync: '%{linked_count} synkroniseret, %{unlinked_count} skal konfigureres'
+      status: Sidst synkroniseret for %{timestamp} siden
+      status_with_summary: Sidst synkroniseret for %{timestamp} – %{summary}
+      status_never: Aldrig synkroniseret
+      delete: Slet
+      no_accounts_title: Der blev ikke fundet nogen konti
+      no_accounts_message: Din CoinSpot-konto vises her efter synkroniseringen.
+      setup_needed: Kontoen er klar til import
+      setup_description: Importer denne CoinSpot-forbindelse som en kryptovalutabørskonto.
+      setup_action: Importer konto
+      import_accounts_menu: Importer konto
+      stale_rate_warning: Saldoen er et omtrentligt tal, da den nøjagtige valutakurs
+        for %{date} ikke var tilgængelig. Der vil blive opdateret ved næste synkronisering.
+  coinspot_item:
+    syncer:
+      checking_credentials: Kontrollerer legitimationsoplysninger...
+      credentials_invalid: Ugyldige CoinSpot API-loginoplysninger. Kontroller venligst
+        din API-nøgle og din hemmelige nøgle.
+      importing_accounts: Import af konti fra CoinSpot...
+      checking_configuration: Konfigurationen af kontoen kontrolleres...
+      accounts_need_setup:
+        one: '%{count} konto skal oprettes'
+        other: '%{count} konti skal oprettes'
+      processing_accounts: Behandler kontodata...
+      processing_failed:
+        one: '%{count} CoinSpot-konto kunne ikke behandles'
+        other: '%{count} CoinSpot-konti kunne ikke behandles'
+      calculating_balances: Beregner saldi...

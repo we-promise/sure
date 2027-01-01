@@ -1,0 +1,42 @@
+da:
+  ai:
+    availability:
+      capability_missing:
+        admin: '%{feature} er ikke tilgængeligt: Ingen af de konfigurerede AI-modeller
+          kan udføre denne opgave. Tjek modellerne under Indstillinger → Selvhosting.'
+        member: '%{feature} er ikke tilgængeligt: ingen af de konfigurerede AI-modeller
+          kan udføre denne opgave.'
+      no_family_consent:
+        member: '%{feature} skal have en familieadministrator til at aktivere AI.
+          Denne kan aktivere det via AI-assistenten.'
+      not_configured:
+        admin: '%{feature} er ikke tilgængelig: Der er ikke konfigureret nogen AI-model
+          til den. Tilføj en under Indstillinger → Selvhosting.'
+        member: '%{feature} er ikke tilgængeligt: AI’en er ikke konfigureret til det
+          på denne instans.'
+      user_disabled:
+        member: '%{feature} skal have AI aktiveret. Du kan aktivere det via AI-assistenten.'
+    consent_rows:
+      bill_setup: Regninger
+      categorize: Kategorier
+      chat: Chat
+      detect_merchants: Forhandlere
+      embed: Dokumenter
+      extract_pdf: PDF-import
+    sends:
+      bill_configuration: Regningens nuværende opsætning
+      category_names: Dine kategorinavne
+      chat_messages: Dine chatbeskeder
+      depends_on_vector_store: Dine uploadede dokumenter, enten som hele filer til
+        et vektorlager eller som tekststykker til en indlejringsmodel
+      looked_up_financial_data: De økonomiske oplysninger, som assistenten slår op
+        for at besvare spørgsmålet
+      merchant_names: Forhandlernavne
+      search_query: Din søgetekst
+      stored_document_text: Teksten i de kontoudtog, der er gemt i din dokumentboks
+      transaction_amounts: Transaktionsbeløb
+      transaction_dates: Transaktionsdatoer
+      transaction_names: Transaktionsnavne
+      transaction_notes: Transaktionsnoter
+      transaction_types: Om hver enkelt transaktion udgør en indtægt eller en udgift
+      uploaded_document: Det dokument, du uploader

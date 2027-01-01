@@ -1,0 +1,247 @@
+da:
+  lunchflow_items:
+    default_connection_name: Lunch Flow-forbindelse
+    errors:
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    provider_connection:
+      default_description: Opret forbindelse til din bank via Lunch Flow
+      default_name: Lunch Flow
+      description: Opret forbindelse ved hjælp af %{name}
+      name: Lunch Flow – %{name}
+    syncer:
+      balances_failed: 'Konti, hvor saldoen ikke kunne opdateres: %{count}'
+      account_processing_failed:
+        one: '%{count} Lunch Flow-konto fejlede under behandlingen.'
+        other: '%{count} Lunch Flow-konti fejlede under behandlingen.'
+      account_sync_failed:
+        one: '%{count} synkronisering af Lunch Flow-konto kunne ikke planlægges.'
+        other: '%{count} synkroniseringer af Lunch Flow-konti kunne ikke planlægges.'
+      accounts_need_setup:
+        one: '%{count} konto skal konfigureres...'
+        other: '%{count} konti skal konfigureres...'
+      calculating_balances: Beregner saldi...
+      checking_account_configuration: Konfigurationen af kontoen kontrolleres...
+      credentials_invalid: Ugyldig API-nøgle til Lunch Flow eller ugyldige kontorettigheder
+      failed: Synkroniseringen mislykkedes. Prøv igen, eller kontakt supporten.
+      import_failed: Importen fra Lunch Flow mislykkedes.
+      importing_accounts: Importerer konti fra Lunch Flow...
+      processing_transactions: Behandler transaktioner og beholdninger...
+      accounts_failed:
+        one: 'Import fra Lunch Flow: Det lykkedes ikke at opdatere %{count} konto'
+        other: 'Import fra Lunch Flow: Det lykkedes ikke at opdatere %{count} konti'
+      import_failed_with_error: 'Import fra Lunch Flow: %{error}'
+      transactions_failed:
+        one: 'Import fra Lunch Flow: Hentning af transaktioner mislykkedes for %{count} konto'
+        other: 'Import fra Lunch Flow: Hentning af transaktioner mislykkedes for %{count}
+          konti'
+    api_error:
+      title: Fejl i forbindelse med Lunch Flow
+      unable_to_connect: Det er ikke muligt at oprette forbindelse til Lunch Flow
+      common_issues: 'Almindelige problemer:'
+      invalid_api_key_label: Ugyldig API-nøgle
+      invalid_api_key_desc: Tjek din API-nøgle under »Udbyderindstillinger«
+      expired_credentials_label: Udløbne legitimationsoplysninger
+      expired_credentials_desc: Opret en ny API-nøgle i Lunch Flow
+      network_issue_label: Netværksproblem
+      network_issue_desc: Kontroller din internetforbindelse
+      service_down_label: Tjenesten er nede
+      service_down_desc: Lunch Flow API kan være midlertidigt utilgængeligt
+      check_provider_settings: Kontroller udbyderindstillingerne
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    setup_required:
+      title: Opsætning af Lunch Flow påkrævet
+      api_key_not_configured: API-nøgle er ikke konfigureret
+      api_key_description: Inden du kan sammenkæde Lunch Flow-konti, skal du konfigurere
+        din Lunch Flow API-nøgle.
+      setup_steps_title: 'Trin til opsætning:'
+      setup_step_1_html: Gå til <strong>Indstillinger → Udbydere</strong>
+      setup_step_2_html: Find afsnittet <strong>Lunch Flow</strong>
+      setup_step_3: Indtast din Lunch Flow API-nøgle
+      setup_step_4: Gå tilbage hertil for at sammenkæde dine konti
+      go_to_provider_settings: Gå til udbyderindstillinger
+    create:
+      success: Lunch Flow-forbindelsen er oprettet
+    destroy:
+      success: Lunch Flow-forbindelsen er afbrudt
+    index:
+      title: Lunch Flow-forbindelser
+    loading:
+      loading_message: Indlæser Lunch Flow-konti...
+      loading_title: Indlæser
+    link_accounts:
+      all_already_linked:
+        one: Den valgte konto (%{names}) er allerede tilknyttet
+        other: 'Alle %{count} valgte konti er allerede tilknyttet: %{names}'
+      api_error: 'API-fejl: %{message}'
+      invalid_account_names:
+        one: Det er ikke muligt at knytte en konto med et tomt navn
+        other: '%{count} konti med tomme navne kan ikke knyttes sammen'
+      invalid_account_type: Kontotype for »Lunch Flow« understøttes ikke
+      link_failed: Det lykkedes ikke at sammenkæde konti
+      no_accounts_selected: Vælg venligst mindst én konto
+      no_api_token: API-nøglen til Lunch Flow er ikke konfigureret. Konfigurer den
+        venligst under Indstillinger.
+      partial_invalid: '%{created_count} konto/konti er nu tilknyttet; %{already_linked_count}
+        var allerede tilknyttet; %{invalid_count} konto/konti havde ugyldige navne'
+      partial_success: '%{created_count} konto/konti er nu tilknyttet. %{already_linked_count}
+        konto/konti var allerede tilknyttet: %{already_linked_names}'
+      select_connection: Vælg en Lunch Flow-forbindelse, inden du sammenkæder konti.
+      success:
+        one: '%{count} konto er nu tilknyttet'
+        other: '%{count} konti er nu tilknyttet'
+    lunchflow_item:
+      accounts_need_setup: Konti skal konfigureres
+      delete: Slet forbindelse
+      deletion_in_progress: Sletning i gang...
+      error: Fejl
+      no_accounts_description: Denne forbindelse har endnu ingen tilknyttede konti.
+      no_accounts_title: Ingen konti
+      setup_action: Konfigurer nye konti
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet. Vælg kontotyper
+        til dine nyligt importerede Lunch Flow-konti.'
+      setup_needed: Nye konti er klar til konfiguration
+      status: Synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Sidst synkroniseret for %{timestamp} siden • %{summary}
+      syncing: Synkroniserer...
+      sync_status:
+        no_accounts: Der blev ikke fundet nogen konti
+        synced:
+          one: '%{count} konto synkroniseret'
+          other: '%{count} konti synkroniseret'
+        partial_setup:
+          one: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+          other: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+      total: I alt
+      unlinked: Ikke tilknyttet
+    subtype_select:
+      placeholder:
+        subtype: Vælg undertype
+        type: Vælg type
+    select_accounts:
+      accounts_selected: valgte konti
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_lunchflow: Kan ikke importere – indstil venligst kontonavnet
+        i Lunch Flow
+      description: Vælg de konti, du vil knytte til din %{product_name}-konto.
+      link_accounts: Tilknyt valgte konti
+      no_accounts_found: Der blev ikke fundet nogen konti. Kontroller venligst konfigurationen
+        af din API-nøgle.
+      no_api_token: API-nøglen til Lunch Flow er ikke konfigureret. Konfigurer den
+        venligst under Indstillinger.
+      no_credentials_configured: Du bedes først konfigurere din Lunch Flow API-nøgle
+        under »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      select_connection: Vælg en »Lunch Flow«-forbindelse under »Udbyderindstillinger«.
+      title: Vælg Lunch Flow-konti
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    select_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      all_accounts_already_linked: Alle Lunch Flow-konti er allerede tilknyttet
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_lunchflow: Kan ikke importere – indstil venligst kontonavnet
+        i Lunch Flow
+      description: Vælg en Lunch Flow-konto, der skal knyttes til denne konto. Transaktionerne
+        synkroniseres og renses automatisk for dubletter.
+      link_account: Tilknyt konto
+      no_account_specified: Der er ikke angivet nogen konto
+      no_api_token: API-nøglen til Lunch Flow er ikke konfigureret. Konfigurer den
+        venligst under Indstillinger.
+      no_credentials_configured: Du bedes først konfigurere din Lunch Flow API-nøgle
+        under »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      select_connection: Vælg en »Lunch Flow«-forbindelse under »Udbyderindstillinger«.
+      title: Tilknyt %{account_name} til Lunch Flow
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    link_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      api_error: 'API-fejl: %{message}'
+      invalid_account_name: Det er ikke muligt at knytte en konto med et tomt navn
+      missing_parameters: Manglende obligatoriske parametre
+      no_account_specified: Der er ikke angivet nogen konto
+      no_api_token: API-nøglen til Lunch Flow er ikke konfigureret. Konfigurer den
+        venligst under Indstillinger.
+      provider_account_already_linked: Denne Lunch Flow-konto er allerede knyttet
+        til en anden konto
+      provider_account_not_found: Lunch Flow-kontoen blev ikke fundet
+      select_connection: Vælg en Lunch Flow-forbindelse, inden du sammenkæder konti.
+      success: '%{account_name} er nu forbundet med Lunch Flow'
+    setup_accounts:
+      account_type_label: 'Kontotype:'
+      all_accounts_linked: Alle dine Lunch Flow-konti er allerede oprettet.
+      api_error: 'API-fejl: %{message}'
+      fetch_failed: Det lykkedes ikke at hente konti
+      no_accounts_to_setup: Der er ingen konti, der skal konfigureres
+      no_api_token: API-nøglen til Lunch Flow er ikke konfigureret. Kontroller venligst
+        dine forbindelsesindstillinger.
+      page_title: Konfigurer Lunch Flow-konti
+      account_types:
+        skip: Spring denne konto over
+        depository: Lønkonto eller opsparingskonto
+        credit_card: Kreditkort
+        investment: Investeringskonto
+        loan: Lån eller realkreditlån
+        other_asset: Andre aktiver
+      subtype_labels:
+        depository: 'Kontotype:'
+        credit_card: ''
+        investment: 'Investeringstype:'
+        loan: 'Lånetype:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Kreditkort oprettes automatisk som kreditkortkonti.
+        other_asset: Der kræves ingen yderligere indstillinger for »Andre aktiver«.
+      subtypes:
+        depository:
+          checking: Lønkonto
+          savings: Opsparing
+          hsa: Sundhedsopsparing (HSA)
+          cd: Indskudsbevis
+          money_market: Pengemarkedskonto
+        investment:
+          brokerage: Mæglerkonto
+          pension: Pension
+          retirement: Pensionering
+          401k: 401(k)
+          roth_401k: Roth 401(k)
+          403b: 403(b)
+          tsp: Opsparingsordning (TSP)
+          529_plan: 529-plan
+          hsa: Sundhedsopsparing (HSA)
+          mutual_fund: Investeringsfond
+          ira: Traditionel IRA
+          roth_ira: Roth IRA
+          angel: Angel-investering
+        loan:
+          mortgage: Realkreditlån
+          student: Studielån
+          auto: Billån
+          other: Andet lån
+      balance: Saldo
+      cancel: Annuller
+      choose_account_type: 'Vælg den rigtige kontotype for hver Lunch Flow-konto:'
+      create_accounts: Opret konti
+      creating_accounts: Opretter konti...
+      historical_data_range: 'Historisk dataperiode:'
+      subtitle: Vælg de rigtige kontotyper til dine importerede konti
+      sync_start_date_help: Vælg, hvor langt tilbage du vil synkronisere transaktionshistorikken.
+        Der er adgang til op til 3 års historik.
+      sync_start_date_label: 'Start synkroniseringen af transaktioner fra:'
+      title: Opret dine Lunch Flow-konti
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Der blev ikke oprettet nogen konti.
+      creation_failed: 'Det lykkedes ikke at oprette konti: %{error}'
+      creation_failed_count: Det lykkedes ikke at oprette %{count} konto/konti.
+      no_accounts: Der er ingen konti, der skal oprettes.
+      partial_skipped: '%{created_count} konto/konti oprettet; %{skipped_count} konto/konti
+        sprunget over.'
+      partial_success: '%{created_count} konto/konti oprettet, men %{failed_count}
+        konto/konti kunne ikke oprettes.'
+      success: '%{count} konto/konti er oprettet.'
+      unexpected_error: Der opstod en uventet fejl
+    sync:
+      success: Synkroniseringen er startet
+    update:
+      success: Forbindelsen til Lunch Flow er opdateret

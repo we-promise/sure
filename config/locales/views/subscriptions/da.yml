@@ -1,0 +1,26 @@
+da:
+  subscriptions:
+    self_hosted_alert: '%{product_name} er ikke tilgængeligt i selvhostet tilstand.'
+    upgrade:
+      already_contributing: Du bidrager allerede. Tak!
+      page_title: Opgradering
+      account_settings: Kontoindstillinger
+      sign_out: Log ud
+      contribute_and_support_sure: Bidrag og støt Sure
+      cta: Fortsæt med at støtte udviklingen af denne kodebase!
+      header:
+        support: Støt
+        sure: Sure
+        today: i dag
+      redirect_to_stripe: I det næste trin bliver du omdirigeret til Stripe, som varetager
+        kreditkortbetalingerne for os.
+      trialing: Dine data slettes om %{days} dage
+      trial_over: Din prøveperiode er slut
+    create:
+      welcome: Velkommen til Sure!
+      trial_already_used: Du har allerede påbegyndt eller afsluttet en prøveperiode.
+        Du skal opgradere for at fortsætte.
+    success:
+      welcome_with_contribution: Velkommen til Sure! Vi sætter pris på dit bidrag.
+      contribution_failed: Der opstod en fejl under behandlingen af dit bidrag. Prøv
+        venligst igen.

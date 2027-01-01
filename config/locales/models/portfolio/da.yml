@@ -1,0 +1,19 @@
+da:
+  activemodel:
+    attributes:
+      portfolio/rebalance_plan:
+        cash: Nye kontanter
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: '%{class_name} skal være et tal mellem 0 og 100'
+              total: skal i alt udgøre 100, ikke %{total}
+              unknown_class: Nævn en ukendt aktivklasse, %{class_name}
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              missing_rates: Der er ingen valutakurs for %{currencies}, så planen
+                vil udelade disse beholdninger
+              no_targets: Fastlæg først fordelingsmål, der tilsammen udgør 100 %

@@ -1,0 +1,13 @@
+da:
+  activerecord:
+    attributes:
+      account/accountable:
+        purchase_date: Købsdato
+      vehicle:
+        purchase_date: Købsdato
+    errors:
+      models:
+        vehicle:
+          attributes:
+            purchase_date:
+              must_precede_entries: skal ligge før den ældste postering på kontoen

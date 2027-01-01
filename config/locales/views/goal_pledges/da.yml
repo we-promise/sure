@@ -1,0 +1,22 @@
+da:
+  goal_pledges:
+    new:
+      helper_transfer: Sure vil søge efter et tilsvarende indskud på din tilknyttede
+        konto. Indskuddet forbliver i afventende status i 7 dage og bekræftes derefter
+        automatisk, så snart Sure finder det.
+      helper_manual: Det vil Sure notere ved din næste manuelle saldojustering og
+        bekræfte beløbet.
+      amount_label: Beløb
+      account_label: Til konto
+      submit: Registrer tilsagn
+      preview_zero: Der er i øjeblikket {current} af {target} gemt.
+      preview_nonzero: Når {percent} %, {newTotal} af {target}.
+      preview_reached: Rammer dit {target} mål. Målet er nået.
+    create:
+      success: Tilsagnet er registreret. Det bekræftes ved den næste synkronisering.
+    renew:
+      success: Indsamlingsperioden er forlænget med 7 dage.
+      not_open: Kun åbne tilsagn kan forlænges.
+    destroy:
+      success: Tilsagnet er annulleret.
+      not_open: Kun åbne tilsagn kan annulleres.

@@ -1,0 +1,151 @@
+da:
+  budgets:
+    switcher:
+      aria_label: Skift budget
+      household: Husholdning
+    budget_donut:
+      spent: Brugt
+      new_budget: Nyt budget
+      of_budget: af %{amount}
+      unused: Ubenyttet
+    budget_header:
+      today: I dag
+    budget_nav:
+      categories: Kategorier
+      setup: Opsætning
+    over_allocation_warning:
+      over_allocated_message: Du har tildelt for mange midler i dit budget. Ret venligst
+        dine tildelinger.
+      fix_allocations: Ret tildelinger
+    actuals_summary:
+      income: Indkomst
+      expenses: Udgifter
+    budgeted_summary:
+      expected_income: Forventet indtægt
+      budgeted: Budgetteret
+      earned: '%{amount} optjent'
+      over: '%{amount} over'
+      left: '%{amount} tilbage'
+      spent: '%{amount} brugt'
+    edit:
+      setup_title: Læg dit budget
+      setup_description: Indtast, hvor meget du regner med at bruge i denne måned.
+        Indtast også din forventede indtægt, hvis du også vil holde styr på den.
+      budgeted_spending: Budgetterede udgifter
+      expected_income: Forventet indtægt
+      autosuggest_title: Automatisk forslag til indtægts- og udgiftsbudget
+      autosuggest_description: Udfylder oplysninger om, hvad du normalt tjener og
+        bruger på en måned, baseret på dine tidligere transaktioner. Tjek beløbene,
+        før du fortsætter.
+      continue: Fortsæt
+    name:
+      custom_range: '%{start} - %{end_date}'
+      month_year: '%{month}'
+    available_cash:
+      heading: Kontanter i kassen
+      subtitle: Ved siden af ovenstående plan, men ikke en del af den.
+      available: Kan betales kontant
+      earmarked: Allerede afsat til mål
+      free: Helt frie midler
+      goals_link: Se målene
+      currency_warning: Saldoer på %{currencies} er ikke medtaget, da der endnu ikke
+        findes en valutakurs for %{currency}.
+    show:
+      categories:
+        amount: Beløb
+        edit: Rediger
+        title: Kategorier
+      on_track_categories:
+        short_title: På rette spor
+        title: På rette spor
+      over_budget_categories:
+        short_title: Over budget
+        title: Over budget
+      filter:
+        all: Alle
+        aria_label: Filtrer budgetkategorier
+        on_track: På rette spor
+        over_budget: Over budget
+      goals_hint_html: 'Du kan også oprette opsparingsmål. Det er en forhåndsvisningsfunktion:
+        Aktiver forhåndsvisningsfunktionerne i %{link} for at kunne bruge dem.'
+      goals_hint_link: dine præferencer
+      tabs:
+        actual: Faktisk
+        budgeted: Budgetteret
+    copy_previous_prompt:
+      title: Læg dit budget
+      description: Du kan kopiere dit budget fra %{source_name}, eller du kan starte
+        forfra.
+      copy_button: Kopier fra %{source_name}
+      fresh_button: Start på en frisk
+    copy_previous:
+      success: Budget kopieret fra %{source_name}
+      no_source: Der blev ikke fundet noget tidligere budget at kopiere fra
+      already_initialized: Dette budget er allerede blevet oprettet
+  budget_categories:
+    bills_reserved: '%{amount} reserveret til regninger'
+    bills_reserved_unconvertible:
+      one: 1 regning er ikke reserveret, der er ingen valutakurs tilgængelig
+      other: '%{count} regninger er ikke reserveret, der er ingen valutakurs tilgængelig'
+    allocation_progress:
+      budget_exceeded_html: Budgettet overskredet med <span class="text-red-500 privacy-sensitive">%{amount}</span>
+      left_to_allocate: tilbage til fordeling
+      over_set: '> 100 % fordelt'
+      percent_set: '%{percent} % fordelt'
+    budget_category:
+      rolled_over: + %{amount} blev overført
+    budget_category_form:
+      monthly_average: '%{amount} pr. måned i gennemsnit'
+      rollover_label: Rollover
+      rollover_title: Overfør de ubrugte midler fra denne kategori fra den ene måned
+        til den næste
+      shared_placeholder: Delt
+      shared_title: Lad feltet stå tomt for at dele den overordnede kategoris budget
+    confirm_button:
+      confirm: Bekræft
+    move:
+      button_title: Overfør penge fra denne kategori
+      cancel: Annuller
+      dialog_title: Overfør penge
+      no_destination: Dette er den eneste konvolut, som penge kan flyttes mellem i
+        øjeblikket - en kategori kan ikke overføre penge til sin egen overordnede
+        eller underordnede kategori.
+      submit: Flyt
+      amount_label: Beløb
+      available: '%{amount} tilgængeligt'
+      from_label: Fra
+      to_label: Til
+      success: Der blev overført penge.
+      errors:
+        different_budgets: Begge kategorier skal høre under det samme budget.
+        insufficient_funds: Det er mere, end der er afsat til denne kategori.
+        non_positive_amount: Indtast et tal større end nul.
+        parent_child: Der kan ikke flyttes penge mellem en kategori og dens egen underkategori
+          - juster underkategorien direkte.
+        same_category: Vælg en anden kategori, som pengene skal overføres til.
+        uncategorized: »Ikke kategoriseret« er ikke en rigtig konvolut, så der kan
+          ikke overføres penge til eller fra den.
+    no_categories:
+      oops: Ups!
+      no_categories_message: Du har endnu ikke oprettet eller tildelt nogen udgiftskategorier
+        til dine transaktioner.
+      use_defaults: Brug standardindstillingerne (anbefales)
+      new_category: Ny kategori
+    index:
+      title: Rediger dine kategoribudgetter
+      description: Juster kategoribudgetterne for at fastsætte udgiftsgrænser. Midler,
+        der ikke er allokeret, vil automatisk blive klassificeret som »ukategoriseret«.
+    show:
+      category: Kategori
+      overview: Oversigt
+      spending: '%{date} udgifter'
+      status: Status
+      overspent: overskredet budgettet
+      left: tilbage
+      budgeted: Budgetteret
+      rolled_over: Overført
+      monthly_average_spending: Månedligt gennemsnitligt forbrug
+      monthly_median_spending: Månedlige medianudgifter
+      recent_transactions: Seneste transaktioner
+      view_all_transactions: Vis alle transaktioner i kategorien
+      no_transactions: Der blev ikke fundet nogen transaktioner for denne budgetperiode.
