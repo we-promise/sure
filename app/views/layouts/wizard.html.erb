@@ -1,6 +1,6 @@
 <%= render "layouts/shared/htmldoc" do %>
-  <div class="bg-surface flex flex-col h-full pt-[env(safe-area-inset-top)]">
-    <header class="flex items-center justify-between p-8">
+  <div class="bg-surface flex flex-col h-[var(--app-height,100dvh)] overflow-hidden pt-[env(safe-area-inset-top)]">
+    <header class="flex items-center justify-between p-8 shrink-0">
       <% if content_for?(:prev_nav) %>
         <%= yield :prev_nav %>
       <% else %>
@@ -26,12 +26,14 @@
       <% end %>
     </header>
 
-    <main class="grow px-4 sm:px-8 pt-12 pb-32 overflow-y-auto">
+    <main class="grow min-h-0 px-4 sm:px-8 pt-12 pb-32 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
       <%= yield %>
     </main>
 
     <% if content_for?(:footer) %>
-      <%= yield :footer %>
+      <div class="shrink-0">
+        <%= yield :footer %>
+      </div>
     <% end %>
   </div>
 <% end %>
