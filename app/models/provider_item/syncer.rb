@@ -167,7 +167,9 @@ class ProviderItem::Syncer
     end
 
     # Sync stats from the import result, recorded before a failed import stops
-    # the sync, so they are kept either way.
+    # the sync, so they are kept either way. collect_data_quality_stats replaces
+    # the sync's notices and details rather than adding to them, so a provider
+    # that also reports them from #collect_processing_warnings must combine both.
     def collect_import_stats(_sync, _import_result)
     end
 
