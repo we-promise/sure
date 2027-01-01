@@ -67,9 +67,10 @@ class SnaptradeAccount::HoldingsProcessor
       SQL
 
       # A manual lock has its own per-unit amount. Its quantity stays in shares.
+      # Investment statements use updated_at to identify the latest provider import day.
       rows.update_all([ "currency = :currency, price = price * :scale, amount = amount * :scale, " \
-        "cost_basis = cost_basis * :scale, cost_basis_locked_unit_cost = cost_basis_locked_unit_cost * :scale, updated_at = :now",
-        { currency: currency, scale: scale, now: Time.current } ])
+        "cost_basis = cost_basis * :scale, cost_basis_locked_unit_cost = cost_basis_locked_unit_cost * :scale",
+        { currency: currency, scale: scale } ])
     end
 
     # The latest provider snapshot is the account's current holdings, so a

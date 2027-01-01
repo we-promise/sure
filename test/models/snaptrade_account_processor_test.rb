@@ -220,6 +220,22 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
     assert_equal [ plaid.id, 3, 30, nil ], [ other.reload.account_provider_id, other.qty, other.amount, other.cost_basis ]
   end
 
+  test "converting GBX history preserves the investment statement's latest import day" do
+    prior = travel_to(2.days.ago) do
+      @account.holdings.create!(security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
+        date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
+    end
+    imported_at = prior.reload.updated_at
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1100")
+
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+
+    current = Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation
+    assert_equal [ Date.current ], current.pluck(:date)
+    assert_equal 22, current.sum(:amount)
+    assert_equal [ "GBP", 21, imported_at ], [ prior.reload.currency, prior.amount, prior.updated_at ]
+  end
+
   test "a cached GBX position reuses the original locked row" do
     prior = @account.holdings.create!(security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
       date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
