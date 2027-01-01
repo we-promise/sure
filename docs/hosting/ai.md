@@ -1189,7 +1189,7 @@ local machine, such as `ip6-localhost` or an alias in `/etc/hosts`, goes through
 `127.0.1.1` too; IPv6 entries such as `::1` never match. If you upgrade with a proxy set and call a
 local service by such a name, add that name to `NO_PROXY`.
 
-For agent discovery, Langfuse exports and Trade Republic login and session calls, `localhost.`
+For agent discovery, Langfuse eval API calls and Trade Republic login and session calls, `localhost.`
 (with the trailing root dot) is loopback too, and a proxy value without a scheme
 (`proxy.internal:8888`) is read as `http://`. A proxy value Sure can't read is
 logged as a warning (`Invalid proxy URL ignored`) and ignored, so the call goes direct, outside
@@ -1200,7 +1200,9 @@ changing the value. The external assistant's chat calls need the scheme: give
 `http://proxy.internal:8888`. Without it, they go direct without a warning.
 
 This covers the OpenAI and OpenAI-compatible clients, the external assistant and its agent
-discovery, the AI health probes, Langfuse exports, and Trade Republic login and session calls.
+discovery, the AI health probes, Langfuse eval API calls (datasets and scores), and Trade Republic
+login and session calls. Langfuse traces, live and from evals, are the exception: their exporter
+opens its own connection and reads only `HTTP_PROXY`, so with only `HTTPS_PROXY` set they go direct.
 Trade Republic's WebSocket connection opens its own socket and is not proxied yet. Anthropic's
 client library takes no proxy setting, so native Anthropic calls that don't use the transports
 go direct, unless `HTTP_PROXY` is set (the only variable that library reads).

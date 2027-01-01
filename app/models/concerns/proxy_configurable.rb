@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # The outbound proxy decision for plain Net::HTTP clients that don't go through
-# Ai::Transport::Http: agent discovery, Langfuse exports and Trade Republic sessions. Left to
-# itself, Net::HTTP reads only HTTP_PROXY, even for an HTTPS target, so a setup that sets
+# Ai::Transport::Http: agent discovery, Langfuse eval API calls and Trade Republic sessions.
+# Left to itself, Net::HTTP reads only HTTP_PROXY, even for an HTTPS target, so a setup that sets
 # only HTTPS_PROXY would send those calls direct. It reads HTTPS_PROXY, HTTP_PROXY, NO_PROXY
 # and loopback as Ai::Transport::Http does; the http:// default, the host check and the
 # trailing root dot below are its own.
