@@ -19,6 +19,208 @@ class Holding::ReverseCalculatorTest < ActiveSupport::TestCase
     assert_equal [], calculated
   end
 
+  # SimpleFIN creates offline CRYPTO:* and provider-linked CUSTOM:* securities
+  # with a snapshot price only. Without carrying that price back, the reverse
+  # walk leaves every earlier day unpriced and the balance chart shows $0 until
+  # sync day (GH #6892).
+  test "a CUSTOM provider snapshot price is carried backward before first sync" do
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:BROKERED_CD_X1Y2Z", name: "Brokered CD", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 100
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 2, price: 50, amount: 100,
+      currency: "USD", account_provider: account_provider
+    )
+
+    snapshot = OpenStruct.new(to_h: { security.id => 2 })
+    historical_date = 10.days.ago.to_date
+    calculated = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+    held = calculated.find { |h| h.security_id == security.id && h.date == historical_date }
+
+    assert_not_nil held, "expected a holding on #{historical_date}"
+    assert_equal 100, held.amount
+    assert_equal 50, held.price
+  end
+
+  test "an offline CRYPTO provider snapshot price is carried backward before first sync" do
+    @account.update!(accountable: Crypto.new)
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CRYPTO:BTC", name: "Bitcoin", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN Crypto", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Crypto", currency: "USD", account_type: "investment", current_balance: 40_000
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 1, price: 40_000, amount: 40_000,
+      currency: "USD", account_provider: account_provider
+    )
+
+    snapshot = OpenStruct.new(to_h: { security.id => 1 })
+    historical_date = 10.days.ago.to_date
+    calculated = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+    held = calculated.find { |h| h.security_id == security.id && h.date == historical_date }
+
+    assert_not_nil held, "expected a holding on #{historical_date}"
+    assert_equal 40_000, held.amount
+  end
+
+  test "a mid-history provider snapshot fills earlier gaps without overwriting priced days" do
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:MID_SNAP", name: "Mid snapshot", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 150
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    snapshot_date = 5.days.ago.to_date
+    @account.holdings.create!(
+      security: security, date: snapshot_date, qty: 2, price: 75, amount: 150,
+      currency: "USD", account_provider: account_provider
+    )
+    create_trade(security, qty: 1, date: 3.days.ago.to_date, price: 80, account: @account)
+
+    snapshot = OpenStruct.new(to_h: { security.id => 2 })
+    by_date = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+      .select { |h| h.security_id == security.id }
+      .index_by(&:date)
+
+    gap_day = 10.days.ago.to_date
+    trade_day = 3.days.ago.to_date
+    assert_equal 75, by_date[gap_day].price
+    assert_equal 1, by_date[gap_day].qty
+    assert_equal 75, by_date[gap_day].amount
+    assert_equal 75, by_date[snapshot_date].price
+    assert_equal 1, by_date[snapshot_date].qty
+    assert_equal 75, by_date[snapshot_date].amount
+    assert_equal 80, by_date[trade_day].price
+  end
+
+  test "CUSTOM:CASH positions use snapshot carry-back rather than cash-balance treatment" do
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:CASH_USD", name: "Cash sweep", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 500
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 500, price: 1, amount: 500,
+      currency: "USD", account_provider: account_provider
+    )
+
+    snapshot = OpenStruct.new(to_h: { security.id => 500 })
+    historical_date = 10.days.ago.to_date
+    held = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+      .find { |h| h.security_id == security.id && h.date == historical_date }
+
+    assert_not_nil held
+    assert_equal 500, held.amount
+    assert_equal 1, held.price
+  end
+
+  test "a split recorded after snapshot backfill rescales carried prices" do
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:SPLIT_BACKFILL", name: "Split backfill", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 1000
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 20, price: 50, amount: 1000,
+      currency: "USD", account_provider: account_provider
+    )
+
+    first_run = Holding::ReverseCalculator.new(@account, portfolio_snapshot: OpenStruct.new(to_h: { security.id => 20 })).calculate
+    first_run.select { |h| h.security_id == security.id && h.date < Date.current }.each do |holding|
+      @account.holdings.create!(
+        security: security, date: holding.date, qty: holding.qty, price: holding.price,
+        amount: holding.amount, currency: "USD"
+      )
+    end
+
+    add_split(security, ex_date: 5.days.ago.to_date, numerator: 2, denominator: 1)
+
+    historical_date = 10.days.ago.to_date
+    held = Holding::ReverseCalculator.new(@account, portfolio_snapshot: OpenStruct.new(to_h: { security.id => 20 })).calculate
+      .find { |h| h.security_id == security.id && h.date == historical_date }
+
+    assert_equal 10, held.qty
+    assert_equal 100, held.price
+    assert_equal 1000, held.amount
+  end
+
+  test "a carried CUSTOM snapshot price keeps the provider 1:1 mark" do
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:FX_PARITY", name: "Foreign CD", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 1000
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 10, price: 100, amount: 1000,
+      currency: "USD", account_provider: account_provider, price_at_parity: true
+    )
+
+    snapshot = OpenStruct.new(to_h: { security.id => 10 })
+    historical_date = 10.days.ago.to_date
+    held = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+      .find { |h| h.security_id == security.id && h.date == historical_date }
+
+    assert_equal 100, held.price
+    assert held.price_at_parity
+  end
+
+  test "a manual CUSTOM security without provider holdings is not snapshot-backfilled" do
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:MANUAL_ONLY", name: "Manual custom", offline: true)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD"
+    )
+
+    snapshot = OpenStruct.new(to_h: { security.id => 1 })
+    historical_date = 10.days.ago.to_date
+    held = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+      .find { |h| h.security_id == security.id && h.date == historical_date }
+
+    assert_nil held
+  end
+
   test "holding generation respects user timezone and last generated date is current user date" do
     # Simulate user in EST timezone
     Time.use_zone("America/New_York") do
@@ -743,4 +945,42 @@ class Holding::ReverseCalculatorTest < ActiveSupport::TestCase
         security: @wmt
       )
     end
+
+  test "a zero-price split booking on a recorded split date is not carried as a price" do
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:SPLIT_ZERO", name: "Split zero", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 1000
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 20, price: 50, amount: 1000,
+      currency: "USD", account_provider: account_provider
+    )
+
+    first_run = Holding::ReverseCalculator.new(@account, portfolio_snapshot: OpenStruct.new(to_h: { security.id => 20 })).calculate
+    first_run.select { |h| h.security_id == security.id && h.date < Date.current }.each do |holding|
+      @account.holdings.create!(
+        security: security, date: holding.date, qty: holding.qty, price: holding.price,
+        amount: holding.amount, currency: "USD"
+      )
+    end
+
+    split_date = 5.days.ago.to_date
+    add_split(security, ex_date: split_date, numerator: 2, denominator: 1)
+    booking = create_trade(security, qty: 10, date: split_date, price: 0, account: @account)
+    booking.entryable.update!(investment_activity_label: "Other")
+
+    by_date = Holding::ReverseCalculator.new(@account, portfolio_snapshot: OpenStruct.new(to_h: { security.id => 20 })).calculate
+      .select { |h| h.security_id == security.id }
+      .index_by(&:date)
+
+    assert_equal 50, by_date[3.days.ago.to_date].price
+    assert_equal 100, by_date[10.days.ago.to_date].price
+  end
 end

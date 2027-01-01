@@ -332,7 +332,8 @@ class Holding::PortfolioCache
           priced_trade_on_barrier: priced_trade_on_barrier,
           calculated_holding_dates: calculated_holding_dates,
           passed_over_holdings: passed_over_holdings,
-          carried_dates: carried_dates
+          carried_dates: carried_dates,
+          has_provider_holdings: security_holdings.any?(&:account_provider_id)
         }
       end
 
@@ -342,6 +343,9 @@ class Holding::PortfolioCache
         price_unpriced_trade_days(security_id, trades, earlier: earlier[security_id])
       end
       @security_cache.each_key { |security_id| reprice_holding_source(security_id) }
+      # Provider snapshot backfill runs after holding-source synthesis so both
+      # can register prices without ordering surprises (see #reprice_holding_source).
+      @security_cache.each_key { |security_id| carry_provider_snapshot_prices(security_id) }
     end
 
     # A lookup for holding prices alone (the reverse calculator reads today's
@@ -371,6 +375,56 @@ class Holding::PortfolioCache
         price ||= Security::Price.new(security: cached[:security], price: holding.price, currency: holding.currency, date: holding.date)
         cached[:prices_by_date_and_source][key] = PriceWithPriority.new(price: price, priority: 3, source: "holding")
       end
+    end
+
+    # Offline CRYPTO:* and CUSTOM:* positions linked to a provider often arrive
+    # with a snapshot price only. Fill gaps before the earliest observed price
+    # so reverse-calculated history does not drop to $0. Calculated rows alone
+    # on a day are replaced so a split added later rescales synthetic backfill.
+    def carry_provider_snapshot_prices(security_id)
+      cached = @security_cache[security_id]
+      security = cached[:security]
+      return unless provider_snapshot_priced_security?(security, cached)
+
+      prices_by_date = cached[:prices_by_date]
+      observed = prices_by_date.reject do |date, entry|
+        entry.source == "holding" && cached[:calculated_holding_dates].include?(date)
+      end
+      # A zero-price trade on a day a split is recorded is the split booking,
+      # not a price: the recorded ratio already carries prices across it.
+      observed = observed.each_with_object({}) do |(date, entry), kept|
+        if entry.source == "trade" && !entry.price.price.positive? && cached[:barrier_dates].include?(date) && split_recorded_on?(security_id, date)
+          provider = cached[:prices_by_date_and_source][[ date, "holding" ]]
+          provider = nil if cached[:calculated_holding_dates].include?(date)
+          replacement = cached[:priced_trade_on_barrier][date] || provider
+          kept[date] = replacement if replacement
+        else
+          kept[date] = entry
+        end
+      end
+      known = observed.sort_by(&:first)
+      return if known.empty?
+
+      (account.start_date..Date.current).each do |date|
+        entry = prices_by_date[date]
+        replaceable = entry.nil? ||
+          (entry.source == "holding" && cached[:calculated_holding_dates].include?(date))
+        next unless replaceable
+
+        filled = nearest_known_price(security, known, date, barrier_dates: cached[:barrier_dates])
+        next unless filled
+
+        prices_by_date[date] = filled
+        cached[:prices_by_date_and_source][[ date, filled.source ]] = filled
+      end
+    end
+
+    def provider_snapshot_priced_security?(security, cached)
+      ticker = security.ticker.to_s
+      return true if security.offline? && ticker.start_with?("CRYPTO:")
+      return false unless ticker.start_with?("CUSTOM:")
+
+      cached[:has_provider_holdings]
     end
 
     def unpriced_trade?(trade)
@@ -496,7 +550,8 @@ class Holding::PortfolioCache
       PriceWithPriority.new(
         price: Security::Price.new(security: security, price: amount, currency: nearest.price.currency, date: date),
         priority: nearest.priority,
-        source: nearest.source
+        source: nearest.source,
+        at_parity: nearest.at_parity
       )
     end
 end
