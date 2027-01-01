@@ -64,6 +64,7 @@ class Insight::Generators::BudgetInsightGenerator < Insight::Generator
           budget_spent_pct_bucket: (round(budget.percent_of_budget_spent, 0).to_i / 10) * 10,
           accounts_digest: shared_accounts_digest
         },
+        currency: budget.currency,
         period: budget.period,
         dedup_key: "budget_at_risk:#{month_token(budget.start_date)}"
       )
@@ -76,8 +77,8 @@ class Insight::Generators::BudgetInsightGenerator < Insight::Generator
         title: I18n.t("insights.titles.budget_on_track"),
         template_key: "budget_on_track",
         facts: {
-          spent: format_money(budget.actual_spending),
-          budgeted: format_money(budget.effective_spending_limit),
+          spent: budget.actual_spending_money.format,
+          budgeted: budget.effective_spending_limit_money.format,
           budget_spent_pct: round(budget.percent_of_budget_spent, 0).to_i
         },
         # Bucketed to damp nightly churn: a one-point move shouldn't count as
@@ -85,7 +86,8 @@ class Insight::Generators::BudgetInsightGenerator < Insight::Generator
         metadata: {
           budget_spent_pct_bucket: (round(budget.percent_of_budget_spent, 0).to_i / 10) * 10,
           accounts_digest: shared_accounts_digest
-        }.merge(budget.global_rollover? ? { spending_limit: budget.effective_spending_limit.to_s } : {}),
+        }.merge(budget.global_rollover? ? { spending_limit: budget.effective_spending_limit.to_s, currency: budget.currency } : {}),
+        currency: budget.currency,
         period: budget.period,
         dedup_key: "budget_on_track:#{month_token(budget.start_date)}"
       )

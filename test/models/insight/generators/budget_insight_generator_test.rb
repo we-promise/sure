@@ -32,6 +32,23 @@ class Insight::Generators::BudgetInsightGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  test "on track reports spending and the effective limit in the budget currency" do
+    prior = Budget.find_or_bootstrap(@family, start_date: @month.prev_month)
+    prior.configure!({ budgeted_spending: 500 }, global_rollover: true)
+    budget_line(1_000).budget.configure!({}, global_rollover: true)
+    create_transaction(category: @category, amount: 750, date: @month)
+    @family.update!(currency: "EUR")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: @month, rate: 0.5)
+
+    travel_to @month.end_of_month do
+      insight = generate.first
+      assert_equal "USD", insight.currency
+      assert_equal Money.new(750, "USD").format, insight.facts[:spent]
+      assert_equal Money.new(1_500, "USD").format, insight.facts[:budgeted]
+      assert_equal 50, insight.facts[:budget_spent_pct]
+    end
+  end
+
   # Fixed charges that land early fill the line on day 6, but nothing in it is
   # left to watch: the month's bills are paid and nothing else was spent.
   test "does not warn about a line filled by bills already paid" do

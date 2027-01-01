@@ -269,6 +269,23 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     end
   end
 
+  test "each month uses its own currency when a family changes currency" do
+    prior = initialized_budget(Date.current.beginning_of_month << 3)
+    prior.configure!({}, global_rollover: true)
+    historical = initialized_budget(prior.start_date.next_month)
+    @family.update!(currency: "EUR")
+    target = initialized_budget(historical.start_date.next_month)
+
+    result = @function.call("month" => target.to_param, "prior_months" => 1)
+    old_month, new_month = result[:months]
+
+    assert_equal "USD", old_month[:currency]
+    assert_equal Money.new(1000, "USD").format, old_month[:totals][:rolled_over_amount]
+    assert_equal "EUR", new_month[:currency]
+    assert_equal Money.new(0, "EUR").format, new_month[:totals][:rolled_over_amount]
+    assert_equal Money.new(1000, "EUR").format, new_month[:totals][:available_to_spend]
+  end
+
   test "reports the active rollover mode and restores saved category choices" do
     category = @family.categories.create!(name: "Gifts", color: "#123456")
     prior = initialized_budget(Date.current.beginning_of_month << 3)

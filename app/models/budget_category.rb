@@ -411,7 +411,7 @@ class BudgetCategory < ApplicationRecord
     return nil unless days_remaining > 0
 
     {
-      amount: Money.new((available_to_spend / days_remaining), budget.family.currency),
+      amount: Money.new((available_to_spend / days_remaining), budget.currency),
       days_remaining: days_remaining
     }
   end

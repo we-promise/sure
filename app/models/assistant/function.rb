@@ -135,17 +135,17 @@ class Assistant::Function
     # Only for totals that read the stored rates themselves. Where the total was
     # worked out from rates loaded earlier, pass what it left out to
     # #left_out_currencies: a rate can be stored in between.
-    def missing_exchange_rates(currencies)
-      left_out_currencies(ExchangeRate.currencies_without_rate(currencies, to: family.currency))
+    def missing_exchange_rates(currencies, to: family.currency)
+      left_out_currencies(ExchangeRate.currencies_without_rate(currencies, to: to), to: to)
     end
 
-    def left_out_currencies(currencies, key: :missing_exchange_rates, figures: "totals")
+    def left_out_currencies(currencies, to: family.currency, key: :missing_exchange_rates, figures: "totals")
       return {} if currencies.empty?
 
       {
         key => {
           currencies: currencies.uniq.sort,
-          note: "No exchange rate to #{family.currency} is stored for these currencies, so the #{figures} leave out every amount in them. Tell the user the #{figures} are incomplete; do not treat the missing amounts as zero."
+          note: "No exchange rate to #{to} is stored for these currencies, so the #{figures} leave out every amount in them. Tell the user the #{figures} are incomplete; do not treat the missing amounts as zero."
         }
       }
     end

@@ -1086,6 +1086,44 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_equal 70, second.reload.rolled_over_amount
   end
 
+  test "global carry and shared insights use the original currency after a family switch" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(3.months.ago)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    spend(40, budget: first)
+    second = initialized_budget(2.months.ago)
+    @family.update!(currency: "EUR")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: first.start_date, rate: 0.5)
+    third = initialized_budget(1.month.ago)
+    calculator = Budget::RolloverCalculator.new(family: @family, user: nil)
+
+    assert_equal 20, @family.income_statement.net_category_totals(period: first.period).total_net_expense
+    calculator.recompute!
+    assert_equal 60, second.reload.rolled_over_amount
+    assert_equal 60, calculator.global_carry_for(second, accounts: @family.accounts)
+    assert_equal 0, third.reload.rolled_over_amount
+    assert_equal 40, first.reload.actual_spending
+    assert_equal "USD", first.uncategorized_budget_category.currency
+    assert_equal "EUR", @family.currency
+  end
+
+  test "changes to a historical target rate refresh the settled global chain" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(3.months.ago)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    rate = ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: first.start_date, rate: 1.5)
+    create_transaction(account: @account, amount: 20, currency: "GBP", date: first.start_date)
+    second = initialized_budget(2.months.ago)
+    @family.update!(currency: "EUR")
+    recompute!
+    recompute!
+    assert_equal 70, second.reload.rolled_over_amount
+
+    rate.update!(rate: 2)
+    recompute!
+    assert_equal 60, second.reload.rolled_over_amount
+  end
+
   test "the carry stops at a currency change rather than crossing it" do
     first = initialized_budget(2.months.ago)
     allocate(first, 100)

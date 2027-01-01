@@ -1,8 +1,9 @@
 class IncomeStatement::FamilyStats
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil, excluding_entries: {})
+  def initialize(family, target_currency: family.currency, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil, excluding_entries: {})
     @family = family
+    @target_currency = target_currency
     @excluding_entry_ids, @excluding_shares = excluding_entries.partition { |_, share| share == 1 }.then { |whole, part| [ whole.map(&:first), part.to_h ] }
     @interval = interval
     @account_ids = account_ids

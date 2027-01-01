@@ -180,7 +180,7 @@ class Budget < ApplicationRecord
           budget_id: id,
           category_id: category_id,
           budgeted_spending: 0,
-          currency: family.currency,
+          currency: currency,
           rollover_enabled: inherited_rollover.fetch(category_id, false)
         }
       end
@@ -215,7 +215,7 @@ class Budget < ApplicationRecord
   def uncategorized_budget_category
     budget_categories.uncategorized.tap do |bc|
       bc.budgeted_spending = [ available_to_allocate, 0 ].max
-      bc.currency = family.currency
+      bc.currency = currency
     end
   end
 
@@ -631,7 +631,9 @@ class Budget < ApplicationRecord
       0.to_d
     end
     def income_statement
-      @income_statement ||= family.income_statement(user: current_user, accounts: income_statement_accounts)
+      # A family currency change leaves earlier budgets in their original unit.
+      @income_statement ||= IncomeStatement.new(family, user: current_user, accounts: income_statement_accounts,
+        target_currency: currency || family.currency)
     end
 
     # nil for the household budget (IncomeStatement falls back to whatever
