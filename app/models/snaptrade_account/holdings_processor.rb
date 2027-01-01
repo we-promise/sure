@@ -228,6 +228,7 @@ class SnaptradeAccount::HoldingsProcessor
         date: Date.current,
         price: price,
         cost_basis: cost && cost * multiplier,
+        minor_unit_currency: converted ? "GBX" : nil,
         account_provider_id: provider_id,
         source: "snaptrade",
         delete_future_holdings: false

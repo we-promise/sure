@@ -266,6 +266,42 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
     assert_equal [ plaid.id, 3, 30 ], [ other.reload.account_provider_id, other.qty, other.amount ]
   end
 
+  test "a GBX remap and locked basis carry past a historical pound collision" do
+    provider = @snaptrade_account.account_provider
+    prior, other = travel_to(1.day.ago) do
+      row = @account.holdings.create!(security: securities(:aapl), account_provider: provider,
+        date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
+      row.remap_security!(securities(:msft))
+      row.reload.set_manual_cost_basis!(920)
+      plaid = AccountProvider.create!(account: @account, provider: plaid_accounts(:one))
+      pounds = @account.holdings.create!(security: securities(:msft), account_provider: plaid,
+        date: Date.current, currency: "GBP", qty: 3, price: 10, amount: 30)
+      [ row.reload, pounds.reload ]
+    end
+    history = [ prior.attributes, other.attributes ]
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1100", "average_purchase_price" => "940")
+
+    2.times { sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0) }
+
+    today = @account.holdings.where(account_provider: provider, date: Date.current).sole
+    assert_equal [ securities(:aapl), securities(:msft) ], [ today.provider_security, today.security ]
+    assert_predicate today, :security_locked?
+    assert_equal [ "GBP", 11, 22 ], [ today.currency, today.price, today.amount ]
+    assert_equal [ "manual", BigDecimal("9.2") ], [ today.cost_basis_source, today.cost_basis ]
+    assert_predicate today, :cost_basis_locked?
+    assert_predicate today, :cost_basis_carried?
+    assert_equal history, [ prior.reload.attributes, other.reload.attributes ]
+
+    today.unlock_cost_basis!
+    travel_to(1.day.from_now) do
+      sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+      latest = @account.holdings.where(account_provider: provider, date: Date.current).sole
+      assert_equal securities(:msft), latest.security
+      assert_not_predicate latest, :cost_basis_locked?
+      assert_equal BigDecimal("9.4"), latest.cost_basis
+    end
+  end
+
   test "a GBX position with cash in another currency keeps the API total" do
     position = stock_position(units: "10").merge("currency" => "GBX", "price" => "1000")
     balances = [

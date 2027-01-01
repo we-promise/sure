@@ -452,8 +452,9 @@ class Account::ProviderImportAdapter
   # @param source [String] Provider name
   # @param account_provider_id [String, nil] The AccountProvider ID that owns this holding (optional)
   # @param delete_future_holdings [Boolean] Whether to delete holdings after this date (default: false)
+  # @param minor_unit_currency [String, nil] Original quote unit for corrections on earlier holdings
   # @return [Holding] The created or updated holding
-  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false)
+  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false, minor_unit_currency: nil)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
 
@@ -568,7 +569,11 @@ class Account::ProviderImportAdapter
 
       # A new row for a later day starts without the user's corrections, which
       # live on the earlier day's row. Carry them forward from that row.
-      carried = holding.new_record? ? previous_holding_for(security: security, currency: currency, date: date, account_provider_id: account_provider_id) : nil
+      if holding.new_record?
+        conversion = MinorUnitQuotes::MINOR_UNIT_CURRENCIES[minor_unit_currency] if minor_unit_currency && account_provider_id.present?
+        carried = previous_holding_for(security: security, currency: currency, date: date, account_provider_id: account_provider_id,
+          alternate_currency: (minor_unit_currency if conversion && conversion[:currency] == currency))
+      end
 
       # Reconcile cost_basis to respect priority hierarchy
       reconciled = Holding::CostBasisReconciler.reconcile(
@@ -591,6 +596,11 @@ class Account::ProviderImportAdapter
       }
 
       corrections = corrections_from(carried, provider_security_id: security.id)
+      # A historical collision can leave the user's per-unit lock in pence.
+      # Only the quote unit changes here. The basis already includes any contract size.
+      if conversion && corrections[:cost_basis] && carried.currency != currency
+        corrections[:cost_basis] *= conversion.fetch(:multiplier)
+      end
       attributes.merge!(corrections)
 
       # Only update security if not locked by user
@@ -1248,10 +1258,12 @@ class Account::ProviderImportAdapter
     # remaps (A onto B, B onto C) an incoming B matches both the B->C row and
     # the A->B row on the same date. `id` settles anything left, so the pick
     # never depends on the query plan.
-    def previous_holding_for(security:, currency:, date:, account_provider_id:)
-      scope = account.holdings
-        .where(currency: currency)
-        .where("holdings.date < ?", date)
+    def previous_holding_for(security:, currency:, date:, account_provider_id:, alternate_currency: nil)
+      scope = account.holdings.where(currency: currency)
+      if alternate_currency
+        scope = scope.or(account.holdings.where(currency: alternate_currency, external_id: nil))
+      end
+      scope = scope.where("holdings.date < ?", date)
         .where(
           "holdings.provider_security_id = :id OR (holdings.provider_security_id IS NULL AND holdings.security_id = :id) " \
           "OR (holdings.security_locked AND holdings.security_id = :id)",
@@ -1264,7 +1276,9 @@ class Account::ProviderImportAdapter
         "WHEN holdings.provider_security_id IS NULL AND holdings.security_id = :id THEN 1 ELSE 2 END",
         id: security.id
       ])
-      scope.order(date: :desc).order(Arel.sql(match_rank)).order(:id).first
+      scope = scope.order(date: :desc).order(Arel.sql(match_rank))
+      scope = scope.order(Holding.arel_table[:currency].eq(currency).desc) if alternate_currency
+      scope.order(:id).first
     end
 
     # Loads the transfer together with both legs, their entries and accounts in
