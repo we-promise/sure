@@ -96,7 +96,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1", text: I18n.t("portfolios.show.title")
     assert_select "turbo-frame#portfolio_sections"
-    assert_equal %w[kpis performance value_chart realized_gains income holdings accounts targets], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[kpis performance value_chart realized_gains income holdings accounts targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
   end
 
   test "the period picker reflects the requested period" do
@@ -721,7 +721,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     # account holds a balance on two days of the period, so there is no
     # time-weighted return to draw, rather than a flat line of 100s chained
     # from calendar rows of zeros.
-    assert_equal %w[value_chart kpis performance realized_gains income holdings accounts targets], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[value_chart kpis performance realized_gains income holdings accounts targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
     assert_select "[data-section-key=kpis][data-reports-section-collapsed-value=?]", "true"
     assert_select "[data-section-key=value_chart][data-reports-section-collapsed-value=?]", "false"
   end
@@ -788,7 +788,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "holdings" => true }, @user.preferences["portfolio_collapsed_sections"])
 
     get portfolio_path
-    assert_equal %w[accounts holdings kpis performance value_chart realized_gains income targets], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[accounts holdings kpis performance value_chart realized_gains income targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
     assert_select "[data-section-key=holdings][data-reports-section-collapsed-value=?]", "true"
   end
 
@@ -1194,6 +1194,17 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     value_href = css_select("a[href*='sort=value']").first&.[]("href")
     assert value_href, "the Value header link is missing"
     assert_equal investment.id, Rack::Utils.parse_query(URI(value_href).query)["account_id"]
+  end
+
+  test "the account filter and the sort links are not loaded on hover" do
+    build_portfolio(accounts: 2, securities: 1)
+
+    get portfolio_path
+
+    assert_select "a[role=menuitemradio][href*='account_id=']", minimum: 2
+    assert_select "a[role=menuitemradio]:not([data-turbo-prefetch='false'])", count: 0
+    assert_select "a[href*='sort=']", minimum: 5
+    assert_select "th a[href*='sort=']:not([data-turbo-prefetch='false'])", count: 0
   end
 
   test "the account filter lists every account and links back to all of them" do

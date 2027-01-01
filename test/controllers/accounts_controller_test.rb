@@ -11,10 +11,33 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:depository)
   end
 
+  test "the account type list names bank accounts and says what they cover" do
+    get new_account_url
+
+    assert_select "dialog a[href^='#{new_depository_path}']", text: /\ABank account\s+Checking, savings or cash\z/
+    assert_select "dialog a[href^='#{new_investment_path}']", text: /\AInvestment\z/
+    assert_select "dialog a", text: /\ACash\z/, count: 0
+
+    get new_account_url(classification: "liability")
+    assert_select "dialog a[href^='#{new_depository_path}']", count: 0
+    assert_select "dialog a[href^='#{new_credit_card_path}']"
+  end
+
+  test "bank accounts are still grouped under Cash" do
+    get accounts_url
+
+    assert_select "p", text: "Cash"
+  end
+
   test "should get index" do
     get accounts_url
     assert_response :success
     assert_select "p.ml-auto.privacy-sensitive"
+  end
+
+  test "index rejects JSON requests as not acceptable" do
+    get accounts_url, headers: { "Accept" => "application/json" }
+    assert_response :not_acceptable
   end
 
   # Every provider but FinanceKit, which lists its accounts on its own, shows its
@@ -3485,7 +3508,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       due_date_label = I18n.l(Date.new(2026, 11, 26), format: :long)
-      assert_match due_date_label, response.body
+      assert_select "summary p.uppercase span", text: Date.new(2026, 11, 26).strftime(@user.family.date_format)
       assert_select '[data-testid="credit-card-summary-grid"]', count: 1 do |summary|
         assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), summary.text
         assert_no_match due_date_label, summary.text
@@ -3770,6 +3793,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "sparkline does not trigger auto-sync" do
+    @user.family.update!(auto_sync_on_login: true)
     Sync.destroy_all
     Family.any_instance.expects(:sync_later).never
 

@@ -5,4 +5,4 @@ zh-TW:
         invitation:
           attributes:
             email:
-              own_email: "不能是你自己的電子郵件地址"
+              own_email: "不能是您自己的電子郵件地址"

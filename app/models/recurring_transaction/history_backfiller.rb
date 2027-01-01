@@ -49,7 +49,8 @@ class RecurringTransaction
       # anchor after the declaration day is a declared first due date, and it
       # keeps bounding every later run; an anchor on or before it may come
       # from the last payment (presets and the edit form fill it so) and is
-      # bounded by the cycle.
+      # bounded by the cycle. None of these bounds reaches the rows before a
+      # re-anchored start.
       def prune_uncovered_past!
         pruned = 0
 
@@ -57,6 +58,11 @@ class RecurringTransaction
           uncovered = series.recurring_occurrences
                             .open_status
                             .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
+          # Nothing is generated before a re-anchored start: rows there come
+          # from the schedule it replaced. Moving the start does not settle
+          # them, so an open one stays until it is paid or skipped.
+          starts_on = series.schedule_starts_on
+          uncovered = uncovered.where(original_due_on: starts_on..) if starts_on
           schedule = series.schedule
           cycle_start = schedule.cycle_for(as_of)&.begin
           declared_on = series.declared_on

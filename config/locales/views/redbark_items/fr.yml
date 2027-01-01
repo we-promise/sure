@@ -36,6 +36,7 @@ fr:
     destroy:
       success: Connexion Redbark supprimée
     errors:
+      accounts_not_recognised: "Redbark n'a renvoyé aucun des comptes que cette connexion possède déjà, donc rien n'a été modifié. Si vous avez remplacé toutes vos banques dans Redbark, supprimez cette connexion et ajoutez-la à nouveau."
       unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
       provider_not_configured: Le fournisseur Redbark n'est pas configuré
     index:

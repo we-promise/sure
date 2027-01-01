@@ -61,6 +61,18 @@ module GoalsHelper
     goal.convert_money(Money.new(1, account.currency), to: currency).amount.nonzero?
   end
 
+  # Plural forms for the pace hint's account count, with the locale that
+  # supplied them. The browser picks the form, and it needs that locale's plural
+  # rules: Vietnamese rules on English forms would give "1 accounts".
+  def goal_account_count_translation
+    key = "goals.goal_card.accounts"
+    locale = I18n.fallbacks[I18n.locale]
+      .select { |candidate| I18n.available_locales.include?(candidate) }
+      .find { |candidate| I18n.t(key, locale: candidate, default: nil, fallback: false) } || I18n.default_locale
+
+    { locale: locale, forms: I18n.t(key, locale: locale) }
+  end
+
   private
     def other_goal_rows(account, pooled, current_goal)
       (pooled[account.id] || [])

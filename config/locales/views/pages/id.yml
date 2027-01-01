@@ -84,6 +84,13 @@ id:
         classifications:
           asset: "Aset"
           liability: "Liabilitas"
+        apply: "Terapkan"
+        net_cash: "Kas bersih"
+        net_cash_accounts:
+          one: "1 rekening"
+          other: "%{count} rekening"
+        net_cash_hint: "Dana tunai di rekening yang Anda pilih, dikurangi utangnya"
+        search_accounts: "Cari rekening"
       insights_feed:
         title: "Wawasan"
       cashflow_preview:
@@ -122,10 +129,16 @@ id:
         no_data_title: "Tidak ada data arus kas untuk periode waktu ini"
         no_data_description: "Tambahkan transaksi untuk menampilkan data arus kas atau perluas periode waktu"
         add_transaction: "Tambah transaksi"
+        compact_labels: "Tampilan ringkas"
+        show_all_labels: "Beri label semua kategori"
       no_accounts:
         title: "Belum ada rekening"
         description: "Tambahkan rekening untuk menampilkan data kekayaan bersih"
         add_account: "Tambah rekening"
+        connect_bank: "Hubungkan bank"
+        guide: "Baca panduan memulai"
+        import: "Impor dari aplikasi lain"
+        sample_data: "Jelajahi dengan data contoh"
       outflows_donut:
         title: "Arus Keluar"
         total_outflows: "Total Arus Keluar"
@@ -195,3 +208,4 @@ id:
         inflows: "Arus masuk"
         outflows: "Arus keluar"
         weight: "Bobot"
+      welcome_no_name: "Selamat datang kembali"
