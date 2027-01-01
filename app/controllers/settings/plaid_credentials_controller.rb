@@ -43,7 +43,12 @@ class Settings::PlaidCredentialsController < ApplicationController
     attributes = plaid_credential_params
     attributes = attributes.except(:secret) if attributes[:secret].blank?
 
-    if @plaid_credential.with_lock { @plaid_credential.update(attributes) }
+    updated = PlaidCredential.transaction do
+      lock_plaid_credential
+      @plaid_credential.update(attributes)
+    end
+
+    if updated
       redirect_to settings_plaid_credentials_path, notice: t(".success")
     else
       render :edit, status: :unprocessable_entity
@@ -51,7 +56,12 @@ class Settings::PlaidCredentialsController < ApplicationController
   end
 
   def destroy
-    if @plaid_credential.with_lock { @plaid_credential.destroy }
+    destroyed = PlaidCredential.transaction do
+      lock_plaid_credential
+      @plaid_credential.destroy
+    end
+
+    if destroyed
       redirect_to settings_plaid_credentials_path, notice: t(".success")
     else
       redirect_to settings_plaid_credentials_path, alert: t(".in_use")
@@ -61,6 +71,13 @@ class Settings::PlaidCredentialsController < ApplicationController
   private
     def set_plaid_credential
       @plaid_credential = Current.family.plaid_credentials.find(params[:id])
+    end
+
+    # Loads the set again through the family, not by id alone as with_lock
+    # would: its owner may have moved it to another family since
+    # set_plaid_credential, and then it is a 404 here too.
+    def lock_plaid_credential
+      @plaid_credential = Current.family.plaid_credentials.lock.find(params[:id])
     end
 
     def plaid_credential_params

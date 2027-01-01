@@ -182,16 +182,19 @@ class Settings::PlaidCredentialsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # Family#create_plaid_item! saves an item with a set under the set's row
-  # lock, so an edit or a delete waits for it and then sees the item.
-  test "edits and deletes take the set's row lock" do
+  # lock, so an edit or a delete waits for it and then sees the item. The lock
+  # is taken through the family, so a set moved to another family since the
+  # request looked it up is not changed.
+  test "edits and deletes take the set's row lock through the family" do
     plaid_credential = create_plaid_credential
+    family_lock = /FROM "plaid_credentials" WHERE "plaid_credentials"."family_id" = .* AND "plaid_credentials"."id" = .* FOR UPDATE/
 
-    assert_queries_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."id" = .* FOR UPDATE/) do
+    assert_queries_match(family_lock) do
       patch settings_plaid_credential_url(plaid_credential), params: { plaid_credential: { name: "Renamed Team" } }
     end
     assert_equal "Renamed Team", plaid_credential.reload.name
 
-    assert_queries_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."id" = .* FOR UPDATE/) do
+    assert_queries_match(family_lock) do
       delete settings_plaid_credential_url(plaid_credential)
     end
     assert_not PlaidCredential.exists?(plaid_credential.id)
@@ -325,6 +328,18 @@ class Settings::PlaidCredentialsControllerTest < ActionDispatch::IntegrationTest
     get edit_settings_plaid_credential_url(plaid_credential)
 
     assert_response :not_found
+  end
+
+  test "an admin may not change or remove another family's set" do
+    plaid_credential = create_plaid_credential(family: families(:empty), owner: users(:empty))
+
+    assert_no_changes -> { PlaidCredential.find(plaid_credential.id).attributes } do
+      patch settings_plaid_credential_url(plaid_credential), params: { plaid_credential: { name: "Taken", secret: "secret-taken" } }
+      assert_response :not_found
+
+      delete settings_plaid_credential_url(plaid_credential)
+      assert_response :not_found
+    end
   end
 
   test "an unused set can be removed" do
