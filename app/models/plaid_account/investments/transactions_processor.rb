@@ -153,7 +153,7 @@ class PlaidAccount::Investments::TransactionsProcessor
       cash = transaction["amount"].to_d.abs
       return transaction["price"] if price.zero? || quantity.zero? || cash.zero?
 
-      ratio = quantity * price / cash
+      ratio = quantity * price.abs / cash
       (ratio / 100 - 1).abs <= PERCENT_OF_PAR_TOLERANCE ? price / 100 : transaction["price"]
     end
 

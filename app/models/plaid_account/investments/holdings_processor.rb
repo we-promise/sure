@@ -19,18 +19,11 @@ class PlaidAccount::Investments::HoldingsProcessor
 
       security = resolved_security_result.security
 
-      # Parse quantity and price into BigDecimal for proper arithmetic
-      quantity_bd = parse_decimal(plaid_holding["quantity"])
-      reported_price_bd = parse_decimal(plaid_holding["institution_price"])
-
-      amount_bd = PlaidAccount::Investments::HoldingValue.position_value(
-        quantity: quantity_bd,
-        institution_price: reported_price_bd,
-        institution_value: parse_decimal(plaid_holding["institution_value"])
-      )
+      amount_bd = PlaidAccount::Investments::HoldingValue.position_value(plaid_holding)
       next if amount_bd.nil?
 
-      price_bd = quantity_bd.nonzero? ? amount_bd / quantity_bd : reported_price_bd
+      quantity_bd = PlaidAccount::Investments::HoldingValue.parse_decimal(plaid_holding["quantity"])
+      price_bd = quantity_bd.nonzero? ? amount_bd / quantity_bd : PlaidAccount::Investments::HoldingValue.parse_decimal(plaid_holding["institution_price"])
 
       import_adapter.import_holding(
         security: security,
@@ -101,23 +94,5 @@ class PlaidAccount::Investments::HoldingsProcessor
 
     def holdings
       plaid_account.raw_holdings_payload&.[]("holdings") || []
-    end
-
-    def parse_decimal(value)
-      return nil if value.nil?
-
-      case value
-      when BigDecimal
-        value
-      when String
-        BigDecimal(value)
-      when Numeric
-        BigDecimal(value.to_s)
-      else
-        nil
-      end
-    rescue ArgumentError => e
-      Rails.logger.error("Failed to parse Plaid holding decimal value: #{value.inspect} - #{e.message}")
-      nil
     end
 end
