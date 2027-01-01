@@ -55,7 +55,9 @@ class Transaction::ActivitySecurityPreloader
 
     def preload_fund_accounts
       fund_entries = entries.select do |entry|
-        entry.transaction? && entry.entryable.activity_security&.fund_scheme_identifier?
+        security = entry.entryable&.activity_security if entry.transaction?
+        security&.fund_scheme_identifier? &&
+          (security.logo_url.blank? || security.logo_url.include?("cdn.brandfetch.io"))
       end
       account_ids = fund_entries.filter_map(&:account_id).uniq
       return if account_ids.empty?

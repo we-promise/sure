@@ -1695,7 +1695,11 @@ class InvestmentStatement
     end
 
     private def preload_fund_scheme_account_logos(holdings)
-      accounts = holdings.select { |h| h.security.fund_scheme_identifier? }.map(&:account).uniq
+      accounts = holdings.select do |holding|
+        security = holding.security
+        security.fund_scheme_identifier? &&
+          (security.logo_url.blank? || security.logo_url.include?("cdn.brandfetch.io"))
+      end.map(&:account).uniq
       return if accounts.empty?
 
       ActiveRecord::Associations::Preloader.new(
