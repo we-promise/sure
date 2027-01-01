@@ -173,8 +173,8 @@ da:
         name_label: Navn
         activity_label: Aktivitetstype
         amount_label: Beløb
-        activity_hint: Rækker mærket »Udbytte«, »Rente« eller »Gebyr« importeres med
-          beløbskolonnen som værdi. Rækkerne »Køb« og »Salg« bruger stadig mængde
+        activity_hint: Rækker mærket »Dividend«, »Interest« eller »Fee« importeres med
+          beløbskolonnen som værdi. Rækkerne »Buy« og »Sell« bruger stadig mængde
           og pris, og deres etiket angiver retningen. Indstillingen for mængdetegn
           gælder kun for rækker uden en aktivitetsetiket.
         note_label: Bemærk
@@ -386,6 +386,7 @@ da:
       rejected_transfers: Afviste overførsler
       trades: Handler
       holdings: Beholdninger
+      equity_grants: Aktietildelinger
       valuations: Værdiansættelser
       budgets: Budgetter
       budget_categories: Budgetkategorier
