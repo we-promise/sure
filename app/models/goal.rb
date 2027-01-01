@@ -1597,9 +1597,10 @@ class Goal < ApplicationRecord
       return 0.to_d if base <= 0
 
       mine = own_allocation_for(account)
-      others_fixed = (pooled_allocations[account.id] || [])
-        .reject { |r| r[:goal_id] == id }
-        .sum { |r| r[:allocated_amount].to_d }
+      others = (pooled_allocations[account.id] || []).reject { |r| r[:goal_id] == id }
+      others_fixed = others.sum { |r| r[:allocated_amount].to_d }
+      # What another goal's fill left out may be counted here instead.
+      others.each { |r| missing_exchange_rate_currencies.merge(r[:missing_currencies]) }
 
       if mine
         total_fixed = others_fixed + mine

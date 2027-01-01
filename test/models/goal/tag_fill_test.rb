@@ -65,6 +65,37 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     assert goal.currency_conversion_incomplete?
   end
 
+  test "converts a deposit at its date, as the account's balance does" do
+    travel_to Date.new(2026, 6, 30)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 20.days.ago.to_date, rate: 1.2)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 2)
+    deposit 100, currency: "EUR", date: 20.days.ago.to_date
+
+    assert_equal 120, balance
+  end
+
+  test "a deposit's own exchange rate wins and needs no stored one" do
+    without_rates
+    deposit 100, currency: "EUR", entryable: Transaction.new(tags: [ @tag ], exchange_rate: 1.5)
+    deposit 100, currency: "EUR", entryable: Transaction.new(tags: [ @tag ], exchange_rate: 1.1)
+
+    goal = Goal.find(@goal.id)
+    assert_equal 260, goal.current_balance
+    assert_empty Goal::TagFill.for_links(GoalAccount.where(id: @link.id))[@link.id].missing_currencies
+    assert goal.complete!
+    assert_equal 260, goal.reload.completed_amount
+  end
+
+  test "a goal taking the rest of the account reports a rate missing from another goal's fill" do
+    without_rates
+    deposit 100, currency: "GBP", date: 100.days.ago.to_date
+    whole = Goal.find(create_goal("Rest").id)
+
+    assert_equal 5_000, whole.current_balance
+    assert whole.currency_conversion_incomplete?
+    assert_equal [ "GBP" ], whole.missing_exchange_rate_currencies.to_a
+  end
+
   test "shares one account with fixed and whole-account goals" do
     deposit 1_000
     fixed = create_goal("Fixed", allocated_amount: 500)

@@ -168,7 +168,8 @@ with different currencies cannot double-count the same account.
 with a request-scoped rate cache shared by prepared goals. Current backing, pace
 and funding inflows use today's rate (pace is an estimate, and a rate per entry
 date would reach the provider on every render); consumption and pledge matches
-use the entry date. Budget
+use the entry date. Tag fills convert each deposit as the account's balance
+does: at the rate stored on the transaction, else the one of its date. Budget
 cash reservations convert native earmarks directly to budget currency rather
 than going through an intermediate goal currency. Consumption converts the
 entered goal-currency amount back into native units before releasing an earmark.

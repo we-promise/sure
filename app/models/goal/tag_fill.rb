@@ -36,10 +36,16 @@ class Goal::TagFill
     private
       # Inflows carry a negative amount. A split parent is excluded, so its
       # parts are counted in its place and never beside it.
+      #
+      # Foreign deposits are converted as Balance::SyncCache does, at their own
+      # rate or else the one of their date, so a goal holds what the account
+      # received and does not drift with the market. Only those are grouped by
+      # date and rate; the rest stay one row per tag.
       def totals(account_ids:, currencies:, tag_ids: nil)
         scope = Entry.unscoped
           .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
           .joins("INNER JOIN taggings ON taggings.taggable_id = transactions.id AND taggings.taggable_type = 'Transaction'")
+          .joins("INNER JOIN accounts ON accounts.id = entries.account_id")
           .where(account_id: account_ids, excluded: false)
           .where("entries.amount < 0")
           .merge(Entry.unscoped.excluding_scheduled)
@@ -47,16 +53,24 @@ class Goal::TagFill
         scope = scope.where(taggings: { tag_id: tag_ids }) if tag_ids
 
         converter = Goal::CurrencyConverter.new
-        scope.group("entries.account_id", "taggings.tag_id", "entries.currency").sum("-entries.amount")
-             .each_with_object({}) do |((account_id, tag_id, currency), sum), result|
+        scope.group("entries.account_id", "taggings.tag_id", "entries.currency",
+                    Arel.sql("CASE WHEN entries.currency <> accounts.currency THEN entries.date END"),
+                    Arel.sql("CASE WHEN entries.currency <> accounts.currency THEN transactions.extra ->> 'exchange_rate' END"))
+             .sum("-entries.amount")
+             .each_with_object({}) do |((account_id, tag_id, currency, date, rate), sum), result|
           by_tag = (result[account_id] ||= {})
           current = by_tag[tag_id] || Amount.new(amount: 0.to_d, missing_currencies: [])
-          by_tag[tag_id] = add(current, Money.new(sum, currency), currencies.fetch(account_id), converter)
+          by_tag[tag_id] = add(current, Money.new(sum, currency), currencies.fetch(account_id), converter, date: date, rate: rate)
         end
       end
 
-      def add(current, money, currency, converter)
-        current.with(amount: current.amount + converter.convert(money, to: currency).amount.to_d)
+      def add(current, money, currency, converter, date:, rate:)
+        converted = if rate.present?
+          money.exchange_to(currency, custom_rate: rate)
+        else
+          converter.convert(money, to: currency, date: date || Date.current)
+        end
+        current.with(amount: current.amount + converted.amount.to_d)
       rescue Money::ConversionError => e
         current.with(missing_currencies: current.missing_currencies | [ e.from_currency ])
       end
