@@ -2540,7 +2540,6 @@ components:
           - ActualImport
           - YnabImport
           - MediolanumImport
-          - RevolutImport
           - CategoryImport
           - RuleImport
           - MerchantImport
@@ -2632,7 +2631,6 @@ components:
           - ActualImport
           - YnabImport
           - MediolanumImport
-          - RevolutImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -2693,7 +2691,6 @@ components:
           - ActualImport
           - YnabImport
           - MediolanumImport
-          - RevolutImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -8498,7 +8495,6 @@ paths:
           - ActualImport
           - YnabImport
           - MediolanumImport
-          - RevolutImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -8580,7 +8576,6 @@ paths:
                   - ActualImport
                   - YnabImport
                   - MediolanumImport
-                  - RevolutImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -8707,7 +8702,6 @@ paths:
                   - ActualImport
                   - YnabImport
                   - MediolanumImport
-                  - RevolutImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -8976,7 +8970,6 @@ paths:
                   - ActualImport
                   - YnabImport
                   - MediolanumImport
-                  - RevolutImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -9092,7 +9085,6 @@ paths:
                   - ActualImport
                   - YnabImport
                   - MediolanumImport
-                  - RevolutImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport

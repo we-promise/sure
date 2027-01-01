@@ -1,4 +1,4 @@
-# Shared helpers for bank-statement CSV imports (Mediolanum, Revolut, …).
+# Shared helpers for bank-statement CSV imports (Mediolanum, …).
 # Tolerates EU/US amounts, BOM, mixed separators, and preamble rows.
 module Import::BankStatementCsv
   extend ActiveSupport::Concern
