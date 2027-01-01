@@ -365,6 +365,8 @@ class ReportsController < ApplicationController
     end
 
     def build_reports_sections
+      preload_investment_account_cards
+
       all_sections = [
         {
           key: "net_worth",
@@ -900,6 +902,17 @@ class ReportsController < ApplicationController
         selected_category_values: category_selection.selected_values,
         selected_category_count: category_selection.selected_count
       )
+    end
+
+    # What the investment accounts' cards read, loaded in one go rather than
+    # once per card. Only the sections draw the cards, so print skips this.
+    def preload_investment_account_cards
+      return unless @investment_metrics[:has_investments]
+
+      ActiveRecord::Associations::Preloader.new(
+        records: @investment_metrics[:accounts],
+        associations: Portfolio::SectionRegistry::CARD_PRELOADS
+      ).call
     end
 
     def build_investment_metrics

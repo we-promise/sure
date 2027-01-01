@@ -315,6 +315,27 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, queries.count { |sql| sql.include?(%("holding_lot_disposals")) }, "one preload, not one per sale"
   end
 
+  # Each account card's logo falls back to its provider's, read through
+  # AccountProvider#provider, so those records are loaded with the cards.
+  test "the investment account cards load their providers without a query per card" do
+    linked = Array.new(3) do |index|
+      account = @family.accounts.create!(name: "Linked brokerage #{index}", balance: 1_000, currency: "USD",
+                                         accountable: Investment.new, owner: @user)
+      provider = LunchflowAccount.create!(lunchflow_item: lunchflow_items(:one), account_id: "lf_reports_#{index}",
+                                          name: account.name, currency: "USD")
+      AccountProvider.create!(account: account, provider: provider)
+      account
+    end
+
+    queries = capture_sql_queries { get reports_path }
+
+    assert_response :success
+    linked.each { |account| assert_select "[data-section-key=investment_performance] a[href=?]", account_path(account) }
+    # A lazily loaded provider is looked up by id with a LIMIT; a preload has none.
+    per_card = queries.grep(/FROM "lunchflow_accounts" WHERE "lunchflow_accounts"\."id" = \S+ LIMIT/)
+    assert_empty per_card, "providers were loaded one card at a time"
+  end
+
   test "index renders successfully" do
     get reports_path
     assert_response :ok
