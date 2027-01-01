@@ -312,7 +312,7 @@ x-rails-env: &rails_env
 - **Start the address with `http://`**, even in `HTTPS_PROXY`. It is the address of the proxy, not of the sites Sure connects to. An `https://` proxy address is not supported.
 - **List services on your own network in `NO_PROXY`**, separated by commas, so Sure connects to them directly. Include any host you use in settings such as `OPENAI_URI_BASE`, `GENERIC_S3_ENDPOINT`, `QDRANT_URL` or `MEMPOOL_SPACE_URL`. Write `example.lan` rather than `.example.lan`: it covers `example.lan` and everything under it. `localhost` never uses the proxy, and `db` and `redis` don't need to be listed.
 
-Setting these only in `.env` does nothing; see **Passing the settings to the containers** under [Sending email (SMTP)](#sending-email-smtp). If you use `compose.example.ai.yml`, they are already set to send traffic through [Pipelock](pipelock.md); change them there instead.
+Setting these only in `.env` does nothing; see **Passing the settings to the containers** under [Sending email (SMTP)](#sending-email-smtp). If you use `compose.example.ai.yml`, they are already set to send traffic through [Pipelock](pipelock.md); change them there instead. On Kubernetes, see [Outbound proxy](../../charts/sure/README.md#outbound-proxy) in the Helm chart guide.
 
 Apply the change with `docker compose up -d`, then check that both services have the settings:
 

@@ -596,6 +596,24 @@ rails:
 
 These are injected into web, worker, migrate job/initContainer, CronJobs, and the SimpleFin backfill job in addition to the simple maps.
 
+## Outbound proxy
+
+To send Sure's outgoing requests through your own HTTP proxy, set these under `rails.extraEnv`, which reaches web, worker and the jobs:
+
+```yaml
+rails:
+  extraEnv:
+    HTTP_PROXY: "http://proxy.example.com:3128"
+    HTTPS_PROXY: "http://proxy.example.com:3128"
+    NO_PROXY: "svc.cluster.local"
+```
+
+Set both proxy variables, to the same address. List every in-cluster or local service that Sure calls over HTTP in `NO_PROXY`, by the host name you configured: `svc.cluster.local` covers full service names, but a short name such as `minio` needs its own entry.
+
+Don't set these while Pipelock's forward proxy is enabled. The chart already sets all three to route traffic through Pipelock, so they would be defined twice.
+
+See [Sending outbound traffic through a proxy](../../docs/hosting/docker.md#sending-outbound-traffic-through-a-proxy-optional) for the details and for what still connects directly.
+
 ## Writable filesystem and /tmp
 
 Rails and Sidekiq may require writes to `/tmp` during boot. The chart now defaults to:
