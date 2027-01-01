@@ -222,7 +222,7 @@ class HoldingsController < ApplicationController
     # whose holding opened the form.
     accounts = eligibility.referencing_accounts
     @holding.security.import_manual_prices!(rows, accounts: accounts)
-    accounts.find_each(&:sync_later)
+    sync_accounts_after_manual_prices(accounts)
 
     flash[:notice] = t(".success")
     redirect_to account_path(@holding.account, tab: "holdings")
@@ -259,7 +259,25 @@ class HoldingsController < ApplicationController
 
     def selected_manual_price_currency
       requested = params[:currency].to_s.upcase
-      @currencies.include?(requested) ? requested : @currencies.first
+      return @currencies.first if requested.blank?
+      return requested if @currencies.include?(requested)
+
+      raise Security::ManualPriceImport::Invalid.new([ { index: nil, message: "currency is not allowed for this security" } ])
+    end
+
+    # A running sync can already have read the old closes. Flagging it for a
+    # full resync under its row lock, as Entry#sync_account_from does, makes
+    # sure a valuation pass runs after these closes commit instead of
+    # sync_later folding into a sync that has already computed its balances.
+    def sync_accounts_after_manual_prices(accounts)
+      accounts.find_each do |account|
+        running = account.syncs.visible.where(status: "syncing").first
+        flagged = running&.with_lock do
+          running.syncing? && running.update!(full_resync_requested: true)
+        end
+
+        account.sync_later unless flagged
+      end
     end
 
     # Only wholly blank lines are skipped. A nonblank but incomplete row is

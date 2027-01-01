@@ -27,7 +27,7 @@ class Security::ManualPriceEligibility
   end
 
   def eligible?
-    eligible_security? && referencing_accounts.exists?
+    eligible_security? && referencing_accounts.exists? && allowed_currencies.any?
   end
 
   # The importer's own currency preference: existing prices, then the
@@ -39,14 +39,17 @@ class Security::ManualPriceEligibility
 
     # The importer validates against these same accounts, so offer only the
     # currencies it can actually accept rather than any writable account's.
+    # With no stored prices it fixes one currency from the caller's trades (or
+    # holdings) and rejects a mixed-currency account set, so an ambiguous
+    # position must not show a selector whose options all fail to save.
     scope = referencing_accounts.select(:id)
     from_trades = Trade.joins(:entry)
       .where(security: security, entries: { account_id: scope })
       .where.not(currency: nil).distinct.order(:currency).pluck(:currency)
-    return from_trades if from_trades.any?
-
-    Holding.where(security: security, account_id: scope)
+    currencies = from_trades.any? ? from_trades : Holding.where(security: security, account_id: scope)
       .where.not(currency: nil).distinct.order(:currency).pluck(:currency)
+
+    currencies.one? ? currencies : []
   end
 
   private

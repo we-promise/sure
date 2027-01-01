@@ -682,7 +682,7 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :unprocessable_entity
-    assert_select "li", text: /date must not be in the future/
+    assert_select "li", text: /Date must not be in the future/
     assert_empty security.prices
   end
 
@@ -696,7 +696,7 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :unprocessable_entity
-    assert_select "li", text: /price must be a number/
+    assert_select "li", text: /Price must be a number/
     assert_empty security.prices
   end
 
@@ -826,6 +826,94 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :redirect
+  end
+
+  test "a stale currency submission is rejected instead of saving amounts under another currency" do
+    security = offline_security_held_by(accounts(:investment))
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+        currency: "EUR", prices_text: "#{2.days.ago.to_date.iso8601}, 21.5"
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "li", text: /Currency is not allowed for this security/
+    assert_empty security.prices
+  end
+
+  test "mixed trade currencies do not offer a currency choice the importer always rejects" do
+    account = accounts(:investment)
+    security = Security.create!(ticker: "MIX#{SecureRandom.hex(3).upcase}", name: "Mixed", offline: true)
+    account.entries.create!(
+      date: 3.days.ago.to_date, name: "Buy USD", amount: 200, currency: "USD",
+      entryable: Trade.new(security: security, qty: 10, price: 20, currency: "USD")
+    )
+    account.entries.create!(
+      date: 2.days.ago.to_date, name: "Buy EUR", amount: 180, currency: "EUR",
+      entryable: Trade.new(security: security, qty: 10, price: 18, currency: "EUR")
+    )
+    holding = account.holdings.create!(security: security, date: 3.days.ago.to_date, qty: 10, price: 20,
+                                       amount: 200, currency: "USD")
+
+    with_self_hosting do
+      get manual_prices_holding_path(holding)
+      assert_redirected_to account_path(account, tab: "holdings")
+
+      post import_manual_prices_holding_path(holding), params: {
+        currency: "USD", prices_text: "#{2.days.ago.to_date.iso8601}, 21.5"
+      }
+    end
+
+    assert_redirected_to account_path(account, tab: "holdings")
+    assert_empty security.prices
+  end
+
+  test "import errors are translated for zh-CN and the currency selector has a label" do
+    users(:family_admin).update!(locale: "zh-CN")
+    security = offline_security_held_by(accounts(:investment))
+    security.prices.create!(date: 3.days.ago.to_date, price: 20, currency: "USD")
+    security.prices.create!(date: 3.days.ago.to_date, price: 18, currency: "EUR")
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+        prices_text: "#{1.day.from_now.to_date.iso8601}, 22"
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "li", text: /日期不能晚于今天/
+    assert_select "label", text: /币种/
+  end
+
+  test "a running sync is asked for a full resync after an import" do
+    security = offline_security_held_by(accounts(:investment))
+    running = accounts(:investment).syncs.create!(status: "syncing")
+    Account.any_instance.expects(:sync_later).never
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+        prices_text: "#{2.days.ago.to_date.iso8601}, 21.5"
+      }
+    end
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
+    assert running.reload.full_resync_requested
+  end
+
+  test "a sync that stopped syncing before it was flagged gets a fresh sync" do
+    security = offline_security_held_by(accounts(:investment))
+    accounts(:investment).syncs.create!(status: "syncing")
+    Sync.any_instance.stubs(:syncing?).returns(false)
+    Account.any_instance.expects(:sync_later).once
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+        prices_text: "#{2.days.ago.to_date.iso8601}, 21.5"
+      }
+    end
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
   end
 
   private

@@ -40,7 +40,7 @@
             <% @errors.each do |error| %>
               <li>
                 <% if error[:index] && @row_numbers[error[:index]] %><%= t(".error_row", index: @row_numbers[error[:index]]) %><% end %>
-                <%= t("holdings.manual_prices.import_errors.#{error[:message].to_s.parameterize.tr("-", "_")}", default: error[:message]) %>
+                <%= t("holdings.import_errors.#{error[:message].to_s.parameterize.tr("-", "_")}", default: error[:message]) %>
               </li>
             <% end %>
           </ul>

@@ -29,6 +29,7 @@ en:
       title: Enter closing prices
       description: "Add daily closes for %{ticker}. Sure uses them to value your position."
       back: Back to holdings
+      currency_label: Currency
       prices_label: Closing prices
       prices_placeholder: "2026-12-01, 105.50"
       prices_hint: "One close per line. Currency: %{currency}."
@@ -52,6 +53,7 @@ en:
       currency_must_be_an_iso_4217_code: "Currency must be an ISO 4217 code."
       date_appears_more_than_once_in_this_batch: "The same date appears more than once."
       every_row_in_one_request_must_use_the_same_currency: "Every row must use the same currency."
+      currency_is_not_allowed_for_this_security: "Currency is not allowed for this security."
       no_trade_or_holding_of_this_security_records_a_currency_so_none_can_be_chosen_for_its_prices: "No trade or holding records a currency for this security, so a currency cannot be chosen for its prices."
     errors:
       security_collision: "Cannot remap: you already have a holding for %{ticker} on %{date}."
