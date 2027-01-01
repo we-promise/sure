@@ -203,7 +203,7 @@ da:
         balance: Saldo
         owed: Skyldigt beløb
       header:
-        complete_setup: Fuldstændig opsætning
+        complete_setup: Fuldfør opsætning
       menu:
         confirm_accept: Slet »%{name}«
         confirm_body_html: <p>Ved at slette denne konto vil du slette dens værdihistorik,
