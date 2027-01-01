@@ -149,7 +149,7 @@ Rails.application.configure do
       false
     end
 
-    if html && request.session.enabled?
+    if html
       request.session[:csp_nonce] ||= request.session.id.to_s.presence || SecureRandom.hex(16)
     else
       SecureRandom.hex(16)
