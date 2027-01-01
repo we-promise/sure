@@ -114,6 +114,38 @@ class Api::V1::BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 70_000, response_data["available_to_spend_cents"]
   end
 
+  test "show exposes ring-fenced child carry included in parent availability" do
+    parent_category = @family.categories.create!(name: "Parent rollover API", color: "#123456")
+    child_category = @family.categories.create!(name: "Child rollover API", parent: parent_category)
+    previous_budget = @family.budgets.create!(
+      start_date: 6.months.ago.beginning_of_month.to_date,
+      end_date: 6.months.ago.end_of_month.to_date,
+      budgeted_spending: 80,
+      expected_income: 100,
+      currency: "USD"
+    )
+    previous_budget.budget_categories.create!(
+      category: parent_category, budgeted_spending: 80, currency: "USD"
+    )
+    previous_budget.budget_categories.create!(
+      category: child_category, budgeted_spending: 80, currency: "USD", rollover_enabled: true
+    )
+    parent_budget_category = @budget.budget_categories.create!(
+      category: parent_category, budgeted_spending: 100, currency: "USD"
+    )
+    @budget.budget_categories.create!(
+      category: child_category, budgeted_spending: 100, currency: "USD", rollover_enabled: true
+    )
+
+    get api_v1_budget_category_url(parent_budget_category), headers: api_headers(@api_key)
+
+    assert_response :success
+    response_data = JSON.parse(response.body)
+    assert_equal 10_000, response_data["budgeted_spending_cents"]
+    assert_equal 8_000, response_data["rolled_over_amount_cents"]
+    assert_equal 18_000, response_data["available_to_spend_cents"]
+  end
+
   test "returns not found for another family's budget category" do
     get api_v1_budget_category_url(@other_budget_category), headers: api_headers(@api_key)
 
@@ -158,12 +190,79 @@ class Api::V1::BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "validation_failed", response_data["error"]
   end
 
-  test "rejects invalid date filters" do
-    get api_v1_budget_categories_url, params: { start_date: "03/01/2024" }, headers: api_headers(@api_key)
+  test "date filters bound the budget's start_date from below and end_date from above" do
+    later_budget = @family.budgets.create!(
+      start_date: 2.months.ago.beginning_of_month.to_date,
+      end_date: 2.months.ago.end_of_month.to_date,
+      currency: "USD"
+    )
+    later = later_budget.budget_categories.create!(category: @category, budgeted_spending: 100, currency: "USD")
+
+    get api_v1_budget_categories_url, params: { start_date: later_budget.start_date.to_s }, headers: api_headers(@api_key)
+    ids = JSON.parse(response.body)["budget_categories"].map { |budget_category| budget_category["id"] }
+    assert_includes ids, later.id
+    assert_not_includes ids, @budget_category.id
+
+    get api_v1_budget_categories_url, params: { end_date: @budget.end_date.to_s }, headers: api_headers(@api_key)
+    ids = JSON.parse(response.body)["budget_categories"].map { |budget_category| budget_category["id"] }
+    assert_includes ids, @budget_category.id
+    assert_not_includes ids, later.id
+  end
+
+  test "budget_id and category_id filters never reach another family's budget categories" do
+    get api_v1_budget_categories_url,
+        params: { budget_id: @other_budget_category.budget_id, category_id: @other_budget_category.category_id },
+        headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_empty JSON.parse(response.body)["budget_categories"]
+  end
+
+  test "rejects a malformed category_id filter" do
+    get api_v1_budget_categories_url, params: { category_id: "not-a-uuid" }, headers: api_headers(@api_key)
 
     assert_response :unprocessable_entity
-    response_data = JSON.parse(response.body)
-    assert_equal "validation_failed", response_data["error"]
+    assert_equal "category_id must be a valid UUID", JSON.parse(response.body)["message"]
+  end
+
+  # An empty id used to be ignored; a present filter must now be valid.
+  %i[budget_id category_id].each do |key|
+    test "rejects an empty #{key} filter" do
+      get api_v1_budget_categories_url, params: { key => "" }, headers: api_headers(@api_key)
+
+      assert_response :unprocessable_entity
+      assert_equal "#{key} must be a valid UUID", JSON.parse(response.body)["message"]
+    end
+  end
+
+  # The accepted formats are pinned in BaseControllerTest.
+  test "reads the date filters with the date reader" do
+    %i[start_date end_date].each do |key|
+      get api_v1_budget_categories_url, params: { key => "not-a-date" }, headers: api_headers(@api_key)
+
+      assert_response :unprocessable_entity
+      assert_equal "#{key} must be a date in YYYY-MM-DD format", JSON.parse(response.body)["message"]
+    end
+  end
+
+  test "includes a budget category from a personal budget shared with the caller" do
+    @family.update!(personal_budgets: true)
+    member = users(:family_member)
+    shared_budget = @family.budgets.create!(
+      user: member,
+      start_date: 7.months.ago.beginning_of_month.to_date,
+      end_date: 7.months.ago.end_of_month.to_date,
+      currency: "USD"
+    )
+    shared_budget_category = shared_budget.budget_categories.create!(category: @category, budgeted_spending: 200, currency: "USD")
+    BudgetShare.create!(owner: member, viewer: @user, permission: "read_only")
+
+    get api_v1_budget_categories_url, params: { budget_id: shared_budget.id }, headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal [ shared_budget_category.id ], JSON.parse(response.body)["budget_categories"].map { |budget_category| budget_category["id"] }
+
+    get api_v1_budget_category_url(shared_budget_category), headers: api_headers(@api_key)
+    assert_response :success
   end
 
   test "excludes another family member's personal budget category" do

@@ -11,13 +11,23 @@
 </div>
 
 <div class="space-y-4">
-  <%= link_to new_registration_path(invitation: @invitation.token),
-      class: "block w-full rounded-md border border-secondary bg-container px-4 py-3 text-center text-sm font-medium text-primary hover:bg-secondary transition" do %>
-    <%= t(".create_account") %>
+  <%# The page looks the same whether or not the email has an account, since
+      household admins can open pending invitation links. %>
+  <% if AuthConfig.local_signup_enabled? %>
+    <%= render DS::Link.new(
+      text: t(".create_account"),
+      href: new_registration_path(invitation: @invitation.token),
+      variant: "outline",
+      size: "lg",
+      full_width: true
+    ) %>
+  <% else %>
+    <%# Local signup is off, so the form this page used to link to would be
+        refused. SSO matches the pending invitation by email. %>
+    <%= render "shared/sso_buttons",
+          providers: AuthConfig.sso_providers,
+          empty_message: t("sessions.new.no_auth_methods_enabled") %>
   <% end %>
 
-  <%= link_to new_session_path(invitation: @invitation.token),
-      class: "block w-full rounded-md border border-secondary bg-container px-4 py-3 text-center text-sm font-medium text-primary hover:bg-secondary transition" do %>
-    <%= t(".sign_in_existing") %>
-  <% end %>
+  <p class="text-secondary text-sm text-center"><%= t(".existing_account_hint") %></p>
 </div>

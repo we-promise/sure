@@ -1,22 +1,31 @@
 ---
 zh-TW:
   mfa:
+    back: 返回
+    rate_limited: 雙重驗證設定暫時無法使用。請在 %{wait} 後再試一次。
     backup_codes:
-      backup_codes_description: 每個代碼只能使用一次。請妥善保存並確保這些代碼的安全。
+      backup_codes_description: 每個代碼只能使用一次。請妥善保存，不要讓別人看到。
       backup_codes_title: 您的備援代碼
       continue: 繼續前往安全性設定
       description: 請將這些備援代碼儲存在安全的地方。若您無法使用驗證應用程式，就會需要這些代碼。
       page_title: 備援代碼
       title: 儲存您的備援代碼
     create:
+      code_already_used: 該驗證碼已被使用。請輸入驗證應用程式中的下一個驗證碼。
       invalid_code: 驗證碼無效。請再試一次。
+      setup_failed: 啟用雙重驗證時發生錯誤，請再試一次。
+      invalid_password: 密碼錯誤，請再試一次。
     disable:
+      failure: 停用雙重驗證時發生錯誤，請再試一次。
+      invalid_password: 密碼錯誤，請再試一次。
       success: 雙重驗證已停用
     new:
       code_label: 驗證碼
       code_placeholder: 輸入 6 位數驗證碼
       description: 透過設定雙重驗證來提升您的帳號安全性。
       page_title: 設定雙重驗證
+      password_label: 輸入密碼以確認
+      password_placeholder: 輸入您的密碼
       scan_description: 請使用 Google Authenticator 或 1Password 等驗證應用程式掃描此 QR Code
       scan_title: 1. 掃描 QR Code
       secret_description: 若您無法掃描 QR Code，請在驗證應用程式中手動輸入此金鑰
@@ -28,9 +37,10 @@ zh-TW:
     verify:
       description: 請輸入驗證應用程式中的驗證碼以繼續
       or: 或
-      page_title: 驗證雙重驗證碼
+      page_title: 輸入雙重驗證碼
       title: 雙重驗證
       verify_button: 驗證
+      verifying: 驗證中...
       webauthn_button: 使用密碼金鑰或安全金鑰
       webauthn_unsupported: 這個瀏覽器不支援密碼金鑰或安全金鑰。
     verify_code:
@@ -39,3 +49,5 @@ zh-TW:
       invalid_credential: 無法驗證該密碼金鑰或安全金鑰，請再試一次。
     webauthn_options:
       unavailable: 這個帳號沒有可用的密碼金鑰或安全金鑰。
+    demo_family_restricted: 示範帳號由大家共用，因此無法啟用雙重驗證，以免其他人無法登入。
+    local_password_required: 雙重驗證需要本機密碼。您的密碼由您的身分供應商管理。

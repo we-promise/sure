@@ -34,6 +34,13 @@ class AuthConfig
       local_login_enabled?
     end
 
+    # Whether local (email/password) account sign-up is allowed. A new local
+    # account could never sign in while local login is off, so sign-up follows
+    # the same switch and accounts are created through SSO instead.
+    def local_signup_enabled?
+      local_login_enabled?
+    end
+
     # Backend check to determine if a given user is allowed to authenticate via
     # local email/password credentials.
     #
@@ -80,18 +87,48 @@ class AuthConfig
       domains.map(&:downcase).include?(domain)
     end
 
+    # Load normalized enabled providers live so cache refreshes take effect without rebooting.
     def sso_providers
       if FeatureFlags.db_sso_providers?
-        # After boot, OmniAuth registers successfully configured providers into
-        # Rails.configuration.x.auth.sso_providers. Prefer that filtered list
-        # so we never render login buttons for providers that couldn't be
-        # registered (e.g., missing required fields in YAML fallback).
-        # Fall back to ProviderLoader for pre-boot contexts.
-        registered = Rails.configuration.x.auth.sso_providers
-        registered&.any? ? registered : ProviderLoader.load_providers
+        # Load live DB-backed providers so login paths see provider changes
+        # without an app restart; avoid memoizing stale OmniAuth config here.
+        # Validate live settings using the same builders as middleware registration,
+        # including YAML fallback entries that may have no client credentials.
+        registered_providers = Rails.configuration.x.auth.sso_providers || []
+        ProviderLoader.load_providers.filter_map do |config|
+          registration = OmniauthProviderRegistry.registration_for(config)
+          next unless registration
+
+          # Only OIDC routes are dynamic; other strategies still need boot-time registration.
+          unless registration.strategy == :openid_connect
+            next unless registered_providers.any? do |registered|
+              registered = registered.deep_symbolize_keys
+              registered[:name].to_s == registration.config[:name].to_s &&
+                registered[:strategy].to_s == registration.strategy.to_s
+            end
+          end
+
+          registration.config
+        end
       else
         Rails.configuration.x.auth.sso_providers || []
       end
+    end
+
+    # Display fields shared by the web buttons and the mobile provider list.
+    def sso_provider_display(provider)
+      id = provider[:id].to_s
+      name = provider[:name].to_s
+      is_google = id == "google" || provider[:strategy].to_s == "google_oauth2"
+      default_label = if is_google
+        I18n.t("sessions.new.google_auth_connect")
+      elsif id.present?
+        I18n.t("sessions.new.#{id}", default: name.titleize)
+      else
+        name.titleize
+      end
+
+      { name: name, is_google: is_google, label: provider[:label].presence || default_label }
     end
   end
 end

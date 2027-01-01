@@ -63,27 +63,27 @@ class DS::Buttonish < DesignSystemComponent
   SIZES = {
     sm: {
       container_classes: "px-2 py-1",
-      icon_container_classes: "inline-flex items-center justify-center w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-11",
+      icon_container_classes: "items-center justify-center w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-11",
       radius_classes: "rounded-md",
       text_classes: "text-sm"
     },
     md: {
       container_classes: "px-3 py-2",
-      icon_container_classes: "inline-flex items-center justify-center w-9 h-9 pointer-coarse:w-11 pointer-coarse:h-11",
+      icon_container_classes: "items-center justify-center w-9 h-9 pointer-coarse:w-11 pointer-coarse:h-11",
       radius_classes: "rounded-lg",
       text_classes: "text-sm"
     },
     lg: {
       container_classes: "px-4 py-3",
-      icon_container_classes: "inline-flex items-center justify-center w-12 h-12",
+      icon_container_classes: "items-center justify-center w-12 h-12",
       radius_classes: "rounded-xl",
       text_classes: "text-base"
     }
   }.freeze
 
-  attr_reader :variant, :size, :href, :icon, :icon_custom, :icon_position, :text, :full_width, :extra_classes, :frame, :opts
+  attr_reader :variant, :size, :href, :icon, :icon_custom, :icon_position, :text, :full_width, :wrap, :extra_classes, :frame, :opts
 
-  def initialize(variant: :primary, size: :md, href: nil, text: nil, icon: nil, icon_custom: false, icon_position: :left, full_width: false, frame: nil, **opts)
+  def initialize(variant: :primary, size: :md, href: nil, text: nil, icon: nil, icon_custom: false, icon_position: :left, full_width: false, wrap: false, frame: nil, **opts)
     @variant = variant.to_s.underscore.to_sym
     @size = size.to_sym
     @href = href
@@ -92,6 +92,7 @@ class DS::Buttonish < DesignSystemComponent
     @icon_position = icon_position.to_sym
     @text = text
     @full_width = full_width
+    @wrap = wrap
     @extra_classes = opts.delete(:class)
     @frame = frame
     @opts = opts
@@ -109,7 +110,12 @@ class DS::Buttonish < DesignSystemComponent
       # `aria-disabled` to stay clickable/focusable (e.g. submit buttons whose
       # click handler surfaces validation errors — a truly disabled default
       # submit would also swallow Enter-key implicit submission).
-      "font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+      "font-medium",
+      # `wrap: true` lets long text (an entry name in a narrow table column)
+      # wrap. A `whitespace-normal` class can't do it: `whitespace-nowrap`
+      # comes later in the built CSS and wins.
+      ("whitespace-nowrap" unless wrap),
+      "focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
       merged_base_classes,
       full_width ? "w-full justify-center" : nil,
       container_size_classes,
@@ -157,9 +163,13 @@ class DS::Buttonish < DesignSystemComponent
       self.class::SIZES.dig(size)
     end
 
-    # Make sure that user can override common classes like `hidden`
+    # Make sure that user can override common classes like `hidden`. Only the
+    # display utility gives way: a responsive `hidden lg:inline-flex` still
+    # needs the alignment and gap once it shows, and nothing else may add
+    # `inline-flex` back (it wins over `hidden` in the generated CSS).
     def merged_base_classes
-      base_display_classes = "inline-flex items-center gap-1"
+      base_display_classes = "inline-flex"
+      base_layout_classes = "items-center gap-1"
       base_radius_classes = size_data.dig(:radius_classes)
 
       extra_classes_list = (extra_classes || "").split
@@ -172,6 +182,8 @@ class DS::Buttonish < DesignSystemComponent
       unless has_display_override
         base_classes << base_display_classes
       end
+
+      base_classes << base_layout_classes
 
       unless has_radius_override
         base_classes << base_radius_classes

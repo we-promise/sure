@@ -10,6 +10,12 @@ class OnchainWalletAccount::Processor
   # The label this processor writes on every movement. Named so the repair
   # below and the import above cannot drift apart.
   TRANSFER_LABEL = "Transfer"
+  # security_prices.price is numeric(19, 4).
+  MAX_STORABLE_PRICE = BigDecimal("1e15")
+  # Balance growth without transfers (a rebasing token's rewards) is only
+  # believed up to this share of the position; beyond it, the transfer history
+  # is more likely incomplete.
+  MAX_ACCRUAL_SHARE = 0.25.to_d
 
   attr_reader :onchain_wallet_account
 
@@ -22,13 +28,42 @@ class OnchainWalletAccount::Processor
 
     security = resolve_security
     backfill_prices(security) if security
-    price = security ? price_on(security, Date.current) : nil
-    amount = price ? (quantity * price).round(4) : 0.to_d
+    backfill_token_price_history(security) if security
+    record_indexer_price(security) if security
+    price = price_today(security)
+    amount = price ? value_at(price) : 0.to_d
 
-    import_holding(security, price, amount) if security
-    update_balances(amount)
-    materialize_movements(security) if security
+    write_valuation(security, price, amount)
+    if security
+      materialize_movements(security)
+      record_accrual(security)
+    end
     report_zero_valuation(security) if security && price.nil?
+  end
+
+  # Revalues an asset that did not move on chain at the latest stored price.
+  # @return [Boolean] whether the value changed
+  def revalue
+    return false unless account
+
+    security = resolve_security
+    if security
+      backfill_token_price_history(security)
+      record_indexer_price(security)
+    end
+    price = price_today(security)
+    return false if price.nil?
+
+    amount = value_at(price)
+    return false if amount == account.balance && currency == account.currency
+
+    # Rolls the write back if the sync cannot be queued; the job itself is
+    # enqueued after commit (see ApplicationJob).
+    Account.transaction do
+      write_valuation(security, price, amount)
+      account.sync_later
+    end
+    true
   end
 
   # Converts movements that were recorded as display-only into trades, once a
@@ -42,24 +77,167 @@ class OnchainWalletAccount::Processor
   #
   # Reads prices from the database only — no network — so this can run for every
   # linked asset on every sync.
-  # @return [Integer] number of entries upgraded
+  # @return [Integer] number of entries upgraded or normalized
   def repair_display_only_movements
     return 0 unless account
 
-    relabelled = relabel_legacy_trades
+    normalized, amount_changed = normalize_legacy_transfers
+
+    # Scheduled as soon as the amount is corrected, before the upgrade pass —
+    # which can raise (a failed trade write `upgrade_to_trade` is allowed to
+    # throw), and the syncer's per-account rescue would otherwise skip this and
+    # leave the chart with phantom cash until some unrelated sync ran. Zeroing a
+    # legacy amount rewrites history, but only an account sync persists the
+    # recalculated balances, and an idle wallet may schedule none of its own.
+    account.sync_later if amount_changed
 
     candidates = display_only_entries
-    return relabelled if candidates.empty?
+    upgraded = 0
+    if candidates.any? && (security = resolve_security)
+      upgraded = candidates.count { |entry| upgrade_to_trade(entry, security) }
+    end
 
-    security = resolve_security
-    return relabelled if security.nil?
+    # A movement that became a trade changes the holdings history.
+    account.sync_later if upgraded.positive? && !amount_changed
 
-    relabelled + candidates.count { |entry| upgrade_to_trade(entry, security) }
+    normalized + upgraded
   end
 
   private
     def account
       onchain_wallet_account.current_account
+    end
+
+    # The data source's USD price for one unit, read today and rounded to what
+    # security_prices can store, or nil when unknown, too small or too large to
+    # store, or read on an earlier day (a stale price must not be dated today).
+    def indexer_usd_price
+      payload = onchain_wallet_account.raw_payload.to_h
+      return nil unless payload[OnchainWalletItem::Importer::INDEXER_PRICE_DATE_KEY] == Date.current.iso8601
+
+      storable_price(payload[OnchainWalletItem::Importer::INDEXER_PRICE_KEY])
+    end
+
+    def storable_price(raw)
+      return nil if raw.blank?
+
+      price = BigDecimal(raw.to_s).round(4)
+      price.finite? && price.positive? && price < MAX_STORABLE_PRICE ? price : nil
+    rescue ArgumentError, TypeError
+      nil
+    end
+
+    # Any real quote, however old (from the price provider, or a price the user
+    # imported), rules the indexer out for good. Once the provider has quoted a
+    # security, Security::Price::Importer gap-fills its missing days from that
+    # quote, and a provisional row is one it rewrites: an indexer price written
+    # next to provider history would be replaced by a stale carried price on the
+    # next account sync, then written back on the next wallet sync.
+    def provider_quotes?(security)
+      security.prices.where(carried_forward: false, provisional: false).exists?
+    end
+
+    # Fallback for assets the market data provider does not list (e.g. stETH on
+    # Binance): today's price as reported by the chain indexer, stored as a
+    # provisional USD price. Provisional prices are the ones the price importer
+    # replaces as soon as the provider returns a real quote, so this never
+    # competes with provider data; like every provisional row it is marked
+    # carried forward, so it never counts as a real quote, and transfers are
+    # never priced from it (see #exact_price_on). Only today is written: the
+    # indexer gives no history, and inventing one would distort cost basis and
+    # charts.
+    #
+    # Securities are shared across families and their syncs do not lock each
+    # other, so a real quote can land between provider_quotes? and the write:
+    # the conflict clause only replaces a row that is not a real quote.
+    def record_indexer_price(security)
+      usd_price = indexer_usd_price
+      return if usd_price.nil? || provider_quotes?(security)
+
+      now = Time.current
+
+      Security::Price.connection.exec_update(Security::Price.sanitize_sql_array([ <<~SQL.squish, security.id, Date.current, usd_price, now, now ]))
+        INSERT INTO security_prices (security_id, date, price, currency, provisional, carried_forward, created_at, updated_at)
+        VALUES (?, ?, ?, 'USD', TRUE, TRUE, ?, ?)
+        ON CONFLICT (security_id, date, currency) DO UPDATE
+        SET price = EXCLUDED.price, provisional = TRUE, carried_forward = TRUE, updated_at = EXCLUDED.updated_at
+        WHERE security_prices.provisional OR security_prices.carried_forward
+      SQL
+      security.prices.reset
+    end
+
+    # Daily history for a token the market data provider does not list, looked
+    # up by contract, from its first movement on. Stored provisional for the same
+    # reason as the indexer's price: a real provider quote replaces it.
+    def backfill_token_price_history(security)
+      price_chain = onchain_wallet_account.chain_definition.price_chain
+      return if onchain_wallet_account.native? || price_chain.blank? || provider_quotes?(security)
+
+      missing = missing_history_dates(security)
+      return if missing.empty?
+
+      prices = Provider::DefiLlama.new.daily_usd_prices(
+        chain: price_chain,
+        contract: onchain_wallet_account.contract_address,
+        start_date: missing.min,
+        end_date: missing.max
+      )
+      rows = missing.filter_map do |date|
+        price = storable_price(prices[date])
+        { security_id: security.id, date: date, price: price, currency: "USD", provisional: true } if price
+      end
+      return if rows.empty?
+
+      # Only missing days are written, and a real quote that lands meanwhile
+      # (from another family's sync) is kept.
+      Security::Price.insert_all(rows, unique_by: %i[security_id date currency])
+      security.prices.reset
+    rescue Provider::DefiLlama::Error => e
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "Could not backfill on-chain token price history: #{e.class}",
+        source: self.class.name,
+        provider_key: "onchain_wallet",
+        family: onchain_wallet_account.onchain_wallet_item.family,
+        account: account,
+        metadata: { security_id: security.id, ticker: security.ticker, error: e.message }
+      )
+    end
+
+    # Today is left out: it belongs to the indexer's live price.
+    def missing_history_dates(security)
+      first_date = movements.filter_map { |movement| parse_date(movement["date"]) }.min
+      return [] if first_date.nil? || first_date >= Date.current
+
+      range = first_date...Date.current
+      range.to_a - security.prices.where(date: range).pluck(:date)
+    end
+
+    # A rebasing token (stETH) grows without emitting transfers, so working back
+    # from today's balance would leave that growth sitting in the wallet before
+    # the first deposit. It is booked as one movement dated today, which keeps
+    # every earlier day at what the transfers actually explain.
+    def record_accrual(security)
+      return if onchain_wallet_account.native? || onchain_wallet_account.history_truncated? || movements.empty?
+
+      accrued = quantity - movements.sum { |movement| parse_amount(movement["amount"]) || 0.to_d }
+      unless accrued.positive? && accrued <= quantity * MAX_ACCRUAL_SHARE
+        account.entries.find_by(external_id: accrual_external_id, source: SOURCE)&.destroy!
+        return
+      end
+
+      # Priced like the holding, the indexer's price included: the accrual is
+      # rewritten with today's price on every sync, so a carried price never
+      # sticks to it the way it would to a dated transfer.
+      price = price_today(security)
+      return if price.nil?
+
+      write_trade(security: security, external_id: accrual_external_id, date: Date.current, quantity: accrued, price: price)
+    end
+
+    def accrual_external_id
+      "#{holding_external_id}_accrual"
     end
 
     def currency
@@ -68,6 +246,19 @@ class OnchainWalletAccount::Processor
 
     def quantity
       onchain_wallet_account.quantity.to_d
+    end
+
+    def price_today(security)
+      security ? price_on(security, Date.current) : nil
+    end
+
+    def value_at(price)
+      (quantity * price).round(4)
+    end
+
+    def write_valuation(security, price, amount)
+      import_holding(security, price, amount) if security
+      update_balances(amount)
     end
 
     def resolve_security
@@ -242,8 +433,15 @@ class OnchainWalletAccount::Processor
           security: security,
           quantity: quantity,
           price: price,
-          # Sure's convention for trades: money leaves the account on a buy.
-          amount: -(quantity * price).round(4),
+          # A transfer moves no cash. A self-custody wallet has no cash side for
+          # this leg, so booking one fabricates a balance the account never
+          # held: the reverse balance calculator then carries a phantom cash
+          # figure across every gap between transfers (a wallet reads negative
+          # before its first deposit, a sold-out position stays negative through
+          # its zero-holding gap, and a live position's line is roughly double).
+          # The value lives in qty/price -- and therefore cost basis -- which is
+          # all a transfer needs.
+          amount: 0,
           currency: currency,
           date: date,
           # Named here because the shared helper says "Buy 0.5 shares of
@@ -291,36 +489,54 @@ class OnchainWalletAccount::Processor
     end
 
     # The zero-amount, excluded entries this processor writes for unpriced
-    # movements, identified by the external_id prefix it gave them.
+    # movements, identified by the external_id prefix it gave them. Also brings
+    # already-written transfers back in line with the current ledger shape.
+    #
     # Movements imported before transfers were called transfers still carry a
-    # `Buy` or `Sell` label and a "Buy 0.5 shares of CRYPTO:BTC" name. Nothing
-    # rewrites them on an ordinary sync: `perform_sync` returns early when no
-    # address changed on chain, and the repair above only ever looked at
-    # display-only `Transaction` rows. Left alone they would keep the old
-    # wording for as long as the wallet sits still — which for a cold address
-    # is the whole point of it.
+    # `Buy` or `Sell` label and a "Buy 0.5 shares of CRYPTO:BTC" name, and
+    # transfers written before they became cash-neutral still carry the old
+    # signed cash amount. Nothing rewrites them on an ordinary sync: `perform_sync`
+    # returns early when no address changed on chain, and the upgrade above only
+    # ever looked at display-only `Transaction` rows. Left alone they would keep
+    # the old wording (and the phantom cash) for as long as the wallet sits still
+    # — which for a cold address is the whole point of it.
     #
     # Scoped to this processor's own external_id prefix and to `source:
     # SOURCE`, so a trade the user entered by hand is never touched.
-    def relabel_legacy_trades
+    # @return [Array(Integer, Boolean)] entries normalized, and whether any
+    #   amount changed — the part that needs a balance recalculation
+    def normalize_legacy_transfers
       entries = account.entries
                        .where(source: SOURCE, entryable_type: "Trade")
                        .where("external_id LIKE ?", "#{holding_external_id}_%")
                        .includes(:entryable)
                        .to_a
-      return 0 if entries.empty?
+      return [ 0, false ] if entries.empty?
 
-      entries.count do |entry|
+      # Computed independently of the per-entry predicate below, so the
+      # `account.sync_later` trigger can't silently stop firing if that
+      # predicate is ever relaxed.
+      amount_changed = entries.any? { |entry| !entry.amount.zero? }
+
+      count = entries.count do |entry|
         trade = entry.entryable
         expected_name = movement_name(trade.qty.to_d)
-        next false if trade.investment_activity_label == TRANSFER_LABEL && entry.name == expected_name
+        already_normalized = trade.investment_activity_label == TRANSFER_LABEL &&
+                             entry.name == expected_name &&
+                             entry.amount.zero?
+        next false if already_normalized
 
         Entry.transaction do
           trade.update!(investment_activity_label: TRANSFER_LABEL)
-          entry.update!(name: expected_name)
+          # One write for both entry columns — the name wording and the
+          # cash-neutral amount (a pre-fix signed value here is what leaves the
+          # phantom cash on a wallet that never moves again).
+          entry.update!(name: expected_name, amount: 0)
         end
         true
       end
+
+      [ count, amount_changed ]
     end
 
     def display_only_entries
@@ -372,9 +588,14 @@ class OnchainWalletAccount::Processor
     end
 
     # Trades need the price of that day, not the nearest one: valuing a
-    # two-year-old transfer at today's price would invent a cost basis.
+    # two-year-old transfer at today's price would invent a cost basis. A
+    # carried-forward row is the nearest one copied onto that day (or the
+    # indexer's fallback price, see #record_indexer_price), so it does not
+    # count: the transfer stays display-only until a real quote for its day
+    # arrives, and the repair upgrades it then. A trade written from a carried
+    # price would keep that price once the real quote replaced it.
     def exact_price_on(security, date)
-      price = security.prices.find_by(date: date)
+      price = security.prices.find_by(date: date, carried_forward: false)
       return nil if price.nil?
 
       convert(price.price.to_d, from: price.currency, date: date)

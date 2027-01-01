@@ -1,9 +1,7 @@
 class SophtronItemsController < ApplicationController
   include SyncStats::Collector
 
-  CONNECTION_STATUS_MAX_POLLS = 6
-  LOGIN_PROGRESS_CONNECTION_STATUS_MAX_POLLS = 15
-  POST_MFA_CONNECTION_STATUS_MAX_POLLS = 15
+  CONNECTION_STATUS_MAX_POLLS = 45
   CONNECTION_STATUS_POLL_INTERVAL_MS = 4_000
   MAX_SECURITY_ANSWERS = 10
   MAX_SECURITY_ANSWER_LENGTH = 256
@@ -394,13 +392,13 @@ class SophtronItemsController < ApplicationController
 
     if @sophtron_item.save
       unless verify_and_provision_customer(@sophtron_item)
-        render_sophtron_panel_error(:new, @sophtron_item.last_connection_error)
+        render_provider_panel("sophtron", alert: @sophtron_item.last_connection_error)
         return
       end
 
-      render_sophtron_panel_success(:create)
+      redirect_to accounts_path, notice: t(".success"), status: :see_other
     else
-      render_sophtron_panel_error(:new, @sophtron_item.errors.full_messages.join(", "))
+      render_provider_panel("sophtron", alert: @sophtron_item.errors.full_messages.join(", "))
     end
   end
 
@@ -410,13 +408,13 @@ class SophtronItemsController < ApplicationController
   def update
     if @sophtron_item.update(sophtron_params)
       unless verify_and_provision_customer(@sophtron_item)
-        render_sophtron_panel_error(:edit, @sophtron_item.last_connection_error)
+        render_provider_panel("sophtron", alert: @sophtron_item.last_connection_error)
         return
       end
 
-      render_sophtron_panel_success(:update)
+      render_provider_panel("sophtron", notice: t(".success"), fallback_path: accounts_path)
     else
-      render_sophtron_panel_error(:edit, @sophtron_item.errors.full_messages.join(", "))
+      render_provider_panel("sophtron", alert: @sophtron_item.errors.full_messages.join(", "))
     end
   end
 
@@ -470,10 +468,11 @@ class SophtronItemsController < ApplicationController
       format.turbo_stream do
         flash.now[:notice] = t(".success_#{enabled ? 'enabled' : 'disabled'}")
         render turbo_stream: [
+          # Admin-only action (require_admin!), so the card lists every account.
           turbo_stream.replace(
             ActionView::RecordIdentifier.dom_id(@sophtron_item),
             partial: "sophtron_items/sophtron_item",
-            locals: { sophtron_item: @sophtron_item.reload }
+            locals: { sophtron_item: @sophtron_item.reload, visible_accounts: @sophtron_item.accounts }
           ),
           *flash_notification_stream_items
         ]
@@ -610,7 +609,7 @@ class SophtronItemsController < ApplicationController
 
     if turbo_frame_request?
       @manual_accounts = Account.uncached {
-        Current.family.accounts.visible_manual.order(:name).to_a
+        Current.family.accounts.visible_manual_for(Current.user).order(:name).to_a
       }
       @sophtron_items = Current.family.sophtron_items.ordered
       manual_accounts_stream = if @manual_accounts.any?
@@ -625,10 +624,11 @@ class SophtronItemsController < ApplicationController
 
       render turbo_stream: [
         manual_accounts_stream,
+        # Admin-only action (require_admin!), so the card lists every account.
         turbo_stream.replace(
           ActionView::RecordIdentifier.dom_id(@sophtron_item),
           partial: "sophtron_items/sophtron_item",
-          locals: { sophtron_item: @sophtron_item }
+          locals: { sophtron_item: @sophtron_item, visible_accounts: @sophtron_item.accounts }
         )
       ] + Array(flash_notification_stream_items)
     else
@@ -944,36 +944,6 @@ class SophtronItemsController < ApplicationController
       false
     end
 
-    def render_sophtron_panel_success(action_name)
-      if turbo_frame_request?
-        flash.now[:notice] = t("sophtron_items.#{action_name}.success")
-        @sophtron_items = Current.family.sophtron_items.ordered
-        render turbo_stream: [
-          turbo_stream.replace(
-            "sophtron-providers-panel",
-            partial: "settings/providers/sophtron_panel",
-            locals: { sophtron_items: @sophtron_items }
-          ),
-          *flash_notification_stream_items
-        ]
-      else
-        redirect_to accounts_path, notice: t("sophtron_items.#{action_name}.success"), status: :see_other
-      end
-    end
-
-    def render_sophtron_panel_error(view_name, message)
-      @error_message = message
-      if turbo_frame_request?
-        render turbo_stream: turbo_stream.replace(
-          "sophtron-providers-panel",
-          partial: "settings/providers/sophtron_panel",
-          locals: { error_message: @error_message }
-        ), status: :unprocessable_entity
-      else
-        render view_name, status: :unprocessable_entity
-      end
-    end
-
     def render_or_redirect_setup_required
       if turbo_frame_request?
         render partial: "sophtron_items/setup_required", layout: false
@@ -1101,13 +1071,7 @@ class SophtronItemsController < ApplicationController
     end
 
     def connection_status_max_polls
-      if post_mfa_polling?
-        POST_MFA_CONNECTION_STATUS_MAX_POLLS
-      elsif login_progress_polling?
-        LOGIN_PROGRESS_CONNECTION_STATUS_MAX_POLLS
-      else
-        CONNECTION_STATUS_MAX_POLLS
-      end
+      CONNECTION_STATUS_MAX_POLLS
     end
 
     def post_mfa_polling?
@@ -1121,18 +1085,6 @@ class SophtronItemsController < ApplicationController
     def post_mfa_job_payload?(job_payload)
       job = (job_payload || {}).with_indifferent_access
       job[:TokenInput].present? || %w[TokenInput TransactionTable].include?(job[:LastStep].to_s)
-    end
-
-    def login_progress_polling?
-      login_progress_job_payload?(@sophtron_item.raw_job_payload)
-    end
-
-    def login_progress_job_payload?(job_payload)
-      job = (job_payload || {}).with_indifferent_access
-      last_status = job[:LastStatus] || job[:last_status]
-      return false if Provider::Sophtron.failure_job_status?(last_status)
-
-      job[:LastStep].present? || job[:last_step].present? || last_status.present?
     end
 
     def prefetch_request?
@@ -1220,7 +1172,12 @@ class SophtronItemsController < ApplicationController
     end
 
     def sophtron_params
-      params.require(:sophtron_item).permit(:name, :user_id, :access_key, :base_url, :sync_start_date)
+      permitted = params.require(:sophtron_item).permit(:name, :user_id, :access_key, :base_url, :sync_start_date)
+      if @sophtron_item&.persisted?
+        permitted.delete(:user_id) if permitted[:user_id].blank?
+        permitted.delete(:access_key) if permitted[:access_key].blank?
+      end
+      permitted
     end
 
     def connection_context_params

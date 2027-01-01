@@ -7,6 +7,22 @@ class Assistant::Function::GetBillAuditTest < ActiveSupport::TestCase
     @family.recurring_transactions.destroy_all
   end
 
+  test "equal amounts in different currencies are not duplicate bills" do
+    create_series(name: "Streaming Co", amount: 15.99, currency: "USD")
+    create_series(name: "Streaming Co", amount: 15.99, currency: "EUR")
+
+    assert_empty call_tool.dig(:possible_duplicates, :items)
+  end
+
+  test "keeps only the matching currency in a duplicate group regardless of code case" do
+    first = create_series(name: "Streaming Co", amount: 15.99, currency: "USD", dedup_scope: "a")
+    create_series(name: "Streaming Co", amount: 15.99, currency: "EUR", dedup_scope: "b")
+    second = create_series(name: "Streaming Co", amount: 15.99, currency: "usd", dedup_scope: "c")
+
+    group = call_tool.dig(:possible_duplicates, :items).sole
+    assert_equal [ first.id, second.id ].sort, group[:bills].pluck(:id).sort
+  end
+
   test "flags exact duplicates but never subscription tiers" do
     create_series(name: "Streaming Co", amount: 15.99, dedup_scope: "a")
     create_series(name: "Streaming Co", amount: 15.99, dedup_scope: "b")
@@ -61,8 +77,12 @@ class Assistant::Function::GetBillAuditTest < ActiveSupport::TestCase
   end
 
   test "undeclared candidates never include accounts the user cannot reach" do
+    # `connected` is owned by the admin and shared with nobody, which is the
+    # only property this test needs. It previously used `investment`, but the
+    # detector now skips Investment/Crypto accounts outright, which made the
+    # positive control fail for a reason unrelated to reachability.
     3.times do |i|
-      accounts(:investment).entries.create!(
+      accounts(:connected).entries.create!(
         date: Date.current - i.months, amount: 25, currency: "USD",
         name: "BROKERAGE FEE", entryable: Transaction.new
       )
@@ -70,7 +90,7 @@ class Assistant::Function::GetBillAuditTest < ActiveSupport::TestCase
 
     admin_names = call_tool[:undeclared_candidates][:items].map { |item| item[:name] }
     assert_includes admin_names, "BROKERAGE FEE",
-      "positive control: the admin can see the investment-account pattern"
+      "positive control: the admin can see a pattern on an account they own"
 
     member_result = Assistant::Function::GetBillAudit.new(users(:family_member)).call
     member_names = member_result[:undeclared_candidates][:items].map { |item| item[:name] }

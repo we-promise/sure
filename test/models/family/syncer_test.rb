@@ -1,6 +1,7 @@
 require "test_helper"
 
 class Family::SyncerTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
   setup do
     @family = families(:dylan_family)
   end
@@ -52,40 +53,44 @@ class Family::SyncerTest < ActiveSupport::TestCase
     syncer.perform_sync(family_sync)
   end
 
-  test "only applies active rules during sync" do
-    family_sync = syncs(:family)
-
-    # Create an active rule
-    active_rule = @family.rules.create!(
-      resource_type: "transaction",
-      active: true,
-      actions: [ Rule::Action.new(action_type: "exclude_transaction") ]
-    )
-
-    # Create a disabled rule
-    disabled_rule = @family.rules.create!(
-      resource_type: "transaction",
-      active: false,
-      actions: [ Rule::Action.new(action_type: "exclude_transaction") ]
-    )
-
+  test "applies rules in one ordered run per family after sync" do
     syncer = Family::Syncer.new(@family)
 
-    # Stub the relation to return our specific instances so expectations work
-    @family.rules.stubs(:where).with(active: true).returns([ active_rule ])
+    assert_enqueued_with(job: ApplyRulesJob, args: [ @family, { warm_reports: true } ]) do
+      syncer.perform_post_sync
+    end
+    assert_no_enqueued_jobs(only: RuleJob)
+  end
 
-    # Expect apply_later to be called only for the active rule
-    active_rule.expects(:apply_later).once
-    disabled_rule.expects(:apply_later).never
+  test "a database error while matching transfers is retried in a job and rolls back nothing else" do
+    @family.define_singleton_method(:auto_match_transfers!) { self.class.connection.execute("SELECT 1 / 0") }
 
-    # Mock the account and plaid item syncs to avoid side effects
-    Account.any_instance.stubs(:sync_later)
-    syncable_item_associations.each do |association|
-      association.klass.any_instance.stubs(:sync_later)
+    assert_enqueued_with(job: AutoMatchTransfersJob, args: [ @family ]) do
+      assert_enqueued_with(job: ApplyRulesJob, args: [ @family, { warm_reports: true } ]) do
+        Family.transaction do
+          @family.update_columns(name: "Finished")
+          Family::Syncer.new(@family).perform_post_sync
+        end
+      end
     end
 
-    syncer.perform_sync(family_sync)
-    syncer.perform_post_sync
+    assert_equal "Finished", Family.find(@family.id).name
+  end
+
+  # Issue #2925: merchants whose website arrived before Brandfetch was
+  # configured get their logo on the next sync.
+  test "backfills provider merchant logos after sync" do
+    @family.expects(:backfill_provider_merchant_logos).once
+
+    Family::Syncer.new(@family).perform_post_sync
+  end
+
+  test "a logo backfill failure does not stop rules from being applied" do
+    ProviderMerchant.stubs(:backfill_logos).raises(StandardError, "boom")
+
+    assert_enqueued_with(job: ApplyRulesJob, args: [ @family, { warm_reports: true } ]) do
+      Family::Syncer.new(@family).perform_post_sync
+    end
   end
 
   private

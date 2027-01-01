@@ -1,0 +1,64 @@
+<%# locals: form:, family:, key:, label:, textarea_id:
+    The textarea for one prompt override. Pre-fills with the family override
+    or built-in default. Saving an unedited default acts as a reset in the controller. %>
+<% override = family.ai_prompt(key) %>
+<% initial_value = override || family.ai_prompt_default(key) %>
+<% initial_length = initial_value.to_s.length %>
+<% over_limit = initial_length > Family::AiPromptable::MAX_LENGTH %>
+<% reset_confirm = { title: t(".reset_confirm_title"), body: t(".reset_confirm_body") }.to_json %>
+<div class="space-y-2"
+     data-controller="ai-prompt-editor"
+     data-ai-prompt-editor-confirm-dialog-outlet="#confirm-dialog"
+     data-ai-prompt-editor-reset-confirm-value="<%= reset_confirm %>"
+     data-ai-prompt-editor-status-custom-value="<%= t(".status_custom") %>"
+     data-ai-prompt-editor-status-default-value="<%= t(".status_default") %>"
+     data-ai-prompt-editor-max-length-value="<%= Family::AiPromptable::MAX_LENGTH %>">
+  <%= form.hidden_field :"ai_prompt_#{key}",
+                        value: override,
+                        data: { "ai-prompt-editor-target": "prompt",
+                                key: key,
+                                default: family.ai_prompt_default(key) } %>
+
+  <div class="flex items-end justify-end">
+    <%= render DS::Button.new(
+      text: t(".reset"),
+      variant: :primary,
+      disabled: override.blank?,
+      data: {
+        "ai-prompt-editor-target": "reset",
+        action: "ai-prompt-editor#reset"
+      }
+    ) %>
+  </div>
+
+  <div class="form-field">
+    <div class="form-field__body">
+      <label for="<%= textarea_id %>" class="form-field__label"><%= label %></label>
+      <textarea id="<%= textarea_id %>"
+                rows="12"
+                spellcheck="false"
+                class="form-field__input font-mono text-xs"
+                data-ai-prompt-editor-target="textarea"
+                data-action="input->ai-prompt-editor#update"><%= initial_value %></textarea>
+    </div>
+  </div>
+
+  <div class="flex items-center justify-between text-xs mt-1">
+    <p class="text-secondary" data-ai-prompt-editor-target="status">
+      <%= override.present? ? t(".status_custom") : t(".status_default") %>
+    </p>
+    <p data-ai-prompt-editor-target="counter" class="tabular-nums font-mono <%= over_limit ? "text-destructive" : "text-secondary" %>">
+      <%= number_with_delimiter(initial_length) %> / <%= number_with_delimiter(Family::AiPromptable::MAX_LENGTH) %>
+    </p>
+  </div>
+
+  <%# Server-rendered so it persists while the override does, rather than
+      vanishing with a one-shot flash. Only the simplified prompt for
+      OpenAI-compatible servers carries a wrapper key, so it names OpenAI. %>
+  <% if family.ai_prompt_format_risk?(key) %>
+    <p class="flex items-start gap-1.5 text-xs text-warning">
+      <%= icon "circle-alert", size: "sm", class: "!w-3.5 !h-3.5 text-warning shrink-0 mt-0.5" %>
+      <span><%= t(".format_risk", provider: t(".provider_openai"), key: Family::AiPromptable::WRAPPER_KEYS.fetch(key.to_sym)) %></span>
+    </p>
+  <% end %>
+</div>

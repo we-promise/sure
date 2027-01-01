@@ -7,7 +7,15 @@ class Rule::ActionExecutor::SetTransactionName < Rule::ActionExecutor
     nil
   end
 
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def claimed_attributes
+    [ :name ]
+  end
+
+  def actionable?(value)
+    value.present?
+  end
+
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, &on_modified)
     return 0 if value.blank?
 
     scope = transaction_scope.with_entry
@@ -19,7 +27,7 @@ class Rule::ActionExecutor::SetTransactionName < Rule::ActionExecutor
       )
     end
 
-    count_modified_resources(scope) do |txn|
+    count_modified_resources(scope, on_modified:) do |txn|
       # enrich_attribute returns true if the entry was actually modified, false otherwise
       txn.entry.enrich_attribute(
         :name,

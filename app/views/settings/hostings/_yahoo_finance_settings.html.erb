@@ -6,7 +6,7 @@
   <% health = yahoo_finance_health_presentation(@yahoo_finance_health_status) %>
   <div class="space-y-4">
     <div class="flex items-center space-x-3">
-      <div class="w-3 h-3 <%= health[:status_class] %> rounded-full"></div>
+      <div class="w-3 h-3 shrink-0 <%= health[:status_class] %> rounded-full"></div>
       <p class="text-sm text-secondary">
         <%= health[:status_text] %>
       </p>
