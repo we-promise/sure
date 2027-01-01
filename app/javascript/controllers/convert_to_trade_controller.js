@@ -5,7 +5,8 @@ export default class extends Controller {
   static targets = ["customWrapper", "customField", "tickerSelect", "qtyField", "priceField", "priceWarning", "priceWarningMessage"]
   static values = {
     amountCents: Number,
-    currency: String
+    currency: String,
+    priceMismatchMessage: String
   }
 
   toggleCustomTicker(event) {
@@ -77,7 +78,10 @@ export default class extends Controller {
     const marketPrice = this.formatMoney(marketPriceCents)
 
     // Build warning message
-    const message = `Your price (${enteredPrice}/share) differs significantly from ${ticker}'s current market price (${marketPrice}). If this seems wrong, you may have selected the wrong security — try using "Enter custom ticker" to specify the correct one.`
+    const message = this.priceMismatchMessageValue
+      .replace("%{entered_price}", enteredPrice)
+      .replace("%{ticker}", ticker)
+      .replace("%{market_price}", marketPrice)
 
     this.priceWarningMessageTarget.textContent = message
     this.priceWarningTarget.classList.remove("hidden")
