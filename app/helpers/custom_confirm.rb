@@ -4,9 +4,9 @@
 class CustomConfirm
   class << self
     # For a record's own name (an email, a tag, a connection): shown exactly as
-    # stored.
-    def for_resource_deletion(resource_name, high_severity: false)
-      deletion(resource_name, resource_name, high_severity:)
+    # stored. A body can say what else is deleted with it.
+    def for_resource_deletion(resource_name, high_severity: false, body: nil)
+      deletion(resource_name, resource_name, high_severity:, body:)
     end
 
     # For a fixed English noun such as "rule": title case in the heading and
@@ -17,12 +17,12 @@ class CustomConfirm
     end
 
     private
-      def deletion(heading_name, body_name, high_severity:)
+      def deletion(heading_name, body_name, high_severity:, body: nil)
         new(
           destructive: true,
           high_severity: high_severity,
           title: I18n.t("shared.custom_confirm.resource_deletion_title", resource: heading_name),
-          body: I18n.t("shared.custom_confirm.resource_deletion_body", resource: body_name),
+          body: body || I18n.t("shared.custom_confirm.resource_deletion_body", resource: body_name),
           btn_text: I18n.t("shared.custom_confirm.resource_deletion_btn_text", resource: heading_name)
         )
       end

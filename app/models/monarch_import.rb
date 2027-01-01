@@ -222,11 +222,11 @@ class MonarchImport < Import
   end
 
   # What the person should know before publishing, beyond the counts.
-  def review
+  def review(user: Current.user)
     result = conversion
     new_names = account_mappings.reject(&:target).select { |mapping| mapping.to_converter_choice.include }.map(&:account_name)
     {
-      existing_account_names: family.accounts.where(name: new_names).distinct.order(:name).pluck(:name),
+      existing_account_names: matchable_accounts(user).where(name: new_names).distinct.order(:name).pluck(:name),
       conflicting_days: result.conflicts.values.sum(&:size),
       overlapping_transactions: result.overlapping_transactions.values.sum,
       moved_opening_balances: result.opening_balance_moves.size,

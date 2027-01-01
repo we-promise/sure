@@ -24,6 +24,38 @@ class MonarchImportTest < ActiveSupport::TestCase
     assert_not @import.reload.publishable?
   end
 
+  test "the review names only same-named accounts the user can see" do
+    import = families(:dylan_family).imports.create!(type: "MonarchImport")
+    import.attach_exports!(
+      balances_csv: file_fixture("imports/monarch_balances.csv").read,
+      transactions_csv: file_fixture("imports/monarch_transactions.csv").read
+    )
+    accounts(:investment).update!(name: "Card")
+    accounts(:depository).update!(name: "Checking")
+
+    assert_equal [ "Checking" ], import.review(user: users(:family_member))[:existing_account_names]
+    assert_equal [ "Card", "Checking" ], import.review(user: users(:family_admin))[:existing_account_names]
+  end
+
+  test "accounts a member's import creates are theirs, and their next import warns about them" do
+    family, member = families(:dylan_family), users(:family_member)
+    first, second = 2.times.map do
+      family.imports.create!(type: "MonarchImport").tap do |import|
+        import.attach_exports!(
+          balances_csv: file_fixture("imports/monarch_balances.csv").read,
+          transactions_csv: file_fixture("imports/monarch_transactions.csv").read
+        )
+      end
+    end
+
+    ImportJob.perform_now(first, publisher_id: member.id)
+
+    assert_equal "complete", first.reload.status, first.error
+    assert_equal [ member ], first.accounts.map(&:owner).uniq
+    assert_empty first.accounts.pluck(:id) - users(:family_admin).accessible_accounts.pluck(:id)
+    assert_equal first.accounts.pluck(:name).sort, second.review(user: member)[:existing_account_names]
+  end
+
   test "Sure's recalculated balances match the Monarch history" do
     mapping("Old Savings").update!(choices: { "closed" => true })
     publish!

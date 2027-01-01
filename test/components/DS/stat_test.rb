@@ -16,6 +16,13 @@ class DS::StatTest < ViewComponent::TestCase
     assert_equal 2, page.all("p").size
   end
 
+  test "takes a small size, for a figure beside a lead one" do
+    render_inline(DS::Stat.new(label: "Velocity", value: "+$900 / month", size: :sm))
+
+    assert_selector "p.text-sm.font-medium.tabular-nums.text-primary", text: "+$900 / month"
+    assert_no_selector ".text-2xl"
+  end
+
   test "takes a larger size and a tone, and falls back for unknown ones" do
     render_inline(DS::Stat.new(label: "FI number", value: "$1,050,000", size: :xl, tone: :success))
     assert_selector "p.text-3xl.text-success", text: "$1,050,000"

@@ -33,14 +33,14 @@ zh-TW:
         queued: 佇列中
         recent: 最近
         unknown: 未知
-        stuck: 卡住 — 推定已遺失
+        stuck: 卡住，推定已遺失
         confirm: 要將此作業標記為已遺失嗎？紀錄會移至終結狀態以便重試，底層資料不會受到影響。
         missing_value: '-'
         actions:
           mark_stale: 標記為過期
           mark_failed: 標記為失敗
-          release_claim: 釋放佔用
+          release_claim: 釋放占用
       cancel:
         cancelled: '%{type} 已標記為遺失。'
-        not_cancellable: 目前無法修改此作業 — 背景工作可能仍在佇列中或執行中。請等背景工作閒置滿 30 分鐘後再試。
-        cancelled_error: 由管理員標記為失敗 — 背景工作推定已遺失。
+        not_cancellable: 目前無法修改此作業，背景工作可能仍在佇列中或執行中。請等背景工作閒置滿 30 分鐘後再試。
+        cancelled_error: 由管理員標記為失敗：背景工作推定已遺失。

@@ -124,14 +124,22 @@ class QifImport < Import
     qif_accounts.any?
   end
 
-  # Embedded QIF accounts and per-row account names are matched to existing
-  # family accounts by name when publishing (see find_or_create_qif_account).
-  def preexisting_target_account_ids
-    names = qif_accounts.map(&:name) + rows.where.not(account: [ nil, "" ]).distinct.pluck(:account)
-    names = names.compact_blank.uniq
-    return [] if names.empty?
+  # Embedded QIF accounts and per-row account names are matched to accounts by
+  # name when the import is published, in the publisher's view (see
+  # accounts_for_names). A name that matches nothing gets a new account, unless
+  # another of the publisher's imports has created it by the time this one runs.
+  def match_accounts_by_name(user)
+    accounts_for_names(qif_account_names, family.accounts.writable_by(user)).transform_values(&:id) if user
+  end
 
-    family.accounts.where(name: names).pluck(:id)
+  def preexisting_target_account_ids
+    matched_account_ids.values
+  end
+
+  # Before publishing, a visible account the user can't write to refuses the
+  # import. Afterwards, its entries tell which accounts it wrote into.
+  def accounts_writable_by?(user)
+    super && (!(pending? || failed? || importing?) || read_only_account_names(user).empty?)
   end
 
   # Unique categories used across all rows (blank entries excluded).
@@ -182,6 +190,42 @@ class QifImport < Import
   end
 
   private
+
+    def qif_account_names
+      (qif_accounts.map(&:name) + rows.where.not(account: [ nil, "" ]).distinct.pluck(:account)).compact_blank.uniq
+    end
+
+    def accounts_named(names, scope)
+      scope.where(name: names).where.not(status: :pending_deletion)
+    end
+
+    # Names already matched to an account are checked by its ID instead.
+    def read_only_account_names(user)
+      names = qif_account_names - matched_account_ids.keys
+      visible = accounts_named(names, matchable_accounts(user)).pluck(:name)
+      user ? visible - accounts_named(names, family.accounts.writable_by(user)).pluck(:name) : visible
+    end
+
+    # The one account in the scope for each name, by name. A name that
+    # isn't in it gets a new account, so one that only a hidden account has is
+    # treated like any unknown name. accounts_writable_by? refuses a name whose
+    # account they can only read.
+    def accounts_for_names(names, scope)
+      accounts_named(names, scope).group_by(&:name).transform_values do |matches|
+        next matches.first if matches.one?
+
+        raise Import::MappingError, "You have more than one account named '#{matches.first.name}'. Rename one of them so the import knows which to use."
+      end
+    end
+
+    # Not every account they can write to: one that was shared with them while
+    # this import waited is someone else's, and nobody chose to import into it.
+    # One this import already uses for other rows is left out too, or two
+    # accounts in the file would end up in it.
+    def account_from_other_import(name, user)
+      used = [ account_id, *matched_account_ids.values ].compact
+      accounts_for_names([ name ], family.accounts.where(owner: user).where.not(import_id: nil).where.not(id: used))[name]
+    end
 
     def parsed_transactions_with_splits
       @parsed_transactions_with_splits ||= QifParser.parse(raw_file_str, date_format: qif_date_format)
@@ -511,10 +555,10 @@ class QifImport < Import
           )
         end
 
-        accounts_by_name.each_value do |target_account|
-          next if opening_balances.any? { |opening_balance| opening_balance[:account_name] == target_account.name }
+        accounts_by_name.each do |name, target_account|
+          next if opening_balances.any? { |opening_balance| opening_balance[:account_name] == name }
 
-          adjust_opening_anchor_if_needed!(target_account, earliest_row_date(target_account.name))
+          adjust_opening_anchor_if_needed!(target_account, earliest_row_date(name))
         end
       elsif (opening_balance = opening_balances.first)
         Account::OpeningBalanceManager.new(account).set_opening_balance(
@@ -554,17 +598,36 @@ class QifImport < Import
     def account_for_row(row)
       return account if row.account.blank?
 
-      qif_account_cache[row.account] ||= find_or_create_qif_account(row.account, row.resource_type)
+      find_or_create_qif_account(row.account, row.resource_type)
     end
 
     def qif_account_cache
       @qif_account_cache ||= {}
     end
 
+    def existing_qif_account(name)
+      # Queued before the job was told who published, and checked by name then.
+      return family.accounts.find_by(name: name) unless publisher_id
+
+      user = publisher
+      if (id = matched_account_ids[name])
+        return family.accounts.writable_by(user).where.not(status: :pending_deletion).find_by(id: id) ||
+          raise(Import::MappingError, "The account '#{name}' is no longer available.")
+      end
+
+      account_from_other_import(name, user) || begin
+        # Another import of theirs may be creating this account right now.
+        # Creating one holds this lock until it commits, so look again after it.
+        user.lock!("FOR NO KEY UPDATE")
+        account_from_other_import(name, user)
+      end
+    end
+
     def find_or_create_qif_account(name, qif_type)
-      family.accounts.find_by(name: name) || Account.create_and_sync(
+      qif_account_cache[name] ||= existing_qif_account(name) || Account.create_and_sync(
         {
           family: family,
+          owner: publisher,
           name: name,
           balance: 0,
           currency: default_currency,

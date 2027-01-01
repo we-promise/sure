@@ -19,23 +19,23 @@ zh-TW:
         security: 證券
         unrealized: 未實現損益
         value: 市值
-        weight: 比重
-      day_change_partial: 涵蓋 %{covered} / %{total} 筆持股
+        weight: 占比
+      day_change_partial: 涵蓋 %{covered}/%{total} 筆持股
       label: 持股
-      missing_cost_basis: 無成本資料
+      missing_cost_basis: 沒有成本基礎
       missing_cost_basis_hint: 至少有一筆持股沒有已知的成本。平均成本與報酬率只涵蓋有成本資料的持股。
-      no_cost_basis: 無成本資料
-      open_position: 檢視
+      no_cost_basis: 沒有成本基礎
+      open_position: 查看
       position_missing_cost_basis_hint: 這筆持股沒有已知的成本，因此沒有平均成本，也不會計入此列的報酬率。
       positions_caption: 各帳戶的 %{ticker} 持股
       toggle_positions: 顯示 %{ticker} 的持股
     index_chart:
-      explainer: 以期初為 100 重新計算基準，並已排除您投入或提領資金的影響。數值 121 代表報酬率為 21%。
-      explainer_value_return: 以期初為 100 重新計算基準。部分帳戶沒有資金投入或提領的紀錄，因此這些資金不會被排除，並會影響這條曲線。數值 121 代表價值上漲了 21%。
+      explainer: 以期初為 100 來比較，並已排除您投入或提領資金的影響。例如 121 代表報酬率為 21%。
+      explainer_value_return: 以期初為 100 來比較。部分帳戶沒有投入或提領的紀錄，無法排除這些資金的影響，因此也會反映在這條線上。例如 121 代表價值上漲了 21%。
     kpi_row:
       as_of: 截至 %{date}
       day_change: 當日漲跌
-      day_change_partial: 涵蓋 %{covered} / %{total} 筆持股
+      day_change_partial: 涵蓋 %{covered}/%{total} 筆持股
       income: 收益
       income_hint: 股息與利息
       net_contributions: 淨投入
@@ -45,8 +45,8 @@ zh-TW:
         one: 已排除 1 個缺少匯率的帳戶
         other: 已排除 %{count} 個缺少匯率的帳戶
       unpriced_journal_accounts:
-        one: 已排除 1 個有未定價轉出紀錄的帳戶
-        other: 已排除 %{count} 個有未定價轉出紀錄的帳戶
+        one: 已排除 1 個帳戶，因為其中有查不到價格的轉出紀錄
+        other: 已排除 %{count} 個帳戶，因為其中有查不到價格的轉出紀錄
       unrealized_missing_cost_basis:
         one: 已排除 1 筆無成本資料的持股
         other: 已排除 %{count} 筆無成本資料的持股
@@ -64,14 +64,14 @@ zh-TW:
       max_drawdown: 最大回撤
       max_drawdown_hint: 期間內從高點到低點的最大跌幅。
       mwr: 資金加權報酬率（期間）
-      mwr_ambiguous_hint: 資金投入與提領的方向變換超過一次，因此可能有不只一個報酬率符合這些資金流。這裡顯示的是其中之一。
-      mwr_hint: 期間內的資金加權報酬率。它反映資金投入的時間點，因此期間中途投入的資金會以整個期間來表示——這也是它可能與券商的持有期間報酬率不同的原因。
+      mwr_ambiguous_hint: 這段期間資金有進有出，算出來的報酬率可能不只一個，這裡顯示的是其中之一。
+      mwr_hint: 期間內的資金加權報酬率。它反映資金投入的時間點，因此期間中途投入的資金會以整個期間來表示，這也是它可能與券商的持有期間報酬率不同的原因。
       rate_missing: 這段期間有部分時間缺少匯率，因此受影響的資料不予顯示，而不會以 1:1 換算。
       suppressed_days:
-        one: 有 1 天因無法衡量而以零報酬計入。
-        other: 有 %{count} 天因無法衡量而以零報酬計入。
+        one: 有 1 天無法計算報酬，因此當作 0% 計入。
+        other: 有 %{count} 天無法計算報酬，因此當作 0% 計入。
       twr: 時間加權報酬率
-      twr_hint: 排除您投入資金的影響後，投資本身的表現。逐日計算、已扣除費用，每筆投入都從當天開始時起算。
+      twr_hint: 投資本身的表現，不受您投入或提領資金的影響。逐日計算並已扣除費用，每筆投入都從當天開始計算。
       value_return: 價值報酬率
       value_return_hint: 扣除費用後的價值變化。部分帳戶沒有資金投入或提領的紀錄，因此這些資金不會被排除，並會計入報酬。
       volatility: 波動度
@@ -80,11 +80,11 @@ zh-TW:
       accounts: 帳戶
       holdings: 持股
       index_chart: 報酬指數
-      kpis: 總覽
+      kpis: 概覽
       performance: 績效
       value_chart: 投資組合價值
     show:
-      section_aria: '%{title} 區塊。按 Enter 或空白鍵抓取以重新排序，再使用方向鍵移動。'
+      section_aria: '「%{title}」區塊。按 Enter 鍵或空白鍵選取，再用方向鍵移動。'
       sections_aria: 投資組合區塊
       subtitle: 您在各投資帳戶中的持股，以及每個帳戶的價值。
       title: 投資組合
