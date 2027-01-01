@@ -740,8 +740,8 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_nil placeholder.offline_reason, "A successful search without an exact ticker confirms no match"
   end
 
-  # Regression for we-promise/sure#6893: SimpleFIN 401(k) plan codes such as O24L
-  # must not resolve to a longer ticker on a foreign exchange (e.g. O24LH.NX / ENX).
+  # SimpleFIN 401(k) plan codes such as O24L must not resolve to a longer ticker
+  # on a foreign exchange (e.g. O24LH.NX / ENX).
   test "does not close-match a different ticker when no exchange is provided" do
     foreign_listing = Security.new(
       ticker: "O24LH.NX",
@@ -759,6 +759,102 @@ class Security::ResolverTest < ActiveSupport::TestCase
       assert resolved.offline?
       assert_nil resolved.exchange_operating_mic
     end
+  end
+
+  test "close-matches yahoo bare tickers to suffixed import symbols without an exchange" do
+    listing = Security.new(
+      ticker: "SAP",
+      exchange_operating_mic: "XETR",
+      country_code: "DE",
+      price_provider: "yahoo_finance"
+    )
+
+    Security.expects(:search_provider).with("SAP.DE", technical_failure: anything).returns([ listing ])
+
+    resolved = Security::Resolver.new("SAP.DE").resolve
+
+    assert_equal "SAP", resolved.ticker
+    assert_equal "XETR", resolved.exchange_operating_mic
+    refute resolved.offline?
+  end
+
+  test "close-matches binance listings for CRYPTO-prefixed holdings without an exchange" do
+    listing = Security.new(
+      ticker: "BTCUSD",
+      exchange_operating_mic: "BNCX",
+      country_code: nil,
+      price_provider: "binance_public"
+    )
+
+    Security.expects(:search_provider).with("CRYPTO:BTC", technical_failure: anything).returns([ listing ])
+    Setting.stubs(:enabled_securities_providers).returns([ "binance_public" ])
+
+    resolved = Security::Resolver.new("CRYPTO:BTC").resolve
+
+    assert_equal "BTCUSD", resolved.ticker
+    refute resolved.offline?
+  end
+
+  test "close-matches ISIN queries without requiring the result ticker to equal the ISIN" do
+    isin = "US0378331005"
+    listing = Security.new(
+      ticker: "AAPL",
+      exchange_operating_mic: "XNAS",
+      country_code: "US",
+      search_isin: isin,
+      price_provider: "yahoo_finance"
+    )
+
+    Security.expects(:search_provider).with(isin, technical_failure: anything).returns([ listing ])
+
+    resolved = Security::Resolver.new(isin).resolve
+
+    assert_equal "AAPL", resolved.ticker
+    refute resolved.offline?
+  end
+
+  test "does not close-match a different security that only shares a class-letter prefix" do
+    unrelated = Security.new(
+      ticker: "BRKC",
+      exchange_operating_mic: "XNAS",
+      country_code: "US",
+      price_provider: "yahoo_finance"
+    )
+
+    Security.expects(:search_provider).with("BRK.B", technical_failure: anything).returns([ unrelated ])
+
+    assert_difference "Security.count", 1 do
+      resolved = Security::Resolver.new("BRK.B").resolve
+
+      assert_equal "BRK.B", resolved.ticker
+      assert resolved.offline?
+    end
+  end
+
+  test "does not mark a shared online security offline when a US lookup only offers a different ticker" do
+    shared = Security.create!(
+      ticker: "ABCQ",
+      exchange_operating_mic: nil,
+      country_code: nil,
+      price_provider: "yahoo_finance",
+      offline: false
+    )
+    unrelated = Security.new(
+      ticker: "ABCQX",
+      exchange_operating_mic: "XNAS",
+      country_code: "US",
+      price_provider: "yahoo_finance"
+    )
+
+    Security.expects(:search_provider).with("ABCQ", country_code: "US", technical_failure: anything).returns([ unrelated ])
+
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("ABCQ", country_code: "US").resolve
+
+      assert_equal shared, resolved
+    end
+
+    refute shared.reload.offline?
   end
 
   private
