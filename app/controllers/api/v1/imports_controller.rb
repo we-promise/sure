@@ -185,6 +185,8 @@ class Api::V1::ImportsController < Api::V1::BaseController
       }, status: :unprocessable_entity
     end
 
+  rescue Import::MappingError => e
+    render json: { error: "not_publishable", message: "Import was created but not published. #{e.message}", import_id: @import.id }, status: :unprocessable_entity
   rescue Import::EnqueueFailedError => e
     # The import and its rows are saved; publish_later restored the claim so a retry can queue it.
     # Return the id so the caller can resume instead of creating a duplicate.

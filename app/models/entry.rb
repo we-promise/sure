@@ -1105,7 +1105,7 @@ class Entry < ApplicationRecord
           if update_tags && entry.transaction?
             entry.transaction.tag_ids = tag_ids
             entry.transaction.save!
-            entry.entryable.lock_attr!(:tag_ids) if entry.transaction.tags.any?
+            entry.entryable.lock_attr!(:tag_ids)
             changed = true
             lockable_change = true
           end

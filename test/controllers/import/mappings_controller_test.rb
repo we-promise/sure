@@ -27,6 +27,20 @@ class Import::MappingsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to import_confirm_path(@import)
   end
 
+  test "a member can only map to accounts they can write to" do
+    sign_in users(:family_member)
+    mapping = @import.mappings.create!(type: "Import::AccountMapping", key: "Checking", create_when_empty: true)
+    pick = ->(account_id) do
+      patch import_mapping_path(@import, mapping), params: { import_mapping: { mappable_id: account_id, key: "Checking" } }
+      mapping.reload.mappable
+    end
+
+    assert_nil pick.call(accounts(:credit_card).id), "shared read only"
+    assert_nil pick.call(accounts(:investment).id), "not shared"
+    assert_response :unprocessable_entity
+    assert_equal accounts(:depository), pick.call(accounts(:depository).id)
+  end
+
   # mappable_type and type used to reach `constantize` straight from request
   # params, so any constant in the app could be resolved and have class methods
   # called on it. The mapping row decides both now, whatever the request says.
