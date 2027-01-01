@@ -1,8 +1,8 @@
-<%# locals: (view_params:, hidden_sections:, just_hidden:) %>
+<%# locals: (view_params:, hidden_sections:) %>
 <%# Stands in for the dashboard's header while it is being customized. It sticks
     below the breadcrumb bar on desktop. `z-10` keeps it under the phone's
     account sidebar; desktop needs `z-20` to stay above the widgets' size menus. %>
-<div class="sticky top-2 lg:top-20 z-10 lg:z-20 mb-6 p-3 lg:pl-5 flex flex-wrap items-center gap-3 rounded-xl bg-inverse text-inverse shadow-border-lg" data-testid="dashboard-edit-bar">
+<div class="hidden group-data-customizing/dashboard:flex sticky top-2 lg:top-20 z-10 lg:z-20 mb-6 p-3 lg:pl-5 flex-wrap items-center gap-3 rounded-xl bg-inverse text-inverse shadow-border-lg" data-testid="dashboard-edit-bar">
   <div class="flex-1 min-w-0 lg:min-w-48">
     <h1 class="text-lg font-medium"><%= t("pages.dashboard.customize.title") %></h1>
     <p class="hidden lg:block text-sm"><%= t("pages.dashboard.customize.description") %></p>
@@ -11,11 +11,9 @@
   <%# Two columns only apply from `2xl`. Narrower windows show the choice
       switched off with the reason, and phones leave it out. %>
   <% two_column = Current.user.dashboard_two_column? %>
-  <%= form_with url: dashboard_preferences_path, method: :patch, class: "hidden 2xl:block" do %>
-    <%= render DS::SegmentedControl.new(variant: :on_inverse, aria_label: t("pages.dashboard.customize.columns_label")) do |sc| %>
-      <% sc.with_segment(t("pages.dashboard.customize.one_column"), icon: "square", active: !two_column, type: "submit", name: "preferences[dashboard_two_column]", value: false) %>
-      <% sc.with_segment(t("pages.dashboard.customize.two_columns"), icon: "columns-2", active: two_column, type: "submit", name: "preferences[dashboard_two_column]", value: true) %>
-    <% end %>
+  <%= render DS::SegmentedControl.new(variant: :on_inverse, class: "hidden 2xl:inline-flex", aria_label: t("pages.dashboard.customize.columns_label")) do |sc| %>
+    <% sc.with_segment(t("pages.dashboard.customize.one_column"), icon: "square", active: !two_column, data: { action: "dashboard-customize#selectColumns", dashboard_customize_two_column_param: false }) %>
+    <% sc.with_segment(t("pages.dashboard.customize.two_columns"), icon: "columns-2", active: two_column, data: { action: "dashboard-customize#selectColumns", dashboard_customize_two_column_param: true }) %>
   <% end %>
   <div class="hidden lg:block 2xl:hidden space-y-1">
     <%= render DS::SegmentedControl.new(variant: :on_inverse, aria_label: t("pages.dashboard.customize.columns_label"), aria: { describedby: "dashboard-two-columns-note" }) do |sc| %>
@@ -25,40 +23,13 @@
     <p id="dashboard-two-columns-note" class="text-xs"><%= t("pages.dashboard.customize.two_columns_narrow") %></p>
   </div>
 
-  <div class="order-last lg:order-none w-full lg:w-auto">
-    <%= render DS::Popover.new(variant: :button) do |popover| %>
-      <% popover.with_button(
-           variant: "outline_on_inverse",
-           icon: "plus",
-           text: hidden_sections.any? ? t("pages.dashboard.customize.add_widget_with_count", count: hidden_sections.size) : t("pages.dashboard.customize.add_widget"),
-           class: "w-full lg:w-auto justify-center",
-           autofocus: just_hidden.present?
-         ) %>
-      <% popover.with_custom_content do %>
-        <% if hidden_sections.any? %>
-          <h2 class="px-3 py-2 text-xs font-medium text-secondary"><%= t("pages.dashboard.customize.hidden_title") %></h2>
-          <% hidden_sections.each do |section| %>
-            <%= render DS::MenuItem.new(
-              variant: :button,
-              roving: false,
-              icon: "plus",
-              text: t(section[:title]),
-              href: dashboard_section_hidden_path(section[:key]),
-              method: :patch,
-              params: view_params.merge(hidden: false)
-            ) %>
-          <% end %>
-        <% else %>
-          <p class="px-3 py-2 text-sm text-secondary"><%= t("pages.dashboard.customize.none_hidden") %></p>
-        <% end %>
-      <% end %>
-    <% end %>
-  </div>
+  <%= render "pages/dashboard/add_widget", view_params: view_params, hidden_sections: hidden_sections %>
 
   <%= render DS::Link.new(
     variant: "on_inverse",
     icon: "check",
     text: t("pages.dashboard.customize.done"),
-    href: root_path(view_params)
+    href: root_path(view_params),
+    data: { action: "dashboard-customize#leave", dashboard_customize_target: "leave", turbo_prefetch: false }
   ) %>
 </div>

@@ -1,4 +1,8 @@
 import { Controller } from "@hotwired/stimulus";
+import saveDashboardPreferences from "utils/save_dashboard_preferences";
+import selectSegment from "utils/select_segment";
+
+const FULL_WIDTH_CLASS = "2xl:group-data-two-column/dashboard:col-span-2";
 
 // Per-widget layout picker: a width switch and a popover for the height.
 // Optimistically applies the choice for instant feedback, then persists it
@@ -7,7 +11,7 @@ import { Controller } from "@hotwired/stimulus";
 //
 //   - Height: sets the `--dash-widget-h` CSS var; the chart redraws via its own
 //     ResizeObserver and dashboard-masonry re-packs from the height change.
-//   - Width: toggles the `2xl:col-span-2` class; the CSS grid re-flows and a
+//   - Width: toggles the two-column span class; the CSS grid re-flows and a
 //     synthetic resize nudges dashboard-masonry to re-pack.
 export default class extends Controller {
   static values = { sectionKey: String };
@@ -25,7 +29,7 @@ export default class extends Controller {
     if (section && height) {
       section.style.setProperty("--dash-widget-h", `${height}px`);
     }
-    this._markSelected(event.currentTarget);
+    selectSegment(event.currentTarget);
     this._save({ height: preset });
   }
 
@@ -33,9 +37,9 @@ export default class extends Controller {
     const { colSpan } = event.currentTarget.dataset;
     const section = this._section();
     if (section) {
-      section.classList.toggle("2xl:col-span-2", colSpan === "full");
+      section.classList.toggle(FULL_WIDTH_CLASS, colSpan === "full");
     }
-    this._markSelected(event.currentTarget);
+    selectSegment(event.currentTarget);
     this._save({ col_span: colSpan });
     // Width change re-flows the grid; nudge dashboard-masonry to re-pack.
     window.dispatchEvent(new Event("resize"));
@@ -45,50 +49,9 @@ export default class extends Controller {
     return this.element.closest("[data-section-key]");
   }
 
-  // Move the active state to the clicked segment within its segmented control,
-  // mirroring DS::SegmentedControl's class + aria-pressed contract.
-  _markSelected(button) {
-    const group = button.closest(".segmented-control");
-    if (!group) return;
-    group.querySelectorAll(".segmented-control__segment").forEach((el) => {
-      const on = el === button;
-      el.classList.toggle("segmented-control__segment--active", on);
-      el.setAttribute("aria-pressed", on ? "true" : "false");
+  _save(payload) {
+    saveDashboardPreferences({
+      dashboard_section_layout: { [this.sectionKeyValue]: payload },
     });
-  }
-
-  async _save(payload) {
-    const csrfToken = document.querySelector('meta[name="csrf-token"]');
-    if (!csrfToken) {
-      console.error("[Dashboard Widget Size] CSRF token not found.");
-      return;
-    }
-
-    try {
-      const response = await fetch("/dashboard/preferences", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": csrfToken.content,
-        },
-        body: JSON.stringify({
-          preferences: {
-            dashboard_section_layout: { [this.sectionKeyValue]: payload },
-          },
-        }),
-      });
-
-      if (!response.ok) {
-        console.error(
-          "[Dashboard Widget Size] Failed to save layout:",
-          response.status,
-        );
-      }
-    } catch (error) {
-      console.error(
-        "[Dashboard Widget Size] Network error saving layout:",
-        error,
-      );
-    }
   }
 }

@@ -1,0 +1,30 @@
+<%# locals: (view_params:, hidden_sections:, focused: false) %>
+<div id="dashboard-add-widget" class="order-last lg:order-none w-full lg:w-auto">
+  <%= render DS::Popover.new(variant: :button) do |popover| %>
+    <% popover.with_button(
+         variant: "outline_on_inverse",
+         icon: "plus",
+         text: hidden_sections.any? ? t("pages.dashboard.customize.add_widget_with_count", count: hidden_sections.size) : t("pages.dashboard.customize.add_widget"),
+         class: "w-full lg:w-auto justify-center",
+         autofocus: focused
+       ) %>
+    <% popover.with_custom_content do %>
+      <% if hidden_sections.any? %>
+        <h2 class="px-3 py-2 text-xs font-medium text-secondary"><%= t("pages.dashboard.customize.hidden_title") %></h2>
+        <% hidden_sections.each do |section| %>
+          <%= render DS::MenuItem.new(
+            variant: :button,
+            roving: false,
+            icon: "plus",
+            text: t(section[:title]),
+            href: dashboard_section_hidden_path(section[:key]),
+            method: :patch,
+            params: view_params.merge(hidden: false)
+          ) %>
+        <% end %>
+      <% else %>
+        <p class="px-3 py-2 text-sm text-secondary"><%= t("pages.dashboard.customize.none_hidden") %></p>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>
