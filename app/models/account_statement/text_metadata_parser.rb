@@ -91,8 +91,7 @@ class AccountStatement::TextMetadataParser
     "alter saldo", "solde initial", "solde d'ouverture", "ancien solde", "solde précédent",
     "saldo inicial", "saldo anterior", "beginsaldo", "vorig saldo"
   ].freeze
-  # Opening labels for the balance the previous statement closed with. The
-  # date next to them is that statement's last day, not this one's first.
+  # The previous statement's closing balance, dated on its last day.
   PREVIOUS_BALANCE_LABELS = [
     "previous balance", "balance brought forward", "saldo precedente", "alter kontostand", "alter saldo",
     "ancien solde", "solde précédent", "saldo anterior", "vorig saldo"
@@ -120,8 +119,7 @@ class AccountStatement::TextMetadataParser
   CLOSING_PATTERN = label_pattern(CLOSING_LABELS)
   BALANCE_LABEL_PATTERN = Regexp.union(OPENING_PATTERN, CLOSING_PATTERN)
   # The date a balance label is stated for: "Saldo iniziale al 01.07.2025",
-  # "Alter Kontostand vom 31.03.2026", "Neuer Kontostand v. 30.04.2026",
-  # "Opening balance on 1 April 2026".
+  # "Alter Kontostand vom 31.03.2026", "Opening balance on 1 April 2026".
   LABEL_DATE = /\A[\s.:]*(?:(?:al|vom|am|as of|as at|at|on|du|au|del|op|em|per)\b|v\.)?[\s.:]*(?<date>#{DATE})/i
 
   # A number with two decimals ("1.944,58", "1,944.58", "1 944,58", "1'944.58")
@@ -238,9 +236,7 @@ class AccountStatement::TextMetadataParser
       closing_on, = date_after_label(CLOSING_PATTERN)
       return nil unless opening_on && closing_on
 
-      # A previous balance ("Alter Kontostand vom 30.10.2026"), or any opening
-      # balance dated at a month end, is the previous period's closing, so the
-      # period starts the next day.
+      # A previous or month-end balance closes the previous period.
       previous_close = opening_label.match?(PREVIOUS_BALANCE_PATTERN) || opening_on == opening_on.end_of_month
       start_on = previous_close ? opening_on + 1 : opening_on
       valid_period(start_on, closing_on)
@@ -266,7 +262,6 @@ class AccountStatement::TextMetadataParser
       [ start_on, end_on ]
     end
 
-    # The first date stated for a label, and the label as printed.
     def date_after_label(pattern)
       @text.each_line do |line|
         match = line.match(pattern)
