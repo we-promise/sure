@@ -117,6 +117,10 @@ class Account::ProviderImportAdapter
         end
       end
 
+      # Only a direct provider ID match can repair a legacy label. A manual
+      # transaction claimed by the matching steps below keeps its own label.
+      snaptrade_replay = source == "snaptrade" && entry.persisted?
+
       # If this is a new entry, check for potential duplicates from manual/CSV imports
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
@@ -257,6 +261,24 @@ class Account::ProviderImportAdapter
         detected_label = detect_activity_label(name, entry.amount)
       end
 
+      # Older SnapTrade imports labelled exchanges and sweeps Other. Only
+      # replace that fallback, and don't derive a new kind from a rejected label.
+      if source == "snaptrade" && [ "Exchange", "Sweep In", "Sweep Out" ].include?(detected_label)
+        transaction = entry.transaction
+        # After a claim the next sync sees a direct ID match. Keep the
+        # manual label distinguishable from the old provider fallback.
+        if !snaptrade_replay && transaction.investment_activity_label == "Other" && !transaction.locked?(:investment_activity_label)
+          transaction.lock_attr!(:investment_activity_label)
+        end
+
+        legacy_movement = snaptrade_replay && transaction.investment_activity_label == "Other" &&
+          !transaction.locked?(:investment_activity_label) &&
+          !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
+        if transaction.investment_activity_label.present? && transaction.investment_activity_label != detected_label && !legacy_movement
+          detected_label = nil
+        end
+      end
+
       # Determine the transaction kind. Activity-label and account-type classification
       # take precedence; an explicit kind supplied by the provider is used as a fallback
       # for the standard case. A provider such as Up flags internal transfers and
@@ -281,7 +303,7 @@ class Account::ProviderImportAdapter
 
       # Set investment activity label, kind, and category if detected
       if entry.entryable.is_a?(Transaction)
-        if detected_label.present? && entry.transaction.investment_activity_label.blank?
+        if detected_label.present? && (entry.transaction.investment_activity_label.blank? || legacy_movement)
           entry.transaction.assign_attributes(investment_activity_label: detected_label)
         end
 

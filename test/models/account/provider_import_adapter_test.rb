@@ -1591,6 +1591,41 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_match(/Entry with external_id.*already exists with different entryable type/i, exception.message)
   end
 
+  test "SnapTrade replay preserves a rule assigning Other to an exchange" do
+    attributes = { external_id: "exchange", source: "snaptrade", amount: 12, currency: "USD", date: Date.current, name: "FX" }
+    entry = @adapter.import_transaction(**attributes, investment_activity_label: "Interest")
+    entry.transaction.enrich_attribute(:investment_activity_label, "Other", source: "rule")
+    assert_equal "Other", entry.reload.transaction.investment_activity_label
+
+    @adapter.import_transaction(**attributes, investment_activity_label: "Exchange")
+
+    assert_equal "Other", entry.reload.transaction.investment_activity_label
+    assert_equal "standard", entry.transaction.kind
+  end
+
+  test "only SnapTrade exchange and sweep replays replace Other" do
+    [ [ "plaid", "Exchange" ], [ "snaptrade", "Dividend" ] ].each do |source, label|
+      attributes = { external_id: label, source: source, amount: 14, currency: "USD", date: Date.current, name: label }
+      entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
+      @adapter.import_transaction(**attributes, investment_activity_label: label)
+      assert_equal "Other", entry.reload.transaction.investment_activity_label
+    end
+  end
+
+  test "SnapTrade preserves Other when claiming a manual transaction" do
+    attributes = { amount: 13.45, currency: "USD", date: Date.current, name: "Manual" }
+    entry = @account.entries.create!(**attributes, entryable: Transaction.new(investment_activity_label: "Other"))
+
+    2.times do
+      claimed = @adapter.import_transaction(**attributes, external_id: "sweep", source: "snaptrade", investment_activity_label: "Sweep Out")
+
+      assert_equal entry.id, claimed.id
+      assert_equal "sweep", entry.reload.external_id
+      assert_equal "Other", entry.transaction.investment_activity_label
+      assert_equal "standard", entry.transaction.kind
+    end
+  end
+
   test "claims manual transaction when provider syncs matching transaction" do
     # Create a manual transaction (no external_id or source)
     manual_entry = @account.entries.create!(

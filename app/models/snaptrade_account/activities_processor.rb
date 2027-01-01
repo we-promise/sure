@@ -91,6 +91,12 @@ class SnaptradeAccount::ActivitiesProcessor
     "DISTRIBUTION" => { category: :cash, label: "Dividend", cash_flow: :invert },
     "SUBSTITUTE_DIVIDEND" => { category: :cash, label: "Dividend", cash_flow: :invert },
 
+    # DEGIRO signs cash from the account's perspective. Currency exchanges
+    # and transfers to the broker's cash account are internal movements.
+    "FXT" => { category: :cash, label: "Exchange", cash_flow: :invert },
+    "CASH_TRANSACTION" => { category: :cash, label: "Other", cash_flow: :invert },
+    "FLATEX_CASH_SWEEP" => { category: :cash, label: "Sweep In", outflow_label: "Sweep Out", cash_flow: :invert },
+
     # Card accounts (SnapTrade's LOC category) sign these from the account's
     # perspective: purchases negative, refunds and payments positive.
     "POSDEBIT" => { category: :cash, label: "Other", cash_flow: :outflow },
@@ -565,7 +571,9 @@ class SnaptradeAccount::ActivitiesProcessor
       symbol = symbol_data[:symbol] || symbol_data["symbol"] || symbol_data[:ticker]
       option_ticker, = option_ticker_and_data(data)
       symbol = option_ticker if option_ticker.present?
-      description = data[:description] || data["description"] || build_description(activity_type, symbol)
+      label = ACTIVITY_RULES.dig(activity_type, :outflow_label) if amount.negative?
+      label ||= label_from_type(activity_type)
+      description = data[:description] || data["description"] || build_description(label, symbol)
 
       # Normalize amount sign for certain activity types
       if ACTIVITY_RULES.dig(activity_type, :cash_flow) == :card
@@ -596,7 +604,7 @@ class SnaptradeAccount::ActivitiesProcessor
         name: description,
         source: "snaptrade",
         kind: card_payment_kind(activity_type),
-        investment_activity_label: label_from_type(activity_type)
+        investment_activity_label: label
       )
       @transactions_count += 1 if result
     end
@@ -894,8 +902,7 @@ class SnaptradeAccount::ActivitiesProcessor
       (row[:trade_date].presence || row[:settlement_date]).to_s[0, 10].presence
     end
 
-    def build_description(activity_type, symbol)
-      type_label = label_from_type(activity_type)
+    def build_description(type_label, symbol)
       if symbol.present?
         "#{type_label} - #{symbol}"
       else
