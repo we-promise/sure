@@ -728,12 +728,133 @@ class Security::ResolverTest < ActiveSupport::TestCase
     placeholder = Security.create!(ticker: "PNDV", offline: true, offline_reason: "resolution_pending")
     stub_listed_search("PNDV", match_ticker: "PNDVX")
 
-    resolved = Security::Resolver.new("PNDV").resolve
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("PNDV").resolve
 
-    assert_equal "PNDVX", resolved.ticker
+      assert_equal placeholder, resolved
+      assert resolved.offline?, "Exchange-blind lookups must not accept a different provider ticker"
+    end
+
     placeholder.reload
     assert_nil placeholder.exchange_operating_mic
-    assert_equal "resolution_pending", placeholder.offline_reason
+    assert_nil placeholder.offline_reason, "A successful search without an exact ticker confirms no match"
+  end
+
+  # SimpleFIN 401(k) plan codes such as O24L must not resolve to a longer ticker
+  # on a foreign exchange (e.g. O24LH.NX / ENX).
+  test "does not close-match a different ticker when no exchange is provided" do
+    foreign_listing = Security.new(
+      ticker: "O24LH.NX",
+      exchange_operating_mic: "ENX",
+      country_code: "NL",
+      name: "Unrelated Euronext listing"
+    )
+
+    Security.expects(:search_provider).with("O24L", technical_failure: anything).returns([ foreign_listing ])
+
+    assert_difference "Security.count", 1 do
+      resolved = Security::Resolver.new("O24L").resolve
+
+      assert_equal "O24L", resolved.ticker
+      assert resolved.offline?
+      assert_nil resolved.exchange_operating_mic
+    end
+  end
+
+  test "close-matches yahoo bare tickers to suffixed import symbols without an exchange" do
+    listing = Security.new(
+      ticker: "SAP",
+      exchange_operating_mic: "XETR",
+      country_code: "DE",
+      price_provider: "yahoo_finance"
+    )
+
+    Security.expects(:search_provider).with("SAP.DE", technical_failure: anything).returns([ listing ])
+
+    resolved = Security::Resolver.new("SAP.DE").resolve
+
+    assert_equal "SAP", resolved.ticker
+    assert_equal "XETR", resolved.exchange_operating_mic
+    refute resolved.offline?
+  end
+
+  test "close-matches binance listings for CRYPTO-prefixed holdings without an exchange" do
+    listing = Security.new(
+      ticker: "BTCUSD",
+      exchange_operating_mic: "BNCX",
+      country_code: nil,
+      price_provider: "binance_public"
+    )
+
+    Security.expects(:search_provider).with("CRYPTO:BTC", technical_failure: anything).returns([ listing ])
+    Setting.stubs(:enabled_securities_providers).returns([ "binance_public" ])
+
+    resolved = Security::Resolver.new("CRYPTO:BTC").resolve
+
+    assert_equal "BTCUSD", resolved.ticker
+    refute resolved.offline?
+  end
+
+  test "close-matches ISIN queries without requiring the result ticker to equal the ISIN" do
+    isin = "US0378331005"
+    listing = Security.new(
+      ticker: "AAPL",
+      exchange_operating_mic: "XNAS",
+      country_code: "US",
+      search_isin: isin,
+      price_provider: "yahoo_finance"
+    )
+
+    Security.expects(:search_provider).with(isin, technical_failure: anything).returns([ listing ])
+
+    resolved = Security::Resolver.new(isin).resolve
+
+    assert_equal "AAPL", resolved.ticker
+    refute resolved.offline?
+  end
+
+  test "does not close-match a different security that only shares a class-letter prefix" do
+    unrelated = Security.new(
+      ticker: "BRKC",
+      exchange_operating_mic: "XNAS",
+      country_code: "US",
+      price_provider: "yahoo_finance"
+    )
+
+    Security.expects(:search_provider).with("BRK.B", technical_failure: anything).returns([ unrelated ])
+
+    assert_difference "Security.count", 1 do
+      resolved = Security::Resolver.new("BRK.B").resolve
+
+      assert_equal "BRK.B", resolved.ticker
+      assert resolved.offline?
+    end
+  end
+
+  test "does not mark a shared online security offline when a US lookup only offers a different ticker" do
+    shared = Security.create!(
+      ticker: "ABCQ",
+      exchange_operating_mic: nil,
+      country_code: nil,
+      price_provider: "yahoo_finance",
+      offline: false
+    )
+    unrelated = Security.new(
+      ticker: "ABCQX",
+      exchange_operating_mic: "XNAS",
+      country_code: "US",
+      price_provider: "yahoo_finance"
+    )
+
+    Security.expects(:search_provider).with("ABCQ", country_code: "US", technical_failure: anything).returns([ unrelated ])
+
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("ABCQ", country_code: "US").resolve
+
+      assert_equal shared, resolved
+    end
+
+    refute shared.reload.offline?
   end
 
   private
@@ -744,4 +865,75 @@ class Security::ResolverTest < ActiveSupport::TestCase
         Security.new(ticker: match_ticker, name: "Pending Co", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
       ])
     end
+
+  test "prefers a literal ticker match over a normalized match without an exchange" do
+    literal = Security.new(ticker: "ABC.L", exchange_operating_mic: "XLON", country_code: "GB")
+    normalized = Security.new(ticker: "ABCL", exchange_operating_mic: "XNAS", country_code: "US")
+    Security.stubs(:search_provider).returns([ normalized, literal ])
+
+    resolved = Security::Resolver.new("ABC.L").resolve
+
+    assert_equal "ABC.L", resolved.ticker
+    assert_equal "XLON", resolved.exchange_operating_mic
+  end
+
+  test "accepts a yahoo suffixed listing for a bare query without an exchange" do
+    listing = Security.new(
+      ticker: "SAP.DE",
+      exchange_operating_mic: "XETR",
+      country_code: "DE",
+      price_provider: "yahoo_finance"
+    )
+    Security.stubs(:search_provider).returns([ listing ])
+
+    resolved = Security::Resolver.new("SAP").resolve
+
+    assert_equal "SAP.DE", resolved.ticker
+    refute resolved.offline?
+  end
+
+  test "keeps the held literal row when the search only offers a normalized ticker" do
+    listed = Security.create!(ticker: "ABC.L", exchange_operating_mic: "XLON", country_code: "GB", price_provider: "yahoo_finance")
+    Security.create!(ticker: "ABC.L", offline: true, offline_reason: "resolution_pending")
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "ABCL", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    ])
+
+    resolved = Security::Resolver.new("ABC.L").resolve
+
+    assert_equal listed, resolved
+  end
+
+  test "crypto prefix matching does not accept a different coin with a longer name" do
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "BANDUSD", exchange_operating_mic: "BNCX", country_code: nil, price_provider: "binance_public")
+    ])
+
+    resolved = Security::Resolver.new("CRYPTO:BAN").resolve
+
+    assert resolved.offline?
+    assert_equal "CRYPTO:BAN", resolved.ticker
+  end
+
+  test "crypto prefix matching still accepts a listing with a quote currency" do
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "BTCUSD", exchange_operating_mic: "BNCX", country_code: nil, price_provider: "binance_public")
+    ])
+
+    resolved = Security::Resolver.new("CRYPTO:BTC").resolve
+
+    assert_equal "BTCUSD", resolved.ticker
+    refute resolved.offline?
+  end
+
+  test "a CRYPTO USDT query matches the USD listing Binance returns" do
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "BTCUSD", exchange_operating_mic: "BNCX", country_code: nil, price_provider: "binance_public")
+    ])
+
+    resolved = Security::Resolver.new("CRYPTO:BTCUSDT").resolve
+
+    assert_equal "BTCUSD", resolved.ticker
+    refute resolved.offline?
+  end
 end

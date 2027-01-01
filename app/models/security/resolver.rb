@@ -185,13 +185,21 @@ class Security::Resolver
         filtered_candidates = filtered_candidates.select { |s| country_matches?(s.country_code) }
       end
 
+      # Without an exchange MIC we cannot disambiguate listings, so only accept
+      # exact ticker matches. Otherwise internal plan codes (e.g. SimpleFIN 401(k)
+      # "O24L") can be paired with unrelated symbols that merely start with the
+      # same prefix (e.g. "O24LH.NX" on ENX).
+      if exchange_operating_mic.blank?
+        filtered_candidates = filtered_candidates.select { |s| exchange_blind_ticker_matches?(s) }
+      end
+
       # 1. Prefer exact ticker matches (MSTR before MSTRX when searching for "MSTR")
       # 2. Prefer exact exchange_operating_mic matches (if one was provided)
       # 3. Rank by country relevance (lower index in the list is more relevant)
       # 4. Rank by exchange_operating_mic relevance (lower index in the list is more relevant)
       sorted_candidates = filtered_candidates.sort_by do |s|
         [
-          s.ticker&.upcase.to_s == symbol.upcase.to_s ? 0 : 1,
+          ticker_match_rank(s),
           exchange_operating_mic.present? && exchange_operating_mics_equivalent?(s.exchange_operating_mic, exchange_operating_mic) ? 0 : 1,
           sorted_country_codes_by_relevance.index(s.country_code&.upcase.to_s) || sorted_country_codes_by_relevance.length,
           sorted_exchange_operating_mics_by_relevance.index(Security.canonical_exchange_operating_mic(s.exchange_operating_mic)) || sorted_exchange_operating_mics_by_relevance.length
@@ -203,7 +211,7 @@ class Security::Resolver
       return nil unless match
       # The row held back from the DB fast path is an exact ticker match;
       # a search that only offers other tickers does not replace it.
-      return nil if @db_match_held_for_retry && match.ticker&.upcase.to_s != symbol
+      return nil if @db_match_held_for_retry && ticker_match_rank(match) != 0
 
       find_or_create_provider_match!(match)
     end
@@ -312,6 +320,73 @@ class Security::Resolver
       return false if left.blank? || right.blank?
 
       Security.canonical_exchange_operating_mic(left) == Security.canonical_exchange_operating_mic(right)
+    end
+
+    CRYPTO_QUERY_PREFIX = "CRYPTO:"
+    CRYPTO_QUOTE_SUFFIXES = %w[USD USDT USDC BUSD FDUSD TUSD EUR JPY BRL TRY GBP BTC ETH BNB].freeze
+
+    # Exchange-blind close matching must reject unrelated prefix hits (e.g. plan
+    # code O24L vs O24LH.NX) while still accepting provider-normalized forms
+    # (BRK.B vs BRK-B, SAP.DE vs bare SAP on XETR, CRYPTO:BTC vs BTCUSD, ISIN lookups).
+    def exchange_blind_ticker_matches?(candidate)
+      return true if Security.send(:isin_query?, symbol)
+
+      query = symbol.upcase
+      ticker = candidate.ticker&.upcase.to_s
+      return true if query == ticker
+      return true if compact_ticker_symbol(query) == compact_ticker_symbol(ticker)
+      return true if crypto_query_matches_listing?(query, ticker)
+      return true if yahoo_suffixed_query_matches_listing?(query, candidate)
+
+      false
+    end
+
+    # Literal ticker matches rank ahead of matches that only agree once
+    # punctuation is removed or a provider suffix is added, so a present
+    # ABC.L is not displaced by ABCL.
+    def ticker_match_rank(candidate)
+      return 0 if Security.send(:isin_query?, symbol)
+      return 0 if symbol.upcase == candidate.ticker&.upcase.to_s
+      return 1 if exchange_blind_ticker_matches?(candidate)
+
+      2
+    end
+
+    def compact_ticker_symbol(value)
+      value.gsub(/[.\-\s\/_]/, "")
+    end
+
+    def crypto_query_matches_listing?(query, listing_ticker)
+      return false unless query.start_with?(CRYPTO_QUERY_PREFIX)
+
+      base = compact_ticker_symbol(query.delete_prefix(CRYPTO_QUERY_PREFIX))
+      return false if base.blank?
+
+      compact_listing = compact_ticker_symbol(listing_ticker)
+      return true if compact_listing == base
+
+      # Binance lists USDT pairs with a USD suffix, so CRYPTO:BTCUSDT is BTCUSD.
+      base = base.delete_suffix("USDT") + "USD" if base.end_with?("USDT")
+      return true if compact_listing == base
+
+      # The listing may add a quote currency (CRYPTO:BTC -> BTCUSD), but a
+      # longer coin name is a different coin (CRYPTO:BAN is not BANDUSD).
+      compact_listing.start_with?(base) && CRYPTO_QUOTE_SUFFIXES.include?(compact_listing.delete_prefix(base))
+    end
+
+    def yahoo_suffixed_query_matches_listing?(query, candidate)
+      mic = candidate.exchange_operating_mic
+      ticker = candidate.ticker&.upcase.to_s
+      return false if mic.blank? || ticker.blank?
+
+      config = Provider::YahooFinance::EXCHANGE_CONFIG[mic]
+      return false unless config
+
+      suffix = config[:yahoo_suffix]&.upcase
+      # Accept the suffix in both directions: SAP.DE for SAP, or SAP for SAP.DE.
+      return query == "#{ticker}#{suffix}" || ticker == "#{query}#{suffix}" if suffix.present?
+
+      false
     end
 
     def provider_search_result
