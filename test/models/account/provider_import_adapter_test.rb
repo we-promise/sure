@@ -1659,6 +1659,74 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "funds_movement", entry.transaction.kind
   end
 
+  test "SnapTrade replay keeps Other across repeated syncs when amount sign and name change" do
+    entry = @adapter.import_transaction(
+      external_id: "legacy_fx_sign_flip_rule",
+      source: "snaptrade",
+      amount: 20,
+      currency: "USD",
+      date: Date.current,
+      name: "Other",
+      investment_activity_label: "Other"
+    )
+    @account.family.rules.create!(
+      name: "Keep Expense FX Other",
+      resource_type: "transaction",
+      active: true,
+      conditions_attributes: [
+        { condition_type: "transaction_type", operator: "=", value: "expense" },
+        { condition_type: "transaction_name", operator: "=", value: "Other" }
+      ],
+      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
+    )
+
+    assert_not entry.transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
+
+    2.times do
+      @adapter.import_transaction(
+        external_id: "legacy_fx_sign_flip_rule",
+        source: "snaptrade",
+        amount: -20,
+        currency: "USD",
+        date: Date.current,
+        name: "Exchange",
+        investment_activity_label: "Exchange"
+      )
+
+      assert_equal "Other", entry.reload.transaction.investment_activity_label
+      assert_equal "standard", entry.transaction.kind
+      assert_equal BigDecimal("-20"), entry.amount
+      assert entry.transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
+    end
+  end
+
+  test "SnapTrade replay ignores a later Other rule blocked by an earlier stop_processing rule" do
+    attributes = { external_id: "legacy_fx_stopped_rule", source: "snaptrade", amount: 18, currency: "USD", date: Date.current, name: "Stopped FX" }
+    entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
+    @account.family.rules.create!(
+      name: "Stop Processing First",
+      resource_type: "transaction",
+      active: true,
+      stop_processing: true,
+      position: 1,
+      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Stopped FX" } ],
+      actions_attributes: [ { action_type: "set_transaction_notes", value: "Stopped" } ]
+    )
+    @account.family.rules.create!(
+      name: "Unreachable Other Rule",
+      resource_type: "transaction",
+      active: true,
+      position: 2,
+      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Stopped FX" } ],
+      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
+    )
+
+    @adapter.import_transaction(**attributes, investment_activity_label: "Exchange")
+
+    assert_equal "Exchange", entry.reload.transaction.investment_activity_label
+    assert_equal "funds_movement", entry.transaction.kind
+  end
+
   test "only SnapTrade exchange and sweep replays replace Other" do
     [ [ "plaid", "Exchange" ], [ "snaptrade", "Dividend" ] ].each do |source, label|
       attributes = { external_id: label, source: source, amount: 14, currency: "USD", date: Date.current, name: label }

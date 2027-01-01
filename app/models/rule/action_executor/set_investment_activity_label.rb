@@ -39,28 +39,27 @@ class Rule::ActionExecutor::SetInvestmentActivityLabel < Rule::ActionExecutor
       if !modified && txn.persisted? && txn.errors.empty? &&
           txn.investment_activity_label == value &&
           (ignore_attribute_locks || !txn.locked?(:investment_activity_label))
-        record_rule_label_provenance(txn, value)
+        self.class.record_provenance(txn, value)
       end
 
       modified
     end
   end
 
-  private
-    # Keep rule ownership visible when a rule assigns the label a row already holds
-    # without counting an unchanged row as modified.
-    def record_rule_label_provenance(txn, value)
-      enrichment = DataEnrichment.find_or_create_by(
-        enrichable: txn,
-        attribute_name: "investment_activity_label",
-        source: "rule"
-      )
-      enrichment.update(value: value) unless enrichment.value == value
-    rescue ActiveRecord::RecordNotUnique
-      DataEnrichment.find_by(
-        enrichable: txn,
-        attribute_name: "investment_activity_label",
-        source: "rule"
-      )&.update(value: value)
-    end
+  # Keep rule ownership visible when a rule assigns the label a row already holds
+  # without counting an unchanged row as modified.
+  def self.record_provenance(txn, value)
+    enrichment = DataEnrichment.find_or_create_by(
+      enrichable: txn,
+      attribute_name: "investment_activity_label",
+      source: "rule"
+    )
+    enrichment.update(value: value) unless enrichment.value == value
+  rescue ActiveRecord::RecordNotUnique
+    DataEnrichment.find_by(
+      enrichable: txn,
+      attribute_name: "investment_activity_label",
+      source: "rule"
+    )&.update(value: value)
+  end
 end
