@@ -675,6 +675,38 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal %w[average average], Account.where(id: account_ids).pluck(:cost_basis_method)
   end
 
+  test "round trips which accounts are excluded from reports through full export" do
+    source_family = Family.create!(name: "Source Reports Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    source_family.accounts.create!(name: "Kids Savings", balance: 3_000, currency: "USD", exclude_from_reports: true, accountable: Depository.new)
+    source_family.accounts.create!(name: "Everyday Checking", balance: 5_000, currency: "USD", accountable: Depository.new)
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    assert_equal({ "Kids Savings" => true, "Everyday Checking" => false }, @family.accounts.pluck(:name, :exclude_from_reports).to_h)
+  end
+
+  test "a file without a true or false exclude from reports value keeps the account's own" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    import = ->(**setting) do
+      ndjson = build_ndjson([
+        { type: "Account", data: { id: "old-account-1", name: "Savings", balance: "100", currency: "USD",
+                                   accountable_type: "Depository", accountable: {}, **setting } }
+      ])
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+      @family.accounts.find_by!(name: "Savings").exclude_from_reports
+    end
+
+    assert_equal false, import.call, "a new account is included in reports"
+
+    [ true, false ].each do |own|
+      assert_equal own, import.call(exclude_from_reports: own)
+
+      [ {}, { exclude_from_reports: nil }, { exclude_from_reports: "" }, { exclude_from_reports: "sometimes" } ].each do |setting|
+        assert_equal own, import.call(**setting), "#{setting.inspect} changed #{own}"
+      end
+    end
+  end
+
   test "imports non-destructive account status from ndjson" do
     ndjson = build_ndjson([
       {

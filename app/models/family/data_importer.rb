@@ -502,6 +502,9 @@ class Family::DataImporter
         account.subtype = imported_subtype if imported_subtype
         # A file from before the setting existed leaves the account's own.
         account.cost_basis_method = data["cost_basis_method"] if Account.cost_basis_methods.key?(data["cost_basis_method"])
+        # Anything but true or false keeps the account's own too: Rails casts a
+        # string it doesn't recognise to true, which would hide the account.
+        account.exclude_from_reports = data["exclude_from_reports"] if data["exclude_from_reports"].in?([ true, false ])
         # Older exports predate the choice and keep the account's own.
         account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
 
