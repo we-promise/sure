@@ -290,6 +290,23 @@ class EnableBankingItem::ImporterRotatingIdsTest < ActiveSupport::TestCase
       "an unchanged identifier must keep its own annotations"
   end
 
+  test "a large group of repeated movements pairs by movement without scoring every pair" do
+    movements = 51.times.map { |i| { transaction_date: "#{Date.current}T10:#{format('%02d', i)}:00Z" } }
+    stored = movements.map.with_index { |movement, i| rotating_tx("old#{i}").merge(movement) }
+    sync_and_process(stored)
+    entry = Entry.find_by!(account_id: @account.id, source: "enable_banking",
+      external_id: EnableBankingEntry::Processor.compute_external_id(stored[7].with_indifferent_access))
+
+    # Every id rotates, the order flips and one movement's timestamp is corrected.
+    movements[0] = { transaction_date: "#{Date.current}T11:00:00Z" }
+    fetched = movements.map.with_index { |movement, i| rotating_tx("new#{i}").merge(movement) }
+    EnableBankingEntry::MovementMatcher.expects(:differing_field_count).never
+    sync_and_process(fetched.reverse)
+
+    assert_equal 51, entry_count
+    assert_equal EnableBankingEntry::Processor.compute_external_id(fetched[7].with_indifferent_access), entry.reload.external_id
+  end
+
   test "a numeric timestamp is read as a timestamp, not as a four-digit year" do
     start_date = Date.new(2026, 9, 12)
     # 1791072000 is 2026-10-04; read as digits, Date.parse takes it for the year 1791.

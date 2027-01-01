@@ -82,6 +82,13 @@ class EnableBankingEntry::Processor
     content = [ date, amount, currency, direction, creditor, debtor, remittance_key ].map(&:to_s).join("\x1F")
     return nil if content.gsub("\x1F", "").blank?
 
+    # The importer counts identifierless rows with identical content within one
+    # response and tags each with its occurrence index. Distinct real movements
+    # then get distinct ids; the first stays unchanged for rows imported before
+    # this index existed.
+    occurrence = data[:_content_occurrence].to_i
+    content = "#{content}\x1F#{occurrence}" if occurrence.positive?
+
     "#{CONTENT_ID_PREFIX}#{Digest::MD5.hexdigest(content)}"
   end
 
@@ -158,7 +165,9 @@ class EnableBankingEntry::Processor
   #
   # @return [String, nil]
   def self.content_external_id(raw_transaction_data)
-    compute_external_id(raw_transaction_data.with_indifferent_access.except(:transaction_id, :entry_reference))
+    # The occurrence index only separates rows inside one response; a later
+    # identified row still claims the base content id of its predecessor.
+    compute_external_id(raw_transaction_data.with_indifferent_access.except(:transaction_id, :entry_reference, :_content_occurrence))
   end
 
   def self.party_name(data, key)
@@ -330,10 +339,21 @@ class EnableBankingEntry::Processor
   #
   # external_id: this row's id from external_ids_for over the whole payload,
   # which can differ from compute_external_id when rows share a transaction_id.
+  #
+  # content_settled_pending_id: external id of the identifierless pending entry the
+  # batch processor paired this row with by content. paired_with_pending is also true
+  # when the pair was refused, so the row is not an earlier booked row re-issued.
+  #
+  # pending_twin_ids: external ids of pending rows with the same content that are
+  # different movements, so this row must not claim their entries by amount.
   def initialize(enable_banking_transaction, enable_banking_account:, import_adapter: nil, known_merchant_names: nil,
-                 identifierless_external_ids: nil, excluded_external_ids: nil, external_id: nil, pending_external_ids: nil)
+                 identifierless_external_ids: nil, excluded_external_ids: nil, external_id: nil, pending_external_ids: nil,
+                 content_settled_pending_id: nil, paired_with_pending: false, pending_twin_ids: [])
     @enable_banking_transaction = enable_banking_transaction
+    @paired_with_pending = paired_with_pending
+    @pending_twin_ids = pending_twin_ids
     @external_id = external_id
+    @content_settled_pending_id = content_settled_pending_id
     @enable_banking_account = enable_banking_account
     @import_adapter = import_adapter
     @known_merchant_names = known_merchant_names
@@ -363,7 +383,8 @@ class EnableBankingEntry::Processor
     first_hold_import = unidentified_hold? &&
       !account.entries.exists?(source: "enable_banking", external_id: safe_id)
 
-    settled_pending_id = self.class.settled_pending_external_id(data, pending_external_ids, external_id: @external_id)
+    settled_pending_id = self.class.settled_pending_external_id(data, pending_external_ids, external_id: @external_id) ||
+      @content_settled_pending_id
 
     entry = begin
       import_adapter.import_transaction(
@@ -374,7 +395,7 @@ class EnableBankingEntry::Processor
         name: name,
         source: "enable_banking",
         merchant: merchant,
-        allow_heuristic_matching: !plain_sibling_pending_match?,
+        allow_heuristic_matching: !plain_sibling_pending_match? && !twin_pending_match?,
         notes: notes,
         extra: extra,
         investment_activity_label: investment_activity_label,
@@ -436,6 +457,16 @@ class EnableBankingEntry::Processor
         !import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency) &&
         !import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency) &&
         import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking") == plain
+    end
+
+    # The same for a row without an identifier whose pending twin is still open.
+    def twin_pending_match?
+      return false if @pending_twin_ids.empty?
+
+      match = import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking")
+      match.present? && @pending_twin_ids.include?(match.external_id) &&
+        !import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency) &&
+        !import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency)
     end
 
     # external_ids_for reads the stored entry_reference to tell rows sharing a transaction_id
@@ -766,6 +797,8 @@ class EnableBankingEntry::Processor
     def claim_identifierless_predecessor!
       return if account.blank?
       return if self.class.identifierless?(data)
+      # Paired with a pending entry: a booked row of the same content is a twin.
+      return if @paired_with_pending
       # A pending row can carry a real transaction_id/entry_reference (unlike a
       # BOOK row without one, which is the case this method exists for) and
       # Enable Banking's own pending->booked reconciliation in
