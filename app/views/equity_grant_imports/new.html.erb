@@ -1,0 +1,17 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title")) %>
+  <% dialog.with_body do %>
+    <%= styled_form_with url: account_equity_grant_imports_path(@account), multipart: true, class: "space-y-4" do |form| %>
+      <%= render DS::Alert.new(message: @error, variant: :error, live: :assertive) if @error.present? %>
+
+      <div class="space-y-3">
+        <%= form.file_field :file, accept: ".csv,text/csv", label: t(".file"), required: true %>
+        <%= form.text_field :ticker, label: t(".ticker"), value: params[:ticker], placeholder: t(".ticker_placeholder"), maxlength: 20 %>
+        <p class="text-xs text-secondary px-1"><%= t(".hint") %></p>
+        <%= render DS::Link.new(text: t(".template"), variant: :default, href: template_account_equity_grant_imports_path(@account), data: { turbo: false }) %>
+      </div>
+
+      <%= form.submit t(".submit") %>
+    <% end %>
+  <% end %>
+<% end %>

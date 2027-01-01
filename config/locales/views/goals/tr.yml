@@ -67,7 +67,7 @@ tr:
         other: Diğer
         savings: Tasarruf
       suggested_no_date: Bitiş tarihini öngörmek için bir hedef tarihi belirleyin.
-      suggested_with_date: Zamanında ulaşmak için {accounts} hesaplarında ayda {monthly}
+      suggested_with_date: Zamanında ulaşmak için {accounts} üzerinden ayda {monthly}
         biriktirin.
       target_modes:
         fixed: Sabit bir tutar

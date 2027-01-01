@@ -97,6 +97,36 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Registration is currently closed", JSON.parse(response.body)["error"]
   end
 
+  test "signup is refused when local signup is disabled" do
+    AuthConfig.stubs(:local_signup_enabled?).returns(false)
+
+    assert_no_difference([ "User.count", "MobileDevice.count", "Doorkeeper::AccessToken.count" ]) do
+      post "/api/v1/auth/signup", params: {
+        user: { email: "sso-only@example.com", password: "Password1!", password_confirmation: "Password1!" },
+        device: @device_info
+      }
+    end
+
+    assert_response :forbidden
+    assert_equal "Local account creation is disabled. Please use SSO.", JSON.parse(response.body)["error"]
+  end
+
+  test "a valid invite code does not get around disabled local signup" do
+    AuthConfig.stubs(:local_login_enabled?).returns(false)
+    invite_code = InviteCode.create!
+
+    assert_no_difference("User.count") do
+      post "/api/v1/auth/signup", params: {
+        user: { email: "sso-only@example.com", password: "Password1!", password_confirmation: "Password1!" },
+        device: @device_info,
+        invite_code: invite_code.token
+      }
+    end
+
+    assert_response :forbidden
+    assert InviteCode.exists?(invite_code.id)
+  end
+
   test "should not signup without device info" do
     assert_no_difference("User.count") do
       post "/api/v1/auth/signup", params: {
@@ -285,6 +315,28 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
     response_data = JSON.parse(response.body)
     assert_equal "Invalid invite code", response_data["error"]
+  end
+
+  test "should reject a non-string invite code" do
+    Api::V1::AuthController.any_instance.stubs(:invite_code_required?).returns(false)
+
+    [ { "token" => "abc" }, [ "abc" ] ].each do |invite_code|
+      assert_no_difference("User.count") do
+        post "/api/v1/auth/signup", params: {
+          user: {
+            email: "newuser@example.com",
+            password: "SecurePass123!",
+            first_name: "New",
+            last_name: "User"
+          },
+          device: @device_info,
+          invite_code: invite_code
+        }, as: :json
+      end
+
+      assert_response :forbidden
+      assert_equal "Invalid invite code", JSON.parse(response.body)["error"]
+    end
   end
 
   test "should login existing user and return OAuth tokens" do
