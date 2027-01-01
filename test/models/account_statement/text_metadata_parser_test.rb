@@ -118,6 +118,41 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 4, 30), result.period_end_on
   end
 
+  test "starts the period after a previous balance on any day" do
+    text = <<~TEXT
+      Kontoauszug 11/2026
+      alter Kontostand vom 30.10.2026                      1.234,56 EUR
+      03.11.2026  Lastschrift                                 45,00 EUR
+      neuer Kontostand vom 30.11.2026                      1.189,56 EUR
+    TEXT
+
+    assert_equal [ Date.new(2026, 10, 31), Date.new(2026, 11, 30) ], period_of(text)
+    assert_equal [ Date.new(2026, 4, 16), Date.new(2026, 5, 15) ],
+      period_of("Previous balance on 15.04.2026  $10.00\nNew balance on 15.05.2026  $20.00")
+  end
+
+  test "keeps an opening balance that is not at a month end in the period" do
+    text = "Anfangssaldo am 15.04.2026  100,00 EUR\nEndsaldo am 14.05.2026  200,00 EUR"
+
+    assert_equal [ Date.new(2026, 4, 15), Date.new(2026, 5, 14) ], period_of(text)
+  end
+
+  test "reads a balance label dated with v. over an earlier date range" do
+    text = <<~TEXT
+      Kontoauszug 12/2026
+      alter Kontostand vom 30.11.2026                      1.234,56 EUR
+      31.12.2026  Abschluss
+                  Entgelte vom 01.10.2026 - 31.12.2026        12,00 EUR
+      neuer Kontostand v. 31.12.2026                       1.222,56 EUR
+    TEXT
+
+    result = AccountStatement::TextMetadataParser.parse(text)
+
+    assert_equal Date.new(2026, 12, 1), result.period_start_on
+    assert_equal Date.new(2026, 12, 31), result.period_end_on
+    assert_equal BigDecimal("1222.56"), balances(result).closing_balance
+  end
+
   test "reads month-first dates and pounds" do
     text = "Statement period 1 April 2026 to 30 April 2026\nBalance brought forward £1,234.56\n" \
       "Payments in £500.00\nClosing balance £1,734.56"
