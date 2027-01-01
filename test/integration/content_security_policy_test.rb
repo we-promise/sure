@@ -66,6 +66,15 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
     assert_select "script:not([src])[nonce=?]", nonce, count: inline_scripts.size
   end
 
+  test "the nonce generator works before session middleware runs" do
+    request = ActionDispatch::TestRequest.create
+    ActionDispatch::Request::Session.disabled(request)
+
+    nonce = Rails.application.config.content_security_policy_nonce_generator.call(request)
+
+    assert_match(/\A[0-9a-f]{32}\z/, nonce)
+  end
+
   test "the nonce stays the same across requests in one session" do
     sign_in users(:family_admin)
     cookies.delete(Rails.application.config.session_options[:key])
