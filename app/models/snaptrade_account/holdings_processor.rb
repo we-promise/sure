@@ -11,7 +11,9 @@ class SnaptradeAccount::HoldingsProcessor
     holdings_data = @snaptrade_account.raw_holdings_payload
     failed = false
 
-    normalize_stored_pence if @snaptrade_account.last_holdings_sync&.after?(1.hour.ago)
+    # Even a cached payload is imported below. Only a fresh one can close positions.
+    fresh = @snaptrade_account.last_holdings_sync&.after?(1.hour.ago)
+    normalize_stored_pence if fresh || holdings_data.present?
 
     if holdings_data.present?
       Rails.logger.info "SnaptradeAccount::HoldingsProcessor - Processing #{holdings_data.size} holdings"
@@ -38,7 +40,7 @@ class SnaptradeAccount::HoldingsProcessor
 
     # A row that failed or was skipped must not read as a closed position, nor a
     # list this sync didn't fetch, nor an empty list SnapTrade's own total contradicts.
-    if !failed && @snaptrade_account.last_holdings_sync&.after?(1.hour.ago)
+    if !failed && fresh
       holdings_data.blank? && positions_in_total? ? capture_kept_empty_snapshot : zero_vanished_positions
     end
 
@@ -160,6 +162,18 @@ class SnaptradeAccount::HoldingsProcessor
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
     end
 
+    # The adapter looks up the provider security first, then carries the user's
+    # remap forward. A same-day collision may have left that remap in pence.
+    def pound_position_conflict?(security, provider_id, currency)
+      destination = account.holdings
+        .where(account_provider_id: provider_id, external_id: nil, currency: [ "GBX", currency ], date: ..Date.current)
+        .where("#{PROVIDER_ROW_SECURITY_ID_SQL} = ?", security.id)
+        .order(date: :desc, id: :asc).pick(:security_id)
+
+      account.holdings.where(security_id: [ security.id, destination ].compact, date: Date.current, currency: currency)
+        .where.not(account_provider_id: [ nil, provider_id ]).exists?
+    end
+
     def process_holding(data)
       symbol_data = extract_symbol_data(data)
       ticker = symbol_data["symbol"] || symbol_data[:symbol]
@@ -190,10 +204,7 @@ class SnaptradeAccount::HoldingsProcessor
 
       currency, multiplier, converted = position_currency_and_multiplier(data, symbol_data, account.currency)
       provider_id = @snaptrade_account.account_provider&.id
-      # The adapter matches on security, date and currency without a provider
-      # key. A conversion must not claim another source's pound position.
-      if converted && account.holdings.where(security: security, date: Date.current, currency: currency)
-        .where.not(account_provider_id: [ nil, provider_id ]).exists?
+      if converted && pound_position_conflict?(security, provider_id, currency)
         DebugLogEntry.capture(
           category: "provider_sync", level: "warn", provider_key: "snaptrade", source: self.class.name,
           message: "Skipped pence quote because another provider holds this security in pounds",

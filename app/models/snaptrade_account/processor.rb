@@ -202,7 +202,7 @@ class SnaptradeAccount::Processor
     def holdings_currencies
       Array(snaptrade_account.raw_holdings_payload).filter_map do |holding|
         data = holding.respond_to?(:with_indifferent_access) ? holding.with_indifferent_access : {}
-        position_currency_and_multiplier(data, extract_symbol_data(data), snaptrade_account.currency).first
+        extract_currency(data, extract_symbol_data(data), snaptrade_account.currency)
       end.uniq
     end
 end

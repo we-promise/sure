@@ -220,6 +220,49 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
     assert_equal [ plaid.id, 3, 30, nil ], [ other.reload.account_provider_id, other.qty, other.amount, other.cost_basis ]
   end
 
+  test "a cached GBX position reuses the original locked row" do
+    prior = @account.holdings.create!(security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
+      date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
+    prior.set_manual_cost_basis!(920)
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1100")
+
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0, last_holdings_sync: 2.hours.ago)
+
+    assert_equal [ prior.id ], @account.reload.current_holdings.pluck(:id)
+    assert_equal [ "GBP", 11, 22, BigDecimal("9.2") ], [ prior.reload.currency, prior.price, prior.amount, prior.cost_basis ]
+    assert_predicate prior, :cost_basis_locked?
+  end
+
+  test "a remapped GBX position skips a pound collision on the locked security" do
+    prior = @account.holdings.create!(security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
+      date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
+    prior.remap_security!(securities(:msft))
+    plaid = AccountProvider.create!(account: @account, provider: plaid_accounts(:one))
+    other = @account.holdings.create!(security: securities(:msft), account_provider: plaid,
+      date: Date.current, currency: "GBP", qty: 3, price: 10, amount: 30)
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1100")
+
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+
+    assert_equal 2, @account.holdings.reload.count
+    assert_equal [ "GBX", 2100, securities(:msft) ], [ prior.reload.currency, prior.amount, prior.security ]
+    assert_predicate prior, :security_locked?
+    assert_equal [ plaid.id, 3, 30 ], [ other.reload.account_provider_id, other.qty, other.amount ]
+  end
+
+  test "a GBX position with cash in another currency keeps the API total" do
+    position = stock_position(units: "10").merge("currency" => "GBX", "price" => "1000")
+    balances = [
+      { "currency" => { "code" => "GBP" }, "cash" => "10" },
+      { "currency" => { "code" => "USD" }, "cash" => "100" }
+    ]
+
+    sync_positions!([ position ], total: 190, currency: "GBP", cash_balance: 10, raw_balances_payload: balances)
+
+    assert_equal 190, @account.reload.balance
+    assert_equal 10, @account.cash_balance
+  end
+
   test "processor trusts API total for multi-currency holdings" do
     security = securities(:aapl)
     Account.any_instance.stubs(:set_current_balance)
