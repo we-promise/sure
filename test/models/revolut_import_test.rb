@@ -147,7 +147,7 @@ class RevolutImportTest < ActiveSupport::TestCase
     assert_equal "Coffee", import.rows.first.name
   end
 
-  test "publish currency defers blank cells to the mapped account and keeps explicit cells" do
+  test "publish currency always uses the mapped account, ignoring the statement Currency column" do
     account = accounts(:depository)
     account.update!(currency: "EUR")
     assert_equal "USD", @family.currency
@@ -163,34 +163,7 @@ class RevolutImportTest < ActiveSupport::TestCase
     rows = import.rows.order(:source_row_number).to_a
     assert_equal 3, rows.size
     assert rows.all?(&:valid?)
-
-    blank, explicit_usd, explicit_eur = rows
-    assert_equal "EUR", import.send(:effective_row_currency, blank, account)
-    assert_equal "USD", import.send(:effective_row_currency, explicit_usd, account)
-    assert_equal "EUR", import.send(:effective_row_currency, explicit_eur, account)
-
-    blank.update_and_sync(currency: "GBP")
-    assert_equal "GBP", import.send(:effective_row_currency, blank, account)
-
-    # Editing back to the generation-time placeholder still counts as edited.
-    blank.update_and_sync(currency: "USD")
-    assert_equal "USD", import.send(:effective_row_currency, blank, account)
-  end
-
-  test "publish currency ignores the stale placeholder when the family currency changed after generation" do
-    account = accounts(:depository)
-    account.update!(currency: "EUR")
-
-    import = revolut_import(<<~CSV)
-      Type,Product,Completed Date,Description,Amount,Currency,State
-      Card,Current,2026-08-01,Blank,-10.00,,COMPLETED
-    CSV
-    import.generate_rows_from_csv
-    row = import.rows.first
-    assert_equal "USD", row.currency
-
-    @family.update!(currency: "GBP")
-    assert_equal "EUR", import.send(:effective_row_currency, row, account)
+    assert_equal [ "EUR" ], rows.map { |row| import.send(:effective_row_currency, row, account) }.uniq
   end
 
   test "publish preserves existing notes and lock state on a duplicate bank transaction" do
@@ -221,21 +194,18 @@ class RevolutImportTest < ActiveSupport::TestCase
     assert_equal false, entry.reload.import_locked
   end
 
-  test "publish currency honors a Clean edit when the statement has no Currency header" do
+  test "publish currency falls back to the family currency when the account has none" do
     account = accounts(:depository)
-    account.update!(currency: "EUR")
+    account.update_column(:currency, nil)
 
     import = revolut_import(<<~CSV)
-      Type,Product,Completed Date,Description,Amount,State
-      Card,Current,2026-08-01,Coffee,-10.00,COMPLETED
+      Type,Product,Completed Date,Description,Amount,Currency,State
+      Card,Current,2026-08-01,Coffee,-10.00,GBP,COMPLETED
     CSV
     import.generate_rows_from_csv
     row = import.rows.first
 
-    assert_equal "EUR", import.send(:effective_row_currency, row, account)
-
-    row.update_and_sync(currency: "GBP")
-    assert_equal "GBP", import.send(:effective_row_currency, row, account)
+    assert_equal @family.currency, import.send(:effective_row_currency, row, account)
   end
 
   test "not publishable without a target account or account mappings" do

@@ -8,13 +8,8 @@ class RevolutImport < Import
   AMOUNT_HEADERS = [ "Amount", "Importo" ].freeze
   FEE_HEADERS = [ "Fee", "Costo" ].freeze
   STATE_HEADERS = [ "State", "Status", "Stato" ].freeze
-  CURRENCY_HEADERS = [ "Currency", "Valuta" ].freeze
   TYPE_HEADERS = [ "Type", "Tipo" ].freeze
   PRODUCT_HEADERS = [ "Product", "Prodotto" ].freeze
-  # Stored on Import::Row#entity_type (unused by Revolut rows) when the user
-  # edits the currency in Clean, so publish can tell an explicit correction
-  # apart from the generation-time default_currency placeholder.
-  CURRENCY_EDITED_MARKER = "currency_edited".freeze
 
   DEFAULT_COLUMN_MAPPINGS = {
     signage_convention: "inflows_positive",
@@ -24,7 +19,6 @@ class RevolutImport < Import
     date_col_label: "Data di completamento",
     name_col_label: "Descrizione",
     category_col_label: "Tipo",
-    currency_col_label: "Valuta",
     notes_col_label: "Descrizione"
   }.freeze
 
@@ -41,7 +35,6 @@ class RevolutImport < Import
     i_amount = header_index(headers, *AMOUNT_HEADERS)
     i_fee = header_index(headers, *FEE_HEADERS)
     i_state = header_index(headers, *STATE_HEADERS)
-    i_currency = header_index(headers, *CURRENCY_HEADERS)
     i_type = header_index(headers, *TYPE_HEADERS)
     i_product = header_index(headers, *PRODUCT_HEADERS)
 
@@ -79,7 +72,6 @@ class RevolutImport < Import
       product = i_product ? row[i_product].to_s.strip : ""
       tipo = i_type ? row[i_type].to_s.strip : ""
       description = product.present? && !CURRENT_PRODUCTS.include?(product) ? "#{raw_desc} · #{product}" : raw_desc
-      statement_currency = i_currency ? row[i_currency].to_s.strip.presence : nil
 
       stored_amount = amount ? amount.to_s("F") : raw_amount
       stored_amount = "#{raw_amount} (Fee: #{raw_fee})" if malformed_fee && amount
@@ -88,7 +80,7 @@ class RevolutImport < Import
         source_row_number: index,
         date: date.presence || raw_date,
         amount: stored_amount,
-        currency: statement_currency || default_currency.to_s,
+        currency: default_currency.to_s,
         name: description,
         category: tipo.presence || product,
         notes: raw_desc,
@@ -145,49 +137,9 @@ class RevolutImport < Import
       save!
     end
 
-    def statement_provides_currency?
-      headers = csv_rows.headers
-      header_index(headers, *CURRENCY_HEADERS).present?
-    rescue StandardError
-      currency_col_label.present?
-    end
-
-    # Rows store default_currency for Import::Row presence validation, so a
-    # blank Currency cell is indistinguishable from an explicit cell carrying
-    # the same code. Re-derive per-row explicitness from the statement:
-    # explicit cells win (unless edited in Clean), blank cells defer to the
-    # mapped account unless Clean explicitly edited the currency (marker).
-    def effective_row_currency(row, mapped_account)
-      currencies = statement_currencies_by_source_row
-      return super(row, mapped_account) if currencies.nil?
-
-      stored = row.currency.presence
-      explicit = currencies[row.source_row_number]
-
-      if explicit.present?
-        stored.present? && stored != explicit ? stored : explicit
-      elsif stored.present? && row.entity_type == CURRENCY_EDITED_MARKER
-        stored
-      else
-        mapped_account.currency.presence || family.currency
-      end
-    end
-
-    # source_row_number => explicitly stated currency (nil for blank cells),
-    # or nil when the statement cannot be re-parsed.
-    def statement_currencies_by_source_row
-      return @statement_currencies_by_source_row if defined?(@statement_currencies_by_source_row)
-
-      @statement_currencies_by_source_row = begin
-        headers = csv_rows.headers
-        i_currency = header_index(headers, *CURRENCY_HEADERS)
-        if i_currency
-          csv_rows.each.with_index(1).to_h { |csv_row, idx| [ idx, csv_row[i_currency].to_s.strip.presence ] }
-        else
-          {}
-        end
-      rescue StandardError
-        nil
-      end
+    # The statement's Currency column is not used: publish always takes the
+    # mapped account's currency, falling back to the family's.
+    def effective_row_currency(_row, mapped_account)
+      mapped_account.currency.presence || family.currency
     end
 end
