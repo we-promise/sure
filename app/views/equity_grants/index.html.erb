@@ -2,6 +2,7 @@
   <div class="space-y-4" data-testid="grants-tab">
     <% if @can_edit && @summary.any? %>
       <div class="flex flex-wrap justify-end gap-2">
+        <%= render DS::Link.new(text: t(".import_csv"), variant: :outline, icon: "upload", href: new_account_equity_grant_import_path(@account), frame: :modal) %>
         <%= render DS::Link.new(text: t(".add_vests"), variant: :outline, icon: "calendar-plus", href: new_account_equity_vest_path(@account), frame: :modal) %>
         <%= render DS::Link.new(text: t(".add_grant"), variant: :primary, icon: "plus", href: new_account_equity_grant_path(@account), frame: :modal) %>
       </div>
@@ -17,7 +18,10 @@
         <%= render DS::EmptyState.new(icon: "award", title: t(".empty_title"), description: t(".empty_description")) do |empty| %>
           <% if @can_edit %>
             <% empty.with_action do %>
-              <%= render DS::Link.new(text: t(".add_grant"), variant: :primary, icon: "plus", href: new_account_equity_grant_path(@account), frame: :modal) %>
+              <div class="flex flex-wrap justify-center gap-2">
+                <%= render DS::Link.new(text: t(".import_csv"), variant: :outline, icon: "upload", href: new_account_equity_grant_import_path(@account), frame: :modal) %>
+                <%= render DS::Link.new(text: t(".add_grant"), variant: :primary, icon: "plus", href: new_account_equity_grant_path(@account), frame: :modal) %>
+              </div>
             <% end %>
           <% end %>
         <% end %>
