@@ -787,6 +787,21 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     import.call("plaid_label_sync")
 
     assert_equal [ "Buy", "Reinvestment" ], [ edited, untouched ].map { |entry| entry.trade.reload.investment_activity_label }
+
+    [ :notes, :price ].each do |field|
+      legacy = import.call("plaid_label_#{field}")
+      legacy.trade.update!(investment_activity_label: "Transfer")
+      legacy.mark_user_modified!
+      record = field == :notes ? legacy : legacy.trade
+      record.update!(field => (field == :notes ? "My note" : 110))
+      record.lock_attr!(field)
+      assert record.locked?(field), "#{field} edit must populate its lock"
+      assert_not legacy.trade.locked?(:investment_activity_label)
+
+      import.call("plaid_label_#{field}")
+
+      assert_equal "Transfer", legacy.trade.reload.investment_activity_label, "#{field} edit"
+    end
   end
 
   test "re-importing a Trading 212 FOP preserves locked fields and refreshes unlocked fields" do
@@ -817,6 +832,18 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     adapter = Account::ProviderImportAdapter.new(accounts(:investment))
     attributes = { external_id: "legacy_fop", security: securities(:aapl), quantity: -1, price: 100,
                    amount: -100, currency: "USD", date: Date.current, source: "trading212" }
+    unlocked_attributes = attributes.merge(external_id: "legacy_fop_unlocked")
+    unlocked = adapter.import_trade(**unlocked_attributes, activity_label: "Sell")
+    unlocked.mark_user_modified!
+    assert_empty unlocked.locked_attributes
+    assert_empty unlocked.trade.locked_attributes
+
+    adapter.import_trade(**unlocked_attributes.merge(amount: 0), activity_label: "Transfer", cashless_transfer: true)
+
+    assert_equal 0, unlocked.reload.amount
+    assert_equal "Transfer", unlocked.trade.investment_activity_label
+    assert unlocked.trade.provider_cashless_transfer?
+
     entry = adapter.import_trade(**attributes, activity_label: "Sell")
     entry.mark_user_modified!
     entry.update!(currency: "GBP")
