@@ -70,7 +70,7 @@ RSpec.describe 'API V1 Auth', type: :request do
             type: :object,
             properties: {
               email: { type: :string, format: :email, description: 'User email address' },
-              password: { type: :string, description: 'Password (min 8 chars, mixed case, number, special char)' },
+              password: { type: :string, description: 'Password (min 8 chars, max 72 bytes, mixed case, number, special char)' },
               first_name: { type: :string },
               last_name: { type: :string }
             },
@@ -133,7 +133,7 @@ RSpec.describe 'API V1 Auth', type: :request do
         run_test!
       end
 
-      response '403', 'registration refused: the instance is closed to new registrations, or an invite code is required or invalid' do
+      response '403', 'registration refused: local account creation is disabled (SSO-only), the instance is closed to new registrations, or an invite code is required or invalid' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:body) { { user: { email: 'new-docs-user@example.com', password: password }, device: device } }

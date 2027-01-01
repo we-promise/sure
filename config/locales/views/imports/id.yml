@@ -36,6 +36,10 @@ id:
         unknown_account_type_description:
           one: "File QIF ini berisi jenis rekening %{types}, yang tidak dikenali oleh %{product_name}. Transaksinya akan diimpor seperti rekening bank."
           other: "File QIF ini berisi jenis rekening %{types}, yang tidak dikenali oleh %{product_name}. Transaksinya akan diimpor seperti rekening bank."
+        skipped_future_entries_description: "%{product_name} tidak dapat mengimpor entri bertanggal di masa depan, seperti tagihan terjadwal atau vesting saham. Untuk menambahkannya nanti, ekspor hanya tanggal-tanggal tersebut setelah lewat."
+        skipped_future_entries_title:
+          one: "1 entri bertanggal setelah hari ini dilewati"
+          other: "%{count} entri bertanggal setelah hari ini dilewati"
     cleans:
       show:
         not_configured: "Harap konfigurasikan impor Anda sebelum melanjutkan."

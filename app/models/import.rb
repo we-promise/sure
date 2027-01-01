@@ -101,6 +101,7 @@ class Import < ApplicationRecord
   before_validation :set_default_number_format
   before_validation :ensure_utf8_encoding
   before_save :ensure_utf8_encoding
+  before_save :strip_null_bytes_from_raw_file_str
   # A claim's kind lasts only as long as the claim: every write that leaves `importing` ends it.
   before_save { self.claim = nil unless importing? }
   normalizes :client_chunk_id, with: ->(value) { value.strip.presence }
@@ -142,6 +143,13 @@ class Import < ApplicationRecord
   validate :rows_to_skip_within_file_bounds
 
   has_many :rows, dependent: :destroy
+  # Who published the import, or asked to undo it, for the job that does so. Not saved.
+  attr_accessor :publisher_id
+  # What match_accounts_by_name found when the import was published, for the job.
+  # Encrypted, because it has account names in it and a failed job's arguments
+  # are logged. Not saved.
+  attr_accessor :encrypted_account_matches
+
   has_many :mappings, dependent: :destroy
   has_many :accounts, dependent: :destroy
   has_many :entries, dependent: :destroy
@@ -249,10 +257,13 @@ class Import < ApplicationRecord
     #   1. Formats that parse ALL samples beat those that only parse some.
     #   2. Among equal parse counts, formats whose parsed dates fall within a
     #      reasonable range (1970..today+5y) score higher.
-    def detect_date_format(samples, candidates: Family::DATE_FORMATS.map(&:last), fallback: "%Y-%m-%d")
+    #
+    # Reads the first +limit+ distinct samples; a nil +limit+ reads them all.
+    def detect_date_format(samples, candidates: Family::DATE_FORMATS.map(&:last), fallback: "%Y-%m-%d", limit: 50)
       return fallback if samples.blank?
 
-      cleaned = samples.map(&:to_s).reject(&:blank?).uniq.first(50)
+      cleaned = samples.map(&:to_s).reject(&:blank?).uniq
+      cleaned = cleaned.first(limit) if limit
       return fallback if cleaned.empty?
 
       reasonable_range = reasonable_date_range
@@ -288,10 +299,11 @@ class Import < ApplicationRecord
   # Claimed under the row lock, as a PDF import's reread is, so the two can't both start.
   # The claim token is also stored in reread_token: a delayed reread job must not match it, and a
   # failing enqueue must not release a newer attempt's claim.
-  def publish_later
+  def publish_later(user: Current.user)
     raise MaxRowCountExceededError if row_count_exceeded?
 
     previous_status = nil
+    account_matches = nil
     token = SecureRandom.uuid
     with_lock do
       # complete means a competing request finished publishing between the
@@ -300,12 +312,14 @@ class Import < ApplicationRecord
       raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
       raise "Import is not publishable" unless publishable?
 
+      account_matches = match_accounts_by_name(user)
       previous_status = status
       update! status: :importing, reread_token: token, claim: "publish"
     end
 
     enqueued = begin
-      ImportJob.perform_later(self, publish_token: token)
+      account_matches &&= account_match_encryptor.encrypt_and_sign(account_matches)
+      ImportJob.perform_later(self, publish_token: token, publisher_id: user&.id, account_matches:)
     rescue StandardError => e
       release_publish_claim!(previous_status, token)
       raise EnqueueFailedError, e.message
@@ -315,6 +329,19 @@ class Import < ApplicationRecord
 
     release_publish_claim!(previous_status, token)
     raise EnqueueFailedError, "Import job could not be enqueued"
+  end
+
+  # The IDs of the accounts the file's account names match, by name, for an
+  # import that matches them without saved mappings. The job is given them, so a
+  # share or name that changes while it waits can't send rows somewhere else.
+  # Subclasses that do this override it.
+  def match_accounts_by_name(user)
+    nil
+  end
+
+  # The same IDs in the job, by account name. Empty outside it.
+  def matched_account_ids
+    @matched_account_ids ||= encrypted_account_matches ? account_match_encryptor.decrypt_and_verify(encrypted_account_matches) : {}
   end
 
   # Whether publishing would change existing records even when the dry run
@@ -381,7 +408,10 @@ class Import < ApplicationRecord
     raise MaxRowCountExceededError if row_count_exceeded?
     raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
 
-    import!
+    transaction do
+      require_publisher_access!
+      import!
+    end
 
     family.sync_later
     EntryScheduledSyncJob.schedule_for_entries(entries)
@@ -401,12 +431,12 @@ class Import < ApplicationRecord
     end
   end
 
-  def revert_later
+  def revert_later(user: Current.user)
     raise "Import is not revertable" unless revertable?
 
     update! status: :reverting
 
-    RevertImportJob.perform_later(self)
+    RevertImportJob.perform_later(self, publisher_id: user&.id)
   end
 
   def presumed_lost?
@@ -435,6 +465,7 @@ class Import < ApplicationRecord
 
   def revert
     Import.transaction do
+      require_publisher_access!
       accounts.destroy_all
       # Split parts carry the import too (Entry#split! copies it), but may
       # only be destroyed through their parent, which takes them along.
@@ -517,10 +548,11 @@ class Import < ApplicationRecord
     update_column(:rows_count, rows.count)
   end
 
-  def sync_mappings
+  # user: whose view of the family's accounts the account names are matched in.
+  def sync_mappings(user: Current.user)
     transaction do
       mapping_steps.each do |mapping_class|
-        mappables_by_key = mapping_class.mappables_by_key(self)
+        mappables_by_key = mapping_class.mappables_by_key(self, user: user)
 
         updated_mappings = mappables_by_key.map do |key, mappable|
           mapping = mappings.find_or_initialize_by(key: key, import: self, type: mapping_class.name)
@@ -533,6 +565,52 @@ class Import < ApplicationRecord
         mappings.where(type: mapping_class.name).where.not(id: updated_mappings.map(&:id)).destroy_all
       end
     end
+  end
+
+  # Owns the accounts an import creates from the names in a file, so that the
+  # publisher's next import matches them. nil, for a job queued without a
+  # publisher, leaves the default owner; a publisher who left stops the import.
+  def publisher
+    return unless publisher_id
+
+    family.users.find_by(id: publisher_id, active: true) ||
+      raise(MappingError, "The person who published this import is no longer in the family.")
+  end
+
+  # The request checked this too, but access can be taken away while the job
+  # waits. Jobs queued without a publisher were only checked by the request.
+  def require_publisher_access!
+    return unless publisher_id
+
+    user = publisher
+    if user.guest? && (family_config? || creates_categories_or_tags?)
+      raise MappingError, "Guests can't add categories or tags, or change other family settings, with an import."
+    end
+    raise MappingError, "You no longer have write access to every account in this import." unless accounts_writable_by?(user)
+  end
+
+  # The accounts a name in the file may be matched to: a match, or a refusal
+  # because of one, would tell the user that an account they can't see exists.
+  # All of the family's when no user is given.
+  def matchable_accounts(user)
+    user ? family.accounts.accessible_by(user) : family.accounts
+  end
+
+  # Narrows sync_mappings' account matches for an import that can publish
+  # without a review step. A name is kept only when it matches exactly one
+  # account the user can see. A duplicate, hidden, or unknown name is left
+  # unassigned, so all three look the same and none creates an account.
+  def match_accounts_visible_to(user)
+    account_mappings = mappings.accounts.to_a
+    visible = family.accounts.accessible_by(user).where(name: account_mappings.map(&:key)).group_by(&:name)
+
+    account_mappings.each do |mapping|
+      matches = visible.fetch(mapping.key, [])
+      mapping.mappable = matches.one? ? matches.first : nil
+      mapping.create_when_empty = false
+      mapping.save(validate: false)
+    end
+    mappings.reset
   end
 
   def mapping_steps
@@ -613,15 +691,16 @@ class Import < ApplicationRecord
     mappings.creational.where(type: %w[Import::CategoryMapping Import::TagMapping]).where.not(key: [ nil, "" ]).exists?
   end
 
-  # Whether the user may write to every pre-existing account this import
-  # targets (its own account, account mappings) or has already written into
-  # (entries). Accounts the import created itself are excluded.
+  # Whether the user may write to every account this import targets (its own
+  # account, account mappings), has already written into (entries), or created.
+  # The ones it created may be private to whoever published it.
   def accounts_writable_by?(user)
     ids = [ account_id ]
     ids += mappings.accounts.where.not(mappable_id: nil).pluck(:mappable_id)
     ids += entries.distinct.pluck(:account_id)
     ids += preexisting_target_account_ids
-    ids = ids.compact.uniq - accounts.pluck(:id)
+    ids += accounts.pluck(:id)
+    ids = ids.compact.uniq
     return true if ids.empty?
     return false if user.nil?
 
@@ -671,6 +750,32 @@ class Import < ApplicationRecord
     )
   end
 
+  # What an ImportProfile saves from this import: the settings a template
+  # copies, and how the amount column is read, which a template leaves alone.
+  def profile_settings
+    template_attributes(self).merge(
+      attributes.slice("amount_type_strategy", "amount_type_identifier_value", "amount_type_inflow_value")
+    )
+  end
+
+  # Rows read with the old settings are dropped, since their amounts, signs and
+  # dates would be read back with the new ones: the import cannot be published
+  # until the configuration step builds them again. Checked under the row lock
+  # #publish_later claims with, so settings never change under a running job.
+  def apply_profile!(profile)
+    unless profile.family_id == family_id && profile.import_type == type
+      raise ArgumentError, "Profile must belong to the import's family and be for its type"
+    end
+
+    with_lock do
+      raise AlreadyClaimedError, "Import can no longer be configured" unless pending? || failed?
+
+      rows.destroy_all
+      update!(settings_from_profile(profile))
+      forget_parsed_csv
+    end
+  end
+
   # Returns date formats that can successfully parse the file's date samples,
   # filtered to dates within reasonable_date_range.
   # Result: array of { label:, format:, preview: } hashes.
@@ -714,6 +819,24 @@ class Import < ApplicationRecord
   end
 
   private
+    def account_match_encryptor
+      key = Rails.application.key_generator.generate_key("import_account_matches", 32)
+      ActiveSupport::MessageEncryptor.new(key, serializer: JSON)
+    end
+
+    def settings_from_profile(profile)
+      profile.settings
+    end
+
+    # rows_to_skip decides which line holds the headers, so a changed one makes
+    # everything read from the file out of date, and a reload keeps instance
+    # variables.
+    def forget_parsed_csv
+      %i[@parsed_csv @csv_rows @csv_sample @normalized_csv_headers].each do |name|
+        remove_instance_variable(name) if instance_variable_defined?(name)
+      end
+    end
+
     # Only give the claim back if this attempt still owns it. A reread or a
     # later publish that took over in the meantime keeps its own claim.
     def release_publish_claim!(previous_status, token)
@@ -966,6 +1089,18 @@ class Import < ApplicationRecord
         # Handle encoding errors by falling back to common encodings
         try_common_encodings
       end
+    end
+
+    # PostgreSQL text columns cannot store NUL bytes. Strip them after the
+    # encoding has been normalized, since UTF-16 input legitimately contains
+    # NULs until it is converted to UTF-8.
+    def strip_null_bytes_from_raw_file_str
+      return if raw_file_str.nil?
+
+      bytes = raw_file_str.b
+      return unless bytes.include?("\x00")
+
+      self.raw_file_str = bytes.delete("\x00").force_encoding(raw_file_str.encoding)
     end
 
     def try_common_encodings

@@ -6,8 +6,9 @@ class Ai::Transport::Anthropic < Ai::Transport::Base
   DEFAULT_BASE = "https://api.anthropic.com".freeze
   API_VERSION = "2023-06-01".freeze
   # Anthropic's structured outputs refuse these: they go into the field's description instead,
-  # and Ai::Schema still enforces them on the answer.
-  NUMERIC_LIMITS = %i[minimum maximum multipleOf].freeze
+  # and Ai::Schema still enforces them on the answer. Schemas never use `multipleOf`
+  # (test/architecture/ai_schemas_test.rb refuses it), so it isn't listed.
+  NUMERIC_LIMITS = %i[minimum maximum].freeze
 
   private
     # One request with the schema as Anthropic's native structured output (`output_config`),
@@ -20,12 +21,15 @@ class Ai::Transport::Anthropic < Ai::Transport::Base
       Response.new(json:, usage:, finish_reason:, json_mode: :schema)
     end
 
+    # A schema node: `properties` maps field names to nodes, `items` is a node and `anyOf` lists
+    # them. A field named like a keyword (`type`, `minimum`) stays a field.
     def native_schema(node)
-      return node.map { native_schema(_1) } if node.is_a?(Array)
       return node unless node.is_a?(Hash)
 
-      rest = node.transform_values { native_schema(_1) }
-      return rest unless node.key?(:type)   # a properties map, whose keys are field names
+      rest = node.dup
+      rest[:properties] = node[:properties].transform_values { native_schema(_1) } if node[:properties].is_a?(Hash)
+      rest[:items] = native_schema(node[:items]) if node.key?(:items)
+      rest[:anyOf] = node[:anyOf].map { native_schema(_1) } if node[:anyOf].is_a?(Array)
 
       limits = node.slice(*NUMERIC_LIMITS)
       return nullable_enum(rest) if limits.empty?

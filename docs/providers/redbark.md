@@ -18,6 +18,8 @@
 1. In Redbark, go to **Settings > API Keys**.
 2. Create a new key and copy it. It is only shown once.
 
+Sure needs the `data:read` and `connections:read` scopes. A key created before Redbark had scopes already has them.
+
 ## 3. Add Redbark to Sure
 
 1. In Sure, go to **Settings > Providers** and find the **Redbark** panel.
@@ -41,13 +43,26 @@ REDBARK_INCLUDE_PENDING=true
 
 When a pending transaction settles, the posted version replaces it automatically.
 
+### API version
+
+Sure uses version 2 of Redbark's API. Redbark turns version 1 off at the end of 31 January 2027 (Sydney time), so versions of Sure that only know version 1 can't sync with Redbark after that. Your existing key, accounts and transactions carry over with no setup.
+
+If a sync goes wrong after the change, you can go back to version 1 until that date:
+
+```
+REDBARK_API_VERSION=v1
+```
+
 ## Troubleshooting
 
 **Connection requires update**
-Your API key was revoked or expired. Create a new key in Redbark and update it in the Sure provider panel.
+Your API key was revoked, expired, or lacks a scope Sure needs. Create a new key in Redbark and update it in the Sure provider panel.
 
 **An account is missing**
 Only banking accounts are synced. Brokerage accounts connected to Redbark are not imported by this integration. Also check the account's consent is still active in Redbark under **Settings > Consents**.
+
+**"Redbark returned none of the accounts this connection already has"**
+Sure checks this once, on the first sync with a new API version, and changes nothing when it fails. If you replaced all your banks in Redbark, remove the connection in Sure and add it again.
 
 **Sync errors**
 Provider sync failures are captured in Sure's debug log (super admin: **Settings > Debug**), including counts of skipped and failed rows.

@@ -104,6 +104,7 @@ RSpec.configure do |config|
                       properties: {
                         name: { type: :string, nullable: true, description: 'Defaults to the parent name when omitted' },
                         amount: { type: :string, description: 'Same sign convention as the transaction amount' },
+                        notes: { type: :string, nullable: true, description: 'Optional notes for this child transaction' },
                         category_id: { type: :string, nullable: true },
                         merchant_id: { type: :string, nullable: true, description: "Omitted or null, the child takes the parent's merchant" },
                         tag_ids: { type: :array, items: { type: :string }, nullable: true, description: 'No tags when omitted' },
@@ -289,7 +290,7 @@ RSpec.configure do |config|
               import_id: {
                 type: :string,
                 format: :uuid,
-                description: 'Import ID preserved for retry or inspection after upload succeeds but publish fails'
+                description: 'Import ID preserved for retry or inspection after upload succeeds but preparation or publish fails'
               }
             }
           },
@@ -991,7 +992,7 @@ RSpec.configure do |config|
               id: { type: :string, format: :uuid },
               amount: { type: :string },
               currency: { type: :string },
-              other_account: { '$ref' => '#/components/schemas/Account', nullable: true }
+              other_account: { anyOf: [ { '$ref' => '#/components/schemas/Account' }, { type: :object, nullable: true, enum: [ nil ] } ] }
             }
           },
           RecurringTransaction: {
@@ -1058,6 +1059,16 @@ RSpec.configure do |config|
                 items: { '$ref' => '#/components/schemas/RecurringTransaction' }
               },
               pagination: { '$ref' => '#/components/schemas/Pagination' }
+            }
+          },
+          TransactionAttachmentMetadata: {
+            type: :object,
+            required: %w[id filename content_type byte_size],
+            properties: {
+              id: { type: :string, format: :uuid },
+              filename: { type: :string },
+              content_type: { type: :string },
+              byte_size: { type: :integer, minimum: 1 }
             }
           },
           Transaction: {
@@ -1575,11 +1586,17 @@ RSpec.configure do |config|
           },
           ProviderConnectionAccounts: {
             type: :object,
-            required: %w[total_count linked_count unlinked_count],
+            required: %w[total_count linked_count unlinked_count linked_account_ids],
             properties: {
               total_count: { type: :integer, minimum: 0 },
               linked_count: { type: :integer, minimum: 0 },
-              unlinked_count: { type: :integer, minimum: 0 }
+              unlinked_count: { type: :integer, minimum: 0 },
+              linked_account_ids: {
+                type: :array,
+                items: { type: :string, format: :uuid },
+                uniqueItems: true,
+                description: "Linked account IDs accessible to the authenticated user. Counts remain connection-wide and may exceed the number of visible IDs."
+              }
             }
           },
           ProviderConnectionSyncLatest: {
@@ -2122,7 +2139,7 @@ RSpec.configure do |config|
               period: { '$ref' => '#/components/schemas/FinancialPeriod' },
               income: { type: :string }, spending: { type: :string }, net_savings: { type: :string },
               sankey: { '$ref' => '#/components/schemas/CashFlowSankey' },
-              savings_rate: { type: :string, nullable: true, description: 'Percentage points; null when income is nonpositive. May be negative.' },
+              savings_rate: { type: :string, nullable: true, description: 'Percentage points, rounded to 4 decimal places; null when income is nonpositive. May be negative.' },
               spending_comparison: {
                 type: :object,
                 required: %w[previous_period current_total comparison_total comparison_end_date delta current previous],

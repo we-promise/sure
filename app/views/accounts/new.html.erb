@@ -4,7 +4,7 @@
          data-controller="lunchflow-preload"
        <% end %>>
     <% unless params[:classification] == "liability" %>
-      <%= render "account_type", accountable: Depository.new %>
+      <%= render "account_type", accountable: Depository.new, hint: t("accounts.new.bank_account_hint") %>
       <%= render "account_type", accountable: PhysicalCash.new %>
       <%= render "account_type", accountable: Investment.new %>
       <%= render "account_type", accountable: Crypto.new %>

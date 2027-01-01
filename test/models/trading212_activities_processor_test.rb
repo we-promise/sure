@@ -310,6 +310,20 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     assert entry.amount.negative?
   end
 
+  test "books a dividend in the currency Trading 212 reports" do
+    @trading212_account.update!(
+      raw_dividends_payload: [
+        { "reference" => "div_eur", "amount" => "1.23", "currency" => "EUR", "paidOn" => "2024-06-15" }
+      ]
+    )
+
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+
+    entry = @account.entries.find_by(external_id: "trading212_dividend_div_eur")
+    assert_equal "EUR", entry.currency
+    assert_equal BigDecimal("-1.23"), entry.amount
+  end
+
   test "skips dividend with blank reference" do
     @trading212_account.update!(
       raw_dividends_payload: [
@@ -428,6 +442,61 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_not_nil entry
     assert_equal "Interest", entry.entryable.investment_activity_label
     assert entry.amount.negative?
+  end
+
+  test "books a cash transaction in the currency Trading 212 reports" do
+    @trading212_account.update!(
+      raw_transactions_payload: [
+        {
+          "reference" => "txn_eur_interest",
+          "type" => "INTEREST_ON_FREE_CASH",
+          "amount" => "0.42",
+          "currency" => "EUR",
+          "dateTime" => "2026-09-09T01:13:26.766Z"
+        }
+      ]
+    )
+
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+
+    entry = @account.entries.find_by(external_id: "trading212_transaction_txn_eur_interest")
+    assert_equal "USD", @trading212_account.currency
+    assert_equal "EUR", entry.currency
+    assert_equal BigDecimal("-0.42"), entry.amount
+    assert_equal "EUR", entry.entryable.extra.dig("trading212", "currency")
+  end
+
+  test "books a cash transaction without a currency in the account currency" do
+    @trading212_account.update!(
+      raw_transactions_payload: [
+        { "reference" => "txn_no_ccy", "type" => "DEPOSIT", "amount" => "100.00", "dateTime" => "2024-06-15T10:00:00Z" }
+      ]
+    )
+
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+
+    entry = @account.entries.find_by(external_id: "trading212_transaction_txn_no_ccy")
+    assert_equal @trading212_account.currency, entry.currency
+    assert_equal BigDecimal("-100"), entry.amount
+  end
+
+  test "drops a stale cash currency when a later sync omits it" do
+    eur_item = {
+      "reference" => "txn_ccy_dropped",
+      "type" => "INTEREST_ON_FREE_CASH",
+      "amount" => "0.42",
+      "currency" => "EUR",
+      "dateTime" => "2026-09-09T01:13:26.766Z"
+    }
+    @trading212_account.update!(raw_transactions_payload: [ eur_item ])
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+
+    @trading212_account.update!(raw_transactions_payload: [ eur_item.except("currency") ])
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+
+    entry = @account.entries.find_by(external_id: "trading212_transaction_txn_ccy_dropped")
+    assert_equal "USD", entry.currency
+    assert_not entry.entryable.extra["trading212"].key?("currency")
   end
 
   test "processes LENDING_INTEREST as Interest" do

@@ -109,7 +109,8 @@ provider integrations.
 [Sync](../../app/models/sync.rb) records their state, hierarchy and errors.
 [Account::Syncer](../../app/models/account/syncer.rb) imports market data,
 materializes history (reverse for linked accounts, forward for manual accounts),
-applies provider balance overrides and matches transfers after sync.
+applies provider balance overrides and matches transfers after sync, except inside
+a family sync, where the family matches once for all of its accounts.
 [Family::Syncer](../../app/models/family/syncer.rb) schedules all eligible Syncable
 `*_items` associations plus manual accounts, then matches transfers and applies
 active rules. Entry-changing workflows call `Entry#sync_account_later`; inspect

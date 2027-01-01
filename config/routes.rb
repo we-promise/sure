@@ -409,6 +409,7 @@ Rails.application.routes.draw do
       get :tools
       patch :tools, action: :update_tools
       get :goals, to: redirect("/onboarding/tools")
+      patch :skip
       get :trial
     end
   end
@@ -426,6 +427,7 @@ Rails.application.routes.draw do
       delete :clear_cache, on: :collection
       delete :reset_market_data, on: :collection
       delete :disconnect_external_assistant, on: :collection
+      post :generate_web_push_keys, on: :collection
     end
     resource :payment, only: :show
     resource :security, only: :show
@@ -501,9 +503,21 @@ Rails.application.routes.draw do
   # Hub page fronting budgets + goals under a single "Plan" nav entry.
   resource :plan, only: :show
 
+  # The signed-in user's retirement plan. Singular: a user edits only their
+  # own plan, so no id ever reaches the route.
+  resource :retirement_plan, only: %i[show edit update] do
+    get :monte_carlo
+    resources :streams, only: %i[new create edit update destroy], controller: "retirement_plans/streams"
+  end
+
   # Family-wide investment hub, built on the Reports section framework.
   resource :portfolio, only: :show do
     patch :update_preferences
+    get :edit_allocation_targets
+    patch :update_allocation_targets
+    get :rebalance_plan
+    get :edit_x_ray_settings
+    patch :update_x_ray_settings
   end
 
   resources :budgets, only: %i[index show edit update], param: :month_year do
@@ -736,6 +750,7 @@ Rails.application.routes.draw do
       delete :destroy_all
       patch :reorder
       get :confirm_all
+      get :health
       post :apply_all
       post :clear_ai_cache
     end
@@ -772,6 +787,14 @@ Rails.application.routes.draw do
     end
 
     resource :sharing, only: [ :show, :update ], controller: "account_sharings"
+
+    resources :equity_grants, except: :show do
+      member { post :forfeit }
+    end
+    resources :equity_grant_imports, only: %i[new create] do
+      collection { get :template }
+    end
+    resources :equity_vests, only: %i[new create destroy]
   end
 
   resources :account_statements, only: %i[index show create update destroy] do
@@ -849,7 +872,7 @@ Rails.application.routes.draw do
       patch "auth/enable_ai", to: "auth#enable_ai"
 
       # Production API endpoints
-      resources :accounts, only: [ :index, :show ]
+      resources :accounts, only: [ :index, :show, :update ]
       resources :account_statements, only: [ :index, :show, :create ]
       resources :balances, only: [ :index, :show ]
       resources :budgets, only: [ :index, :show ]
@@ -867,6 +890,7 @@ Rails.application.routes.draw do
       resources :tags, only: [ :index, :show, :create, :update, :destroy ]
 
       resources :transactions, only: [ :index, :show, :create, :update, :destroy ] do
+        resources :attachments, only: [ :create, :destroy ], controller: "transaction_attachments"
         resource :split, only: [ :show, :create, :update, :destroy ]
       end
       resources :trades, only: [ :index, :show, :create, :update, :destroy ]
@@ -966,67 +990,13 @@ Rails.application.routes.draw do
 
   resources :lunchflow_items, only: %i[create update destroy], concerns: :provider_items
 
-  resources :redbark_items, only: %i[create update destroy] do
-    collection do
-      get :select_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
+  resources :redbark_items, only: %i[create update destroy], concerns: :provider_items
 
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
+  resources :akahu_items, only: %i[create update destroy], concerns: :provider_items
 
-  resources :akahu_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
+  resources :up_items, only: %i[create update destroy], concerns: :provider_items
 
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :up_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :monobank_items, only: %i[create update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
+  resources :monobank_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :fio_items, only: %i[create update destroy] do
     collection do

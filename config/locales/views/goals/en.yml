@@ -158,6 +158,7 @@ en:
       notes: Notes
       funding_last_30d: last 30d
       funding_last_90d: last 90d
+      milestone: "%{percent}% · %{date}"
       status_callout:
         depleted: "%{amount} below its target balance — top it up to bring the reserve back"
         behind: "save %{amount}/mo more to catch up"
@@ -206,8 +207,10 @@ en:
         reached: You've hit the target. No projection needed.
         no_target_date: No target date set. Set one to project a finish line.
         no_pace: No deposits yet. Add money to a linked account to start a projection.
+        pace_never_reaches: At this return, your current pace doesn't reach the target.
         pace_unknown: Not enough history on these accounts to measure a pace yet, so there is no projection.
         behind: Falling short at current pace.
+        assumed_return: "Assuming %{rate} a year."
         on_track_html: At your current pace, you'll reach this goal around <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         aria_label: "Projection chart for %{name}"
         today_marker: Today
@@ -364,6 +367,10 @@ en:
         target_balance_pending: "Worked out when you save"
         target_balance_hint: "From your median monthly spending over the months above. Refreshed each month."
         target_date: Target date
+        expected_annual_return: Expected annual return (%)
+        expected_annual_return_placeholder: "0"
+        expected_annual_return_balance_trend: A linked account's balance trend already includes growth.
+        expected_annual_return_hint: Optional. What the linked accounts are assumed to earn a year, compounded monthly. Leave blank for cash. Not used when only what you put in counts.
         color: Color
         notes: Notes (optional)
         notes_placeholder: A reminder for future you…

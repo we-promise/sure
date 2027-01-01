@@ -32,6 +32,7 @@ class PeriodPickerBackTest < ApplicationSystemTestCase
   end
 
   test "Back from a page opened after a pick shows the pick, then the previous period" do
+    visit root_path
     pick_period "90D"
     click_link "Transactions"
     assert_selector "main h1", text: "Transactions"
@@ -45,6 +46,7 @@ class PeriodPickerBackTest < ApplicationSystemTestCase
   end
 
   test "Back after leaving before a pick loads stays on the page left for" do
+    visit root_path
     execute_script(<<~JS)
       document.addEventListener("turbo:before-fetch-request", function hold(event) {
         if (event.target.id !== "dashboard_sections") return;

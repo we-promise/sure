@@ -186,6 +186,104 @@ class PlaidItem::AccountsSnapshotTest < ActiveSupport::TestCase
     @snapshot.get_account_data("123")
   end
 
+  test "skips investments the institution does not support without failing the sync" do
+    # A Depository link asks for investments as an additionally consented
+    # product, and Link records the consent even when the bank lacks it.
+    @plaid_item.update!(
+      available_products: [ "auth", "balance", "identity", "transactions_refresh" ],
+      billed_products: [ "transactions" ],
+      raw_payload: { "consented_products" => [ "transactions", "investments" ] }
+    )
+
+    @snapshot.expects(:accounts).returns([
+      OpenStruct.new(account_id: "123", type: "depository", subtype: "checking"),
+      OpenStruct.new(account_id: "456", type: "investment", subtype: "brokerage")
+    ]).at_least_once
+
+    @plaid_provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: nil).returns(
+      OpenStruct.new(
+        added: [ OpenStruct.new(account_id: "123") ],
+        modified: [],
+        removed: [],
+        cursor: "test_cursor_1"
+      )
+    ).once
+    @plaid_provider.expects(:get_item_investments).with(@plaid_item.access_token).raises(
+      Plaid::ApiError.new(code: 400, response_body: { "error_code" => "PRODUCTS_NOT_SUPPORTED" }.to_json)
+    ).once
+    @plaid_provider.expects(:get_item_liabilities).never
+
+    assert_difference -> { DebugLogEntry.where(source: "PlaidItem::AccountsSnapshot").count }, 1 do
+      checking = @snapshot.get_account_data("123")
+      assert_equal 1, checking.transactions_data.added.size
+      assert_nil checking.investments_data
+      assert_nil @snapshot.get_account_data("456").investments_data
+    end
+  end
+
+  test "skips optional investments the user did not grant" do
+    @plaid_item.update!(
+      available_products: [ "investments" ],
+      billed_products: [ "transactions" ],
+      raw_payload: { "consented_products" => [ "transactions", "investments" ] }
+    )
+
+    %w[ACCESS_NOT_GRANTED NO_INVESTMENT_ACCOUNTS].each do |error_code|
+      provider = mock
+      snapshot = PlaidItem::AccountsSnapshot.new(@plaid_item, plaid_provider: provider)
+      snapshot.expects(:accounts).returns([
+        OpenStruct.new(account_id: "123", type: "investment", subtype: "brokerage")
+      ]).at_least_once
+      provider.expects(:get_transactions).returns(
+        OpenStruct.new(added: [], modified: [], removed: [], cursor: "test_cursor_1")
+      )
+      provider.expects(:get_item_investments).raises(
+        Plaid::ApiError.new(code: 400, response_body: { "error_code" => error_code }.to_json)
+      ).once
+
+      assert_difference -> { DebugLogEntry.where(source: "PlaidItem::AccountsSnapshot").count }, 1 do
+        assert_nil snapshot.get_account_data("123").investments_data
+      end
+    end
+  end
+
+  test "still raises unavailable-investments errors once investments was added to the item" do
+    @plaid_item.update!(available_products: [], billed_products: [ "investments" ])
+
+    %w[PRODUCTS_NOT_SUPPORTED ACCESS_NOT_GRANTED NO_INVESTMENT_ACCOUNTS].each do |error_code|
+      provider = mock
+      snapshot = PlaidItem::AccountsSnapshot.new(@plaid_item, plaid_provider: provider)
+      snapshot.expects(:accounts).returns([
+        OpenStruct.new(account_id: "123", type: "investment", subtype: "brokerage")
+      ]).at_least_once
+      provider.expects(:get_item_investments).raises(
+        Plaid::ApiError.new(code: 400, response_body: { "error_code" => error_code }.to_json)
+      )
+
+      assert_raises(Plaid::ApiError) { snapshot.get_account_data("123") }
+    end
+  end
+
+  test "still raises other investments errors" do
+    @plaid_item.update!(
+      available_products: [],
+      billed_products: [ "transactions" ],
+      raw_payload: { "consented_products" => [ "transactions", "investments" ] }
+    )
+
+    @snapshot.expects(:accounts).returns([
+      OpenStruct.new(account_id: "123", type: "investment", subtype: "brokerage")
+    ]).at_least_once
+    @plaid_provider.stubs(:get_transactions).returns(
+      OpenStruct.new(added: [], modified: [], removed: [], cursor: "test_cursor_1")
+    )
+    @plaid_provider.expects(:get_item_investments).raises(
+      Plaid::ApiError.new(code: 400, response_body: { "error_code" => "ITEM_LOGIN_REQUIRED" }.to_json)
+    )
+
+    assert_raises(Plaid::ApiError) { @snapshot.get_account_data("123") }
+  end
+
   test "fetches liabilities data if item supports liabilities and liabilities accounts present" do
     @plaid_item.update!(available_products: [], billed_products: [ "liabilities" ])
 
