@@ -88,6 +88,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     get transactions_url
+    assert_not_includes Rack::Utils.parse_nested_query(URI.parse(response.location).query), "sort"
     follow_redirect!
     assert_response :success
   end
