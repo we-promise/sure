@@ -31,6 +31,8 @@ Access tokens issued this way expire after 2 hours. The token response also cont
 >
 > The migration shortens existing OAuth access tokens to at most 2 hours from issue. Older access tokens may expire immediately. Clients can still use their refresh tokens at `/oauth/token` during the 90-day MCP scope transition described below. A compromised refresh token also stays valid until rotated or revoked. Rolling back cannot restore the original lifetimes.
 >
+> If a client stops working after the upgrade, reconnect it. Some clients may not have saved their refresh token because earlier versions of Sure advertised only the `authorization_code` grant.
+>
 > During a rolling upgrade, API v1 and MCP enforce the same cap on tokens issued by older replicas. Device-bound Sure Mobile sessions keep their 30-day lifetime and use `/api/v1/auth/refresh`. The static `MCP_API_TOKEN` is unaffected.
 
 ### 2. Static bearer token via environment variables
