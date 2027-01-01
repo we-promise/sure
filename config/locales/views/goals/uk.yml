@@ -334,7 +334,7 @@ uk:
           label: Резерв для підтримання
       create: Створити ціль
       save: Зберегти зміни
-      suggested_with_date: 'Відкладайте {monthly}/міс. (рахунки: {accounts}), щоб встигнути вчасно.'
+      suggested_with_date: 'Відкладайте {monthly}/міс. на {accounts}, щоб встигнути вчасно.'
       suggested_no_date: Встановіть цільову дату, щоб спрогнозувати завершення.
       errors:
         name_required: Дайте цілі назву.
