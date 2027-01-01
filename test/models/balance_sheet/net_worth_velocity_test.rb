@@ -2,6 +2,7 @@ require "test_helper"
 
 class BalanceSheet::NetWorthVelocityTest < ActiveSupport::TestCase
   include BalanceTestHelper
+  include SqlQueryCapture
 
   DAYS_PER_MONTH = BigDecimal("365.2425") / 12
 
@@ -107,6 +108,7 @@ class BalanceSheet::NetWorthVelocityTest < ActiveSupport::TestCase
       name: "Opening", date: @period.start_date + 3, amount: 5_000, currency: "USD",
       entryable: Valuation.new(kind: "opening_anchor")
     )
+    ((@period.start_date + 3)..@today).each { |date| create_balance(account: newcomer, date: date, balance: 5_000) }
 
     assert_nil velocity.velocity
     assert_nil velocity.momentum
@@ -176,6 +178,318 @@ class BalanceSheet::NetWorthVelocityTest < ActiveSupport::TestCase
     assert_nil velocity.velocity
   end
 
+  # ------------------------------------------------------- closed accounts
+
+  # Net worth drops an account from the day it was disabled. That is not money
+  # lost, and leaving the lower level behind is not a pickup in pace.
+  test "an account closed inside the period withholds both figures" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    before = velocity
+    assert_not_nil before.velocity
+    assert_not_nil before.momentum
+
+    close_account_worth 50_000, on: @period.start_date + 10
+
+    assert_nil velocity.velocity
+    assert_nil velocity.momentum
+  end
+
+  test "an account closed inside the prior period withholds only momentum" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    expected = velocity.velocity
+
+    close_account_worth 50_000, on: @prior.start_date + 10
+
+    assert_equal expected, velocity.velocity
+    assert_nil velocity.momentum
+  end
+
+  # It counts up to the day before it was disabled, so these are the closings on
+  # either side of each end of the period.
+  test "a closing withholds velocity only when the account drops out after the first point and by the last" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    account = close_account_worth(50_000, on: @period.start_date)
+
+    { @period.start_date => true, @period.start_date + 1 => false, @period.end_date => false, @period.end_date + 1 => true }.each do |closed_on, shown|
+      account.update_columns(disabled_at: closed_on.in_time_zone.noon)
+      Rails.cache.clear
+
+      assert_equal shown, velocity.velocity.present?, "closed on day #{(closed_on - @period.start_date).to_i} of the period"
+    end
+  end
+
+  test "an account emptied before it was closed does not withhold the figures" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    expected = [ velocity.velocity, velocity.momentum ]
+
+    # 50,000 until the day the prior period starts, nothing since.
+    emptied = close_account_worth(0, on: @period.start_date + 10)
+    create_balance(account: emptied, date: @prior.start_date - 1, balance: 50_000)
+    Rails.cache.clear
+
+    assert_equal expected, [ velocity.velocity, velocity.momentum ]
+  end
+
+  # The other account has the money from the same day, so net worth never moved.
+  test "an account emptied on the day it was closed does not withhold the figures" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    closed_on = @period.start_date + 10
+    closed = close_account_worth(50_000, on: closed_on)
+    assert_nil velocity.velocity, "precondition: closed with its balance"
+
+    closed.balances.where(date: closed_on..).delete_all
+    emptied = create_balance(account: closed, date: closed_on + 1, balance: 0)
+    Rails.cache.clear
+    assert_nil velocity.velocity, "emptied the day after"
+
+    emptied.update!(date: closed_on)
+    Rails.cache.clear
+
+    assert_not_nil velocity.velocity
+    assert_not_nil velocity.momentum
+  end
+
+  # The series reads the account's own currency only.
+  test "a closed account's balance in a currency it no longer uses does not count" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    @family.accounts.create!(name: "Euro account", currency: "EUR", balance: 0, accountable: Depository.new)
+    closed = close_account_worth(0, on: @period.start_date + 10)
+    create_balance(account: closed, date: @prior.start_date - 1, balance: 50_000)
+    stale = create_balance(account: closed, date: @period.start_date + 10, balance: 50_000, currency: "EUR")
+    closed.balances.where(date: stale.date, currency: "USD").delete_all
+    Rails.cache.clear
+
+    assert_not_nil velocity.velocity
+  end
+
+  # Balances keep four decimals; what rounds to nothing on screen is nothing.
+  test "a closed account's residue counts only from the currency's smallest unit shown" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    set_rate_for_yen
+    closed = close_account_worth(0, on: @period.start_date + 10)
+
+    { [ "USD", 0.0049 ] => true, [ "USD", 0.005 ] => false, [ "JPY", 0.49 ] => true, [ "JPY", 0.5 ] => false }.each do |(currency, residue), shown|
+      closed.update_columns(currency: currency)
+      closed.balances.update_all(currency: currency, start_cash_balance: residue)
+      Rails.cache.clear
+
+      assert_equal shown, velocity.velocity.present?, "#{residue} #{currency}"
+    end
+  end
+
+  # It was closed before it held anything, so the series never had it.
+  test "an account whose first balance is after it closed does not withhold the figures" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    first = @period.start_date + 10
+    closed = account_worth { |date| date < first ? 0 : 50_000 }
+    closed.update_columns(status: "disabled", disabled_at: (@prior.start_date - 5).in_time_zone.noon)
+
+    assert_not_nil velocity.velocity
+    assert_not_nil velocity.momentum
+
+    # Counted for its last day only, which is its first.
+    closed.update_columns(disabled_at: (@today + 1).in_time_zone.noon)
+    closed.balances.where(date: ...@today).delete_all
+    Rails.cache.clear
+    assert_nil velocity.velocity
+  end
+
+  # ------------------------------------------------ periods that end ahead
+
+  # The family's month ends in the future, and net worth is flat from today on.
+  test "a period still running is measured to the family's today" do
+    travel_to Time.utc(2026, 7, 1, 23, 30) do
+      Time.use_zone("Asia/Tokyo") do
+        @today = Date.current
+        assert_equal Date.new(2026, 7, 2), @today, "a day ahead of UTC"
+        @family.update!(month_start_day: 5)
+        period = Period.current_month_for(@family)
+        assert_equal Date.new(2026, 7, 4), period.end_date
+        # 100 a day in the 28 days so far, 40 a day in the 28 before.
+        prior_start = Date.new(2026, 5, 8)
+        track(history_from: prior_start) do |date|
+          10_000 + 40 * [ (date - prior_start).to_i, 27 ].min + 100 * [ (date - period.start_date).to_i, 0 ].max
+        end
+
+        result = pace(period)
+
+        assert_in_delta 100 * DAYS_PER_MONTH, result.velocity.amount, 0.01
+        assert_in_delta 60 * DAYS_PER_MONTH, result.momentum.amount, 0.01
+        assert_equal prior_start..Date.new(2026, 6, 4), result.prior_period.date_range
+      end
+    end
+  end
+
+  test "a period that has not started has no figures" do
+    track(history_from: @prior.start_date) { 10_000 }
+
+    [ 0, 1 ].each do |ahead|
+      period = Period.custom(start_date: @today + ahead, end_date: @today + 30)
+      result = BalanceSheet::NetWorthVelocity.new(BalanceSheet.new(@family), period: period)
+
+      assert_nil result.velocity
+      assert_nil result.momentum
+    end
+  end
+
+  # -------------------------------------------------------- short periods
+
+  # Over a few days, one payday would read as many times itself a month.
+  test "both figures need 28 days, the shortest month" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+
+    { 27 => false, 28 => true }.each do |days, shown|
+      result = pace(Period.custom(start_date: @today - (days - 1), end_date: @today))
+
+      assert_equal [ shown, shown ], [ result.velocity.present?, result.momentum.present? ], "#{days} days"
+    end
+  end
+
+  test "a period still running needs 28 days so far, however long it is" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+
+    { 27 => false, 28 => true }.each do |days, shown|
+      result = pace(Period.custom(start_date: @today - (days - 1), end_date: @today + 300))
+
+      assert_equal [ shown, shown ], [ result.velocity.present?, result.momentum.present? ], "#{days} days so far"
+    end
+  end
+
+  test "of the picker's presets, only those that reach 28 days have figures" do
+    { Date.new(2026, 3, 10) => %w[last_30_days last_90_days last_month current_year],
+      Date.new(2026, 3, 27) => %w[last_30_days last_90_days last_month current_year],
+      Date.new(2026, 3, 28) => %w[last_30_days last_90_days last_month current_month current_year] }.each do |today, shown|
+      travel_to today.in_time_zone.noon do
+        @today = today
+        track(history_from: Date.new(2025, 7, 1)) { |date| 10_000 + (date - Date.new(2025, 7, 1)).to_i * 10 }
+        assert_equal 28, Period.last_month_for(@family).days, "February"
+
+        presets = %w[last_day current_week last_7_days last_30_days last_90_days last_month current_month current_year]
+        results = presets.index_with { |key| pace(Period.from_key(key)) }
+
+        assert_equal shown.sort, results.select { |_key, result| result.velocity }.keys.sort, "velocity on #{today}"
+        assert_equal shown.sort, results.select { |_key, result| result.momentum }.keys.sort, "momentum on #{today}"
+        @account.entries.destroy_all
+        @account.balances.delete_all
+      end
+    end
+  end
+
+  # ------------------------------------------------- where history starts
+
+  # Zeros a sync lays down are not history, before a broker's first snapshot or
+  # after the opening balance an account gets two years back by default.
+  test "an account that read zero until money arrived inside the period withholds the figures" do
+    { "linked broker" => ->(account) { link(account) },
+      "unlinked broker" => ->(account) { },
+      "new savings account" => ->(account) { opening_anchor(account, date: @today - 730, amount: 0) } }.each do |kind, set_up|
+      track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) } if @account.balances.none?
+      account = account_worth(accountable: kind.include?("broker") ? Investment.new : Depository.new) { |date| date < @period.start_date + 10 ? 0 : 50_000 }
+      set_up.call(account)
+      activity(account, date: @period.start_date + 10)
+      Rails.cache.clear
+
+      assert_nil velocity.velocity, kind
+      assert_nil velocity.momentum, kind
+
+      account.destroy!
+      Rails.cache.clear
+      assert_not_nil velocity.momentum, "without the #{kind}"
+    end
+  end
+
+  # What the money left is the same day's fall in the other account, but the
+  # model cannot tell it from money arriving, so it withholds rather than guesses.
+  test "a savings account opened inside the period from another account withholds the figures" do
+    track(history_from: @prior.start_date) { |date| date < @period.start_date + 10 ? 10_000 : 6_000 }
+    account_worth { |date| date < @period.start_date + 10 ? 0 : 4_000 }
+
+    assert_nil velocity.velocity
+  end
+
+  test "an account with a balance throughout does not withhold the figures, wherever its activity starts" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    account = account_worth(accountable: Investment.new) { 50_000 }
+    activity(account, date: @period.start_date + 10)
+    assert_not_nil velocity.momentum, "entered by hand"
+
+    link(account)
+    assert_not_nil velocity.momentum, "then linked"
+
+    provider = account.account_providers.first
+    [ [ @prior.start_date, "OLD" ], [ @period.start_date + 12, "NEW" ] ].each do |date, ticker|
+      account.holdings.create!(security: Security.create!(ticker: ticker, name: ticker), date: date, qty: 1, price: 50_000,
+                               amount: 50_000, currency: "USD", account_provider: provider)
+    end
+    assert_not_nil velocity.momentum, "after its holdings changed"
+  end
+
+  # A linked account's current balance is an entry dated today.
+  test "an account that has always been empty does not withhold the figures" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    account = account_worth { 0 }
+    opening_anchor(account, date: @today - 20, amount: 0)
+    account.entries.create!(name: "Current", date: @today, amount: 0, currency: "USD", entryable: Valuation.new(kind: "current_anchor"))
+
+    assert_not_nil velocity.velocity
+    assert_not_nil velocity.momentum
+  end
+
+  # An entry says something happened, not that there was money: with zeros since,
+  # the balance that arrives is still the first.
+  test "an old entry does not start the history of an account that read zero until now" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    broker = account_worth(accountable: Investment.new) { |date| date < @period.start_date + 10 ? 0 : 50_000 }
+    link(broker)
+    activity(broker, date: @prior.start_date - 300)
+    broker.entries.create!(name: "Value", date: @prior.start_date - 200, amount: 10, currency: "USD", entryable: Valuation.new)
+
+    assert_nil velocity.velocity
+    assert_nil velocity.momentum
+  end
+
+  test "a card paid off before the prior period and used again does not withhold the figures" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    card = account_worth(accountable: CreditCard.new) { |date| date < @period.start_date + 10 ? 0 : 300 }
+    create_balance(account: card, date: @prior.start_date - 30, balance: 800)
+
+    assert_not_nil velocity.velocity
+    assert_not_nil velocity.momentum
+  end
+
+  test "a residue starts the history only from the currency's smallest unit shown" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    set_rate_for_yen
+    account = account_worth { 0 }
+
+    { [ "USD", 0.0049 ] => true, [ "USD", 0.005 ] => false, [ "JPY", 0.49 ] => true, [ "JPY", 0.5 ] => false }.each do |(currency, residue), shown|
+      account.update_columns(currency: currency)
+      account.balances.update_all(currency: currency)
+      account.balances.where(date: @period.start_date + 10..).update_all(start_cash_balance: residue)
+      Rails.cache.clear
+
+      assert_equal shown, velocity.velocity.present?, "#{residue} #{currency}"
+    end
+  end
+
+  test "a balance in a currency the account no longer uses is not history" do
+    track(history_from: @prior.start_date) { |date| level(date, prior_gain: 1_000, current_gain: 3_000) }
+    @family.accounts.create!(name: "Euro account", currency: "EUR", balance: 0, accountable: Depository.new)
+    account = account_worth { |date| date < @period.start_date + 10 ? 0 : 50_000 }
+    account.balances.where(date: @prior.start_date).delete_all
+    create_balance(account: account, date: @prior.start_date, balance: 50_000, currency: "EUR")
+
+    assert_nil velocity.velocity
+  end
+
+  test "more accounts take no more queries" do
+    track(history_from: @prior.start_date) { 10_000 }
+    one = capture_sql_queries { velocity.send(:account_start_dates) }.size
+    2.times { link(account_worth(accountable: Investment.new) { 50_000 }) }
+
+    assert_equal one, capture_sql_queries { velocity.send(:account_start_dates) }.size
+  end
+
   # The issue names NetWorthBreakdownSeriesBuilder#breakdown_series as the source,
   # which also keeps the figure on the series the Reports page draws.
   test "velocity and momentum are read from the breakdown series, one window each" do
@@ -217,7 +531,41 @@ class BalanceSheet::NetWorthVelocityTest < ActiveSupport::TestCase
 
   private
     def velocity
-      BalanceSheet::NetWorthVelocity.new(BalanceSheet.new(@family), period: @period)
+      pace(@period)
+    end
+
+    def pace(period)
+      BalanceSheet::NetWorthVelocity.new(BalanceSheet.new(@family), period: period)
+    end
+
+    def close_account_worth(amount, on:)
+      account = account_worth { amount }
+      account.update_columns(status: "disabled", disabled_at: on.in_time_zone.noon)
+      account
+    end
+
+    # Another account of the family, with the balance the block gives each day.
+    def account_worth(accountable: Depository.new)
+      account = @family.accounts.create!(name: "Other", currency: "USD", balance: 0, accountable: accountable)
+      (@prior.start_date..@today).each { |date| create_balance(account: account, date: date, balance: yield(date)) }
+      account
+    end
+
+    def set_rate_for_yen
+      ExchangeRate.create!(from_currency: "JPY", to_currency: "USD", date: @prior.start_date, rate: 0.01)
+    end
+
+    def link(account)
+      item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      account.account_providers.create!(provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
+    end
+
+    def activity(account, date:)
+      account.entries.create!(name: "Deposit", date: date, amount: -50_000, currency: "USD", source: "coinstats", entryable: Transaction.new)
+    end
+
+    def opening_anchor(account, date:, amount:)
+      account.entries.create!(name: "Opening", date: date, amount: amount, currency: "USD", entryable: Valuation.new(kind: "opening_anchor"))
     end
 
     # Net worth that gains `prior_gain` across the prior period and `current_gain`

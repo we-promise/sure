@@ -2,6 +2,7 @@
 
 class Provider::Redbark
   include HTTParty
+  include SameOriginRedirects
 
   headers "User-Agent" => "Sure Finance Redbark Client"
   default_options.merge!(verify: true, ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, timeout: 120)
@@ -15,11 +16,13 @@ class Provider::Redbark
   ACCOUNT_DETAILS_BATCH_SIZE = 100
 
   class Error < StandardError
-    attr_reader :error_type
+    attr_reader :error_type, :retry_after
 
-    def initialize(message, error_type = :unknown)
+    # `retry_after` is the wait in seconds the response asked for, if any.
+    def initialize(message, error_type = :unknown, retry_after: nil)
       super(message)
       @error_type = error_type
+      @retry_after = retry_after
     end
   end
 
@@ -54,6 +57,9 @@ class Provider::Redbark
       handle_response(response)[:data] || []
     end
   end
+
+  # v1 keys have no scopes to check.
+  def verify_scopes!; end
 
   # Returns balances for the given account ids.
   # Response items: { accountId, currentBalance, availableBalance, currency }
@@ -221,16 +227,20 @@ class Provider::Redbark
       [ results, false ]
     end
 
-    def with_retries(operation_name, max_retries: MAX_RETRIES)
+    # `max_wait` is the longest wait in seconds the caller accepts from the response. A
+    # longer one is raised at once; without it the short backoff applies whatever was asked.
+    def with_retries(operation_name, max_retries: MAX_RETRIES, max_wait: nil)
       retries = 0
 
       begin
         yield
       rescue *RETRYABLE_ERRORS, RateLimitError, ServerError => e
         retries += 1
+        asked = e.try(:retry_after) if max_wait
+        raise if asked && asked > max_wait
 
         if retries <= max_retries
-          delay = calculate_retry_delay(retries)
+          delay = asked || calculate_retry_delay(retries)
           Rails.logger.warn(
             "Redbark API: #{operation_name} failed (attempt #{retries}/#{max_retries}): " \
             "#{e.class}: #{e.message}. Retrying in #{delay}s..."

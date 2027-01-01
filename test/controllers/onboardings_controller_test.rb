@@ -33,6 +33,36 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: /preferences/i
   end
 
+  test "submitting preferences keeps a saved family language that is now disabled" do
+    @user.update_column(:locale, "en")
+    @family.update_column(:locale, "fr")
+    InterfaceLocales.stubs(:available).returns(%i[en es])
+
+    get preferences_onboarding_url(locale: "de")
+
+    assert_response :success
+    saved_option = css_select("select#user_family_attributes_locale option[selected]").sole
+    assert_equal "fr", saved_option["value"]
+    assert_select "select#user_family_attributes_locale option[value=de]", count: 0
+
+    patch user_url(@user), params: {
+      user: {
+        redirect_to: "tools",
+        set_onboarding_preferences_at: Time.current,
+        family_attributes: { id: @family.id, locale: saved_option["value"], date_format: "%Y-%m-%d" }
+      }
+    }
+
+    assert_redirected_to tools_onboarding_url
+    assert_equal "fr", @family.reload.locale
+    assert_equal "%Y-%m-%d", @family.date_format
+
+    get preferences_onboarding_url(locale: "es")
+
+    assert_response :success
+    assert_select "select#user_family_attributes_locale option[selected][value=es]"
+  end
+
   test "preferences page renders Series chart data without errors" do
     get preferences_onboarding_url
     assert_response :success
@@ -407,6 +437,112 @@ end
   assert_redirected_to new_session_url
 end
 
+  test "skipping setup saves the country shown with its currency and goes to the dashboard" do
+    user = new_family_creator
+
+    with_self_hosting do
+      patch skip_onboarding_url, params: { user: { first_name: "", family_attributes: { country: "AU" } } }
+      assert_redirected_to root_url
+      assert_equal "Setup skipped. Your main currency is AUD.", flash[:notice]
+
+      get root_url
+      assert_response :success
+      assert_select "h1", text: "Welcome back", count: 1
+    end
+
+    assert_equal %w[AU AUD], user.family.reload.values_at(:country, :currency)
+    assert user.reload.onboarded_at && user.set_onboarding_preferences_at && user.set_onboarding_goals_at
+  end
+
+  test "skipping setup on a managed instance goes on to the trial" do
+    new_family_creator
+    patch skip_onboarding_url, params: { user: { family_attributes: { country: "AU" } } }
+
+    assert_redirected_to trial_onboarding_url
+  end
+
+  test "skipping setup with no country or a malformed one still finishes" do
+    [
+      {}, { user: "x" }, { user: [ { first_name: "Ana" } ] }, { user: { family_attributes: "x" } },
+      { user: { family_attributes: [ { country: "AU" } ] } }, { user: { family_attributes: { country: [ "AU" ] } } }
+    ].each do |params|
+      user = new_family_creator
+      patch skip_onboarding_url, params: params
+
+      assert_response :redirect
+      assert_equal %w[US USD], user.family.reload.values_at(:country, :currency)
+      assert user.reload.onboarded?
+    end
+  end
+
+  test "skipping setup keeps what was typed on the first step" do
+    user = new_family_creator
+    patch skip_onboarding_url, params: { user: { first_name: "Ana", last_name: "", family_attributes: { country: "AU", name: "Chess Club", moniker: "Group" } } }
+
+    assert_redirected_to trial_onboarding_url
+    assert_equal [ "Ana", nil ], user.reload.values_at(:first_name, :last_name)
+    assert_equal [ "Chess Club", "Group" ], user.family.reload.values_at(:name, :moniker)
+  end
+
+  # What a browser sends before Turbo has loaded, which adds a token of its own.
+  test "the skip button is accepted from a plain form submission" do
+    user = new_family_creator
+
+    with_forgery_protection do
+      get onboarding_url
+      button = css_select("button[formaction='#{skip_onboarding_path}']").first
+      patch skip_onboarding_url, params: { button["name"] => button["value"], user: { family_attributes: { country: "AU" } } }.compact_blank
+    end
+
+    assert_redirected_to trial_onboarding_url
+    assert user.reload.onboarded?
+  end
+
+  test "skipping setup saves the language the page was opened in" do
+    user = new_family_creator
+    user.update!(locale: "en")
+
+    with_forgery_protection do
+      get onboarding_url(locale: "de")
+      button = css_select("button[formaction^='#{skip_onboarding_path}']").first
+      patch button["formaction"], params: { button["name"] => button["value"], user: { family_attributes: { country: "AU" } } }
+    end
+
+    assert_equal "de", user.family.reload.locale
+  end
+
+  test "skipping setup says nothing when it was finished in another tab meanwhile" do
+    new_family_creator
+    User.any_instance.expects(:skip_onboarding!).returns(false)
+
+    patch skip_onboarding_url, params: { user: { family_attributes: { country: "AU" } } }
+
+    assert_redirected_to root_url
+    assert_nil flash[:notice]
+  end
+
+  test "someone already set up changes nothing by skipping" do
+    @user.update!(set_onboarding_preferences_at: 1.day.ago)
+
+    assert_no_changes -> { [ @user.reload.attributes, @family.reload.attributes.except("updated_at") ] } do
+      patch skip_onboarding_url, params: { user: { family_attributes: { country: "AU" } } }
+    end
+    assert_redirected_to root_url
+    assert_nil flash[:notice]
+  end
+
+  test "the skip button sends the first step's form without its required fields, and not for an invited user" do
+    new_family_creator
+    get onboarding_url
+    assert_select "form button[type=submit][formaction='#{skip_onboarding_path}'][formnovalidate]", text: "Skip, use defaults"
+
+    invited = users(:family_member)
+    sign_in invited
+    @family.invitations.create!(email: invited.email, role: "member", inviter: @user, accepted_at: Time.current)
+    get onboarding_url
+    assert_select "button[formaction]", count: 0
+  end
+
     private
 
       def sign_out
@@ -457,5 +593,26 @@ end
           "expected the missing-provider warning to be #{not_configured ? "shown" : "absent"}"
         assert_equal unavailable, panel.include?(I18n.t("onboardings.tools.ai.panels.builtin.unavailable")),
           "expected the assistant-unavailable warning to be #{unavailable ? "shown" : "absent"}"
+      end
+
+      def with_forgery_protection
+        original = ActionController::Base.allow_forgery_protection
+        ActionController::Base.allow_forgery_protection = true
+        yield
+      ensure
+        ActionController::Base.allow_forgery_protection = original
+      end
+
+      def new_family_creator
+        User.create!(family: Family.create!, email: "new-#{SecureRandom.hex(4)}@example.com", password: user_password_test, role: :admin)
+          .tap { |user| sign_in user }
+      end
+
+      test "a new member is offered the family's saved date format" do
+        @family.update!(country: "FR", date_format: "%Y-%m-%d")
+
+        get preferences_onboarding_url
+
+        assert_select "select[name=?] option[selected][value=?]", "user[family_attributes][date_format]", "%Y-%m-%d"
       end
 end

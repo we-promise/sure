@@ -10,8 +10,8 @@ zh-TW:
           date_out_of_range: "%{value} 超出 Sure 可匯入的日期範圍（%{from} 至 %{to}）"
           blank_account: "有一筆資料列沒有帳戶名稱。請確認這個檔案是 Monarch 的匯出檔。"
           blank_transaction_id: "有一筆交易沒有 Id。請確認這個檔案是 Monarch 的交易匯出檔。"
-          opening_balance_changed: "匯入期間 %{account} 的期初餘額有變動。請檢查這次匯入後再發布一次。"
-          target_not_supported: "Sure 已無法再匯入到 %{accounts}。匯入目標必須是沒有持股或投資交易的手動帳戶。請選擇其他目標後再發布一次。"
+          opening_balance_changed: "匯入期間 %{account} 的期初餘額有變動。請檢查後再匯入一次。"
+          target_not_supported: "Sure 已無法再匯入到 %{accounts}。匯入目標必須是沒有持股或證券交易的手動帳戶。請選擇其他目標後再匯入一次。"
           no_accounts: "匯出檔裡沒有任何帳戶。請確認從 Monarch 匯出的是正確的檔案。"
           files:
             balances: 餘額
