@@ -1,5 +1,6 @@
 class Provider::Sharesight
   include HTTParty
+  include SameOriginRedirects
   extend SslConfigurable
 
   class Error < StandardError; end

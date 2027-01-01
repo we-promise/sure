@@ -220,6 +220,8 @@ class Transaction::Search
   # Permits and cleans the `q` params of a transaction list request. Shared by
   # the list itself and "mark all as read", so both always see the same filters.
   def self.clean_filters(q_params)
+    return {} unless q_params.is_a?(ActionController::Parameters)
+
     cleaned = q_params
                 .permit(
                   :start_date, :end_date, :search, :amount,

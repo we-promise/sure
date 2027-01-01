@@ -1198,6 +1198,17 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal investment.id, Rack::Utils.parse_query(URI(value_href).query)["account_id"]
   end
 
+  test "the account filter and the sort links are not loaded on hover" do
+    build_portfolio(accounts: 2, securities: 1)
+
+    get portfolio_path
+
+    assert_select "a[role=menuitemradio][href*='account_id=']", minimum: 2
+    assert_select "a[role=menuitemradio]:not([data-turbo-prefetch='false'])", count: 0
+    assert_select "a[href*='sort=']", minimum: 5
+    assert_select "th a[href*='sort=']:not([data-turbo-prefetch='false'])", count: 0
+  end
+
   test "the account filter lists every account and links back to all of them" do
     get portfolio_path(account_id: accounts(:investment).id)
 

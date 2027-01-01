@@ -915,7 +915,7 @@ class TransactionsController < ApplicationController
     # Permitted search filters from the q param, with blank values and
     # unsupported ai_status / attachment_status values dropped.
     def search_params
-      Transaction::Search.clean_filters(params.fetch(:q, {}))
+      Transaction::Search.clean_filters(params[:q])
     end
 
     def store_params!

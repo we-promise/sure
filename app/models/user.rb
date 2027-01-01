@@ -55,7 +55,7 @@ class User < ApplicationRecord
   validate :ensure_valid_profile_image
   validates :default_period, inclusion: { in: Period::PERIODS.keys }
   validates :default_account_order, inclusion: { in: AccountOrder::ORDERS.keys }
-  validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }, allow_nil: true
+  validates :locale, inclusion: { in: InterfaceLocales.method(:valid_for) }, allow_nil: true
 
   # Password is required on create unless the user is being created via SSO JIT.
   # SSO JIT users have password_digest = nil and authenticate via OIDC only.
@@ -892,6 +892,50 @@ class User < ApplicationRecord
       attributes = { set_onboarding_goals_at: Time.current, onboarded_at: Time.current }
       attributes[:ai_enabled] = mode != "none" unless guest? || mode == rendered_ai_mode.to_s
       update!(attributes)
+    end
+  end
+
+  # Finishes setup from its first step: keeps what was filled in there, apart from a photo,
+  # and chooses the currency, date format and language as the second would. They stay once that step
+  # was saved or there are accounts, as the main currency can't be changed after setup. A
+  # family with someone else in it is left alone. False when there was nothing to skip.
+  def skip_onboarding!(country: nil, family_name: nil, moniker: nil, first_name: nil, last_name: nil)
+    now = Time.current
+
+    transaction do
+      # Since this user was loaded, another tab can have saved the preferences or finished
+      # setup, and an admin can have moved them. Saving the preferences writes the family
+      # first, so it is locked first, and no more strongly than a write would: adding an
+      # account locks its owner, then needs the family.
+      locked_family = family.lock!("FOR NO KEY UPDATE")
+      lock!
+      next false if onboarded? || family != locked_family
+
+      if family.users.where.not(id: id).none?
+        family.country = country if LanguagesHelper::COUNTRY_MAPPING.key?(country.to_s.to_sym)
+        family.name = family_name if family_name.present?
+        # Only an admin may set it (see UsersController#user_params), and someone moved
+        # here alone need not be one.
+        family.moniker = moniker if admin? && Family::MONIKERS.include?(moniker)
+
+        if set_onboarding_preferences_at.nil? && family.accounts.none?
+          family.assign_attributes(
+            currency: family.default_currency_for_country,
+            date_format: family.default_date_format_for_country,
+            locale: I18n.locale.to_s
+          )
+        end
+
+        family.save!
+      end
+
+      update!(
+        first_name: first_name.presence || self.first_name,
+        last_name: last_name.presence || self.last_name,
+        set_onboarding_preferences_at: set_onboarding_preferences_at || now,
+        set_onboarding_goals_at: set_onboarding_goals_at || now,
+        onboarded_at: now
+      )
     end
   end
 

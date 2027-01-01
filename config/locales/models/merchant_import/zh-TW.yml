@@ -5,4 +5,4 @@ zh-TW:
       models:
         merchant_import:
           missing_columns: 缺少必要的欄位：%{columns}
-          duplicate_columns: 正規化之後出現重複的欄位名稱：%{columns}
+          duplicate_columns: 欄位名稱統一格式後出現重複：%{columns}

@@ -12,6 +12,13 @@ class Transactions::ReadsControllerTest < ActionDispatch::IntegrationTest
     [ @checking, @card ].each { |entry| entry.update_column(:created_at, 30.minutes.ago) }
   end
 
+  test "a malformed filter cannot mark all transactions read" do
+    post transactions_read_url, params: { q: "invalid" }
+
+    assert_response :bad_request
+    assert_equal [ @checking.id, @card.id ].sort, @user.reload.unread_entries.pluck(:id).sort
+  end
+
   test "without filters marks everything read" do
     post transactions_read_url
 

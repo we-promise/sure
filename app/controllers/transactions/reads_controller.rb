@@ -12,6 +12,9 @@ class Transactions::ReadsController < ApplicationController
       account = Current.user.accessible_accounts.find(params[:account_id])
       Current.user.mark_all_transactions_read!(account.entries, as_of: as_of)
       redirect_back_or_to account_path(account), notice: t(".success")
+    elsif params.key?(:q) && !params[:q].is_a?(ActionController::Parameters)
+      # A malformed filter must not turn a filtered write into a global one.
+      head :bad_request
     elsif filter_params.present?
       # As on the list: q[budget_id] narrows to that budget's drill-down rows
       # when the user can view the budget, and is dropped otherwise.
@@ -44,6 +47,6 @@ class Transactions::ReadsController < ApplicationController
     # The same cleaning as the list, so "mark all" covers exactly the list the
     # user sees. A dropped filter would widen the scope.
     def filter_params
-      @filter_params ||= Transaction::Search.clean_filters(params.fetch(:q, {}))
+      @filter_params ||= Transaction::Search.clean_filters(params[:q])
     end
 end

@@ -61,7 +61,11 @@ class UI::AccountPage < ApplicationComponent
 
   def tabs
     base_tabs = case account.accountable_type
-    when "Investment", "Crypto"
+    when "Investment"
+      # Grants stay reachable if the subtype is changed after they were added.
+      grants = account.investment.stock_plan? || account.equity_grants.exists?
+      grants ? [ :activity, :holdings, :grants ] : [ :activity, :holdings ]
+    when "Crypto"
       [ :activity, :holdings ]
     when "Loan"
       account.loan.amortizable? ? [ :activity, :overview, :schedule, :extra_repayments ] : [ :activity, :overview ]
@@ -131,6 +135,8 @@ class UI::AccountPage < ApplicationComponent
       render "loans/tabs/extra_repayments",
              account: account, projection: loan_projection, extra_projection: @loan_extra_projection,
              extra_repayment: extra_repayment
+    when :grants
+      render "equity_grants/tab", account: account
     when :statements
       render_statement_tab
     end

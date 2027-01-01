@@ -159,7 +159,7 @@ class Portfolio::SectionRegistry
           title: "portfolios.sections.income",
           partial: "portfolios/income",
           locals: shared_locals.merge(income: performance.income, trailing: trailing_performance.income, bars: income_bars,
-                                      securities: income_by_security, yields: income_yields, years: income_years,
+                                      securities: income_by_security, yields: income_yields, years: income_years, expected: expected_payments,
                                       rate_missing: income_rate_missing?, card_total: kpis[:income]),
           visible: true,
           collapsible: true
@@ -503,6 +503,42 @@ class Portfolio::SectionRegistry
       month_bars(performance.income[:buckets].map { |bucket|
         [ bucket[:month].to_date, [ bucket[:amount], 0 ].max, [ -bucket[:amount], 0 ].max ]
       })
+    end
+
+    # The next payment of each security held now that pays on a cadence. Read
+    # from the entries alone, since three years of daily returns would cost far
+    # more than the page's other figures.
+    #
+    # None while a rate is missing in the last twelve months, whatever period is
+    # picked: a payment that dropped out for want of one could be the latest, and
+    # an older amount would stand in its place. An older one that dropped out
+    # ends its run there. A security has none either while an account holding it
+    # has a dividend that names no security and is newer than its last payment
+    # there: that could be the one that looks overdue.
+    def expected_payments
+      return [] if holdings_rows.empty? || trailing_performance.rate_missing?
+
+      history = statement.performance(period: Period.custom(start_date: Portfolio::IncomeCalendar.history_start(as_of), end_date: as_of)).daily_returns
+      amounts = history.income_by_security
+      paid = Portfolio::IncomeBySecurity.new(amounts: amounts, total: amounts.values.sum, events: Portfolio::Income.new(history).events, reinvested: {})
+      unnamed = paid.unattributed_events.select { |event| event.label == "Dividend" }
+                    .group_by(&:account_id).values.flat_map { |events| Portfolio::IncomeCalendar.credits_kept(events) }
+      holders = holdings_rows.to_h { |row| [ row.security.id, row.positions.map(&:account_id) ] }
+      rows = paid.rows.reject do |row|
+        # A stock dividend carries no cash, and tax or a reversal is no payment.
+        last_paid = row.events.group_by(&:account_id).transform_values { |events| Portfolio::IncomeCalendar.payments_from(events).last&.last_date }.compact
+        next true if row.security.cash? || last_paid.empty?
+
+        unnamed.any? do |event|
+          holders[row.security.id]&.include?(event.account_id) && event.date > last_paid.fetch(event.account_id, last_paid.values.max)
+        end
+      end
+
+      Portfolio::IncomeCalendar.new(
+        rows: rows,
+        positions: holders.flat_map { |security_id, account_ids| account_ids.map { |account_id| [ account_id, security_id ] } },
+        as_of: as_of
+      ).upcoming
     end
 
     # Money in a currency with no rate drops out of the totals, so the section
