@@ -21,7 +21,7 @@
 # cash out, units in -- and is imported as a single Buy or Sell carrying the
 # cash, so the purchase is not mistaken for a market gain and the units keep
 # their cost basis. See process_instant_trade. Entries an earlier sync wrote
-# in two halves are left as they are.
+# in two halves are repaired into that trade on the next sync.
 class KrakenAccount::LedgerProcessor
   include KrakenAccount::UsdConverter
 
@@ -313,9 +313,12 @@ class KrakenAccount::LedgerProcessor
     # cash before fees over the units that moved, so price * qty + fee is the
     # cost basis.
     #
-    # A crypto half already imported on its own -- before its fiat row reached
-    # the ledger, or while no rate existed -- takes the cash here. Returns
-    # :per_row when the crypto half must keep the per-row treatment.
+    # Earlier syncs wrote the halves as a cash Transaction and a zero-amount
+    # trade. Those are replaced here -- the trade updated, the Transaction
+    # removed -- unless either was edited, locked or matched into a transfer,
+    # in which case both stay as they are. Returns :per_row when the crypto half
+    # must keep the per-row treatment, and :leave when both halves exist and
+    # neither may be written.
     def process_instant_trade(instant)
       crypto_external_id = "kraken_ledger_#{instant[:crypto_id]}"
       fiat_external_id = "kraken_ledger_#{instant[:fiat_id]}"
@@ -326,16 +329,10 @@ class KrakenAccount::LedgerProcessor
       # without its fiat half is not that: it was imported before the fiat row
       # reached the ledger, and still has to take the cash.
       return :per_row if merged_instant_trade?(crypto_external_id) && !fiat_exists
-      # The cash is in already, as an entry of its own from an earlier sync:
-      # the pair stays in that shape, and the crypto half keeps the per-row
-      # path.
-      return :per_row if fiat_exists
 
       crypto_entry = crypto_exists ? find_entry(crypto_external_id) : nil
-      # A crypto half still held as a cash Transaction is turned into a trade
-      # by the per-row path first; the cash is merged into it on a later sync.
-      return :per_row if crypto_entry && !crypto_entry.entryable.is_a?(Trade)
-      return kept_outcome(crypto_entry, instant) if crypto_entry && entry_kept_by_user?(crypto_entry)
+      fiat_entry = fiat_exists ? find_entry(fiat_external_id) : nil
+      return kept_outcome(crypto_entry, fiat_entry, instant) if [ crypto_entry, fiat_entry ].compact.any? { |entry| entry_kept_by_user?(entry) }
 
       fiat, crypto = instant.values_at(:fiat, :crypto)
       fiat_symbol = normalizer.normalize(fiat["asset"].to_s)[:symbol]
@@ -344,7 +341,7 @@ class KrakenAccount::LedgerProcessor
       # and the cash is booked on its own instead (see fiat_half_stands_alone?).
       security = instant_security(instant)
       unless security
-        @cash_alone << instant[:fiat_id]
+        @cash_alone << instant[:fiat_id] unless fiat_exists
         return :per_row
       end
 
@@ -397,37 +394,55 @@ class KrakenAccount::LedgerProcessor
 
       kept = false
       Entry.transaction do
-        if crypto_entry
-          # Checked again under the row lock (lock! reloads): an edit saved
-          # since the check above must win over the merge, and cash another
-          # pass booked meanwhile must not be carried a second time.
-          crypto_entry.lock!
-          if entry_kept_by_user?(crypto_entry) || account.entries.exists?(external_id: fiat_external_id)
-            kept = true
-            raise ActiveRecord::Rollback
-          end
+        # Checked again under the row locks: an edit saved since the check
+        # above must win over the merge, and cash another pass booked
+        # meanwhile is repaired with the rest rather than carried twice.
+        fiat_entry ||= find_entry(fiat_external_id)
+        lock_entries([ crypto_entry, fiat_entry ].compact)
+        if [ crypto_entry, fiat_entry ].compact.any? { |entry| entry_kept_by_user?(entry) }
+          kept = true
+          raise ActiveRecord::Rollback
+        end
 
+        fiat_entry&.destroy!
+        if crypto_entry&.entryable.is_a?(Trade)
           crypto_entry.entryable.update!(trade_attributes)
           crypto_entry.update!(attributes)
         else
+          crypto_entry&.destroy!
           account.entries.create!(
             attributes.merge(date: date, external_id: crypto_external_id, source: "kraken", entryable: Trade.new(trade_attributes))
           )
         end
       end
-      return kept_outcome(crypto_entry, instant) if kept
+      return kept_outcome(crypto_entry, fiat_entry, instant) if kept
 
+      @existing_external_ids.delete(fiat_external_id)
       @existing_external_ids << crypto_external_id
+      @existing_principals.delete(fiat_external_id)
       @existing_principals[crypto_external_id] = [ attributes[:name], false, "Trade", nil, instant[:fiat_id] ]
       @consumed_fiat_ids << instant[:fiat_id]
       nil
     end
 
-    # A crypto half the user kept stays as it is, so its cash is booked on its
+    # A repair the user blocked leaves both halves as they are. With one half
+    # missing, the other is the user's and the missing one is imported on its
     # own.
-    def kept_outcome(crypto_entry, instant)
+    def kept_outcome(crypto_entry, fiat_entry, instant)
+      return :leave if crypto_entry && fiat_entry
+
       @cash_alone << instant[:fiat_id] if crypto_entry
       :per_row
+    end
+
+    # Transactions before entries, each by id, as Transfer::Matcher locks
+    # them, so a match running at the same time cannot deadlock with the
+    # merge. Reloaded under the locks for the protection check.
+    def lock_entries(entries)
+      transaction_ids = entries.select { |entry| entry.entryable_type == "Transaction" }.map(&:entryable_id).sort
+      Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id) if transaction_ids.any?
+      Entry.where(id: entries.map(&:id)).order(:id).lock.pluck(:id)
+      entries.each(&:reload)
     end
 
     # Answered from the preload, so a trade already merged costs no query.
@@ -506,9 +521,10 @@ class KrakenAccount::LedgerProcessor
 
     # Edited, locked, reconciled to a statement, matched into a transfer, or
     # given something only a person sets without marking the entry modified:
-    # a locked field on the entry or the trade, locked tags, or a category the
-    # user chose (an automatic categorizer's lock does not count), as
-    # IbkrAccount::ActivitiesProcessor#users_commission_entry? does.
+    # a locked field on the entry or the trade, locked tags, a category the
+    # user chose (an automatic categorizer's lock does not count) or an
+    # attached receipt, as IbkrAccount::ActivitiesProcessor#users_commission_entry?
+    # does.
     def entry_kept_by_user?(entry)
       return true if entry.protected_from_sync? || entry.reconciled_at.present? || entry.locked_attributes.present?
 
@@ -516,7 +532,8 @@ class KrakenAccount::LedgerProcessor
       return entryable.locked_attributes.present? if entryable.is_a?(Trade)
       return false unless entryable.is_a?(Transaction)
 
-      in_transfer?(entryable) || entryable.locked?(:tag_ids) || users_category?(entryable)
+      in_transfer?(entryable) || entryable.attachments.attached? ||
+        entryable.locked?(:tag_ids) || users_category?(entryable)
     end
 
     def users_category?(transaction)
@@ -627,15 +644,15 @@ class KrakenAccount::LedgerProcessor
     # An account synced before crypto rows became trades holds this row as a
     # Transaction: a cash movement that never happened, carrying a quantity the
     # holdings never saw. Replaced on the next sync, so an install does not have
-    # to re-import to be right -- unless somebody has edited the row or matched
-    # it into a transfer, in which case it is theirs and stays. Only a legacy
-    # row costs a query; a Trade is already the new shape and answers from the
-    # preload.
+    # to re-import to be right -- unless somebody has edited, locked or matched
+    # it into a transfer, or attached a file to it, in which case it is theirs
+    # and stays. Only a legacy row costs a query; a Trade is already the new
+    # shape and answers from the preload.
     def legacy_crypto_transaction(external_id)
       return nil unless legacy_crypto_candidate?(external_id)
 
       entry = find_entry(external_id)
-      return nil if entry.nil? || in_transfer?(entry.entryable)
+      return nil if entry.nil? || entry_kept_by_user?(entry)
 
       entry
     end
@@ -664,7 +681,7 @@ class KrakenAccount::LedgerProcessor
     # again here and the trade is completed once a price is found.
     def reprice_crypto_trade(external_id, base_symbol, date)
       entry = find_entry(external_id)
-      return if entry.nil?
+      return if entry.nil? || entry.protected_from_sync?
 
       price, price_missing = unit_price_on(entry.entryable.security, base_symbol, date)
       return if price_missing

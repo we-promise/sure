@@ -743,6 +743,68 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
     assert_equal 50, trade.fee
   end
 
+  # Accounts synced before pairing hold the cash half as a Transaction and the
+  # coin half as a zero-amount trade. The next sync folds them into one trade.
+  test "an instant buy written in two entries is repaired, and a second pass changes nothing" do
+    set_ledgers(instant_pair("LIB03", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB03", cash: 6000, qty: "0.12")
+
+    assert_difference "@account.entries.count", -1 do
+      process
+    end
+
+    assert_not Entry.exists?(converted.id), "the cash half goes"
+    received.reload
+    assert_equal 6000, received.amount
+    assert_equal "Buy 0.12 BTC", received.name
+    assert_equal "Buy", received.entryable.investment_activity_label
+    assert_in_delta 50_000.0, received.entryable.price.to_f, 1e-6
+
+    assert_no_changes -> { received.reload.updated_at } do
+      assert_no_difference "@account.entries.count" do
+        process
+      end
+    end
+  end
+
+  test "an instant buy is left as it is when either half was edited" do
+    set_ledgers(
+      instant_pair("LIB04", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]).merge(
+        instant_pair("LIB05", fiat: [ "ZUSD", "-3000.00", "0.00" ], crypto: [ "XXBT", "0.06000000", "0.00000000" ])
+      )
+    )
+    edited_cash, untouched_trade = legacy_instant_entries("LIB04", cash: 6000, qty: "0.12")
+    edited_cash.update!(user_modified: true)
+    untouched_cash, edited_trade = legacy_instant_entries("LIB05", cash: 3000, qty: "0.06")
+    edited_trade.update!(import_locked: true)
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    [ edited_cash, untouched_cash ].each { |entry| assert_equal "Transaction", entry.reload.entryable_type }
+    [ untouched_trade, edited_trade ].each do |entry|
+      assert_equal 0, entry.reload.amount
+      assert_equal "Sweep In", entry.entryable.investment_activity_label
+    end
+  end
+
+  test "an instant buy whose cash half is in a transfer is left as it is" do
+    set_ledgers(instant_pair("LIB06", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB06", cash: 6000, qty: "0.12")
+    wallet = @family.accounts.create!(name: "Bank", balance: 0, currency: "USD", accountable: Depository.new)
+    inflow = wallet.entries.create!(date: converted.date, name: "From Kraken", amount: -6000, currency: "USD",
+                                    entryable: Transaction.new(kind: "funds_movement"))
+    Transfer.create!(inflow_transaction: inflow.entryable, outflow_transaction: converted.entryable)
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert Entry.exists?(converted.id)
+    assert_equal 0, received.reload.amount
+  end
+
   # A partial ledger response can deliver the coin half one sync before the cash.
   test "an instant buy whose cash half arrives a sync later is merged" do
     pair = instant_pair("LIB09", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
@@ -791,6 +853,68 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
     assert_nil @account.entries.find_by(external_id: "kraken_ledger_LIB11F")
     assert_equal "My purchase", entry.reload.name
     assert_equal 6000, entry.amount
+  end
+
+  test "an instant buy whose cash half carries a receipt is left as it is" do
+    set_ledgers(instant_pair("LIB09", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB09", cash: 6000, qty: "0.12")
+    converted.entryable.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert converted.reload.entryable.attachments.attached?
+    assert_equal 0, received.reload.amount
+  end
+
+  # The category picker locks the category without marking the entry
+  # modified; a statement reconciliation does not mark it either.
+  test "an instant buy whose cash half the user categorized or reconciled is left as it is" do
+    [
+      ->(entry) { entry.entryable.update!(category: categories(:food_and_drink)) && entry.entryable.lock_attr!(:category_id) },
+      ->(entry) { entry.update!(reconciled_at: Time.current) }
+    ].each_with_index do |keep, index|
+      refid = "LIB38#{index}"
+      set_ledgers(instant_pair(refid, fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+      converted, received = legacy_instant_entries(refid, cash: 6000, qty: "0.12")
+      keep.call(converted)
+
+      assert_no_difference "@account.entries.count", "case #{index}" do
+        process
+      end
+
+      assert_equal 6000, converted.reload.amount, "case #{index}"
+      assert_equal 0, received.reload.amount, "case #{index}"
+    end
+  end
+
+  # A category an automatic categorizer locked is not the user's.
+  test "an instant buy whose cash half the AI categorized is still repaired" do
+    set_ledgers(instant_pair("LIB39", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB39", cash: 6000, qty: "0.12")
+    converted.entryable.enrich_attribute(:category_id, categories(:food_and_drink).id, source: "ai")
+    converted.entryable.lock_attr!(:category_id)
+
+    process
+
+    assert_nil Entry.find_by(id: converted.id)
+    assert_equal 6000, received.reload.amount
+  end
+
+  # An edit saved between the first protection check and the writes wins.
+  test "an instant buy edited while it is being merged is left as it is" do
+    set_ledgers(instant_pair("LIB10", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB10", cash: 6000, qty: "0.12")
+    KrakenAccount::LedgerProcessor.any_instance.stubs(:entry_kept_by_user?).returns(false, false, true)
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert Entry.exists?(converted.id)
+    assert_equal 0, received.reload.amount
+    assert_equal "Sweep In", received.entryable.investment_activity_label
   end
 
   # The start date or the page cap can leave the fiat row of a merged pair in
@@ -887,6 +1011,29 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
     assert_in_delta 5400.0, @account.entries.find_by!(external_id: "kraken_ledger_LIB31C").amount.to_f, 0.01
   end
 
+  test "a locked legacy crypto half is neither replaced nor repriced" do
+    set_raw_payload_assets([])
+    set_ledgers(
+      "LBTC30" => ledger_entry(type: "deposit", asset: "XXBT", amount: "0.10000000", fee: "0.00000000", time: 1_700_000_000),
+      "LBTC31" => ledger_entry(type: "deposit", asset: "XXBT", amount: "0.20000000", fee: "0.00000000", time: 1_700_000_000)
+    )
+    legacy = @account.entries.create!(
+      date: Time.zone.at(1_700_000_000).to_date, name: "Deposit 0.1 BTC", amount: -4_000, currency: "USD",
+      external_id: "kraken_ledger_LBTC30", source: "kraken", import_locked: true,
+      entryable: Transaction.new(kind: "funds_movement")
+    )
+    process
+    unpriced = @account.entries.find_by!(external_id: "kraken_ledger_LBTC31")
+    assert unpriced.entryable.extra.dig("kraken", "price_missing")
+    unpriced.update!(import_locked: true)
+    Security::Price.create!(security: unpriced.entryable.security, date: unpriced.date, price: 40_000, currency: "USD")
+
+    process
+
+    assert_equal "Transaction", legacy.reload.entryable_type
+    assert_equal 0, unpriced.reload.entryable.price
+  end
+
   # The fiat row is visited first, while the crypto half is still free; the
   # crypto half is then locked before the merge writes. The cash still leaves.
   test "the cash of an instant buy is booked when its crypto half is kept during the merge" do
@@ -905,6 +1052,21 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
     cash = @account.entries.find_by!(external_id: "kraken_ledger_LIB13F")
     assert_equal 6000, cash.amount
     assert_equal 0, received.reload.amount
+  end
+
+  test "a protected cash half leaves its crypto half untouched, unpriced or not" do
+    set_ledgers(instant_pair("LIB14", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB14", cash: 6000, qty: "0.12")
+    converted.update!(import_locked: true)
+    received.entryable.update!(price: 0, extra: { "kraken" => { "price_missing" => true } })
+    Security::Price.create!(security: received.entryable.security, date: received.date, price: 40_000, currency: "USD")
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert_equal 0, received.reload.entryable.price
+    assert received.entryable.extra.dig("kraken", "price_missing")
   end
 
   test "the cash of an instant buy booked on its own waits for a rate too" do
@@ -1241,21 +1403,6 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
       assert_equal 0, received.reload.amount, "case #{index}"
       assert_equal 6000, @account.entries.find_by!(external_id: "kraken_ledger_#{refid}F").amount, "case #{index}"
     end
-  end
-
-  # Accounts synced before pairing hold the cash half as a Transaction and the
-  # coin half as a zero-amount trade. That shape is left as it is.
-  test "an instant buy already written in two entries is left as it is" do
-    set_ledgers(instant_pair("LIB03", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
-    converted, received = legacy_instant_entries("LIB03", cash: 6000, qty: "0.12")
-
-    assert_no_difference "@account.entries.count" do
-      process
-    end
-
-    assert_equal 6000, converted.reload.amount
-    assert_equal 0, received.reload.amount
-    assert_equal "Sweep In", received.entryable.investment_activity_label
   end
 
   test "an instant buy missing a half keeps the per-row treatment" do
