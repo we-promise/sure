@@ -228,6 +228,7 @@ class HoldingsController < ApplicationController
     redirect_to account_path(@holding.account, tab: "holdings")
   rescue Security::ManualPriceImport::Invalid => e
     @errors = e.errors
+    @currency ||= @currencies.first
     @prices = recent_manual_prices
 
     respond_to do |format|

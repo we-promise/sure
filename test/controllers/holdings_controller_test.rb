@@ -839,6 +839,8 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_select "li", text: /Currency is not allowed for this security/
+    assert_select "input[name='currency'][value='USD']", count: 1
+    assert_select "p", text: /Currency: USD/
     assert_empty security.prices
   end
 
