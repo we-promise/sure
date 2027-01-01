@@ -58,6 +58,23 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert_equal current_start, starts.last
   end
 
+  test "refreshes global carry before reporting prior months" do
+    first = Budget.find_or_bootstrap(@family, start_date: 4.months.ago.to_date)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    second = Budget.find_or_bootstrap(@family, start_date: 3.months.ago.to_date)
+    second.configure!({ budgeted_spending: 200 })
+    assert_equal 100, second.reload.rolled_over_amount
+    first.update!(budgeted_spending: 40)
+
+    result = @function.call("month" => 2.months.ago.strftime("%Y-%m"), "prior_months" => 1)
+
+    historical = result[:months].first
+    assert_equal second.to_param, historical[:month]
+    expected = Money.new(240, @family.currency).format
+    assert_equal expected, historical[:totals][:available_to_allocate]
+    assert_equal expected, historical[:totals][:available_to_spend]
+  end
+
   test "does not bootstrap budgets for prior_months that do not exist" do
     initial_count = Budget.count
 

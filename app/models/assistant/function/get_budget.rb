@@ -73,7 +73,8 @@ class Assistant::Function::GetBudget < Assistant::Function
     prior = [ params["prior_months"].to_i, 0 ].max
     prior = [ prior, MAX_PRIOR_MONTHS ].min
 
-    month_starts = (0..prior).map { |offset| shift_months(target_start, -offset) }.reverse
+    # Bootstrap the target first so rollover is current before reading historical totals.
+    month_starts = (0..prior).map { |offset| shift_months(target_start, -offset) }
     requested = month_starts.count { |start_date| Budget.budget_date_valid?(start_date, family: family) }
 
     months = month_starts.filter_map do |start_date|
@@ -83,7 +84,7 @@ class Assistant::Function::GetBudget < Assistant::Function
 
     result = {
       currency: family.currency,
-      months: months
+      months: months.reverse
     }
     unavailable = requested - months.length
     result[:months_unavailable] = unavailable if unavailable > 0
