@@ -15,6 +15,7 @@ nb:
         one: '%{count} bank'
         other: '%{count} banker'
     errors:
+      accounts_not_recognised: "Redbark returnerte ingen av kontoene denne tilkoblingen allerede har, så ingenting ble endret. Hvis du har byttet ut alle bankene dine i Redbark, fjerner du denne tilkoblingen og legger den til på nytt."
       provider_not_configured: Redbark-leverandøren er ikke konfigurert
     syncer:
       accounts_need_setup:

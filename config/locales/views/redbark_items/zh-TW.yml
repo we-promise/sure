@@ -15,6 +15,7 @@ zh-TW:
         one: '%{count} 個機構'
         other: '%{count} 個機構'
     errors:
+      accounts_not_recognised: "Redbark 未傳回此連線已有的任何帳戶，因此未做任何變更。如果您已在 Redbark 中更換了所有銀行，請移除此連線後重新新增。"
       provider_not_configured: 尚未設定 Redbark 供應商
     syncer:
       accounts_need_setup: 有 %{count} 個帳戶需要設定...
