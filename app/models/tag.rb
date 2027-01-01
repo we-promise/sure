@@ -77,6 +77,7 @@ class Tag < ApplicationRecord
       # A savepoint, so a unique-index error leaves an enclosing transaction usable.
       transaction(requires_new: true) do
         if replacement
+          refuse_shared_fill_with!(replacement)
           move_taggings_to(replacement)
           # Properties counting this tag's transactions as costs follow them.
           Property.where(cost_tag_id: id).update_all cost_tag_id: replacement.id
@@ -95,6 +96,20 @@ class Tag < ApplicationRecord
   end
 
   private
+    # Two goals filled by one tag on one account would count the same deposits.
+    # Keeping the moved goal's amount as a fixed one would not help: the other
+    # goal still gains the deposits that move with the tag.
+    def refuse_shared_fill_with!(replacement)
+      links = filled_goal_accounts.joins(:goal).where.not(goals: { state: Goal::RELEASED_STATES })
+      conflict = links.includes(:goal).order(:account_id).lazy.filter_map do |link|
+        link.goal.tag_fill_conflict_on(link.account_id, replacement.id)
+      end.first
+      return if conflict.nil?
+
+      errors.add(:base, :replacement_fills_goal, tag_name: replacement.name, goal_name: conflict.goal.name)
+      raise ActiveRecord::RecordNotDestroyed.new(errors.full_messages.to_sentence, self)
+    end
+
     # Deleting a label must not take back money set aside for a goal: each link
     # keeps what the tag had put in it, as a fixed amount. That amount is final,
     # so a deposit that cannot be converted yet stops the deletion.

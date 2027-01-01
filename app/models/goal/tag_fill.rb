@@ -52,12 +52,15 @@ class Goal::TagFill
           .merge(Transaction.excluding_pending)
         scope = scope.where(taggings: { tag_id: tag_ids }) if tag_ids
 
-        converter = Goal::CurrencyConverter.new
-        scope.group("entries.account_id", "taggings.tag_id", "entries.currency",
+        sums = scope.group("entries.account_id", "taggings.tag_id", "entries.currency",
                     Arel.sql("CASE WHEN entries.currency <> accounts.currency THEN entries.date END"),
                     Arel.sql("CASE WHEN entries.currency <> accounts.currency THEN transactions.extra ->> 'exchange_rate' END"))
-             .sum("-entries.amount")
-             .each_with_object({}) do |((account_id, tag_id, currency, date, rate), sum), result|
+                    .sum("-entries.amount")
+
+        converter = Goal::CurrencyConverter.new
+        converter.preload(sums.keys.filter_map { |account_id, _, currency, date, rate| [ currency, currencies.fetch(account_id), date ] if date && rate.blank? })
+
+        sums.each_with_object({}) do |((account_id, tag_id, currency, date, rate), sum), result|
           by_tag = (result[account_id] ||= {})
           current = by_tag[tag_id] || Amount.new(amount: 0.to_d, missing_currencies: [])
           by_tag[tag_id] = add(current, Money.new(sum, currency), currencies.fetch(account_id), converter, date: date, rate: rate)

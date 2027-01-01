@@ -7,6 +7,7 @@ fr:
           attributes:
             base:
               missing_exchange_rate: "Cette étiquette alimente un objectif avec des dépôts en %{currencies}, pour lesquels il n'y a pas encore de taux de change. Attribuez une autre étiquette ou réessayez plus tard."
+              replacement_fills_goal: "« %{tag_name} » alimente déjà « %{goal_name} » depuis le même compte : les deux objectifs compteraient les mêmes dépôts. Attribuez une autre étiquette."
   models:
     tag:
       untagged: Sans étiquette

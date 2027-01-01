@@ -132,7 +132,7 @@ class Goal::TagFillTest < ActiveSupport::TestCase
 
   test "a family page reads every fill in one query" do
     deposit 100
-    3.times { |i| create_goal("Filled #{i}", fill_tag: @tag) }
+    3.times { |i| create_goal("Filled #{i}", fill_tag: @family.tags.create!(name: "Fill #{i}")) }
 
     queries = capture_sql { Goal.prepared_for(@family).each(&:current_balance) }
     assert_equal 1, queries.count { |sql| sql.include?("INNER JOIN taggings") }
@@ -230,6 +230,71 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     @link.reload.update!(fill_tag: other)
 
     assert_equal 50, balance
+  end
+
+  test "a tag fills one goal per account" do
+    error = assert_raises(ActiveRecord::RecordInvalid) { create_goal("Second", fill_tag: @tag) }
+    assert_match "Holiday fund", error.message
+    assert_match @goal.name, error.message
+
+    second = create_goal("Second", allocated_amount: 10)
+    assert_not second.goal_accounts.first.update(fill_tag: @tag)
+
+    other_account = create_account("Elsewhere", 1_000)
+    assert @family.goals.create!(name: "Third", currency: "USD") { |goal| goal.goal_accounts.build(account: other_account, fill_tag: @tag) }
+    assert @goal.reload.update!(name: "Renamed")
+  end
+
+  test "a released goal leaves its tag to another and is not restored over it" do
+    %i[archive! complete!].zip(%i[unarchive! reopen!]).each do |release, restore|
+      assert @goal.reload.public_send(release)
+      second = create_goal("Second", fill_tag: @tag)
+
+      assert_not @goal.reload.public_send(restore)
+      assert_match "Second", @goal.errors.full_messages.to_sentence
+
+      second.destroy!
+      assert @goal.reload.public_send(restore), @goal.errors.full_messages.to_sentence
+    end
+  end
+
+  test "a tag is not replaced by one filling another goal from the same account" do
+    replacement = @family.tags.create!(name: "Travel")
+    entry = deposit(300)
+    second = create_goal("Second", fill_tag: replacement)
+
+    assert_raises(ActiveRecord::RecordNotDestroyed) { @tag.replace_and_destroy!(replacement) }
+    assert_match "Second", @tag.errors.full_messages.to_sentence
+    assert_equal @tag, @link.reload.fill_tag
+    assert_equal [ @tag ], entry.entryable.reload.tags.to_a
+
+    second.archive!
+    @tag.replace_and_destroy!(replacement)
+    assert_equal replacement, @link.reload.fill_tag
+  end
+
+  test "a deposit with two tags counts for the goal of each" do
+    other = @family.tags.create!(name: "Other")
+    deposit 300, tags: [ @tag, other ]
+    second = create_goal("Second", fill_tag: other)
+
+    assert_equal [ 300, 300 ], [ @goal, second ].map { |goal| Goal.find(goal.id).current_balance }
+  end
+
+  test "reads the rates of a long history in one query" do
+    dates = (1..12).map { |i| (i * 10).days.ago.to_date }
+    # Stored up to five days before the deposit, as for a weekend.
+    dates.each_with_index { |date, i| ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: date - (i % 6), rate: i + 1) }
+    dates.each { |date| deposit 1, currency: "EUR", date: date }
+
+    queries = capture_sql { assert_equal 78, Goal::TagFill.preview([ @account ])[@account.id][@tag.id] }
+    assert_equal 1, queries.count { |sql| sql.include?('FROM "exchange_rates"') }
+
+    dates.each { |date| deposit 1, currency: "GBP", date: date }
+    Current.defer_exchange_rates = true
+    queries = capture_sql { assert_equal 78, balance }
+    assert_operator queries.count { |sql| sql.include?('FROM "exchange_rates"') }, :<=, 2
+    assert Goal.find(@goal.id).tap(&:current_balance).currency_conversion_incomplete?
   end
 
   test "refuses another family's tag" do

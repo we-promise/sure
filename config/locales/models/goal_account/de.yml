@@ -7,5 +7,6 @@ de:
           attributes:
             base:
               account_already_fully_earmarked: "Dieses Konto ist bereits vollständig für „%{goal_name}“ vorgemerkt. Gib einen Betrag ein, um es aufzuteilen."
+              tag_already_fills_goal: "Einzahlungen mit dem Tag „%{tag_name}“ auf diesem Konto füllen bereits „%{goal_name}“. Wähl einen anderen Tag oder gib einen Betrag ein."
             fill_tag:
               must_belong_to_family: "muss zur selben Familie wie das Ziel gehören."

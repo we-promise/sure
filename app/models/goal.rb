@@ -73,6 +73,7 @@ class Goal < ApplicationRecord
   validate :linked_accounts_must_belong_to_family
   validate :currency_locked_once_linked
   validate :restore_must_not_recreate_whole_account_conflict
+  validate :restore_must_not_recreate_tag_fill_conflict
   validate :kind_locked_while_released
   validate :progress_basis_locked_once_completed
   validate :kind_locked_once_consumed
@@ -328,6 +329,20 @@ class Goal < ApplicationRecord
     scope = scope.where.not(goal_id: id) if persisted?
     scope = scope.where.not(id: excluding_link_id) if excluding_link_id
     scope
+  end
+
+  # The link of ANOTHER unreleased goal already filled by this tag on this
+  # account: both would count the same deposits. Serialised like the
+  # whole-account check above, and for the same reason.
+  def tag_fill_conflict_on(account_id, fill_tag_id, excluding_link_id: nil)
+    self.class.lock_whole_account_claims!(account_id)
+
+    GoalAccount.joins(:goal)
+               .where(account_id: account_id, fill_tag_id: fill_tag_id)
+               .where.not(goals: { state: RELEASED_STATES })
+               .where.not(goal_id: id)
+               .where.not(id: excluding_link_id)
+               .first
   end
 
   attr_writer :pooled_allocations
@@ -1974,11 +1989,32 @@ class Goal < ApplicationRecord
       )
     end
 
+    # Another goal can take over the tag while this one is released.
+    def restore_must_not_recreate_tag_fill_conflict
+      return unless will_save_change_to_state?
+
+      previous_state, next_state = state_change_to_be_saved
+      return unless previous_state.in?(RELEASED_STATES)
+      return if next_state.in?(RELEASED_STATES)
+
+      conflict = goal_accounts.reject(&:marked_for_destruction?).select(&:tag_filled?).sort_by(&:account_id)
+                              .lazy.filter_map { |link| tag_fill_conflict_on(link.account_id, link.fill_tag_id) }.first
+      return if conflict.nil?
+
+      errors.add(
+        :base,
+        :tag_fill_conflict_on_restore,
+        goal_name: conflict.goal.name,
+        account_name: conflict.account.name,
+        tag_name: conflict.fill_tag.name
+      )
+    end
+
     # Accounts this goal claims in full. Read from the loaded association so it
     # is correct for a goal whose links were built but not yet saved.
     def lock_whole_account_claims_in_order
       ids = own_whole_account_ids
-      ids |= goal_accounts.filter_map { |ga| ga.account_id if ga.will_save_change_to_allocated_amount? }
+      ids |= goal_accounts.filter_map { |ga| ga.account_id if ga.will_save_change_to_allocated_amount? || ga.tag_filled? }
       ids.compact.uniq.sort.each { |account_id| self.class.lock_whole_account_claims!(account_id) }
     end
 

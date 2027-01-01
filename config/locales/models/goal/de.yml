@@ -19,6 +19,7 @@ de:
               at_least_one_linked_account_required: Wähl mindestens ein Konto, aus dem dieses Ziel gespeist wird.
               missing_exchange_rate: "Für eines der Konten dieses Ziels gibt es noch keinen Wechselkurs, deshalb lässt es sich nicht abschließen."
               whole_account_conflict_on_restore: "Dieses Ziel lässt sich nicht wiederherstellen: „%{account_name}“ ist jetzt vollständig für „%{goal_name}“ vorgemerkt. Gib zuerst bei einem der beiden einen Betrag ein."
+              tag_fill_conflict_on_restore: "Dieses Ziel lässt sich nicht wiederherstellen: Einzahlungen mit dem Tag „%{tag_name}“ auf „%{account_name}“ füllen jetzt „%{goal_name}“. Wähl zuerst bei einem der beiden einen anderen Tag."
             currency:
               locked_after_linked: Die Währung lässt sich nicht mehr ändern, sobald das Ziel mit Konten verknüpft ist.
             linked_accounts:

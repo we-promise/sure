@@ -17,6 +17,7 @@ class GoalAccount < ApplicationRecord
 
   validate :whole_account_link_must_be_exclusive
   validate :fill_tag_must_belong_to_family
+  validate :fill_tag_must_be_exclusive_on_account
 
   # nil allocated_amount means "dedicate the whole account balance" (the v1
   # default). A set amount earmarks a fixed slice of the account toward this
@@ -37,6 +38,20 @@ class GoalAccount < ApplicationRecord
       return if fill_tag.nil? || goal.nil? || fill_tag.family_id == goal.family_id
 
       errors.add(:fill_tag, :must_belong_to_family)
+    end
+
+    # Two goals filled by one tag on one account would each count all of its
+    # deposits. Only checked when the link is written, as below; a restored goal
+    # is checked by Goal, a replaced tag by Tag.
+    def fill_tag_must_be_exclusive_on_account
+      return unless tag_filled? && account_id.present? && goal.present?
+      return unless new_record? || will_save_change_to_fill_tag_id? ||
+                    will_save_change_to_account_id? || will_save_change_to_goal_id?
+
+      other = goal.tag_fill_conflict_on(account_id, fill_tag_id, excluding_link_id: id)
+      return if other.nil?
+
+      errors.add(:base, :tag_already_fills_goal, tag_name: fill_tag.name, goal_name: other.goal.name)
     end
 
     # A whole-account link claims the account's ENTIRE balance, so two of them

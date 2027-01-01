@@ -121,6 +121,11 @@ Such a link stores `allocated_amount` 0, never NULL: NULL is a whole-account
 claim. Read earmarks through `Goal.pooled_allocations_for` or
 `Account#goal_earmarked_total`, not the raw column. Deleting the tag keeps the
 amount reached as a typed earmark; replacing it moves the link to the new tag.
+One tag fills at most one unreleased goal per account, or both would count the
+same deposits: writing the link, restoring the goal and replacing the tag all
+check it through `Goal#tag_fill_conflict_on`. A deposit carrying two tags that
+fill two goals does count in full for each, so the account's free amount is
+understated by it; that is left to whoever tags the deposit.
 A deposit without an exchange rate is left out and reported, so anything that
 makes the amount final (deleting the tag, completing the goal) is refused until
 the rate is available.
