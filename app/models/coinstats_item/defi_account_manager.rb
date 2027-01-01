@@ -47,6 +47,8 @@ class CoinstatsItem::DefiAccountManager
     active_defi_ids = []
     had_upsert_failures = false
 
+    usd_rate = usd_exchange_rate
+
     protocols.each do |protocol|
       protocol = protocol.with_indifferent_access
 
@@ -60,7 +62,7 @@ class CoinstatsItem::DefiAccountManager
 
           account_id = build_account_id(protocol, investment, asset, blockchain: normalized_blockchain)
 
-          if upsert_account!(address: normalized_address, blockchain: normalized_blockchain, protocol: protocol, investment: investment, asset: asset, account_id: account_id)
+          if upsert_account!(address: normalized_address, blockchain: normalized_blockchain, protocol: protocol, investment: investment, asset: asset, account_id: account_id, usd_rate: usd_rate)
             active_defi_ids << account_id
           else
             had_upsert_failures = true
@@ -138,7 +140,7 @@ class CoinstatsItem::DefiAccountManager
     end
 
     # Returns true on success, false on failure (so the caller can track active positions correctly).
-    def upsert_account!(address:, blockchain:, protocol:, investment:, asset:, account_id:)
+    def upsert_account!(address:, blockchain:, protocol:, investment:, asset:, account_id:, usd_rate:)
       coinstats_account = coinstats_item.coinstats_accounts.find_or_initialize_by(
         account_id: account_id,
         wallet_address: address
@@ -157,7 +159,7 @@ class CoinstatsItem::DefiAccountManager
       # Convert the USD balance to the family's base currency for consistent portfolio reporting.
       # convert_usd_balance returns the actual currency used — it may fall back to "USD" if the
       # exchange rate is unavailable, so we use the returned currency rather than assuming success.
-      balance, actual_currency = convert_usd_balance(total_balance_usd, family_currency)
+      balance, actual_currency = convert_usd_balance(total_balance_usd, family_currency, rate: usd_rate)
       quantity = asset[:amount].to_f
       per_token_price = quantity > 0 ? balance / quantity : 0
 
@@ -211,13 +213,24 @@ class CoinstatsItem::DefiAccountManager
       coinstats_item.family.currency.presence || "USD"
     end
 
-    # Converts a USD amount to the target currency using Money exchange rates.
-    # Returns [amount, currency] so the caller always knows what currency the amount is in.
-    # Falls back to [usd_amount, "USD"] if conversion is unavailable.
-    def convert_usd_balance(usd_amount, target_currency)
-      return [ usd_amount, "USD" ] if target_currency == "USD" || usd_amount.zero?
+    # Looked up once per wallet rather than once per asset. nil when the family
+    # uses USD or no rate is available, which keeps the balances in USD.
+    def usd_exchange_rate
+      return if family_currency == "USD"
 
-      [ Money.new(usd_amount, "USD").exchange_to(target_currency).amount, target_currency ]
+      ExchangeRate.find_or_fetch_rate(from: "USD", to: family_currency, date: Date.current)&.rate
+    rescue => e
+      Rails.logger.warn "CoinstatsItem::DefiAccountManager - FX lookup USD->#{family_currency} failed: #{e.message}"
+      nil
+    end
+
+    # Returns [amount, currency] so the caller always knows what currency the amount is in.
+    # Falls back to [usd_amount, "USD"] if conversion is unavailable. Without a rate it
+    # returns early: exchange_to with a nil custom_rate would look the rate up again.
+    def convert_usd_balance(usd_amount, target_currency, rate:)
+      return [ usd_amount, "USD" ] if target_currency == "USD" || usd_amount.zero? || rate.nil?
+
+      [ Money.new(usd_amount, "USD").exchange_to(target_currency, custom_rate: rate).amount, target_currency ]
     rescue => e
       Rails.logger.warn "CoinstatsItem::DefiAccountManager - FX conversion USD->#{target_currency} failed: #{e.message}"
       [ usd_amount, "USD" ]
