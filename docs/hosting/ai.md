@@ -1191,7 +1191,7 @@ local service by such a name, add that name to `NO_PROXY`. Add any self-hosted p
 own network to `NO_PROXY` too: with only `HTTPS_PROXY` set, `MEMPOOL_SPACE_URL=http://mempool.lan`
 used to connect directly and now goes through the proxy, which may not reach it.
 
-For agent discovery, Langfuse exports, Trade Republic login and session calls, and the bank,
+For agent discovery, Langfuse eval API calls, Trade Republic login and session calls, and the bank,
 brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), `localhost.` (with
 the trailing root dot) is loopback too, and a proxy value without a scheme (`proxy.internal:8888`)
 is read as `http://`. A proxy value Sure can't read is
@@ -1203,12 +1203,13 @@ changing the value. The external assistant's chat calls need the scheme: give
 `http://proxy.internal:8888`. Without it, they go direct without a warning.
 
 This covers the OpenAI and OpenAI-compatible clients, the external assistant and its agent
-discovery, the AI health probes, Langfuse exports, Trade Republic login and session calls, and
-the bank, brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), so
+discovery, the AI health probes, Langfuse eval API calls (datasets and scores), Trade Republic
+login and session calls, and the bank, brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), so
 provider syncs honour `HTTPS_PROXY` and `NO_PROXY` too. A self-hosted SimpleFIN bridge on plain
 `http://` is the exception: Sure pins those requests to the address it checked, so they connect
-directly even with `HTTPS_PROXY` or `HTTP_PROXY` set, and no warning is logged. Trade Republic's
-WebSocket connection
+directly even with `HTTPS_PROXY` or `HTTP_PROXY` set, and no warning is logged. Langfuse
+traces, live and from evals, are another: their exporter opens its own connection and reads only
+`HTTP_PROXY`, so with only `HTTPS_PROXY` set they go direct. Trade Republic's WebSocket connection
 opens its own socket and is not proxied yet. Anthropic's client library takes no proxy setting,
 so native Anthropic calls that don't use the transports go direct, unless `HTTP_PROXY` is set
 (the only variable that library reads).

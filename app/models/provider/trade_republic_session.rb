@@ -108,9 +108,9 @@ class Provider::TradeRepublicSession
       end
       update_cookies(response)
       response
-    rescue Net::OpenTimeout, Net::ReadTimeout => e
+    rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout => e
       raise Provider::TradeRepublicClient::Timeout, "Trade Republic network request timed out: #{e.class}"
-    rescue SocketError, Errno::ECONNRESET => e
+    rescue SocketError, SystemCallError, EOFError, OpenSSL::SSL::SSLError, Net::ProtocolError, Net::HTTPBadResponse => e
       raise Provider::TradeRepublicClient::TransientProviderError, "Trade Republic network request failed: #{e.class}"
     end
 
