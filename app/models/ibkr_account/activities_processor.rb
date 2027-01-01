@@ -333,7 +333,7 @@ class IbkrAccount::ActivitiesProcessor
     # unit, or principal-adjusted) has its price carried to the proceeds, which
     # the trade's price shows.
     def capture_bond_unit_disagreements
-      disagreements = bond_unit_disagreements(:trades)
+      disagreements = bond_unit_disagreements(raw_trade_rows)
       return if disagreements.empty?
 
       DebugLogEntry.capture(
