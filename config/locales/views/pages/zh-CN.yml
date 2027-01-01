@@ -39,6 +39,7 @@ zh-CN:
       placeholder: 服务条款内容将显示在这里。
     dashboard:
       welcome: 欢迎回来，%{name}
+      welcome_no_name: 欢迎回来
       subtitle: 以下是您的财务状况概览
       new: 新建账户
       cashflow_donut:
@@ -109,6 +110,13 @@ zh-CN:
         value: 金额
         expand_all: 全部展开
         collapse_all: 全部折叠
+        net_cash: 净现金
+        net_cash_hint: 您所选账户中的现金减去其负债
+        net_cash_accounts:
+          one: 1 个账户
+          other: "%{count} 个账户"
+        search_accounts: 搜索账户
+        apply: 应用
         classifications:
           asset: 资产
           liability: 负债
@@ -150,10 +158,16 @@ zh-CN:
         no_data_title: 此时间段内没有现金流数据
         no_data_description: 添加交易以显示现金流数据，或扩大时间范围
         add_transaction: 添加交易
+        show_all_labels: 标注所有分类
+        compact_labels: 紧凑视图
       no_accounts:
         title: 暂无账户
         description: 添加账户以显示净资产数据
         add_account: 添加账户
+        import: 从其他工具导入
+        connect_bank: 连接银行
+        sample_data: 使用示例数据体验
+        guide: 阅读入门指南
       outflows_donut:
         title: 支出
         total_outflows: 总支出

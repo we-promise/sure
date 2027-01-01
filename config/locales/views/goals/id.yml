@@ -216,6 +216,8 @@ id:
         target_label: "Target · %{amount}"
         shortfall_label: "Kurang %{amount}"
         pace_unknown: "Riwayat pada rekening-rekening ini belum cukup untuk mengukur laju, sehingga belum ada proyeksi."
+        assumed_return: "Dengan asumsi %{rate} per tahun."
+        pace_never_reaches: "Pada imbal hasil ini, laju Anda saat ini tidak akan mencapai target."
       catch_up:
         title: "Tabung %{amount}/bln lebih banyak untuk mengejar target"
         body: "Laju saat ini %{avg}/bln · dibutuhkan %{required}/bln untuk mencapai target Anda."
@@ -259,6 +261,7 @@ id:
       empty:
         heading: Belum ada setoran
         body: Lakukan transfer ke rekening terhubung Anda. Sure akan mendeteksinya pada sinkronisasi berikutnya, atau perbarui saldo rekening manual Anda.
+      milestone: "%{percent}% · %{date}"
     errors:
       not_found: Target ini tidak ditemukan. Mungkin sudah dihapus.
     states:
@@ -366,6 +369,10 @@ id:
         earmark_hint: Biarkan kosong untuk mendedikasikan seluruh saldo rekening tersebut.
         currency_conversion_hint: "Rekening dapat menggunakan mata uang yang berbeda. Total dikonversi ke %{currency}; alokasi rekening tetap dalam mata uang masing-masing rekening."
         progress_basis: "Yang dihitung ke dalam target ini"
+        expected_annual_return: "Imbal hasil tahunan yang diharapkan (%)"
+        expected_annual_return_balance_trend: "Tren saldo rekening tertaut sudah mencakup pertumbuhan."
+        expected_annual_return_hint: "Opsional. Perkiraan imbal hasil tahunan rekening tertaut, dimajemukkan setiap bulan. Biarkan kosong untuk dana tunai. Tidak digunakan jika hanya setoran Anda yang dihitung."
+        expected_annual_return_placeholder: "0"
       subtypes:
         checking: Giro
         savings: Tabungan
