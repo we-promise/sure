@@ -38,17 +38,25 @@ class Holding::PortfolioSnapshot
         .each_with_object({}) { |security_id, hash| hash[security_id] = 0 }
       @effective_dates = {}
 
+      closed_provider_security_ids.each { |security_id| @portfolio[security_id] = 0 }
+
       latest_holdings_scope.each do |holding|
         @portfolio[holding.security_id] = holding.qty
         @effective_dates[holding.security_id] = holding.date
       end
     end
 
+    # What a closed provider reported, it no longer holds. A calculated row
+    # can take the slot of the zero row that closed the position, so the
+    # securities start at zero and the walk overwrites those rows.
+    def closed_provider_security_ids
+      provider_rows = account.holdings.where.not(account_provider_id: nil)
+      provider_rows.where.not(id: provider_rows.from_open_providers([ account.id ])).distinct.pluck(:security_id)
+    end
+
     def latest_holdings_scope
-      if (provider_snapshot_date = account.latest_provider_holdings_snapshot_date)
-        account.holdings
-          .where.not(account_provider_id: nil)
-          .where(date: provider_snapshot_date)
+      if account.holdings.where.not(account_provider_id: nil).exists?
+        account.current_provider_holdings
       else
         account.holdings
           .select("DISTINCT ON (security_id) holdings.*")
