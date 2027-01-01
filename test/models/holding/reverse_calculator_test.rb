@@ -190,7 +190,7 @@ class Holding::ReverseCalculatorTest < ActiveSupport::TestCase
     account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
     @account.holdings.create!(
       security: security, date: Date.current, qty: 10, price: 100, amount: 1000,
-      currency: "EUR", account_provider: account_provider, price_at_parity: true
+      currency: "USD", account_provider: account_provider, price_at_parity: true
     )
 
     snapshot = OpenStruct.new(to_h: { security.id => 10 })
@@ -945,4 +945,42 @@ class Holding::ReverseCalculatorTest < ActiveSupport::TestCase
         security: @wmt
       )
     end
+
+  test "a zero-price split booking on a recorded split date is not carried as a price" do
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:SPLIT_ZERO", name: "Split zero", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 1000
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 20, price: 50, amount: 1000,
+      currency: "USD", account_provider: account_provider
+    )
+
+    first_run = Holding::ReverseCalculator.new(@account, portfolio_snapshot: OpenStruct.new(to_h: { security.id => 20 })).calculate
+    first_run.select { |h| h.security_id == security.id && h.date < Date.current }.each do |holding|
+      @account.holdings.create!(
+        security: security, date: holding.date, qty: holding.qty, price: holding.price,
+        amount: holding.amount, currency: "USD"
+      )
+    end
+
+    split_date = 5.days.ago.to_date
+    add_split(security, ex_date: split_date, numerator: 2, denominator: 1)
+    booking = create_trade(security, qty: 10, date: split_date, price: 0, account: @account)
+    booking.entryable.update!(investment_activity_label: "Other")
+
+    by_date = Holding::ReverseCalculator.new(@account, portfolio_snapshot: OpenStruct.new(to_h: { security.id => 20 })).calculate
+      .select { |h| h.security_id == security.id }
+      .index_by(&:date)
+
+    assert_equal 50, by_date[3.days.ago.to_date].price
+    assert_equal 100, by_date[10.days.ago.to_date].price
+  end
 end

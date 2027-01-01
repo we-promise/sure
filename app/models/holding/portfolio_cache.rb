@@ -390,6 +390,18 @@ class Holding::PortfolioCache
       observed = prices_by_date.reject do |date, entry|
         entry.source == "holding" && cached[:calculated_holding_dates].include?(date)
       end
+      # A zero-price trade on a day a split is recorded is the split booking,
+      # not a price: the recorded ratio already carries prices across it.
+      observed = observed.each_with_object({}) do |(date, entry), kept|
+        if entry.source == "trade" && !entry.price.price.positive? && cached[:barrier_dates].include?(date) && split_recorded_on?(security_id, date)
+          provider = cached[:prices_by_date_and_source][[ date, "holding" ]]
+          provider = nil if cached[:calculated_holding_dates].include?(date)
+          replacement = cached[:priced_trade_on_barrier][date] || provider
+          kept[date] = replacement if replacement
+        else
+          kept[date] = entry
+        end
+      end
       known = observed.sort_by(&:first)
       return if known.empty?
 
