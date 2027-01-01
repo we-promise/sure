@@ -50,13 +50,36 @@ class Budget::RolloverCalculatorTest < ActiveSupport::TestCase
     assert_equal 320, fund_for(third).available_to_spend
   end
 
-  test "an enabled fund with an unset allocation is independent before carry is materialized" do
-    budget = funded_month(1, contribution: 0)
-    fund = fund_for(budget)
-    fund.budgeted_spending = nil
+  test "an enabled fund with no allocation and nothing carried in shares its parent's budget" do
+    first = funded_month(2, contribution: 0, reserve: 500)
+    second = funded_month(1, contribution: 0, reserve: 500)
+    # Left from an earlier pass: the carry worked out now decides, not this.
+    fund_for(first).update!(rolled_over_amount: 300)
+    spend(40, first)
+    recompute!
 
-    assert_equal 0, fund[:rolled_over_amount]
-    assert_not fund.inherits_parent_budget?
+    fund = fund_for(first)
+    assert fund.inherits_parent_budget?
+    assert_equal 460, fund.available_to_spend
+    assert_not fund.any_over_budget?
+    assert_equal 0, fund_for(second).rolled_over_amount
+    assert_equal 460, second.reload.budget_categories.find_by!(category: @parent).rolled_over_amount
+
+    fund.budgeted_spending = nil
+    assert fund.inherits_parent_budget?
+  end
+
+  test "a fund shares its parent's budget again once its carry is spent" do
+    funded_month(3, contribution: 1_200, reserve: 500)
+    second = funded_month(2, contribution: 0, reserve: 500)
+    third = funded_month(1, contribution: 0, reserve: 500)
+    spend(1_200, second)
+    recompute!
+
+    assert_not fund_for(second).inherits_parent_budget?
+    assert_equal 0, fund_for(second).available_to_spend
+    assert fund_for(third).inherits_parent_budget?
+    assert_equal 1_500, fund_for(third).available_to_spend
   end
 
   test "a chain marked up to date before zero contribution funds kept their carry is recomputed" do

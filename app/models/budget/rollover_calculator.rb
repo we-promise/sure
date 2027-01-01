@@ -76,21 +76,22 @@ class Budget::RolloverCalculator
       chain(from).each do |budget|
         budget.income_statement_accounts = household_account_scope if user.nil?
 
+        # Every row gets its carry first: a subcategory with no allocation
+        # shares its parent's budget only when nothing was carried in.
+        budget.budget_categories.each do |budget_category|
+          incoming = incoming_carry(carry, budget_category)
+          next if budget_category[:rolled_over_amount] == incoming
+
+          budget_category.rolled_over_amount = incoming
+          updates << budget_category.attributes.merge("updated_at" => now)
+        end
+
         next_carry = {}
         ring_fenced_children = ring_fenced_children_by_parent(budget)
 
         budget.budget_categories.each do |budget_category|
-          incoming = incoming_carry(carry, budget_category)
-
-          if budget_category[:rolled_over_amount] != incoming
-            updates << budget_category.attributes.merge(
-              "rolled_over_amount" => incoming,
-              "updated_at" => now
-            )
-          end
-
-          # Clear stale carry before skipping a child that resumed sharing its
-          # parent's budget after rollover was disabled.
+          # Subcategories that share their parent's budget have no allocation
+          # of their own, so there is nothing for them to carry forward.
           next if budget_category.inherits_parent_budget?
 
           # Switching the toggle off has to stop the money in both directions.
@@ -99,7 +100,7 @@ class Budget::RolloverCalculator
           # surplus a user meant to forfeit would reappear a month later.
           outgoing = if budget_category.rollover_enabled?
             children = ring_fenced_children[budget_category.category_id] || []
-            leftover_for(budget, budget_category, incoming, children)
+            leftover_for(budget, budget_category, children)
           else
             0
           end
@@ -210,8 +211,8 @@ class Budget::RolloverCalculator
 
     # max(0, budgeted + rolled_over − actual): v1 only carries a surplus, a
     # negative balance stops at the month it happened in.
-    def leftover_for(budget, budget_category, incoming, ring_fenced_children)
-      budgeted = (budget_category[:budgeted_spending] || 0) + incoming
+    def leftover_for(budget, budget_category, ring_fenced_children)
+      budgeted = (budget_category[:budgeted_spending] || 0) + budget_category.rolled_over_amount
       actual = budget.budget_category_actual_spending(budget_category)
 
       # A parent's allocation already contains its ring-fenced subcategories'

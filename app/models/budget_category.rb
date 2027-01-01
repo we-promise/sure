@@ -235,12 +235,10 @@ class BudgetCategory < ApplicationRecord
   end
 
   # Materialized by Budget::RolloverCalculator, never derived on read. Going
-  # through the toggle here (and skipping subcategories that share their
-  # parent's budget) keeps every consumer consistent even if a stale amount
-  # outlives the toggle that produced it.
+  # through the toggle here keeps every consumer consistent even if a stale
+  # amount outlives the toggle that produced it.
   def rolled_over_amount
     return 0 unless rollover_enabled?
-    return 0 if inherits_parent_budget?
 
     super || 0
   end
@@ -249,9 +247,10 @@ class BudgetCategory < ApplicationRecord
     display_rolled_over_amount.positive?
   end
 
-  # An explicit rollover envelope stays independent even without a new allocation.
+  # Returns true if this subcategory has no money of its own, neither budgeted
+  # nor carried in, and should use parent's budget
   def inherits_parent_budget?
-    subcategory? && !rollover_enabled? && (self[:budgeted_spending].nil? || self[:budgeted_spending] == 0)
+    subcategory? && (self[:budgeted_spending].nil? || self[:budgeted_spending] == 0) && !rolled_over_amount.positive?
   end
 
   # Returns the budgeted spending to display in UI

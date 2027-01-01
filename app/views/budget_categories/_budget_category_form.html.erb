@@ -1,9 +1,7 @@
 <%# locals: (budget_category:) %>
 
 <% currency = Money::Currency.new(budget_category.budget.currency) %>
-<% shared_placeholder = t("budget_categories.budget_category_form.shared_placeholder") %>
-<% shared_title = t("budget_categories.budget_category_form.shared_title") %>
-<% empty_shares_parent = budget_category.subcategory? && !budget_category.rollover_enabled? %>
+<% shares_when_empty = budget_category.subcategory? && !budget_category.rolled_over_amount.positive? %>
 
 <div id="<%= dom_id(budget_category, :form) %>" class="w-full min-w-0 flex flex-wrap sm:flex-nowrap gap-x-3 gap-y-2">
   <div class="w-1 h-3 rounded-xl mt-1" style="background-color: <%= budget_category.category.color %>"></div>
@@ -34,11 +32,7 @@
       </button>
     <% end %>
 
-    <%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), data: {
-          controller: class_names("auto-submit-form preserve-focus", "budget-sharing-hint": budget_category.subcategory?),
-          budget_sharing_hint_placeholder_value: shared_placeholder,
-          budget_sharing_hint_title_value: shared_title
-        } do |f| %>
+    <%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), data: { controller: "auto-submit-form preserve-focus" } do |f| %>
       <div class="flex items-center gap-3">
         <div class="flex items-center gap-1.5" title="<%= t("budget_categories.budget_category_form.rollover_title") %>">
           <%= label_tag dom_id(budget_category, :rollover_enabled),
@@ -48,10 +42,7 @@
                 id: dom_id(budget_category, :rollover_enabled),
                 name: "budget_category[rollover_enabled]",
                 checked: budget_category.rollover_enabled?,
-                data: {
-                  auto_submit_form_target: "auto",
-                  action: ("change->budget-sharing-hint#update" if budget_category.subcategory?)
-                }
+                data: { auto_submit_form_target: "auto" }
               ) %>
         </div>
 
@@ -60,12 +51,12 @@
             <span class="text-secondary text-sm mr-2"><%= currency.symbol %></span>
             <%= f.number_field :budgeted_spending,
                               class: "form-field__input text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                              placeholder: empty_shares_parent ? shared_placeholder : "0",
+                              placeholder: shares_when_empty ? t("budget_categories.budget_category_form.shared_placeholder") : "0",
                               step: currency.step,
                               id: dom_id(budget_category, :budgeted_spending),
                               min: 0,
-                              data: { auto_submit_form_target: "auto", budget_sharing_hint_target: "amount" },
-                              title: (shared_title if empty_shares_parent) %>
+                              data: { auto_submit_form_target: "auto" },
+                              title: shares_when_empty ? t("budget_categories.budget_category_form.shared_title") : nil %>
           </div>
         </div>
       </div>
