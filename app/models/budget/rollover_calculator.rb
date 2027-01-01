@@ -52,12 +52,18 @@ class Budget::RolloverCalculator
       .reverse_each.reduce(0) do |carry, month|
         month.income_statement_accounts = accounts
         month.rolled_over_amount = carry
-        [ month.available_to_spend, 0 ].max
+        global_surplus(month)
       end
   end
 
   private
     attr_reader :family, :user
+
+    # Round at each month boundary, before comparison or reuse. Otherwise
+    # fractional FX amounts keep rewriting an already settled balance.
+    def global_surplus(budget)
+      [ budget.available_to_spend, 0 ].max.round(Budget.type_for_attribute("rolled_over_amount").scale)
+    end
 
     def lock_chain!
       BudgetCategory.connection.execute(
@@ -100,7 +106,7 @@ class Budget::RolloverCalculator
           budget.update_columns(rolled_over_amount: incoming_pool, updated_at: now)
           pool_changed = true
         end
-        surplus = budget.global_rollover? ? [ budget.available_to_spend, 0 ].max : 0
+        surplus = budget.global_rollover? ? global_surplus(budget) : 0
         previous_currency = budget.currency
 
         next_carry = {}
@@ -224,7 +230,7 @@ class Budget::RolloverCalculator
     # All household readers see the same carry. Neither the global pool nor
     # category balances may reveal spending from another member's private account.
     def household_account_scope
-      @household_account_scope ||= family.accounts.accessible_by_all_active_members.included_in_reports
+      @household_account_scope ||= Budget.household_rollover_accounts(family)
     end
 
     def ring_fenced_children_by_parent(budget)
@@ -248,6 +254,6 @@ class Budget::RolloverCalculator
         actual -= budget.budget_category_actual_spending(child)
       end
 
-      [ budgeted - actual, 0 ].max
+      [ budgeted - actual, 0 ].max.round(BudgetCategory.type_for_attribute("rolled_over_amount").scale)
     end
 end

@@ -1086,6 +1086,75 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_equal 70, second.reload.rolled_over_amount
   end
 
+  test "no common accounts leaves household spending empty while personal carry follows the owner" do
+    @family.update!(personal_budgets: true)
+    owner = users(:josh)
+    private_account = create_account(owner: owner, name: "Private")
+    @account.account_shares.delete_all
+    start = 3.months.ago.to_date.beginning_of_month
+    create_transaction(account: private_account, date: start, amount: 40, category: @category)
+
+    [ nil, owner ].each do |user|
+      first = initialized_budget(start, user: user)
+      first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+      second = initialized_budget(start.next_month, user: user)
+      recompute!(user: user)
+
+      first.current_user = users(:ann)
+      assert_equal user ? 40 : 0, first.actual_spending
+      assert_equal user ? 1 : 0, first.reportable_transactions.count
+      assert_equal first.available_to_spend, second.reload.rolled_over_amount
+    end
+  end
+
+  test "converted surplus settles at storage precision for both modes and shared insights" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(3.months.ago)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    allocate(first, 100)
+    ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: first.start_date, rate: "1.194315")
+    create_transaction(account: @account, amount: 16, currency: "GBP", date: first.start_date, category: @category)
+    second = initialized_budget(2.months.ago)
+    allocate(second, 100)
+
+    recompute!
+    assert_equal "80.8910".to_d, second.reload.rolled_over_amount
+    calculator = Budget::RolloverCalculator.new(family: @family, user: nil)
+    assert_equal second.rolled_over_amount, calculator.global_carry_for(second, accounts: @family.accounts)
+    timestamp = second.updated_at
+    recompute!
+    assert_equal timestamp, second.reload.updated_at
+    calculator.expects(:recompute_chain!).never
+    calculator.recompute!
+
+    first.configure!({}, global_rollover: false)
+    assert_equal "80.8910".to_d, stored_rollover(second)
+    recompute!
+    assert_no_recompute
+  end
+
+  test "household spending, drilldown and carry agree for both readers in both modes" do
+    private_account = create_account(owner: users(:josh), name: "Private")
+    first = initialized_budget(3.months.ago)
+    allocate(first, 100)
+    spend(20, budget: first)
+    create_transaction(account: private_account, date: first.start_date, amount: 80, category: @category)
+    second = initialized_budget(2.months.ago)
+    allocate(second, 100)
+
+    [ true, false ].each do |global|
+      first.configure!({ budgeted_spending: 100 }, global_rollover: global)
+      [ users(:josh), users(:ann) ].each do |viewer|
+        budget = Budget.find_or_bootstrap(@family, start_date: first.start_date, user: viewer)
+        assert_equal 20, budget.actual_spending
+        assert_equal 80, budget.available_to_spend
+        assert_equal 1, budget.reportable_transactions.count
+        assert_equal 1, budget.transactions.count
+        assert_equal budget.available_to_spend, global ? second.reload.rolled_over_amount : stored_rollover(second)
+      end
+    end
+  end
+
   test "global carry and shared insights use the original currency after a family switch" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     first = initialized_budget(3.months.ago)

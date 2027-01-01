@@ -26,6 +26,11 @@ class Budget < ApplicationRecord
            :total_rolled_over, :effective_spending_limit, :rolled_over_amount
 
   class << self
+    # Everyone reading a shared balance must see the spending that produced it.
+    def household_rollover_accounts(family)
+      family.accounts.accessible_by_all_active_members.included_in_reports
+    end
+
     # The owners whose budgets `user` can read, as `user_id` values: nil (the
     # household budget), the user's own personal budget and every owner who
     # granted them a BudgetShare, read-only or read-write. viewable_by? is the
@@ -219,16 +224,12 @@ class Budget < ApplicationRecord
     end
   end
 
-  # Personal budgets only ever reflect the owner's own accounts, regardless
-  # of who's viewing (a shared read-only/read-write viewer sees the owner's
-  # numbers, not their own accessible accounts). The household budget keeps
-  # the pre-personal-budgets behavior: whatever the requesting viewer can
-  # see, since it has no single owner to scope by.
   def transactions
     scope = family.transactions.visible.in_period(period)
+    accounts = income_statement_accounts
 
-    if user_id.present?
-      scope = scope.joins(:entry).where(entries: { account_id: family.accounts.where(owner_id: user_id).included_in_reports.select(:id) })
+    if accounts
+      scope = scope.joins(:entry).where(entries: { account_id: accounts.select(:id) })
     elsif current_user
       scope = scope.joins(:entry).where(entries: { account_id: family.accounts.accessible_by(current_user).included_in_reports.select(:id) })
     end
@@ -262,7 +263,7 @@ class Budget < ApplicationRecord
   # Liquidity only. Cash held inside investment accounts (Account#cash_balance)
   # is deliberately out: it is not money available to this month's budget.
   #
-  # Scoped like #transactions — a personal budget sees only its owner's
+  # Cash stays viewer-specific even with rollover. A personal budget sees its owner's
   # accounts, the household one what the viewer can see — because a figure
   # labelled "available" must mean available to the person reading it.
   def cash_accounts
@@ -636,15 +637,21 @@ class Budget < ApplicationRecord
         target_currency: currency || family.currency)
     end
 
-    # nil for the household budget (IncomeStatement falls back to whatever
-    # `current_user` can see, unchanged pre-personal-budgets behavior). For a
-    # personal budget, restrict to the owner's own accounts so a shared
-    # viewer sees the owner's numbers, and household vs. personal actually
-    # differ instead of both reflecting the viewer's full accessible set.
+    # A household without rollover keeps the viewer's usual finance accounts.
+    # A personal budget always follows its owner, even when shared.
     def income_statement_accounts
       return @income_statement_accounts if @income_statement_accounts
+      return family.accounts.where(owner_id: user_id).included_in_reports if user_id.present?
 
-      family.accounts.where(owner_id: user_id).included_in_reports if user_id.present?
+      if global_rollover? || category_rollover_enabled?
+        Budget.household_rollover_accounts(family)
+      end
+    end
+
+    def category_rollover_enabled?
+      return budget_categories.any?(&:rollover_enabled?) if budget_categories.loaded?
+
+      budget_categories.exists?(rollover_enabled: true)
     end
 
     def net_totals
