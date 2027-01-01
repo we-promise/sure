@@ -35,6 +35,8 @@ class WizardTest < ActionDispatch::IntegrationTest
     skip "Tailwind stylesheet not built" unless tailwind_css.exist?
 
     css = tailwind_css.read
+    skip "Tailwind stylesheet is a test placeholder" if css.strip == "/* test */"
+
     assert_includes css, ".h-\\[var\\(--app-height\\,100dvh\\)\\]"
     assert_includes css, ".min-h-0"
     assert_includes css, ".overscroll-contain"
