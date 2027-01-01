@@ -59,6 +59,7 @@ zh-CN:
     coinstats_item:
       deletion_in_progress: 正在删除加密钱包数据…
       provider_name: CoinStats
+      partial_sync_warning: 上次同步已完成但存在错误 — 部分余额或 DeFi 持仓未刷新（请查看同步摘要）
       syncing: 正在同步…
       sync_status:
         no_accounts: 未找到加密钱包

@@ -1,6 +1,9 @@
 ---
 en:
   activemodel:
+    attributes:
+      portfolio/rebalance_plan:
+        cash: New cash
     errors:
       models:
         portfolio/allocation_targets:

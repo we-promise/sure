@@ -14,6 +14,14 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "ignores a q param that is not a hash of filters" do
+    get "#{filters_transactions_url}?q[]=foo", headers: { "Turbo-Frame" => "transaction-filters" }
+    assert_response :success
+
+    get filters_transactions_url(q: "foo"), headers: { "Turbo-Frame" => "transaction-filters" }
+    assert_response :success
+  end
+
   test "preserves active filters as checked state" do
     account = @user.accessible_accounts.alphabetically.first
 

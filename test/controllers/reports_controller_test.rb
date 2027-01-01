@@ -1120,6 +1120,19 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "trends start the first month at the custom start date" do
+    create_transaction(account: accounts(:depository), date: Date.new(2019, 3, 5), amount: 777.77)
+    create_transaction(account: accounts(:depository), date: Date.new(2019, 3, 20), amount: 33.33)
+
+    get reports_path(period_type: :custom, start_date: "2019-03-15", end_date: "2019-04-15")
+    assert_response :ok
+
+    row = css_select("tbody tr").find { |tr| tr.text.include?("Mar 2019") }
+    assert row, "Mar 2019 row"
+    assert_includes row.text, "$33.33"
+    assert_not_includes row.text, "$811.10"
+  end
+
   test "index handles invalid date parameters gracefully" do
     get reports_path(
       period_type: :custom,
@@ -2095,21 +2108,22 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
   test "year granularity sums the months in each year" do
     category = @family.categories.create!(name: "Trend yearly", color: "#0F0F0F")
-    last_year_start = 1.year.ago.beginning_of_year.to_date
-    this_year_start = Date.current.beginning_of_year.to_date
+    # Two full years, as reports leave out entries dated after today.
+    first_year_start = 2.years.ago.beginning_of_year.to_date
+    second_year_start = 1.year.ago.beginning_of_year.to_date
 
-    create_transaction(account: accounts(:depository), name: "Last year", amount: 10,
-                       category: category, date: last_year_start + 10.days)
-    create_transaction(account: accounts(:depository), name: "Year first", amount: 10,
-                       category: category, date: this_year_start + 10.days)
-    create_transaction(account: accounts(:depository), name: "Year second", amount: 15,
-                       category: category, date: this_year_start + 70.days)
+    create_transaction(account: accounts(:depository), name: "First year", amount: 10,
+                       category: category, date: first_year_start + 10.days)
+    create_transaction(account: accounts(:depository), name: "Second year, early", amount: 10,
+                       category: category, date: second_year_start + 10.days)
+    create_transaction(account: accounts(:depository), name: "Second year, later", amount: 15,
+                       category: category, date: second_year_start + 70.days)
 
     enable_preview!
     get reports_path(
       period_type: :custom,
-      start_date: last_year_start,
-      end_date: Date.current.end_of_year.to_date,
+      start_date: first_year_start,
+      end_date: second_year_start.end_of_year,
       trend_category_ids: [ category.id ],
       trend_granularity: "year"
     )
@@ -2120,7 +2134,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, series["values"].size
     assert_equal 10.0, series["values"].first["value"]
     assert_equal 25.0, series["values"].last["value"]
-    assert_equal this_year_start.year.to_s, series["values"].last["label"]
+    assert_equal second_year_start.year.to_s, series["values"].last["label"]
   end
 
   test "year granularity keeps a one-year period visible as a single point" do

@@ -1,0 +1,42 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle")) %>
+
+  <% dialog.with_body do %>
+    <%= styled_form_with scope: :allocation_targets, url: update_allocation_targets_portfolio_path, method: :patch, class: "space-y-4",
+          data: { controller: "allocation-preset", allocation_preset_presets_value: Portfolio::AllocationTargets::PRESETS.to_json } do |form| %>
+      <% if @targets.errors.any? %>
+        <%= render DS::Alert.new(message: @targets.errors.full_messages.to_sentence, variant: :error, live: :assertive) %>
+      <% end %>
+
+      <div data-action="change->allocation-preset#apply">
+        <%= render DS::Select.new(
+              form: form,
+              method: :preset,
+              items: Portfolio::AllocationTargets::PRESETS.keys.map { |preset| { value: preset, label: t(".presets.#{preset}") } },
+              label: t(".preset"),
+              placeholder: t(".preset_placeholder")
+            ) %>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <%= form.fields_for :weights do |weights| %>
+          <% Security::ASSET_CLASSES.each do |asset_class| %>
+            <%= weights.number_field asset_class,
+                  label: t(".weight", asset_class: asset_class_name(asset_class)),
+                  value: target_input_value(@targets.weights[asset_class]),
+                  min: 0, max: 100, step: "any",
+                  data: { allocation_preset_target: "weight", asset_class: asset_class } %>
+          <% end %>
+        <% end %>
+      </div>
+
+      <%= form.number_field :band, label: t(".band"), value: target_input_value(@targets.band),
+            min: 0, max: Portfolio::AllocationTargets::MAX_BAND, step: "any", required: true %>
+
+      <div class="flex justify-end gap-2">
+        <%= render DS::Button.new(text: t(".cancel"), variant: :secondary, type: :button, data: { action: "DS--dialog#close" }) %>
+        <%= render DS::Button.new(text: t(".save"), type: :submit) %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

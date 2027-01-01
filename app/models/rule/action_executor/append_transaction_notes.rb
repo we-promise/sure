@@ -31,7 +31,7 @@ class Rule::ActionExecutor::AppendTransactionNotes < Rule::ActionExecutor
   # only added when no line of the notes already equals it; otherwise the notes
   # would grow every night. A value with several lines (API, imports) is
   # checked line by line, so it converges the same way.
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, &on_modified)
     lines = value.to_s.lines.map(&:strip).reject(&:blank?).uniq
     return 0 if lines.empty?
 
@@ -43,7 +43,7 @@ class Rule::ActionExecutor::AppendTransactionNotes < Rule::ActionExecutor
       )
     end
 
-    count_modified_resources(scope) do |txn|
+    count_modified_resources(scope, on_modified:) do |txn|
       # with_entry only joins, so the entry loads here and is nil when it was
       # deleted since the scope was loaded: nothing left to append to.
       entry = txn.entry

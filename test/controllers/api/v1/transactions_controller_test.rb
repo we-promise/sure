@@ -1499,6 +1499,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Updated Name Only", @transaction.entry.name
     # Tags should be preserved since tag_ids was not in the request
     assert_equal original_tags.map(&:id).sort, @transaction.tag_ids.sort
+    assert_not @transaction.locked?(:tag_ids)
   end
 
   # Tags belong to a family: another family's tag id is never linked.
@@ -2021,6 +2022,62 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_empty @transaction.tags
   end
 
+  test "clearing every tag in update keeps a rule from adding them back" do
+    tag = @family.tags.first
+    @transaction.update!(tag_ids: [ tag.id ], locked_attributes: {})
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [] } },
+        headers: api_headers(@api_key),
+        as: :json
+
+    assert_response :success
+    assert @transaction.reload.locked?(:tag_ids)
+
+    Rule::Action.new(rule: rules(:one), action_type: "set_transaction_tags", value: tag.id)
+      .apply(Transaction.where(id: @transaction.id))
+
+    assert_empty @transaction.reload.tag_ids
+  end
+
+  test "an empty tag list in update leaves an untagged transaction open to rules" do
+    @transaction.update!(tag_ids: [], locked_attributes: {})
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Updated Name", tag_ids: [] } },
+        headers: api_headers(@api_key),
+        as: :json
+
+    assert_response :success
+    assert_not @transaction.reload.locked?(:tag_ids)
+  end
+
+  test "update locks the transaction before it changes the entry or its tags" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+
+    statements = []
+    callback = ->(_name, _started, _finished, _unique_id, payload) { statements << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { name: "Updated Name", tag_ids: [] } },
+          headers: api_headers(@api_key),
+          as: :json
+    end
+
+    assert_response :success
+
+    lock_index = statements.index { |sql| sql.include?('FROM "transactions"') && sql.end_with?("FOR UPDATE") }
+    entry_index = statements.index { |sql| sql.start_with?('UPDATE "entries"') }
+    tagging_index = statements.index { |sql| sql.start_with?('DELETE FROM "taggings"') }
+
+    assert lock_index, "expected a lock on the transaction"
+    assert entry_index, "expected an entry update"
+    assert tagging_index, "expected the tagging to be deleted"
+    assert_operator lock_index, :<, entry_index
+    assert_operator lock_index, :<, tagging_index
+  end
+
   test "should update tags when tag_ids explicitly provided in update" do
     # Set up transaction with one tag
     @transaction.tags = [ Tag.first ]
@@ -2228,6 +2285,54 @@ end
     assert transaction_data["transfer"].key?("amount")
     assert transaction_data["transfer"].key?("currency")
     assert transaction_data["transfer"].key?("other_account")
+  end
+
+  test "a transfer names the account on the other leg" do
+    transfer = create_transfer_between_accounts
+
+    get api_v1_transaction_url(transfer.inflow_transaction), headers: api_headers(@api_key)
+    assert_response :success
+
+    other_account = JSON.parse(response.body).dig("transfer", "other_account")
+    assert_equal transfer.from_account.id, other_account["id"]
+    assert_equal "Transfer From Account", other_account["name"]
+  end
+
+  test "a transfer leaves out the other leg's account when the caller cannot open it" do
+    key, transfer = member_transfer_to_hidden_account
+
+    get api_v1_transaction_url(transfer.outflow_transaction), headers: api_headers(key)
+    assert_response :success
+
+    data = JSON.parse(response.body)["transfer"]
+    assert_equal transfer.id, data["id"]
+    assert data.key?("other_account")
+    assert_nil data["other_account"]
+    assert_not_includes data.to_json, hidden_account_id(transfer)
+  end
+
+  test "a transfer takes its amount from the visible leg when the other one is hidden" do
+    key, transfer = member_transfer_to_hidden_account
+    transfer.inflow_transaction.entry.update_columns(amount: -92, currency: "EUR")
+
+    get api_v1_transaction_url(transfer.outflow_transaction), headers: api_headers(key)
+    assert_response :success
+
+    data = JSON.parse(response.body)["transfer"]
+    assert_equal "USD", data["currency"]
+    assert_equal Money.new(100, "USD").format, data["amount"]
+  end
+
+  test "index leaves out the other leg's account when the caller cannot open it" do
+    key, transfer = member_transfer_to_hidden_account
+
+    get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(key)
+    assert_response :success
+
+    row = JSON.parse(response.body)["transactions"].find { |t| t["id"] == transfer.outflow_transaction_id }
+    assert_not_nil row
+    assert_nil row.dig("transfer", "other_account")
+    assert_not_includes response.body, hidden_account_id(transfer)
   end
 
   test "index renders transfer rows without per-transfer transaction lookups" do
@@ -2526,6 +2631,35 @@ end
       account.account_shares.create!(user: member, permission: permission, include_in_finances: true)
       entry = account.entries.create!(name: "Shared txn", amount: 42, currency: "USD", date: Date.current, entryable: Transaction.new)
       [ key, entry ]
+    end
+
+    # A transfer from an account shared read-only with the member to one the
+    # member cannot open, plus a read-only key for the member.
+    def member_transfer_to_hidden_account
+      member = users(:family_member)
+      member.api_keys.active.destroy_all
+      key = ApiKey.create!(user: member, name: "Member RO", key: ApiKey.generate_secure_key, scopes: %w[read], source: "web")
+      Redis.new.del("api_rate_limit:#{key.id}")
+
+      shared = @family.accounts.create!(name: "Shared Checking", owner: @user, balance: 1_000,
+                                        currency: "USD", accountable: Depository.new)
+      shared.account_shares.create!(user: member, permission: "read_only", include_in_finances: true)
+      hidden = @family.accounts.create!(name: "Hidden Savings", owner: @user, balance: 0,
+                                        currency: "USD", accountable: Depository.new)
+
+      transfer = Transfer::Creator.new(
+        family: @family,
+        source_account_id: shared.id,
+        destination_account_id: hidden.id,
+        date: Date.current,
+        amount: 100
+      ).create
+
+      [ key, transfer ]
+    end
+
+    def hidden_account_id(transfer)
+      transfer.inflow_transaction.entry.account_id
     end
 
     def api_headers(api_key)

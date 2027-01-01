@@ -16,11 +16,22 @@ export default class extends Controller {
 
   previewName() {
     const parts = [
-      this.selectionText("category-select", '[data-testid="category-name"]'),
+      this.categoryName(),
       this.selectionText("merchant-select", "[data-merchant-select-name]"),
     ].filter(Boolean);
 
     return parts.length > 0 ? parts.join(" - ") : null;
+  }
+
+  // The saved name leaves out the parent that the picker shows.
+  categoryName() {
+    const id = this.element.querySelector('[data-category-select-target="hiddenInput"]')?.value;
+    if (!id) return null;
+
+    const option = this.element.querySelector(
+      `[data-category-select-target="option"][data-category-id="${CSS.escape(id)}"]`,
+    );
+    return option?.dataset.categoryDisplayLabel || null;
   }
 
   // `nameSelector` picks out just the label text within the cloned

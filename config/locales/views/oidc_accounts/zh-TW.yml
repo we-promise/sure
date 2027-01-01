@@ -15,7 +15,7 @@ zh-TW:
       verify_hint: 這可確保只有您本人能夠將外部帳號連結到您的個人檔案。
       submit_link: 連結帳號
       create_heading: 建立新帳號
-      create_description_html: 找不到使用電子郵件 <strong>%{email}</strong> 的帳號。點擊下方使用您的 %{provider} 身分建立新帳號。
+      create_description_html: 找不到使用電子郵件 <strong>%{email}</strong> 的帳號。點選下方使用您的 %{provider} 身分建立新帳號。
       info_email: 電子郵件：
       info_name: 姓名：
       submit_create: 建立帳號
@@ -40,3 +40,4 @@ zh-TW:
       no_pending_oidc: 找不到待處理的 OIDC 驗證
       account_creation_disabled: SSO 帳號建立功能已停用，請聯絡管理員。
       account_created: 歡迎！您的帳號已建立完成。
+      duplicate_account: 已存在具有這些資訊的帳號或登入身分

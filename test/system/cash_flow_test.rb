@@ -64,6 +64,7 @@ class CashFlowTest < ApplicationSystemTestCase
     # Wide enough for the dashboard chart to keep its subcategory column.
     page.current_window.resize_to(1920, 1400)
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     assert_selector "#cashflow-sankey-chart svg .sankey-link"
 
@@ -246,6 +247,7 @@ class CashFlowTest < ApplicationSystemTestCase
   test "preview structural labels and tooltips use the user locale" do
     @user.update!(locale: "es")
     sign_in @user
+    visit root_path
     chart = find("#cashflow-preview [data-preview-sankey-chart-target='chart']", match: :first)
     assert_selector "#cashflow-preview svg text", text: "Flujo de caja"
     assert_selector "#cashflow-preview svg text", text: "Déficit"
@@ -260,6 +262,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "failed load can retry and an empty range clears old chart data" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     page.execute_script(<<~JS)
       window.originalCashFlowFetch = window.fetch;
@@ -327,6 +330,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "both charts come back with their controls after a morph refresh" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     assert_selector "#cashflow-sankey-chart svg .sankey-link"
     within "#cashflow-preview" do
@@ -378,6 +382,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "the preview tooltip comes back after a broadcast refresh" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
 
     # A family broadcast_refresh (e.g. at the end of a SimpleFIN sync) arrives
@@ -401,6 +406,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "preview displays are counted once and feedback uses PostHog survey question IDs" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     install_posthog_fake
     find("#cashflow-preview").scroll_to(:center)
@@ -442,6 +448,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "dismissing feedback does not submit it and absent analytics keeps both charts usable" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     within "#cashflow-preview" do
       click_button "Something looks wrong"
@@ -466,6 +473,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "collapsed previews do not count until visible and keyboard expansion preserves section order" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     section = find("[data-section-key='cashflow_sankey']")
     section.find("[data-dashboard-section-target='button']").click
@@ -485,6 +493,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "Turbo snapshots clear preview graphs, floating tooltips, and unsubmitted feedback" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     install_posthog_fake
     find("#cashflow-preview g[aria-label^='Sankey Shopping,'] path", match: :first).hover
