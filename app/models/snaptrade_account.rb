@@ -241,7 +241,7 @@ class SnaptradeAccount < ApplicationRecord
       # books such a position as a holding, so it must be subtracted from that
       # same bucket — using currency_code here would subtract the position
       # from every caller's currency bucket.
-      position_currency = extract_currency(data, extract_symbol_data(data), currency)
+      position_currency, multiplier = position_currency_and_multiplier(data, extract_symbol_data(data), currency)
       next BigDecimal("0") unless position_currency == currency_code
 
       units = parse_decimal(data[:units]) || BigDecimal("0")
@@ -249,7 +249,7 @@ class SnaptradeAccount < ApplicationRecord
 
       # Valued as the holding is (Processor#calculate_holdings_value), so a
       # flagged option cancels at contract value.
-      units * price * contract_multiplier(extract_symbol_data(data))
+      units * price * multiplier
     end
   end
 

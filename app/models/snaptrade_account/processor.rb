@@ -176,7 +176,8 @@ class SnaptradeAccount::Processor
         data = holding.is_a?(Hash) ? holding.with_indifferent_access : {}
         units = parse_decimal(data[:units]) || 0
         price = parse_decimal(data[:price]) || 0
-        units * price * contract_multiplier(extract_symbol_data(data))
+        _, multiplier = position_currency_and_multiplier(data, extract_symbol_data(data), snaptrade_account.currency)
+        units * price * multiplier
       end
     end
 
@@ -201,7 +202,7 @@ class SnaptradeAccount::Processor
     def holdings_currencies
       Array(snaptrade_account.raw_holdings_payload).filter_map do |holding|
         data = holding.respond_to?(:with_indifferent_access) ? holding.with_indifferent_access : {}
-        extract_currency(data, extract_symbol_data(data), snaptrade_account.currency)
+        position_currency_and_multiplier(data, extract_symbol_data(data), snaptrade_account.currency).first
       end.uniq
     end
 end

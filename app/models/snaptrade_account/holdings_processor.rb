@@ -11,6 +11,8 @@ class SnaptradeAccount::HoldingsProcessor
     holdings_data = @snaptrade_account.raw_holdings_payload
     failed = false
 
+    normalize_stored_pence if @snaptrade_account.last_holdings_sync&.after?(1.hour.ago)
+
     if holdings_data.present?
       Rails.logger.info "SnaptradeAccount::HoldingsProcessor - Processing #{holdings_data.size} holdings"
 
@@ -46,6 +48,27 @@ class SnaptradeAccount::HoldingsProcessor
   end
 
   private
+
+    # Currency is part of the adapter's lookup key. Convert earlier snapshots
+    # before matching today's row or carrying a lock forward. Two rows for the
+    # same day in different units need review rather than an automatic merge.
+    def normalize_stored_pence
+      provider_id = @snaptrade_account.account_provider&.id or return
+      currency, scale = normalize_minor_units("GBX", 1)
+      rows = account.holdings.where(account_provider_id: provider_id, currency: "GBX", external_id: nil)
+      rows = rows.where(<<~SQL.squish, currency)
+        NOT EXISTS (
+          SELECT 1 FROM holdings AS other
+          WHERE other.account_id = holdings.account_id AND other.security_id = holdings.security_id
+            AND other.date = holdings.date AND other.currency = ?
+        )
+      SQL
+
+      # A manual lock has its own per-unit amount. Its quantity stays in shares.
+      rows.update_all([ "currency = :currency, price = price * :scale, amount = amount * :scale, " \
+        "cost_basis = cost_basis * :scale, cost_basis_locked_unit_cost = cost_basis_locked_unit_cost * :scale, updated_at = :now",
+        { currency: currency, scale: scale, now: Time.current } ])
+    end
 
     # The latest provider snapshot is the account's current holdings, so a
     # position the broker no longer reports (closed, expired) would stay
@@ -165,64 +188,39 @@ class SnaptradeAccount::HoldingsProcessor
       price = parse_decimal(data["price"] || data[:price])
       return if price.nil?
 
-      # Per-contract, as for option trades (ActivitiesProcessor#process_trade).
-      multiplier = contract_multiplier(symbol_data)
+      currency, multiplier, converted = position_currency_and_multiplier(data, symbol_data, account.currency)
+      provider_id = @snaptrade_account.account_provider&.id
+      # The adapter matches on security, date and currency without a provider
+      # key. A conversion must not claim another source's pound position.
+      if converted && account.holdings.where(security: security, date: Date.current, currency: currency)
+        .where.not(account_provider_id: [ nil, provider_id ]).exists?
+        DebugLogEntry.capture(
+          category: "provider_sync", level: "warn", provider_key: "snaptrade", source: self.class.name,
+          message: "Skipped pence quote because another provider holds this security in pounds",
+          account: account, account_provider_id: provider_id, metadata: { ticker: ticker }
+        )
+        return
+      end
+
       price *= multiplier
-
-      # Calculate amount
-      amount = quantity * price
-
-      # Get the holding date (use current date if not provided)
-      holding_date = Date.current
-
-      # Must resolve to the same bucket as cash_equivalent_position_value, or
-      # cash-equivalent positions stop cancelling out (#2729).
-      currency = extract_currency(data, symbol_data, account.currency)
+      # Position costs are per share, unlike tax_lots[].cost_basis (a whole-lot total).
+      cost = parse_decimal(data[:average_purchase_price] || data[:cost_basis])
 
       Rails.logger.info "SnaptradeAccount::HoldingsProcessor - Importing holding: #{ticker} qty=#{quantity} price=#{price} currency=#{currency}"
 
-      # Import the holding via the adapter
       holding = import_adapter.import_holding(
         security: security,
         quantity: quantity,
-        amount: amount,
+        amount: quantity * price,
         currency: currency,
-        date: holding_date,
+        date: Date.current,
         price: price,
-        account_provider_id: @snaptrade_account.account_provider&.id,
+        cost_basis: cost && cost * multiplier,
+        account_provider_id: provider_id,
         source: "snaptrade",
         delete_future_holdings: false
       )
       (@imported ||= []) << holding.security_id
-
-      # Store cost basis if available. Both fields are per-share, which is
-      # what update_holding_cost_basis expects — unlike the identically named
-      # tax_lots[].cost_basis, which SnapTrade documents as a whole-lot total.
-      avg_price = data["average_purchase_price"] || data[:average_purchase_price] ||
-                  data["cost_basis"] || data[:cost_basis]
-      if avg_price.present?
-        update_holding_cost_basis(holding&.security || security, parse_decimal(avg_price)&.*(multiplier))
-      end
       true
-    end
-
-    def update_holding_cost_basis(security, avg_cost)
-      # Find the most recent holding and update cost basis if not locked
-      holding = account.holdings
-        .where(security: security)
-        .where("cost_basis_source != 'manual' OR cost_basis_source IS NULL")
-        .order(date: :desc)
-        .first
-
-      return unless holding
-
-      # Store per-share cost, not total cost (cost_basis is per-share across the codebase)
-      cost_basis = parse_decimal(avg_cost)
-      return if cost_basis.nil?
-
-      holding.update!(
-        cost_basis: cost_basis,
-        cost_basis_source: "provider"
-      )
     end
 end

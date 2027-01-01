@@ -1,5 +1,6 @@
 module Trading212Account::DataHelpers
   extend ActiveSupport::Concern
+  include MinorUnitQuotes
 
   private
 
@@ -31,19 +32,6 @@ module Trading212Account::DataHelpers
       end
     rescue ArgumentError, TypeError
       nil
-    end
-
-    # T212 quotes London listings in pence (GBX). Prices and amounts are
-    # stored in the major unit, as the price providers do.
-    MINOR_UNIT_CURRENCIES = {
-      "GBX" => { currency: "GBP", multiplier: BigDecimal("0.01") }
-    }.freeze
-
-    def normalize_minor_units(currency_code, *amounts)
-      conversion = MINOR_UNIT_CURRENCIES[currency_code.to_s.upcase]
-      return [ currency_code, *amounts ] unless conversion
-
-      [ conversion[:currency], *amounts.map { |amount| amount && amount * conversion[:multiplier] } ]
     end
 
     # T212 tickers look like "AAPL_US_EQ". Derive a standard ticker by taking
