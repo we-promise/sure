@@ -14,6 +14,7 @@ da:
         one: '%{count} institution'
         other: '%{count} institutioner'
     errors:
+      accounts_not_recognised: Redbark returnerede ingen af de konti, som denne forbindelse allerede har, så intet blev ændret. Hvis du har udskiftet alle dine banker i Redbark, skal du fjerne denne forbindelse og tilføje den igen.
       provider_not_configured: Redbark-udbyderen er ikke konfigureret
       unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
     syncer:

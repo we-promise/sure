@@ -8,6 +8,7 @@ da:
         create: Fortsæt
   registrations:
     closed: Tilmeldingen er i øjeblikket lukket.
+    disabled: Oprettelse af lokale konti er deaktiveret. Brug single sign-on.
     create:
       failure: Der opstod et problem under tilmeldingen.
       invalid_invite_code: Ugyldig invitationskode. Prøv igen.

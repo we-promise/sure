@@ -1,5 +1,9 @@
 da:
   UI:
+    net_worth_pace:
+      velocity: Hastighed
+      momentum: Momentum
+      per_month: "%{amount} / måned"
     period_picker:
       aria_label: 'Tidsperiode: %{period}'
     account:
@@ -158,7 +162,7 @@ da:
       search_placeholder: Søg ikoner...
   provider_sync_summary:
     title: Oversigt over synkronisering
-    last_sync: 'Sidste synkronisering: for %{time_ago}'
+    last_sync: 'Sidste synkronisering: for %{time_ago} siden'
     accounts:
       title: Konti
       total: 'I alt: %{count}'

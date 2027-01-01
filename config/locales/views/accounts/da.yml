@@ -176,6 +176,7 @@ da:
       tabs:
         activity: Aktivitet
         extra_repayments: Ekstra afdrag
+        grants: Aktieoptioner
         holdings: Beholdninger
         overview: Oversigt
         schedule: Tidsplan
@@ -246,7 +247,7 @@ da:
       new_asset: Nyt aktiv
       new_debt: Ny gæld
       new_account: Ny konto
-      new_account_group: Ny%{account_group}
+      new_account_group: Ny %{account_group}
       expand_all: Vis alt
       collapse_all: Skjul alt
       reorder_account: Træk %{account}
