@@ -1187,7 +1187,9 @@ local machine, such as `ip6-localhost` or an alias in `/etc/hosts`, goes through
 `NO_PROXY` covers it. A name entry in `NO_PROXY` matches by name. An IPv4 address or CIDR entry
 (`127.0.0.0/8`) is matched against the address the name resolves to, so it covers an alias of
 `127.0.1.1` too; IPv6 entries such as `::1` never match. If you upgrade with a proxy set and call a
-local service by such a name, add that name to `NO_PROXY`.
+local service by such a name, add that name to `NO_PROXY`. Add any self-hosted provider host on your
+own network to `NO_PROXY` too: with only `HTTPS_PROXY` set, `MEMPOOL_SPACE_URL=http://mempool.lan`
+used to connect directly and now goes through the proxy, which may not reach it.
 
 For agent discovery, Langfuse exports, Trade Republic login and session calls, and the bank,
 brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), `localhost.` (with

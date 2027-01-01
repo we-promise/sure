@@ -40,9 +40,12 @@ still use Faraday's own lookup. Loopback is decided without a lookup: `localhost
 loopback addresses, with or without the trailing root dot, go direct. Any other local alias (such
 as `ip6-localhost`) goes through the proxy unless `NO_PROXY` covers it: by name, or by an IPv4
 address or CIDR entry matched against the address the name resolves to (IPv6 entries never
-match). A self-hosted provider endpoint reached by such an alias needs that entry added when
-upgrading.
-  include SameOriginRedirects
+match). A self-hosted provider endpoint reached by such an alias, or on your own network, needs
+that entry added when upgrading.
+
+## Redirects
+
+HTTParty resends custom headers, and the body on a 307 or 308, wherever a redirect points. An HTTParty client that sends a login must `include SameOriginRedirects` after `include ProxiedHttparty`; the provider generator does. Redirects within the same scheme, host and port are still followed, and so is one from a host to its own `www`. Any other comes back as the 3xx response with an empty body, so `handle_response` must raise on it. Blocked and `www` redirects are recorded in `/settings/debug`. `test/architecture/provider_redirect_contract_test.rb` lists the clients that don't need it, with reasons.
 
 ## Support diagnostics
 

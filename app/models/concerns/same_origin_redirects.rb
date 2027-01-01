@@ -7,15 +7,15 @@
 # not followed: the caller gets the 3xx response, without its body, and raises its usual
 # error for it. Blocked and www redirects are recorded in the debug log.
 #
-# Include it after HTTParty:
-#   include HTTParty
+# Include it after ProxiedHttparty:
+#   include ProxiedHttparty
 #   include SameOriginRedirects
 module SameOriginRedirects
   extend ActiveSupport::Concern
 
   included do
     # The other way round, HTTParty's own build_request would win and nothing would be guarded.
-    raise ArgumentError, "include HTTParty before SameOriginRedirects" unless singleton_class.include?(HTTParty::ClassMethods)
+    raise ArgumentError, "include ProxiedHttparty before SameOriginRedirects" unless singleton_class.include?(HTTParty::ClassMethods)
   end
 
   class_methods do

@@ -10,6 +10,7 @@ class ProviderRedirectContractTest < ActiveSupport::TestCase
   NO_LOGIN = "sends no login"
   LOGIN_IN_URL = "sends its login in the URL, which HTTParty does not copy to the redirect's"
   ALLOWED = {
+    "app/models/concerns/proxied_httparty.rb" => "includes HTTParty for the clients, which are each checked",
     "app/models/provider/blockscout.rb" => NO_LOGIN,
     "app/models/provider/cosmos_rest.rb" => NO_LOGIN,
     "app/models/provider/defi_llama.rb" => NO_LOGIN,
@@ -29,6 +30,6 @@ class ProviderRedirectContractTest < ActiveSupport::TestCase
 
     assert_includes clients, Rails.root.join("lib/generators/provider/family/templates/provider_sdk.rb.tt").to_s
     assert_equal ALLOWED.keys.sort, unguarded.sort,
-      "Add `include SameOriginRedirects` after `include HTTParty`, or list the file with a reason"
+      "Add `include SameOriginRedirects` after `include ProxiedHttparty`, or list the file with a reason"
   end
 end
