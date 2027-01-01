@@ -74,6 +74,14 @@ class Money::FormattingTest < ActiveSupport::TestCase
     assert_equal "$1,234.50", money.format
   end
 
+test "formats DKK with symbol after for Danish locale" do
+    assert_includes Money::Formatting::EUROPEAN_SYMBOL_AFTER, :da
+
+    I18n.with_locale(:da) do
+      assert_equal "1.234,56 kr.", Money.new(BigDecimal("1234.56"), "DKK").format
+    end
+  end
+
   private
     def assert_same_as_number_to_currency(money, locale, options = {})
       expected = ActiveSupport::NumberHelper.number_to_currency(money.amount, money.format_options(locale).merge(options))

@@ -30,14 +30,15 @@ da:
             post med nummer %{record}
   date:
     abbr_day_names:
-    - Søn
-    - Man
-    - Tir
-    - Ons
-    - Tor
-    - Fre
-    - Lør
+    - søn
+    - man
+    - tir
+    - ons
+    - tor
+    - fre
+    - lør
     abbr_month_names:
+    -
     - jan
     - feb
     - mar
@@ -66,6 +67,7 @@ da:
       short_month_year: '%b %Y'
       short_with_year: '%-d. %b %Y'
     month_names:
+    -
     - januar
     - februar
     - marts
@@ -105,7 +107,7 @@ da:
         other: 'mindre end %{count} sekunder'
       over_x_years:
         one: 'over %{count} år'
-        other: 'over %{count} å'
+        other: 'over %{count} år'
       x_days:
         one: '%{count} dag'
         other: '%{count} dage'
@@ -148,17 +150,17 @@ da:
       model_invalid: 'Validering mislykkedes: %{errors}'
       not_a_number: er ikke et tal
       not_an_integer: skal være et heltal
-      odd: skal være ulige
+      odd: skal være et ulige tal
       other_than: skal være forskellig fra %{count}
       present: skal være tomt
-      required: skal findes
-      taken: er allerede blevet taget
+      required: skal udfyldes
+      taken: er allerede brugt
       too_long:
         one: er for lang (maksimalt %{count} tegn)
         other: er for langt (maksimalt %{count} tegn)
       too_short:
-        one: er for kort (minimum er %{count} tegn)
-        other: er for kort (minimum er %{count} tegn)
+        one: er for kort (mindst %{count} tegn)
+        other: er for kort (mindst %{count} tegn)
       wrong_length:
         one: har forkert længde (skal være %{count} tegn)
         other: har forkert længde (skal være %{count} tegn)
@@ -179,16 +181,19 @@ da:
   number:
     currency:
       format:
+        delimiter: "."
+        format: "%u %n"
+        precision: 2
+        separator: ","
         significant: false
         strip_insignificant_zeros: false
+        unit: DKK
     format:
       delimiter: "."
-      format: "%u %n"
-      precision: 2
+      precision: 3
       separator: ","
       significant: false
       strip_insignificant_zeros: false
-      unit: DKK
     human:
       decimal_units:
         format: '%n %u'
@@ -216,8 +221,8 @@ da:
         format: '%n %u'
         units:
           byte:
-            one: Byte
-            other: Bytes
+            one: byte
+            other: bytes
           eb: EB
           gb: GB
           kb: KB
@@ -233,13 +238,13 @@ da:
         delimiter: ''
   support:
     array:
-      last_word_connector: ', og '
+      last_word_connector: ' og '
       two_words_connector: ' og '
       words_connector: ', '
   time:
     am: am
     formats:
-      default: '%e. %B %Y, %H:%M'
-      long: '%A d. %e. %B %Y, %H:%M'
-      short: '%e. %b %H:%M'
+      default: "%e. %B %Y, %H.%M"
+      long: "%A d. %e. %B %Y, %H.%M"
+      short: "%e. %b %Y, %H.%M"
     pm: pm
