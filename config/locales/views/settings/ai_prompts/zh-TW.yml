@@ -13,4 +13,4 @@ zh-TW:
           subtitle: AI 會根據您定義的分類自動為交易分類
         merchant_detector:
           title: 商家偵測器
-          subtitle: AI 會辨識交易資料並自動補全商家資訊
+          subtitle: AI 會辨識交易資料並自動補上商家資訊

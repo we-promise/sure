@@ -29,7 +29,7 @@ class IncomeStatement::CashFlow
       currency: @statement.family.currency,
       period: period_json(current_period), income: decimal(income), spending: decimal(spending),
       net_savings: decimal(income - spending),
-      savings_rate: income.positive? ? decimal((income - spending) / income * 100) : nil,
+      savings_rate: income.positive? ? decimal(((income - spending) / income * 100).round(4)) : nil,
       spending_comparison: {
         previous_period: period_json(previous_period),
         current_total: decimal(current_total), comparison_total: decimal(previous_total),
