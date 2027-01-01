@@ -65,17 +65,31 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "amount_desc", Rack::Utils.parse_nested_query(URI.parse(response.location).query)["sort"]
   end
 
-  test "a row edited in a list sorted by amount keeps showing its date without a referer" do
+  test "a row edited in a list sorted by amount keeps showing its date, from the sort param or else the referer" do
     get transaction_url(@entry, sort: "amount_desc")
     assert_select "form[action='#{transaction_path(@entry)}'] input[type=hidden][name=sort][value=amount_desc]"
 
-    patch transaction_url(@entry),
-          params: { sort: "amount_desc", entry: { name: "Renamed" } },
-          headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    [
+      [ { sort: "amount_desc" }, {} ],
+      [ {}, { "Referer" => transactions_url(sort: "amount_desc") } ]
+    ].each do |sort_params, referer_header|
+      patch transaction_url(@entry),
+            params: { entry: { name: "Renamed" } }.merge(sort_params),
+            headers: { "Accept" => "text/vnd.turbo-stream.html" }.merge(referer_header)
 
+      assert_response :success
+      row = response.body[/<turbo-stream action="replace" target="#{dom_id(@entry)}">.*?<\/turbo-stream>/m]
+      assert_includes row, ApplicationController.helpers.format_date(@entry.date)
+    end
+  end
+
+  test "a malformed sort is not saved, so returning to the page still works" do
+    get transactions_url(sort: { a: "b" }, per_page: 10)
     assert_response :success
-    row = response.body[/<turbo-stream action="replace" target="#{dom_id(@entry)}">.*?<\/turbo-stream>/m]
-    assert_includes row, ApplicationController.helpers.format_date(@entry.date)
+
+    get transactions_url
+    follow_redirect!
+    assert_response :success
   end
 
   test "index keeps active filters in the search form until the filter menu loads" do
