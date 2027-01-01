@@ -65,6 +65,7 @@ gem "ruby-vips", "~> 2.2"
 
 # Other
 gem "ostruct"
+gem "openssl", ">= 4.1" # ML-KEM, for open-banking.io's post-quantum envelopes
 gem "bcrypt", "~> 3.1"
 gem "jwt"
 gem "apnotic", "~> 1.8"

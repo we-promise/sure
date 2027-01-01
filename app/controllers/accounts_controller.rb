@@ -859,5 +859,12 @@ class AccountsController < ApplicationController
         latest_sync = item.latest_sync_record
         @fio_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
       end
+
+      # open-banking.io sync stats
+      @open_banking_io_sync_stats_map = {}
+      @open_banking_io_items.each do |item|
+        latest_sync = item.latest_sync_record
+        @open_banking_io_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
+      end
     end
 end

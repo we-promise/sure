@@ -1,0 +1,12 @@
+<%# locals: (error_message:, return_path:) %>
+<%= render ProviderItem::ApiErrorComponent.new(
+      provider_key: "open_banking_io",
+      error_message: error_message,
+      return_path: return_path,
+      issues: [
+        [ t(".key_removed_label"), t(".key_removed") ],
+        [ t(".outdated_file_label"), t(".outdated_file") ],
+        [ t(".busy_label"), t(".busy") ],
+        [ t(".unreachable_label"), t(".unreachable") ]
+      ]
+    ) %>

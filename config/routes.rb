@@ -997,6 +997,8 @@ Rails.application.routes.draw do
 
   resources :monobank_items, only: %i[create update destroy], concerns: :provider_items
 
+  resources :open_banking_io_items, only: %i[create update destroy], concerns: :provider_items
+
   resources :fio_items, only: %i[create update destroy] do
     collection do
       get :select_accounts

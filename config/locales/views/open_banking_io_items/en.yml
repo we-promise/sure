@@ -1,0 +1,213 @@
+---
+en:
+  providers:
+    open_banking_io:
+      description: "Connect your bank accounts through open-banking.io"
+  open_banking_io_items:
+    default_connection_name: "open-banking.io"
+    sync_status:
+      no_accounts: "No accounts found"
+      synced:
+        one: "%{count} account synced"
+        other: "%{count} accounts synced"
+      synced_with_setup: "%{linked} synced, %{unlinked} need setup"
+    institution_summary:
+      zero: "No banks connected"
+      one: "%{count} bank"
+      other: "%{count} banks"
+    errors:
+      invalid_credentials: "That is not a complete credentials file. Create an API key at open-banking.io, choose \"Download credentials.json\" while the key is shown, and select that file here."
+      encryption_unavailable: "These credentials cannot be stored because Active Record encryption is not configured on this installation."
+      unsupported_key: "This file has a post-quantum key, which needs OpenSSL 3.5 or newer where Sure runs."
+      unexpected_error: "An unexpected error occurred. Please try again later."
+    syncer:
+      account_processing_failed:
+        one: "%{count} open-banking.io account failed while processing."
+        other: "%{count} open-banking.io accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} open-banking.io account sync could not be scheduled."
+        other: "%{count} open-banking.io account syncs could not be scheduled."
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      accounts_failed:
+        one: "%{count} open-banking.io account failed to import."
+        other: "%{count} open-banking.io accounts failed to import."
+      calculating_balances: "Calculating balances..."
+      checking_account_configuration: "Checking account configuration..."
+      credentials_invalid: "open-banking.io no longer accepts these credentials. Add a new credentials file under Settings > Bank sync."
+      failed: "Sync failed. Please try again or contact support."
+      import_failed: "open-banking.io import failed."
+      import_failed_with_error: "open-banking.io import failed: %{error}"
+      importing_accounts: "Importing accounts from open-banking.io..."
+      payment_required: "Bank updates are paused. Top up under Billing at open-banking.io."
+      processing_transactions: "Processing transactions..."
+      reconnect_needed:
+        one: "%{count} account has lost its bank connection. Reconnect the bank at open-banking.io, then sync again."
+        other: "%{count} accounts have lost their bank connection. Reconnect the banks at open-banking.io, then sync again."
+      accounts_missing:
+        one: "%{count} linked account could not be read from open-banking.io. It may have been removed there, or need a newer credentials file."
+        other: "%{count} linked accounts could not be read from open-banking.io. They may have been removed there, or need a newer credentials file."
+      refresh_failed:
+        one: "%{count} account could not be updated from its bank. Showing what open-banking.io already had."
+        other: "%{count} accounts could not be updated from their banks. Showing what open-banking.io already had."
+      transactions_failed:
+        one: "%{count} open-banking.io account had transaction import failures."
+        other: "%{count} open-banking.io accounts had transaction import failures."
+    provider_panel:
+      add_connection: "Add open-banking.io connection"
+      connection_name_label: "Connection name"
+      connection_name_placeholder: "My open-banking.io connection"
+      disconnect: "Disconnect"
+      disconnect_confirm: "Disconnect %{name}? Your accounts and transactions stay in Sure. Your banks stay connected, and billed, at open-banking.io until you disconnect them there."
+      disconnect_label: "Disconnect %{name}"
+      setup_accounts: "Set up accounts"
+      sync: "Sync"
+      update_connection: "Update connection"
+      instructions:
+        step_1_html: "Connect your banks at %{link}."
+        step_2: "Create an API key under Developers there, choose \"Download credentials.json\" while the new key is shown, and enter your passphrase."
+        step_3: "Choose the downloaded file below, save, then link your accounts."
+      credentials_label: "Credentials file"
+      new_credentials_label: "New credentials file (optional)"
+      sync_start_date_label: "Import transactions from"
+      sync_start_date_help: "Used the first time an account is imported. Leave blank to import everything open-banking.io has."
+    create:
+      success: "open-banking.io connection created successfully"
+    update:
+      success: "open-banking.io connection updated"
+    destroy:
+      success: "open-banking.io connection removed"
+    link_accounts:
+      all_already_linked:
+        one: "The selected account (%{names}) is already linked"
+        other: "All %{count} selected accounts are already linked: %{names}"
+      api_error: "API error: %{message}"
+      invalid_account_names:
+        one: "Cannot link account with blank name"
+        other: "Cannot link %{count} accounts with blank names"
+      link_failed: "Failed to link accounts"
+      no_accounts_selected: "Please select at least one account"
+      invalid_account_type: "Unsupported open-banking.io account type"
+      no_api_token: "No open-banking.io credentials found. Add a credentials file under Settings > Bank sync."
+      partial_invalid: "Successfully linked %{created_count} account(s), %{already_linked_count} were already linked, %{invalid_count} account(s) had invalid names"
+      partial_success: "Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}"
+      select_connection: "Choose an open-banking.io connection before linking accounts."
+      success:
+        one: "Successfully linked %{count} account"
+        other: "Successfully linked %{count} accounts"
+    open_banking_io_item:
+      delete: "Delete connection"
+      deletion_in_progress: "deletion in progress..."
+      error: "Error"
+      no_accounts_description: "This connection has no linked accounts yet."
+      no_accounts_title: "No accounts"
+      requires_update: "Needs new credentials"
+      setup_action: "Set Up New Accounts"
+      setup_description: "%{linked} of %{total} accounts linked. Choose account types for your newly imported open-banking.io accounts."
+      setup_needed: "New accounts ready to set up"
+      status: "Synced %{timestamp} ago"
+      status_never: "Never synced"
+      status_with_summary: "Last synced %{timestamp} ago - %{summary}"
+      syncing: "Syncing..."
+      update_credentials: "Update credentials"
+    select_accounts:
+      cancel: "Cancel"
+      configure_name_in_open_banking_io: "Cannot import - please configure account name in open-banking.io"
+      description: "Select the accounts you want to link to your %{product_name} account."
+      link_accounts: "Link selected accounts"
+      no_accounts_found: "No more accounts to add. If one is missing, connect its bank at open-banking.io first."
+      no_api_token: "No open-banking.io credentials found. Add a credentials file under Settings > Bank sync."
+      no_credentials_configured: "Please configure your open-banking.io credentials under Settings > Bank sync."
+      no_name_placeholder: "(No name)"
+      select_connection: "Choose an open-banking.io connection under Settings > Bank sync."
+      title: "Select open-banking.io Accounts"
+      unexpected_error: "An unexpected error occurred. Please try again later."
+    select_existing_account:
+      account_already_linked: "This account is already linked to a provider"
+      all_accounts_already_linked: "All open-banking.io accounts are already linked"
+      cancel: "Cancel"
+      configure_name_in_open_banking_io: "Cannot import - please configure account name in open-banking.io"
+      description: "Select an open-banking.io account to link with this account. Transactions will be synced and deduplicated automatically."
+      link_account: "Link account"
+      no_account_specified: "No account specified"
+      no_api_token: "No open-banking.io credentials found. Add a credentials file under Settings > Bank sync."
+      no_credentials_configured: "Please configure your open-banking.io credentials under Settings > Bank sync."
+      no_name_placeholder: "(No name)"
+      select_connection: "Choose an open-banking.io connection under Settings > Bank sync."
+      title: "Link %{account_name} with open-banking.io"
+      unexpected_error: "An unexpected error occurred. Please try again later."
+    link_existing_account:
+      account_already_linked: "This account is already linked to a provider"
+      api_error: "API error: %{message}"
+      invalid_account_name: "Cannot link account with blank name"
+      provider_account_already_linked: "This open-banking.io account is already linked to another account"
+      provider_account_not_found: "open-banking.io account not found"
+      missing_parameters: "Missing required parameters"
+      no_account_specified: "No account specified"
+      no_api_token: "No open-banking.io credentials found. Add a credentials file under Settings > Bank sync."
+      select_connection: "Choose an open-banking.io connection before linking accounts."
+      success: "Successfully linked %{account_name} with open-banking.io"
+    api_error:
+      title: "open-banking.io Connection Error"
+      heading: "Unable to connect to open-banking.io"
+      common_issues: "Common issues:"
+      key_removed_label: "API key removed:"
+      key_removed: "Create a new API key at open-banking.io and add its credentials.json under Settings > Bank sync."
+      outdated_file_label: "Encryption key changed:"
+      outdated_file: "Your data is now encrypted to another key than the one in this file. Create a new API key and add its credentials.json."
+      busy_label: "Too many requests:"
+      busy: "Wait a minute and try again."
+      unreachable_label: "No connection:"
+      unreachable: "open-banking.io could not be reached. Try again shortly."
+      settings_link: "Check Bank sync"
+    setup_required:
+      title: "open-banking.io Setup Required"
+      heading: "Credentials not configured"
+      description: "Add an open-banking.io connection before linking open-banking.io accounts."
+      setup_steps: "Setup steps:"
+      steps:
+        open_settings_html: "Go to <strong>Settings &gt; Bank sync</strong>"
+        find_section_html: "Find the <strong>open-banking.io</strong> section"
+        enter_token: "Add a connection with your open-banking.io credentials"
+        return_to_link: "Return here to link your accounts"
+      settings_link: "Go to Bank sync"
+    setup_accounts:
+      account_type_label: "Account Type:"
+      all_accounts_linked: "No more accounts to set up. If one is missing, connect its bank at open-banking.io first."
+      api_error: "API error: %{message}"
+      fetch_failed: "Failed to Fetch Accounts"
+      no_accounts_to_setup: "No Accounts to Set Up"
+      no_api_token: "No open-banking.io credentials found. Add a credentials file under Settings > Bank sync."
+      account_types:
+        skip: "Skip this account"
+        depository: "Checking or Savings Account"
+        credit_card: "Credit Card"
+        loan: "Loan or Mortgage"
+      subtype_labels:
+        depository: "Account Subtype:"
+        credit_card: ""
+        loan: "Loan Type:"
+      subtype_messages:
+        credit_card: "Credit cards will be automatically set up as credit card accounts."
+      cancel: "Cancel"
+      choose_account_type: "Choose the correct account type for each open-banking.io account:"
+      create_accounts: "Create Accounts"
+      creating_accounts: "Creating Accounts..."
+      subtitle: "Choose the correct account types for your imported accounts"
+      title: "Set Up Your open-banking.io Accounts"
+    subtype_select:
+      placeholder:
+        subtype: "Select subtype"
+        type: "Select type"
+    complete_account_setup:
+      all_skipped: "All accounts were skipped. No accounts were created."
+      creation_failed: "Failed to create accounts: %{error}"
+      creation_failed_count: "Failed to create %{count} account(s)."
+      no_accounts: "No accounts to set up."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
+      success:
+        one: "Successfully created %{count} account."
+        other: "Successfully created %{count} accounts."
+      unexpected_error: "An unexpected error occurred."

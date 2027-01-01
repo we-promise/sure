@@ -38,6 +38,7 @@ When you arrive at the main dashboard, showing **No accounts yet**, you're all s
 > - [**SimpleFIN**](https://beta-bridge.simplefin.org/)
 > - [**Lunch Flow**](https://www.lunchflow.app/)
 > - [**Enable Banking**](https://enablebanking.com/) (beta)
+> - [**open-banking.io**](https://open-banking.io/) (European banks, beta)
 > - [**TrueLayer**](../providers/truelayer.md) (UK banks and cards, alpha)
 > - [**Monobank**](../providers/monobank.md) (Ukrainian cards and jars)
 > - [**Fio banka**](../providers/fio.md) (Czech bank)

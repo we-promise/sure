@@ -348,6 +348,20 @@ class EncryptionVerificationTest < ActiveSupport::TestCase
     account.update!(raw_payload: original_payload)
   end
 
+  test "open-banking.io credentials and payloads are encrypted" do
+    item = families(:dylan_family).open_banking_io_items.create!(name: "Probe", api_key: "api-key-probe", private_key: "private-key-probe",
+                                                                 private_key_v3: "v3-key-probe", key_user: "user-probe")
+    account = item.open_banking_io_accounts.create!(account_id: "probe", name: "Probe", currency: "DKK",
+                                                    raw_payload: { iban: "iban-probe" }, raw_transactions_payload: [ { name: "payee-probe" } ])
+
+    assert_equal [ "api-key-probe", "private-key-probe", "v3-key-probe", "user-probe" ],
+                 item.reload.then { |stored| [ stored.api_key, stored.private_key, stored.private_key_v3, stored.key_user ] }
+    [ item, account ].each do |record|
+      row = record.class.connection.select_one(record.class.where(id: record.id).to_sql)
+      assert_no_match(/(key|user|iban|payee)-probe/, row.to_json)
+    end
+  end
+
   test "monobank item credentials and payloads are encrypted" do
     skip "No monobank items in fixtures" unless MonobankItem.any?
 

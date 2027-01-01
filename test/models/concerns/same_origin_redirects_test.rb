@@ -23,6 +23,7 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
     "Kraken" => -> { Provider::Kraken.new(api_key: "k", api_secret: Base64.strict_encode64("s")).get_api_key_info },
     "Lunchflow" => -> { Provider::Lunchflow.new("k").get_accounts },
     "Monobank" => -> { Provider::Monobank.new("t").get_client_info },
+    "OpenBankingIo" => -> { Provider::OpenBankingIo.new(api_key: "k", private_key: Base64.strict_encode64(OpenSSL::PKey::EC.generate("prime256v1").private_to_der)).get_accounts },
     "Questrade" => -> { Provider::Questrade.new(refresh_token: "r").list_accounts },
     "Redbark" => -> { Provider::Redbark.new(api_key: "k").list_connections },
     "Redbark v2" => -> { Provider::Redbark::V2.new(api_key: "k").list_connections },

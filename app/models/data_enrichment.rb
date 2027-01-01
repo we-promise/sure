@@ -15,6 +15,7 @@ class DataEnrichment < ApplicationRecord
     lunchflow: "lunchflow",
     mercury: "mercury",
     monobank: "monobank",
+    open_banking_io: "open_banking_io",
     plaid: "plaid",
     questrade: "questrade",
     recurring_bill: "recurring_bill",

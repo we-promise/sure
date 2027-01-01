@@ -48,6 +48,7 @@ class ProviderItemSyncCompleteEventsTest < ActiveSupport::TestCase
     "akahu_item" => { app_token: "app", user_token: "user" },
     "coinbase_item" => { api_key: "key", api_secret: "secret" },
     "coinstats_item" => { api_key: "key" },
+    "open_banking_io_item" => { api_key: "key", private_key: "key" },
     "sharesight_item" => { client_id: "client", client_secret: "secret" },
     "sophtron_item" => { user_id: "user", access_key: "key" },
     "up_item" => { access_token: "token" }

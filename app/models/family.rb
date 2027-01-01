@@ -15,6 +15,7 @@ class Family < ApplicationRecord
   include QuestradeConnectable
   include RedbarkConnectable
   include OnchainWalletConnectable
+  include OpenBankingIoConnectable
   include SharesightConnectable
   include AiPromptable
   include AiSettings

@@ -1,0 +1,14 @@
+<%= render ProviderItem::PanelComponent.new(
+      items: local_assigns[:open_banking_io_items] || @open_banking_io_items || Current.family.open_banking_io_items.active.ordered,
+      new_item: Current.family.open_banking_io_items.build(name: t("open_banking_io_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("open_banking_io_items.provider_panel.instructions.step_1_html", link: link_to("open-banking.io", "https://open-banking.io", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                 t("open_banking_io_items.provider_panel.instructions.step_2"),
+                 t("open_banking_io_items.provider_panel.instructions.step_3")
+               ] %>
+  <% end %>
+<% end %>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_183304) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2032,6 +2032,38 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.index ["status"], name: "index_onchain_wallet_items_on_status"
   end
 
+  create_table "open_banking_io_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "open_banking_io_item_id", null: false
+    t.string "account_id", null: false
+    t.string "name", null: false
+    t.string "account_type"
+    t.string "currency", null: false
+    t.decimal "current_balance", precision: 19, scale: 4
+    t.boolean "ignored", default: false, null: false
+    t.jsonb "institution_metadata"
+    t.jsonb "raw_payload"
+    t.jsonb "raw_transactions_payload"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["open_banking_io_item_id", "account_id"], name: "idx_on_open_banking_io_item_id_account_id_8c7270a53a", unique: true
+  end
+
+  create_table "open_banking_io_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.string "name", null: false
+    t.string "status", default: "good", null: false
+    t.boolean "scheduled_for_deletion", default: false, null: false
+    t.boolean "pending_account_setup", default: false, null: false
+    t.date "sync_start_date"
+    t.text "api_key", null: false
+    t.text "private_key"
+    t.text "private_key_v3"
+    t.text "key_user"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_open_banking_io_items_on_family_id"
+  end
+
   create_table "other_assets", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.jsonb "locked_attributes", default: {}
@@ -3563,6 +3595,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
   add_foreign_key "oidc_identities", "users"
   add_foreign_key "onchain_wallet_accounts", "onchain_wallet_items"
   add_foreign_key "onchain_wallet_items", "families"
+  add_foreign_key "open_banking_io_accounts", "open_banking_io_items"
+  add_foreign_key "open_banking_io_items", "families"
   add_foreign_key "page_cache_entries", "families", on_delete: :cascade
   add_foreign_key "plaid_accounts", "plaid_items"
   add_foreign_key "plaid_items", "families"
