@@ -218,6 +218,17 @@ class Api::V1::AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert_empty JSON.parse(response.body)["data"]
   end
 
+  test "falls back to default pagination for non-scalar page params" do
+    get api_v1_account_statements_url,
+        params: { page: [ "2" ], per_page: [ "5" ] },
+        headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    meta = JSON.parse(response.body)["meta"]
+    assert_equal 1, meta["page"]
+    assert_equal 25, meta["per_page"]
+  end
+
   test "rejects invalid filters" do
     {
       { account_id: "nope" } => "account_id must be a valid UUID",

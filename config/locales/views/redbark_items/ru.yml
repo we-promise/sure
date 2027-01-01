@@ -19,6 +19,7 @@ ru:
         many: '%{count} учреждений'
         other: '%{count} учреждения'
     errors:
+      accounts_not_recognised: "Redbark не вернул ни одного из счетов, которые уже есть в этом подключении, поэтому ничего не изменено. Если вы заменили все банки в Redbark, удалите это подключение и добавьте его снова."
       provider_not_configured: Провайдер Redbark не настроен
     syncer:
       accounts_need_setup: 'Счетов, требующих настройки: %{count}...'

@@ -31,6 +31,10 @@ module Ai::CallContext
 
   def correlation_id = Fiber[CORRELATION_KEY]
 
+  # What a gateway groups a request by when it asks for a session: the job's correlation id, so the
+  # requests of one import, sync or rule run share it, else the current call's own id.
+  def session_id = correlation_id.presence || current&.call_id
+
   # Around a job, with the correlation id from its arguments (sync_id, rule_run_id, chat_id,
   # pdf_import_id). Every call inside it is a child workflow of this one.
   def job(correlation_id)

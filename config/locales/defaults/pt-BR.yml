@@ -9,6 +9,7 @@ pt-BR:
     expand: Expandir
   mcp:
     errors:
+      insufficient_scope: "Remova e adicione este conector novamente para restaurar o acesso ao MCP. Se ele já aceitar mcp:read_write, você pode autorizá-lo novamente com esse escopo."
       invalid_session_id: ID de sessão MCP inválido
       unsupported_protocol_version: "Versão do protocolo MCP não suportada: %{version}"
   oauth:

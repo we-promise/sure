@@ -11,8 +11,8 @@ zh-TW:
     intro:
       not_authorized: 簡介只開放給訪客使用者。
       welcome: 歡迎！
-      coming_soon: 簡介體驗即將推出
-      description: 我們正在打造更完整的新手導覽流程，以了解您的目標、里程碑與日常需求。目前請先到聊天側邊欄和 Sure 開始對話，告訴我們您目前的理財狀況。
+      coming_soon: 簡介頁面即將推出
+      description: 我們正在打造更完整的新手導覽流程，以了解您的目標、里程碑與日常需求。目前請先到對話側邊欄和 Sure 開始對話，告訴我們您目前的理財狀況。
       start_chatting: 開始對話
     redis_configuration_error:
       page_title: 需要設定 Redis - Sure
@@ -39,6 +39,7 @@ zh-TW:
       placeholder: 服務條款的內容會顯示在這裡。
     dashboard:
       welcome: 歡迎回來，%{name}
+      welcome_no_name: 歡迎回來
       subtitle: 這是您目前的財務概況
       new: 新增帳戶
       sections_aria_label: 儀表板區塊
@@ -74,8 +75,8 @@ zh-TW:
         add_accounts: 新增您的 %{name} 帳戶以查看詳細分析
         no_asset: 還沒有任何資產
         no_liability: 還沒有任何負債
-        add_asset_accounts: 新增您的資產帳戶就能看到完整的明細
-        add_liability_accounts: 新增您的負債帳戶就能看到完整的明細
+        add_asset_accounts: 新增您的資產帳戶以查看詳細分析
+        add_liability_accounts: 新增您的負債帳戶以查看詳細分析
         name: 名稱
         weight: 占比
         value: 金額
@@ -95,15 +96,15 @@ zh-TW:
         title: 洞察
       cashflow_preview:
         opt_in_title: 顯示新圖表
-        opt_in_description: 將實驗性的桑基圖與上方的圖表比較。您可以隨時關閉這項功能。
+        opt_in_description: 將實驗性的資金流向圖與上方的圖表比較。您可以隨時關閉這項功能。
         node_labels:
           cash_flow: 現金流
           surplus: 盈餘
           deficit: 赤字
           invested: 已投資
-        title: 新版桑基圖
+        title: 新版資金流向圖
         preview: 預覽
-        preview_tooltip: 這張圖表將取代上方的視覺化圖表，因為它使用與 Swift 行動用戶端共用的新 API。
+        preview_tooltip: 這張圖表之後會取代上方的圖表。它使用與 iOS 應用程式共用的新 API。
         group_by_label: 資金流分組方式
         group_by_category: 分類
         group_by_account: 帳戶
@@ -111,28 +112,34 @@ zh-TW:
         positive: 看起來正確
         negative: 有地方看起來不對
         feedback_title: 現金流圖表意見回饋
-        feedback_loading: 正在載入意見回饋表單…
+        feedback_loading: 正在載入意見回饋表單...
         feedback_unavailable: 目前無法提供意見回饋，請稍後再試。
         feedback_thanks: 感謝您協助改善這張圖表！
-        feedback_privacy: 您的回覆會傳送給 PostHog。描述問題時請勿包含帳號、餘額或其他私人財務細節。
+        feedback_privacy: 您的回覆會傳送給 PostHog。描述問題時請勿包含帳號、餘額或其他私人財務資料。
         feedback_submit: 送出意見回饋
         sort_label: 資金流排序
         sort_auto: 自動
         sort_ascending: 由小到大
         sort_descending: 由大到小
       cashflow_sankey:
-        loading: 正在載入現金流…
+        loading: 正在載入現金流...
         load_error: 無法載入現金流，請再試一次。
         retry: 再試一次
         title: 現金流
         zoom_out: 回到完整現金流
+        show_all_labels: 標示所有分類
+        compact_labels: 精簡檢視
         no_data_title: 此時段內無現金流資料
         no_data_description: 新增交易紀錄以顯示現金流資料，或擴大時間範圍
         add_transaction: 新增交易
       no_accounts:
         title: 尚無帳戶
-        description: 新增帳戶以顯示淨資產資料
+        description: 請透過連線、匯入或手動輸入來新增帳戶。
         add_account: 新增帳戶
+        import: 從其他工具匯入
+        connect_bank: 連結銀行
+        sample_data: 以範例資料試用
+        guide: 閱讀入門指南
       outflows_donut:
         title: 現金流出
         total_outflows: 流出總額
@@ -152,7 +159,7 @@ zh-TW:
         spent: 已支出
         of_income: ／收入 %{amount}
         left_amount: 剩餘 %{amount}
-        over_amount: 超出 %{amount}
+        over_amount: 超支 %{amount}
         left: 剩餘可花用
         over: 超出收入
         inflows: 流入
@@ -173,7 +180,7 @@ zh-TW:
         no_investments: 沒有投資帳戶
         add_investment: 新增一個投資帳戶來追蹤您的投資組合
       money_flow:
-        title: 資金流入 / 流出
+        title: 資金流入／流出
         date_range: '%{start_date} 至 %{end_date}'
         month_picker_aria_label: 選擇月份
         filter_accounts: 篩選帳戶 (%{count})

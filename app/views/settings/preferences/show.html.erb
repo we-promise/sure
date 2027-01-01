@@ -4,7 +4,7 @@
     <%= styled_form_with model: @user, class: "space-y-4", data: { controller: "auto-submit-form" } do |form| %>
       <%= form.hidden_field :redirect_to, value: "preferences" %>
       <%= form.select :locale,
-          language_options,
+          language_options(saved: @user.locale),
           { label: t(".language"), include_blank: t(".language_auto") },
           { data: { auto_submit_form_target: "auto" } } %>
       <%= form.fields_for :family do |family_form| %>
