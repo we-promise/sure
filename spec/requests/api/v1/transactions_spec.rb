@@ -481,7 +481,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
               tag_ids: {
                 type: :array,
                 items: { type: :string, format: :uuid },
-                description: 'Array of tag IDs to assign. Omit to preserve existing tags; use [] to clear all tags. Setting tags, or clearing existing ones, locks them so rules leave them alone; [] on a transaction without tags does not.'
+                description: 'Array of tag IDs to assign. Omit to preserve existing tags; use [] to clear all tags. null is refused with 422. Setting tags, or clearing existing ones, locks them so rules leave them alone; [] on a transaction without tags does not.'
               },
               user_modified: user_modified_schema
             }
