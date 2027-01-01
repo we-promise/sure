@@ -25,10 +25,10 @@ class RedbarkItem::Importer
 
     # Step 2: For linked accounts only, fetch transactions and balances.
     # Unlinked accounts just need basic info (name, institution) for the setup modal.
-    # `account_provider: :account` is preloaded because the loan filter in
-    # import_loan_account_details reads `current_account` for every linked
+    # `account_provider: :account` is preloaded because the account-type filter
+    # in import_account_details reads `current_account` for every linked
     # account, which is a query each without it.
-    linked_accounts = redbark_item.linked_redbark_accounts.includes(account_provider: :account).to_a
+    linked_accounts = redbark_item.linked_redbark_accounts.includes(account_provider: :account).reject(&:unavailable_upstream?)
 
     Rails.logger.info "RedbarkItem::Importer - Found #{linked_accounts.count} linked accounts to process"
 
@@ -37,7 +37,7 @@ class RedbarkItem::Importer
     end
 
     import_balances(linked_accounts)
-    import_loan_account_details(linked_accounts)
+    import_account_details(linked_accounts)
 
     # Store import stats on the item as the raw snapshot
     redbark_item.upsert_redbark_snapshot!(stats)
@@ -75,8 +75,12 @@ class RedbarkItem::Importer
     def import_accounts
       Rails.logger.info "RedbarkItem::Importer - Fetching accounts"
 
+      redbark_provider.verify_scopes!
       accounts_data = redbark_provider.list_accounts
+      redbark_item.verify_redbark_accounts_recognised!(accounts_data)
 
+      # An empty list checks nothing, so the next read has to.
+      stats["api_version"] = accounts_data.any? ? redbark_item.redbark_api_version : redbark_item.last_import_api_version
       stats["api_requests"] = stats.fetch("api_requests", 0) + 1
       stats["total_accounts"] = accounts_data.size
 
@@ -91,6 +95,12 @@ class RedbarkItem::Importer
         begin
           account_id = account_data[:id]&.to_s
           next if account_id.blank?
+
+          if account_data[:accountStatus] == "unavailable"
+            upstream_account_ids << account_id if keep_closed_account?(account_id)
+            next
+          end
+
           next if account_data[:name].blank?
 
           # Only banking and documents connections carry transactions;
@@ -118,6 +128,25 @@ class RedbarkItem::Importer
       @upstream_account_ids = upstream_account_ids
 
       prune_removed_accounts(upstream_account_ids)
+    end
+
+    # A closed account is only worth keeping when it is linked, or skipped: a
+    # skipped one that comes back would be offered again. Any other stored one
+    # goes here, because prune_removed_accounts holds back when no open account
+    # is left. A kept one only takes the status, as Redbark may leave out the
+    # rest.
+    def keep_closed_account?(account_id)
+      stored = redbark_item.redbark_accounts.find_by(redbark_account_id: account_id)
+      return false unless stored
+
+      if stored.account_provider || stored.ignored?
+        stored.update!(raw_payload: stored.raw_payload.to_h.merge("accountStatus" => "unavailable"))
+        true
+      else
+        stored.destroy!
+        stats["accounts_pruned"] = stats.fetch("accounts_pruned", 0) + 1
+        false
+      end
     end
 
     def import_transactions(redbark_account)
@@ -192,10 +221,14 @@ class RedbarkItem::Importer
           next unless balance_data
 
           amount = parse_decimal(balance_data[:currentBalance])
-          next if amount.nil?
+          if amount.nil?
+            capture_failure("Redbark gave no balance for account; keeping previous balance", nil, account_id: redbark_account.redbark_account_id)
+            next
+          end
 
           redbark_account.update!(
             current_balance: amount,
+            available_balance: parse_decimal(balance_data[:availableBalance]),
             currency: extract_currency(balance_data, fallback: redbark_account.currency)
           )
           stats["balances_updated"] = stats.fetch("balances_updated", 0) + 1
@@ -208,24 +241,33 @@ class RedbarkItem::Importer
       end
     end
 
-    # Loans only, and only when there are any: `account-details` is the one
-    # endpoint that reports a rate (we-promise/sure#3891), and for every other account type it
-    # would be a request per sync for something nothing reads.
+    # Loans, and credit cards that still need an APR, and only when there are
+    # any: `account-details` is the one endpoint that reports a rate, and for
+    # every other account it would be a request per sync for something nothing
+    # reads. Cards are a batch of their own (store_card_account_details).
     #
     # A failure here leaves the payload untouched and the sync green, exactly as
     # a failed balances fetch does. The processor treats "never fetched" and
     # "fetch failed" alike, because for a rate they mean the same thing:
     # nothing was reported.
-    def import_loan_account_details(linked_accounts)
-      eligible_accounts = balance_eligible_accounts(linked_accounts).select do |redbark_account|
-        redbark_account.current_account&.accountable_type == "Loan"
-      end
+    def import_account_details(linked_accounts)
+      eligible_accounts = balance_eligible_accounts(linked_accounts)
+      loans = eligible_accounts.select { |redbark_account| redbark_account.current_account&.accountable_type == "Loan" }
+      # Longest unread first, so a loan refused for a rate limit isn't always the one left out.
+      loans = loans.sort_by { |redbark_account| redbark_account.account_details_fetched_at.to_f }
+      cards = eligible_accounts.select { |redbark_account| card_details_due?(redbark_account) }
+
+      store_loan_account_details(loans)
+      store_card_account_details(cards)
+    end
+
+    def store_loan_account_details(eligible_accounts)
       account_ids = eligible_accounts.map(&:redbark_account_id).compact
       return if account_ids.empty?
 
       begin
-        details_by_id = fetch_account_details_with_fallback(account_ids)
-                          .index_by { |detail| detail[:accountId].to_s }
+        details, _limited_ids = fetch_account_details(account_ids)
+        details_by_id = details.index_by { |detail| detail[:accountId].to_s }
 
         eligible_accounts.each do |redbark_account|
           detail = details_by_id[redbark_account.redbark_account_id]
@@ -249,10 +291,84 @@ class RedbarkItem::Importer
       end
     end
 
+    def card_details_due?(redbark_account)
+      account = redbark_account.current_account
+      return false unless account&.accountable_type == "CreditCard"
+      return false unless RedbarkAccount::CreditCardDetailsProcessor.needs_apr?(account.accountable)
+
+      last_attempt_at = redbark_account.account_details_fetched_at
+      last_attempt_at.blank? || last_attempt_at <= fetched_at - RedbarkAccount::CreditCardDetailsProcessor::REFRESH_WINDOW
+    end
+
+    # A card's product details rarely change, so each card is tried at most
+    # once per window: its stamp records every attempt -- stored, left out by
+    # the provider, or failed -- not only a stored payload. The payload is
+    # replaced on every attempt, cleared when there is none, so a stamp never
+    # vouches for details from an earlier attempt. A batch of its own,
+    # so a card id the endpoint rejects cannot push the loans into per-account
+    # retries; a failure is logged once per window, never a sync error. A card
+    # refused for a rate limit is not stamped, so the next sync tries it.
+    def store_card_account_details(cards)
+      return if cards.empty?
+
+      begin
+        details, limited_ids = fetch_account_details(cards.map(&:redbark_account_id), log: method(:warn_card_failure))
+        details_by_id = details.index_by { |detail| detail[:accountId].to_s }
+
+        cards.each do |redbark_account|
+          next if limited_ids.include?(redbark_account.redbark_account_id)
+
+          detail = details_by_id[redbark_account.redbark_account_id]
+          redbark_account.update!(raw_account_details_payload: detail.presence, account_details_fetched_at: fetched_at)
+          stats["account_details_updated"] = stats.fetch("account_details_updated", 0) + 1 if detail.present?
+        end
+      rescue Provider::Redbark::AuthenticationError
+        raise
+      rescue => e
+        warn_card_failure("Card account details fetch failed; clearing previous details", e)
+        RedbarkAccount.where(id: cards.map(&:id)).update_all(raw_account_details_payload: nil, account_details_fetched_at: fetched_at)
+      end
+    end
+
+    def warn_card_failure(message, error, account_id: nil)
+      RedbarkAccount::CreditCardDetailsProcessor.warn_once(
+        message, source: self.class.name, family: redbark_item.family,
+        key: account_id ? { account_id: account_id } : { redbark_item_id: redbark_item.id },
+        error_class: error.class.name, error: error.message
+      )
+    end
+
+    # Returns the details read, and the ids refused for a rate limit.
+    def fetch_account_details(account_ids, log: method(:capture_failure))
+      return fetch_account_details_one_by_one(account_ids, log: log) if redbark_provider.is_a?(Provider::Redbark::V2)
+
+      [ fetch_account_details_with_fallback(account_ids, log: log), [] ]
+    end
+
+    # API v2 has no batch, so each account is asked once and one failing, its
+    # bank being down included, costs only that account. The client has already
+    # waited out any rate limit a job may, so the rest is for the next sync.
+    def fetch_account_details_one_by_one(account_ids, log:)
+      limited_ids = []
+
+      details = account_ids.flat_map do |account_id|
+        stats["api_requests"] = stats.fetch("api_requests", 0) + 1
+        redbark_provider.get_account_details(account_ids: [ account_id ])
+      rescue Provider::Redbark::AuthenticationError
+        raise
+      rescue => e
+        limited_ids << account_id if e.is_a?(Provider::Redbark::RateLimitError)
+        log.call("Account details fetch failed for account", e, account_id: account_id)
+        []
+      end
+
+      [ details, limited_ids ]
+    end
+
     # The batch is rejected whole when one id is stale or of the wrong
     # category, exactly as the balances batch is, so one bad account must not
     # cost every other loan its rate. Mirrors fetch_balances_with_fallback.
-    def fetch_account_details_with_fallback(account_ids)
+    def fetch_account_details_with_fallback(account_ids, log: method(:capture_failure))
       stats["api_requests"] = stats.fetch("api_requests", 0) + 1
       redbark_provider.get_account_details(account_ids: account_ids)
     rescue Provider::Redbark::AuthenticationError
@@ -261,7 +377,7 @@ class RedbarkItem::Importer
       raise unless %i[not_found bad_request].include?(e.error_type)
       raise if account_ids.size <= 1
 
-      capture_failure("Batched account details call rejected; retrying per account", e)
+      log.call("Batched account details call rejected; retrying per account", e)
 
       account_ids.flat_map do |account_id|
         begin
@@ -270,7 +386,7 @@ class RedbarkItem::Importer
         rescue Provider::Redbark::AuthenticationError
           raise
         rescue Provider::Redbark::Error => account_error
-          capture_failure("Account details fetch failed for account; keeping previous details", account_error, account_id: account_id)
+          log.call("Account details fetch failed for account", account_error, account_id: account_id)
           []
         end
       end
@@ -527,8 +643,8 @@ class RedbarkItem::Importer
         source: self.class.name,
         provider_key: "redbark",
         family: redbark_item.family,
-        metadata: { error_class: error.class.name, error: error.message }.merge(metadata)
+        metadata: { error_class: error&.class&.name, error: error&.message }.compact.merge(metadata)
       )
-      Rails.logger.warn "RedbarkItem::Importer - #{message}: #{error.class}: #{error.message}"
+      Rails.logger.warn "RedbarkItem::Importer - #{[ message, error&.class, error&.message ].compact.join(": ")}"
     end
 end

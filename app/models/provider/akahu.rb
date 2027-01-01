@@ -1,5 +1,6 @@
 class Provider::Akahu
   include HTTParty
+  include SameOriginRedirects
   extend SslConfigurable
 
   DEFAULT_BASE_URL = "https://api.akahu.io/v1".freeze

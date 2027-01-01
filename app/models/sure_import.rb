@@ -18,6 +18,7 @@ class SureImport < Import
     "RejectedTransfer" => :rejected_transfers,
     "Trade" => :trades,
     "Holding" => :holdings,
+    "EquityGrant" => :equity_grants,
     "Valuation" => :valuations,
     "Budget" => :budgets,
     "BudgetCategory" => :budget_categories,
@@ -165,7 +166,17 @@ class SureImport < Import
     raise
   end
 
-  def publish_later
+  def link_property_cost_tags!(import_session:)
+    # Every exported property carries the key, so a chunk without it has no
+    # link. JSON can only spell the key differently through a \u escape, so a
+    # chunk with one is parsed and the linker checks the decoded key.
+    blob = ndjson_blob_string
+    return unless blob.include?("cost_tag_id") || blob.include?("\\u")
+
+    Family::DataImporter.new(family, blob, import_session: import_session, import: self).link_property_cost_tags!
+  end
+
+  def publish_later(user: Current.user)
     raise MaxRowCountExceededError if row_count_exceeded?
 
     validate_sure_preflight!
@@ -175,17 +186,19 @@ class SureImport < Import
     update! status: :importing
 
     begin
-      ImportJob.perform_later(self)
+      ImportJob.perform_later(self, publisher_id: user&.id)
     rescue StandardError
       update! status: previous_status
       raise
     end
   end
 
-  def publish
+  def publish(publish_token: nil)
+    _ = publish_token # SureImport has no reread claim; ImportJob still passes the base keyword.
     raise MaxRowCountExceededError if row_count_exceeded?
 
     validate_sure_preflight!
+    require_publisher_access!
 
     import!
 
@@ -361,6 +374,7 @@ class SureImport < Import
         rejected_transfers: RejectedTransfer.joins(inflow_transaction: { entry: :account }).where(accounts: { family_id: family.id }).count,
         trades: family.entries.where(entryable_type: "Trade").count,
         holdings: family.holdings.count,
+        equity_grants: EquityGrant.joins(:account).where(accounts: { family_id: family.id }).count,
         valuations: family.entries.where(entryable_type: "Valuation").count,
         budgets: family.budgets.count,
         budget_categories: family.budget_categories.count,

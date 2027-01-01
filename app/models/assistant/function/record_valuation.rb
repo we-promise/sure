@@ -38,6 +38,14 @@ class Assistant::Function::RecordValuation < Assistant::Function
         citation is stored in the entry's notes; any note a person wrote there is
         preserved and the new citation appended below it.
 
+        When the old citation is no longer true, e.g. after a series of
+        estimates was recalculated, pass `replace_notes` with the date's notes
+        exactly as get_valuations returned them. The notes then become the new
+        citation alone. If they changed since you read them, nothing is
+        recorded and the tool answers `notes_changed` with the current notes.
+        Everything in the notes is replaced, so when they hold text a person
+        wrote, ask the user before replacing it.
+
         Example:
 
         ```
@@ -75,6 +83,10 @@ class Assistant::Function::RecordValuation < Assistant::Function
         source: {
           type: "string",
           description: "Required citation naming the document this value came from, in the grammar: [\"estimated: \"] citation [\" (grade: A|B|C)\"]."
+        },
+        replace_notes: {
+          type: [ "string", "null" ],
+          description: "Optional. The valuation's current notes on this date, exactly as get_valuations returned them (null for none). When they still match, the notes are replaced by the new citation instead of having it appended; otherwise nothing is recorded. Omit to append as usual."
         }
       }
     )
@@ -101,13 +113,25 @@ class Assistant::Function::RecordValuation < Assistant::Function
     account = family.accounts.writable_by(user).find_by(id: account_id)
     return error("account_not_found", "No account found with that ID that this user can write to.") unless account
 
+    replace_notes = params.key?("replace_notes")
     entry = nil
     replaced_existing = false
     failure_message = nil
+    notes_conflict = nil
 
     ActiveRecord::Base.transaction do
       account.lock!
-      replaced_existing = account.entries.valuations.exists?(date: date)
+      # Found and locked in one statement: a person's edit saves the entry
+      # without the account lock, so only the row lock makes the compare below
+      # see a changed note, and a valuation moved to another date meanwhile is
+      # not found here.
+      existing = find_valuation(account, date)
+      replaced_existing = existing.present?
+
+      if replace_notes && !replaceable_notes?(existing&.notes, params["replace_notes"], citation)
+        notes_conflict = { existing: existing.present?, notes: existing&.notes }
+        raise ActiveRecord::Rollback
+      end
 
       result = account.create_reconciliation(balance: amount, date: date)
 
@@ -117,8 +141,19 @@ class Assistant::Function::RecordValuation < Assistant::Function
       end
 
       entry = account.entries.valuations.find_by!(date: date)
-      entry.update!(notes: merged_notes(entry.notes, citation))
+      # The row written may not be the one compared above: when the date had no
+      # valuation at lookup, a person can move one there before the
+      # reconciliation finds it by date. Its notes are compared too, under the
+      # row lock the reconciliation's write already holds.
+      if replace_notes && !replaceable_notes?(entry.notes, params["replace_notes"], citation)
+        notes_conflict = { existing: true, notes: entry.notes }
+        raise ActiveRecord::Rollback
+      end
+
+      entry.update!(notes: replace_notes ? citation.to_s : merged_notes(entry.notes, citation))
     end
+
+    return notes_changed_error(date, notes_conflict) if notes_conflict
 
     unless entry
       return error("valuation_failed", failure_message.presence || "The valuation could not be recorded.")
@@ -133,6 +168,7 @@ class Assistant::Function::RecordValuation < Assistant::Function
       amount_formatted: entry.amount_money.format,
       replaced_existing: replaced_existing,
       provenance: citation.to_h,
+      notes: entry.notes,
       message: "Recorded #{entry.amount_money.format} for #{account.name} on #{date.iso8601}, cited as: #{citation}."
     }
   rescue Provenance::Citation::InvalidError => e
@@ -155,12 +191,45 @@ class Assistant::Function::RecordValuation < Assistant::Function
     # grow the note. A genuinely different citation is appended, which is the
     # right outcome for a provenance trail: it records that the cited basis for
     # this date changed.
+    #
+    # The one exception is replace_notes, a compare-and-swap: the caller passes
+    # back the whole note it read, and the note is replaced only while it still
+    # matches. A person's text is then removed only after the caller has seen it.
     def merged_notes(existing, citation)
       existing = existing.to_s.strip
       return citation.to_s if existing.blank?
       return existing if existing.lines.any? { |line| line.strip == citation.to_s }
 
       [ existing, citation.to_s ].join("\n\n")
+    end
+
+    def find_valuation(account, date)
+      account.entries.valuations.lock.find_by(date: date)
+    end
+
+    # The stored note may be replaced when it is the note the caller read, or
+    # already the new citation alone, so a retry after a lost success response
+    # is not refused. Blank and null both stand for no note, so an empty
+    # replace_notes can't clear a note the caller hasn't seen.
+    def replaceable_notes?(stored, expected, citation)
+      stored = comparable_notes(stored)
+      stored == comparable_notes(expected) || stored == comparable_notes(citation.to_s)
+    end
+
+    # The notes field is a textarea, which submits CRLF line endings; a client
+    # passing the note back may send LF, and the visible text is the same.
+    def comparable_notes(notes)
+      notes.to_s.gsub(/\r\n?/, "\n").strip
+    end
+
+    def notes_changed_error(date, conflict)
+      message = if conflict[:existing]
+        "The valuation's notes on #{date.iso8601} are not the ones passed in replace_notes: they changed since they were read. Nothing was recorded. Show current_notes to the user, and pass them as replace_notes only if they agree to replace them."
+      else
+        "There is no valuation on #{date.iso8601}, so there are no notes to replace. Nothing was recorded. Call again without replace_notes."
+      end
+
+      error("notes_changed", message, current_notes: conflict[:notes])
     end
 
     def parse_date(value)

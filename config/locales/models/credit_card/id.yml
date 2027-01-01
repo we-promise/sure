@@ -1,0 +1,13 @@
+---
+id:
+  activerecord:
+    errors:
+      models:
+        credit_card:
+          attributes:
+            after_intro_apr:
+              required_with_expiry: diperlukan jika suku bunga promo memiliki tanggal berakhir
+            apr:
+              required_with_intro: diperlukan jika ada suku bunga promo
+            intro_apr_expires_on:
+              required_with_rate: diperlukan jika ada suku bunga setelah masa promo

@@ -1,0 +1,7 @@
+---
+zh-TW:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: 無法解除 %{count} 個帳戶的連結。請再試一次。
+        other: 無法解除 %{count} 個帳戶的連結。請再試一次。

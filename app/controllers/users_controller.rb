@@ -88,8 +88,8 @@ class UsersController < ApplicationController
         redirect_to root_path
       when "preferences"
         redirect_to settings_preferences_path, notice: notice
-      when "goals"
-        redirect_to goals_onboarding_path
+      when "tools", "goals"
+        redirect_to tools_onboarding_path
       when "trial"
         redirect_to trial_onboarding_path
       when "appearance"
@@ -98,6 +98,8 @@ class UsersController < ApplicationController
         redirect_to settings_ai_prompts_path, notice: notice
       when "chats"
         redirect_to chats_path, notice: notice
+      when "back"
+        redirect_back_or_to settings_profile_path, notice: notice
       else
         redirect_to settings_profile_path, notice: notice
       end
@@ -120,7 +122,7 @@ class UsersController < ApplicationController
       family_attrs = [ :name, :currency, :country, :date_format, :timezone, :locale, :month_start_day, :id ]
       if Current.user.admin?
         family_attrs.push(:personal_budgets, :household_budget_enabled, :investment_contributions_as_spending, :manual_reconciliation) # Needed for updating existing family
-        family_attrs.push(:moniker, :default_account_sharing)
+        family_attrs.push(:moniker, :default_account_sharing, :risk_free_rate_percent)
         family_attrs << { enabled_currencies: [] }
       end
 

@@ -2,6 +2,8 @@ require "test_helper"
 
 class PagesControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
+  include BalanceTestHelper
+  include SqlQueryCapture
 
   setup do
     sign_in @user = users(:family_admin)
@@ -12,6 +14,143 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   test "dashboard" do
     get root_path
     assert_response :ok
+  end
+
+  # 100 a day over the 30-day window, and 40 a day over the 30 before it.
+  test "dashboard shows how fast the viewer's net worth is moving" do
+    today = Date.current
+    build_pace_history(users(:empty), from: today - 59) { |date| 10_000 + 40 * [ (date - (today - 59)).to_i, 29 ].min + 100 * [ (date - (today - 29)).to_i, 0 ].max }
+    sign_in users(:empty)
+
+    get root_path(start_date: today - 29, end_date: today)
+
+    assert_response :ok
+    assert_equal [ "Velocity", "+$3,043.69 / month", "Momentum", "+$1,826.21 / month" ], pace_texts
+  end
+
+  test "dashboard leaves momentum out when history covers only this period" do
+    today = Date.current
+    build_pace_history(users(:empty), from: today - 29) { |date| 10_000 - 100 * (date - (today - 29)).to_i }
+    sign_in users(:empty)
+
+    get root_path(start_date: today - 29, end_date: today)
+
+    assert_equal [ "Velocity", "−$3,043.69 / month" ], pace_texts
+  end
+
+  test "dashboard leaves the pace out when history starts inside the period" do
+    today = Date.current
+    build_pace_history(users(:empty), from: today - 28) { |date| 10_000 }
+    sign_in users(:empty)
+
+    get root_path(start_date: today - 29, end_date: today)
+
+    assert_response :ok
+    assert_select "#net-worth-chart"
+    assert_empty pace_texts
+  end
+
+  # The other account opened inside the period, so counting it would withhold
+  # the pace, and its balance would move it.
+  test "dashboard pace ignores an account the viewer cannot see" do
+    today = Date.current
+    build_pace_history(users(:empty), from: today - 29) { |date| 10_000 + 100 * (date - (today - 29)).to_i }
+    private_account = build_pace_history(users(:sso_only), from: today - 10) { 50_000 }
+    assert_not_includes Account.accessible_by(users(:empty)), private_account
+    sign_in users(:empty)
+
+    get root_path(start_date: today - 29, end_date: today)
+
+    assert_equal [ "Velocity", "+$3,043.69 / month" ], pace_texts
+  end
+
+  test "an empty dashboard offers an admin every way to start" do
+    sign_in users(:empty)
+
+    get root_path
+
+    assert_response :ok
+    assert_equal [ new_account_path, new_import_path, settings_providers_path, settings_profile_path(anchor: "sample-data"), settings_guides_path ],
+                 css_select("#no-accounts a").pluck("href")
+    assert_select "#no-accounts a[data-turbo-frame=modal]", count: 2
+    assert_select "#no-accounts a.focus-ring", text: I18n.t("pages.dashboard.no_accounts.guide"), count: 1
+
+    get settings_profile_path
+    assert_select "#sample-data a[href=?], #sample-data form[action=?]", *[ reset_with_sample_data_user_path(users(:empty)) ] * 2
+  end
+
+  test "an empty dashboard offers members and guests only what they may use" do
+    user = users(:new_email)
+    sign_in user
+
+    %w[member guest].each do |role|
+      user.update_columns(role: role)
+      get root_path
+
+      assert_response :ok
+      assert_equal [ new_account_path, new_import_path, settings_guides_path ], css_select("#no-accounts a").pluck("href"), role
+    end
+  end
+
+  # Sample data replaces the whole family's data.
+  test "an empty dashboard does not offer sample data when the family has an account the admin cannot see" do
+    admin = users(:empty)
+    admin.family.accounts.create!(name: "Private savings", balance: 100, currency: "USD", accountable: Depository.new, owner: users(:josh))
+    assert_empty admin.accessible_accounts
+    sign_in admin
+
+    get root_path
+
+    assert_select "#no-accounts a[href=?]", new_import_path, count: 1
+    assert_select "#no-accounts a[href*=?]", settings_profile_path, count: 0
+  end
+
+  test "the dashboard drops the ways to start once there is an account" do
+    get root_path
+
+    assert_select "#no-accounts", count: 0
+    assert_select "#dashboard_sections section", minimum: 1
+  end
+
+  test "balance sheet net cash saves the accounts the user picks, including none" do
+    patch dashboard_preferences_path, params: {
+      preferences: { net_cash_account_ids: [ "", accounts(:depository).id, accounts(:credit_card).id ] }
+    }
+    assert_equal [ accounts(:depository).id, accounts(:credit_card).id ], @user.reload.net_cash_account_ids
+
+    get root_path
+    assert_select "#net-cash input[type='checkbox'][checked][value=?]", accounts(:depository).id
+    assert_select "#net-cash input[type='checkbox'][checked][value=?]", accounts(:connected).id, count: 0
+
+    patch dashboard_preferences_path, params: { preferences: { net_cash_account_ids: [ "" ] } }
+    assert_equal [], @user.reload.net_cash_account_ids
+  end
+
+  test "dashboard lists a top holding with no exchange rate without a value" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = @family.accounts.create!(owner: @user, name: "Brokerage JPY", balance: 750_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
+    Holding.create!(account: account, security: Security.create!(ticker: "JPL", name: "Tokyo Listed"), date: Date.current, qty: 5, price: 150_000, amount: 750_000, currency: "JPY")
+
+    get root_path
+    assert_response :ok
+
+    row = css_select("tr").find { |tr| tr.text.include?("JPL") }
+    assert row, "the holding is listed"
+    weight_cell, value_cell = css_select(row, "td.text-right").first(2)
+    assert_equal I18n.t("shared.holding_value.unavailable"), weight_cell.text.squish
+    # The value cell also carries the return as a phone-only line.
+    value = value_cell.dup.tap { |td| td.css("p").each(&:remove) }.text.squish
+    assert_equal "#{I18n.t("shared.holding_value.unavailable")} #{I18n.t("shared.holding_value.no_exchange_rate")}", value
+  end
+
+  test "dashboard notes the positions a top holding's value leaves out" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = @family.accounts.create!(owner: @user, name: "Brokerage JPY", balance: 750_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
+    Holding.create!(account: account, security: securities(:aapl), date: Date.current, qty: 5, price: 150_000, amount: 750_000, currency: "JPY")
+
+    get root_path
+
+    assert_select "tr [data-holding-value-note]", text: I18n.t("shared.holding_value.unvalued_positions", count: 1)
   end
 
   test "dashboard renders the net worth chart as drag-selectable, opting it out of card drag-and-drop" do
@@ -81,6 +220,40 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
         assert_empty link.text.strip
       end
     end
+  end
+
+  test "dashboard investment summary shows the top holdings region only when there are holdings" do
+    get root_path
+    assert_select "#investment-summary [role='region'][aria-label='Top holdings']", count: 1
+    assert_select "#investment-summary [aria-label='Top holdings'] tbody tr" do |rows|
+      rows.each { |row| assert_select row, "th[scope='row']", count: 1 }
+    end
+
+    Holding.where(account: accounts(:investment)).delete_all
+    get root_path
+
+    assert_response :ok
+    assert_select "#investment-summary"
+    assert_select "#investment-summary [aria-label='Top holdings']", count: 0
+  end
+
+  test "the phone-only weight and return lines are labelled, with a dash when there is no return" do
+    Holding.create!(
+      account: accounts(:investment), security: Security.create!(ticker: "NOCB", name: "No cost basis"),
+      date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD"
+    )
+
+    get root_path
+
+    assert_select "#investment-summary [aria-label='Top holdings'] tbody tr" do |rows|
+      rows.each do |row|
+        assert_select row, "th span.sr-only", text: I18n.t("pages.dashboard.investment_summary.weight"), count: 1
+        assert_select row, "td p span.sr-only", text: I18n.t("pages.dashboard.investment_summary.return"), count: 1
+      end
+    end
+    no_trend = css_select("#investment-summary [aria-label='Top holdings'] tbody tr").find { |row| row.text.include?("NOCB") }
+    assert no_trend, "the holding without a cost basis is not among the top holdings"
+    assert_equal "-", no_trend.css("td p span:not(.sr-only)").text.strip
   end
 
   test "dashboard leaves hidden sections out" do
@@ -300,12 +473,12 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     )
 
     income_statement.expects(:build_period_total)
-      .with(classification: "expense", period: kind_of(Period))
+      .with(classification: "expense", period: kind_of(Period), tag_ids: nil)
       .once
       .returns(fake_expense_period_total)
 
     income_statement.expects(:build_period_total)
-      .with(classification: "income", period: kind_of(Period))
+      .with(classification: "income", period: kind_of(Period), tag_ids: nil)
       .once
       .returns(fake_income_period_total)
 
@@ -341,6 +514,19 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_response :ok
     assert_select "[data-controller='sankey-chart']"
+  end
+
+  test "dashboard names the sankey cash flow and surplus nodes in the user's language" do
+    @user.update!(locale: "it")
+    create_transaction(account: @family.accounts.first, name: "Salary", amount: -100_000, category: categories(:income))
+
+    get root_path
+    assert_response :ok
+
+    chart = css_select("[data-controller='sankey-chart']").first
+    names = JSON.parse(chart["data-sankey-chart-data-value"])["nodes"].to_h { |node| [ node["id"], node["name"] ] }
+    assert_equal "Flusso di cassa", names["cash_flow_node"]
+    assert_equal "Avanzo", names["surplus_node"]
   end
 
   test "dashboard renders the cash flow rings with unspent income as a muted track on the outflows ring" do
@@ -470,6 +656,18 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_includes sankey_data.fetch("nodes").map { |node| node.fetch("id") }, "cash_flow_node"
     assert sankey_data.fetch("nodes").any? { |node| node.fetch("id").start_with?("expense_") }
+  end
+
+  test "dashboard donut separates a letter currency symbol from the amount" do
+    @family.update!(currency: "RON")
+    account = @family.accounts.create!(name: "RON account", balance: 0, currency: "RON", accountable: Depository.new)
+    category = @family.categories.create!(name: "Shopping", color: "#FF5733")
+    create_transaction(account: account, name: "Shopping trip", amount: 1234.56, currency: "RON", category: category)
+
+    get root_path
+
+    assert_response :ok
+    assert_select "#segment_#{category.id} [data-donut-chart-target='amount']", text: "Lei\u00A01,234.56"
   end
 
   test "dashboard sankey shows investment contributions as invested when they are not spending" do
@@ -1236,6 +1434,23 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='missing-exchange-rates']", count: 0
   end
 
+  test "a repeat dashboard load reads the exchange rate note currencies from the cache" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    @family.accounts.create!(name: "KRW Savings", balance: 1_000_000, currency: "KRW", accountable: Depository.new)
+    currency_lists = /SELECT DISTINCT "(accounts|entries|trades|holdings)"."currency"/
+
+    first, second = 2.times.map do
+      ActiveRecord::Base.connection.clear_query_cache
+      queries = capture_sql_queries { get root_path }
+      assert_select "[data-testid='missing-exchange-rates']", text: /KRW/
+      queries
+    end
+
+    assert_operator first.grep(currency_lists).size, :>, 0
+    assert_empty second.grep(currency_lists)
+    assert_operator second.size, :<, first.size
+  end
+
   test "dashboard spending trend category filter narrows both months and the header totals" do
     account, selected_month, previous_month = spending_trend_filter_setup
     food = @family.categories.create!(name: "Spending Filter Food")
@@ -1514,6 +1729,17 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def pace_texts
+      css_select("#net-worth-chart [data-net-worth-pace] p").map(&:text)
+    end
+
+    # One balance a day from `from` to today, owned by `user`.
+    def build_pace_history(user, from:)
+      account = user.family.accounts.create!(name: "Savings", owner: user, currency: "USD", balance: 0, accountable: Depository.new)
+      (from..Date.current).each { |date| create_balance(account: account, date: date, balance: yield(date)) }
+      account
+    end
+
     def assert_cashflow_preview_opt_in(checked:)
       assert_select "form[action='#{dashboard_preferences_path}'][data-controller='auto-submit-form']" do
         assert_select "label[for='cashflow_preview_enabled']", text: /#{Regexp.escape(I18n.t("pages.dashboard.cashflow_preview.opt_in_title"))}/

@@ -19,6 +19,21 @@ class Onchain::ChainsTest < ActiveSupport::TestCase
     assert_includes Onchain::Chains.keys, OnchainTestHelper::FAKE_CHAIN
   end
 
+  test "Avalanche reads through the keyless Routescan backend" do
+    definition = Onchain::Chains.find!("avalanche")
+
+    assert_equal "AVAX", definition.native.symbol
+    assert_equal "Avalanche", definition.label
+    assert_instance_of Provider::Routescan, definition.adapter.balance_backend
+  end
+
+  test "EVM chains name their network at the historical price source" do
+    assert_equal "ethereum", Onchain::Chains.find!(Onchain::Chains::ETHEREUM).price_chain
+    assert_equal "xdai", Onchain::Chains.find!("gnosis").price_chain
+    assert_equal "avax", Onchain::Chains.find!("avalanche").price_chain
+    assert_nil Onchain::Chains.find!(Onchain::Chains::SOLANA).price_chain
+  end
+
   test "unregistering removes the chain" do
     unregister_fake_chain!
 

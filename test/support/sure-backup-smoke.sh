@@ -89,6 +89,9 @@ printf '%s\n' "$output"
 [[ "$output" == *"this backup is from PostgreSQL 19, but the target is PostgreSQL 16"* ]]
 assert_row 16 "from PostgreSQL 16"
 
+backup 16 restore "$(backup_id 18)" --yes
+assert_row 16 "from PostgreSQL 18"
+
 for major in 16 18; do
   backup 19 restore "$(backup_id "$major")" --yes
   assert_row 19 "from PostgreSQL $major"

@@ -26,8 +26,11 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
-      - name: Scan for security vulnerabilities in Ruby dependencies
+      - name: Scan Ruby application code for security vulnerabilities
         run: bin/brakeman --no-pager
+
+      - name: Audit Ruby dependencies against current advisories
+        run: bundle exec bundler-audit check --update
 
   scan_js:
     runs-on: ubuntu-24.04
@@ -115,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        postgres: [ 16, 19 ]
+        postgres: [ 16, 18, 19 ]
         shard: [ 1, 2 ]
 
     env:
@@ -143,7 +146,14 @@ jobs:
 
     steps:
       - name: Install packages
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y curl libvips postgresql-client libpq-dev
+        timeout-minutes: 5
+        # The runner image's unused Microsoft source intermittently answers 403
+        # and fails the whole step; remove it before updating.
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
+            /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install --no-install-recommends -y curl libvips postgresql-client libpq-dev
 
       - name: Checkout code
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -155,6 +165,9 @@ jobs:
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Network policy guard
+        run: ruby script/ci/deny_provider_http.rb
 
       - name: DB setup and smoke test
         run: |
@@ -182,7 +195,7 @@ jobs:
             echo "::warning::Unit test shard ${SHARD}/${SHARDS} has no files (${#all[@]} in total)"
             exit 0
           fi
-          echo "${#files[@]} test files in shard $((SHARD + 1))/${SHARDS}"
+          echo "${#files[@]} test files in shard ${SHARD}/${SHARDS}"
           # Running test files directly skips test:prepare (Tailwind build).
           bin/rails test:prepare
           bin/rails test "${files[@]}"
@@ -212,16 +225,18 @@ jobs:
   # Keeps a single "test_unit" check for branch protection and reviewers.
   test_unit:
     if: ${{ always() }}
-    needs: test_unit_shard
+    needs: [test_unit_shard, test_backup]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Check unit test shards
+      - name: Check unit tests and backup smoke test
         env:
           RESULT: ${{ needs.test_unit_shard.result }}
+          BACKUP_RESULT: ${{ needs.test_backup.result }}
         run: |
           echo "Unit test shards: ${RESULT}"
-          [ "$RESULT" = "success" ]
+          echo "Backup smoke test: ${BACKUP_RESULT}"
+          [ "$RESULT" = "success" ] && [ "$BACKUP_RESULT" = "success" ]
 
   # The rswag specs generate docs/api/openapi.yaml. Running them checks that
   # every documented request still gets the documented response.
@@ -238,7 +253,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -254,7 +269,14 @@ jobs:
 
     steps:
       - name: Install packages
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y curl libvips postgresql-client libpq-dev
+        timeout-minutes: 5
+        # The runner image's unused Microsoft source intermittently answers 403
+        # and fails the whole step; remove it before updating.
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
+            /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install --no-install-recommends -y curl libvips postgresql-client libpq-dev
 
       - name: Checkout code
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -285,8 +307,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        postgres: [ 16, 19 ]
-        shard: [ 1, 2, 3 ]
+        postgres: [ 16, 18, 19 ]
+        shard: [ 1, 2, 3, 4 ]
 
     env:
       PLAID_CLIENT_ID: foo
@@ -313,8 +335,13 @@ jobs:
 
     steps:
       - name: Install packages
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
+          # The runner image's unused Microsoft source intermittently answers 403
+          # and fails the whole step; remove it before updating.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
+            /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install --no-install-recommends -y \
             google-chrome-stable curl libvips postgresql-client libpq-dev
           # The runner image ships a chromedriver that lags google-chrome-stable.
@@ -333,6 +360,9 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
+      - name: Network policy guard
+        run: ruby script/ci/deny_provider_http.rb
+
       - name: DB setup and smoke test
         run: |
           psql "$DATABASE_URL" -c 'SHOW server_version'
@@ -343,7 +373,7 @@ jobs:
       - name: System tests
         env:
           SHARD: ${{ matrix.shard }}
-          SHARDS: 3
+          SHARDS: 4
         run: |
           mapfile -t all < <(find test/system -name '*_test.rb' | LC_ALL=C sort)
           # Fail when nothing is found at all, so a moved folder can't pass
