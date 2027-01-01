@@ -139,7 +139,9 @@ export default class extends Controller {
       (option) => !option.classList.contains("hidden"),
     );
     const match =
-      visible.find((option) => this.#isNamed(option, query)) ?? visible[0];
+      visible.find((option) => this.#hasStoredName(option, query)) ??
+      visible.find((option) => this.#hasGeneratedLabel(option, query)) ??
+      visible[0];
     if (!match) return;
 
     this.selectOption(match);
@@ -303,8 +305,19 @@ export default class extends Controller {
   // A category goes by its stored name, the name it shows, and the full name
   // with its parent.
   #isNamed(option, query) {
-    const { categoryName, categoryDisplayLabel, filterName } = option.dataset;
-    return [categoryName, categoryDisplayLabel, filterName].some(
+    return (
+      this.#hasStoredName(option, query) ||
+      this.#hasGeneratedLabel(option, query)
+    );
+  }
+
+  #hasStoredName(option, query) {
+    return option.dataset.categoryName.toLowerCase() === query;
+  }
+
+  #hasGeneratedLabel(option, query) {
+    const { categoryDisplayLabel, filterName } = option.dataset;
+    return [categoryDisplayLabel, filterName].some(
       (name) => name.toLowerCase() === query,
     );
   }
