@@ -321,7 +321,11 @@ docker compose exec web printenv HTTP_PROXY HTTPS_PROXY NO_PROXY
 docker compose exec worker printenv HTTP_PROXY HTTPS_PROXY NO_PROXY
 ```
 
+If you use the AI setup, add `-f compose.ai.yml` after `docker compose` in all three commands. Without it, Docker reads `compose.yml` and can recreate the containers without the AI file's settings.
+
 Next, sync an account and look for its provider in the proxy's log. Ruby may log that `HTTP_PROXY` is discouraged; you can ignore that.
+
+**SimpleFIN shows up as an IP address.** For security, Sure connects to the exact address it checked, so the proxy sees the IP address of the SimpleFIN server instead of its name. If your proxy allows sites by name only, it blocks SimpleFIN syncs even when the name is allowed. You can allow the IP address instead, but syncs stop if that address changes.
 
 If your proxy inspects HTTPS traffic with its own certificate, Sure must trust it too; see **Using a custom CA certificate** under [Sending email (SMTP)](#sending-email-smtp).
 
