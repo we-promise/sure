@@ -18,7 +18,7 @@ zh-TW:
       mileage_unit_kilometers: 公里
       mileage_unit_miles: 英里
     new:
-      title: 輸入車輛詳情
+      title: 輸入車輛詳細資料
     overview:
       current_price: 目前價值
       make_model: 廠牌與車型

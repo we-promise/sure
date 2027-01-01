@@ -2,7 +2,7 @@ class Import::AccountTypeMapping < Import::Mapping
   validates :value, presence: true
 
   class << self
-    def mappables_by_key(import)
+    def mappables_by_key(import, user: nil)
       import.rows.map(&:entity_type).uniq.index_with { nil }
     end
   end

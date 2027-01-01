@@ -207,13 +207,28 @@ class SyncTest < ActiveSupport::TestCase
     end
   end
 
+  test "a standalone provider sync looks for changed transactions only when the family has apply-immediately rules" do
+    family = families(:dylan_family)
+    family.rules.update_all(active: true, apply_immediately: false)
+
+    sync = Sync.create!(syncable: plaid_items(:one))
+    Sync.create!(syncable: accounts(:depository), parent: sync, status: :completed)
+    expect_standalone_provider_sync(sync)
+
+    queries = capture_sql_queries { sync.perform }
+
+    assert sync.reload.completed?
+    assert_empty queries.grep(/FROM "transactions"/)
+  end
+
   test "a standalone provider sync still broadcasts completion when the rules fail to schedule" do
+    families(:dylan_family).rules.first.update!(active: true, apply_immediately: true)
     sync = Sync.create!(syncable: plaid_items(:one))
     Sync.create!(syncable: accounts(:depository), parent: sync, status: :completed)
     sync.syncable.expects(:perform_sync).with(sync).once
     PlaidItem.any_instance.stubs(:perform_post_sync)
     PlaidItem.any_instance.expects(:broadcast_sync_complete).once
-    Rule.stubs(:apply_immediately_later).raises(StandardError.new("queue down"))
+    Rule.expects(:apply_immediately_later).raises(StandardError.new("queue down"))
 
     sync.perform
 
