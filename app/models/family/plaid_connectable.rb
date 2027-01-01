@@ -57,6 +57,11 @@ module Family::PlaidConnectable
     # or changed the set first, which is checked here.
     plaid_item = transaction do
       if plaid_credential
+        # The user's row before the set, the order User#transfer_to_family!
+        # takes them in. The insert needs a key-share lock on the user's row
+        # for owner_id, so holding the set first could deadlock with a
+        # transfer that holds the user and waits for the set.
+        User.where(id: Current.user.id).lock("FOR KEY SHARE").pick(:id) if Current.user
         plaid_credential = PlaidCredential.lock.find_by(id: plaid_credential.id)
         raise PlaidCredentialChangedError unless plaid_credential&.attributes&.slice(*PLAID_CREDENTIAL_TOKEN_ATTRIBUTES) == exchanged_with
       end
@@ -75,10 +80,12 @@ module Family::PlaidConnectable
     plaid_item.sync_later
 
     plaid_item
-  rescue PlaidCredentialChangedError
-    # The access token works only with the keys it was exchanged with, so no
-    # item can use it.
-    provider.remove_item(public_token_response.access_token)
+  rescue PlaidCredentialChangedError, ActiveRecord::Deadlocked
+    # Unless the item was saved (sync_later can deadlock too), nothing holds
+    # the new access token: the set changed, so no item can use it, or a
+    # deadlock rolled the save back (Family#destroy, for one, deletes a
+    # family's sets before its users). So the Item is removed at Plaid.
+    provider.remove_item(public_token_response.access_token) unless plaid_item
     raise
   end
 

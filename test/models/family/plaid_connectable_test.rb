@@ -99,6 +99,49 @@ class Family::PlaidConnectableTest < ActiveSupport::TestCase
     assert_equal plaid_credential, item.plaid_credential
   end
 
+  # User#transfer_to_family! locks the user, then the user's sets. The item's
+  # insert needs a key-share lock on its owner, so the save takes that first.
+  test "create_plaid_item! locks the user before the key set, as a family transfer does" do
+    plaid_credential = create_plaid_credential
+    stub_plaid_client_for(plaid_credential).expects(:exchange_public_token).returns(
+      OpenStruct.new(access_token: "access-sandbox-set", item_id: "item-sandbox-set")
+    )
+    Current.session = users(:family_admin).sessions.create!
+
+    locks = capture_sql_queries do
+      @family.create_plaid_item!(public_token: "public-sandbox-1234", item_name: "Example Bank", region: :us, plaid_credential: plaid_credential)
+    end.grep(/FOR (KEY SHARE|UPDATE)/)
+
+    assert_match(/FROM "users" WHERE "users"."id" = .* FOR KEY SHARE/, locks.first)
+    assert_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."id" = .* FOR UPDATE/, locks.second)
+  end
+
+  test "create_plaid_item! removes the new Plaid item if a deadlock rolls the save back" do
+    plaid_credential = create_plaid_credential
+    expect_exchange_and_removal(plaid_credential)
+    PlaidItem.any_instance.stubs(:save!).raises(ActiveRecord::Deadlocked, "deadlock detected")
+
+    assert_no_difference -> { PlaidItem.count } do
+      assert_raises(ActiveRecord::Deadlocked) do
+        @family.create_plaid_item!(public_token: "public-sandbox-1234", item_name: "Example Bank", region: :us, plaid_credential: plaid_credential)
+      end
+    end
+  end
+
+  test "create_plaid_item! keeps the Plaid item if a deadlock comes after the save" do
+    plaid_credential = create_plaid_credential
+    client = stub_plaid_client_for(plaid_credential)
+    client.expects(:exchange_public_token).returns(OpenStruct.new(access_token: "access-sandbox-set", item_id: "item-sandbox-set"))
+    client.expects(:remove_item).never
+    PlaidItem.any_instance.stubs(:sync_later).raises(ActiveRecord::Deadlocked, "deadlock detected")
+
+    assert_difference -> { PlaidItem.count }, 1 do
+      assert_raises(ActiveRecord::Deadlocked) do
+        @family.create_plaid_item!(public_token: "public-sandbox-1234", item_name: "Example Bank", region: :us, plaid_credential: plaid_credential)
+      end
+    end
+  end
+
   test "create_plaid_item! without a key set records none" do
     stub_exchange
 

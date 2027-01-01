@@ -1573,15 +1573,18 @@ class UserTest < ActiveSupport::TestCase
   end
 
   # Family#create_plaid_item! saves an item with a set under the set's row
-  # lock, so the transfer waits for it and then sees the item.
-  test "transfer_to_family! locks the user's Plaid keys before checking their connections" do
+  # lock, so the transfer waits for it and then sees the item. Both take the
+  # user's row before the set's, so neither can hold one while waiting for
+  # the other.
+  test "transfer_to_family! locks the user, then the user's Plaid keys before checking their connections" do
     user = users(:family_member)
     transfer_plaid_credential(owner: user)
     new_family = Family.create!(name: "Locked Keys Family")
 
-    assert_queries_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."owner_id" = .* FOR UPDATE/) do
-      user.transfer_to_family!(new_family, role: "admin")
-    end
+    locks = capture_sql_queries { user.transfer_to_family!(new_family, role: "admin") }.grep(/FOR UPDATE/)
+
+    assert_match(/FROM "users" WHERE "users"."id" = .* FOR UPDATE/, locks.first)
+    assert_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."owner_id" = .* FOR UPDATE/, locks.second)
   end
 
   test "transfer_to_family! rejects a connection linked on someone else's Plaid keys" do
