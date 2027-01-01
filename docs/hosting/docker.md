@@ -294,6 +294,49 @@ x-rails-env: &rails_env
 
 `/privacy` and `/terms` then redirect to these URLs. Each footer link appears only when its URL is set, so an instance without them shows neither link. Restart the app after changing them; the redirects are read at boot.
 
+#### Sending outbound traffic through a proxy (optional)
+
+Sure can send its outgoing web requests, such as bank syncs, price lookups and AI calls, through an HTTP proxy. This is useful if your network requires one, or if you want to log or limit which sites Sure can reach.
+
+Add these to the `x-rails-env` anchor in `compose.yml`, so that both `web` and `worker` get them:
+
+```yaml
+x-rails-env: &rails_env
+  # ...existing keys...
+  HTTP_PROXY: "http://proxy.example.com:3128"
+  HTTPS_PROXY: "http://proxy.example.com:3128"
+  NO_PROXY: "ollama,minio.example.lan"
+```
+
+- **Set both `HTTP_PROXY` and `HTTPS_PROXY`, to the same address.** Some parts of Sure read only one of them. With `HTTPS_PROXY` alone, most bank syncs and Anthropic chat connect directly, without a warning.
+- **Start the address with `http://`**, even in `HTTPS_PROXY`. It is the address of the proxy, not of the sites Sure connects to. An `https://` proxy address is not supported.
+- **List services on your own network in `NO_PROXY`**, separated by commas, so Sure connects to them directly. Include any host you use in settings such as `OPENAI_URI_BASE`, `GENERIC_S3_ENDPOINT`, `QDRANT_URL` or `MEMPOOL_SPACE_URL`. Write `example.lan` rather than `.example.lan`: it covers `example.lan` and everything under it. `localhost` never uses the proxy, and `db` and `redis` don't need to be listed.
+
+Setting these only in `.env` does nothing; see **Passing the settings to the containers** under [Sending email (SMTP)](#sending-email-smtp). If you use `compose.example.ai.yml`, they are already set to send traffic through [Pipelock](pipelock.md); change them there instead.
+
+Apply the change with `docker compose up -d`, then check that both services have the settings:
+
+```bash
+docker compose exec web printenv HTTP_PROXY HTTPS_PROXY NO_PROXY
+docker compose exec worker printenv HTTP_PROXY HTTPS_PROXY NO_PROXY
+```
+
+Next, sync an account and look for its provider in the proxy's log. Ruby may log that `HTTP_PROXY` is discouraged; you can ignore that.
+
+If your proxy inspects HTTPS traffic with its own certificate, Sure must trust it too; see **Using a custom CA certificate** under [Sending email (SMTP)](#sending-email-smtp).
+
+**What doesn't use the proxy**
+
+These connect directly even with both variables set:
+
+- Trade Republic's live connection (WebSocket), which its syncs need
+- Stripe
+- Push notifications to Apple devices through the mobile app
+- A SimpleFIN bridge on plain `http://`
+- Email (SMTP), the database and Redis, which don't use HTTP
+
+If you block all direct internet access, the ones that reach the internet stop working unless you allow them separately.
+
 #### Binding to IPv6 (optional)
 
 By default Sure listens on `0.0.0.0:3000` (IPv4 wildcard) inside the container and Docker publishes the port on the host's IPv4 interface only. If you want the app reachable over IPv6 as well, two things need to change:
