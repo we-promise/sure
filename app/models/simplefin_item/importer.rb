@@ -110,7 +110,7 @@ class SimplefinItem::Importer
 
     def preload_current_accounts
       simplefin_item.simplefin_accounts
-        .includes(:account, account_provider: :account)
+        .includes(:account, :linked_account, account_provider: :account)
         .index_by(&:account_id)
         .transform_values(&:current_account)
     end
