@@ -451,6 +451,23 @@ class Rule::ActionTest < ActiveSupport::TestCase
     assert_equal category, transfer.outflow_transaction.category
   end
 
+  test "set_investment_activity_label records rule provenance when label already matches" do
+    @txn1.update!(investment_activity_label: "Other")
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "set_investment_activity_label",
+      value: "Other"
+    )
+
+    result = action.apply(Transaction.where(id: @txn1.id))
+
+    assert_equal 0, result
+    enrichment = @txn1.data_enrichments.find_by(attribute_name: "investment_activity_label", source: "rule")
+    assert_not_nil enrichment
+    assert_equal "Other", enrichment.value
+  end
+
   test "set_investment_activity_label ignores invalid values" do
     action = Rule::Action.new(
       rule: @transaction_rule,

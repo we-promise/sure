@@ -273,7 +273,8 @@ class Account::ProviderImportAdapter
 
         legacy_movement = snaptrade_replay && transaction.investment_activity_label == "Other" &&
           !transaction.locked?(:investment_activity_label) &&
-          !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
+          !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule") &&
+          !rule_assigns_other_label?(transaction)
         if transaction.investment_activity_label.present? && transaction.investment_activity_label != detected_label && !legacy_movement
           detected_label = nil
         end
@@ -1309,6 +1310,28 @@ class Account::ProviderImportAdapter
       return @account_linked_to_any_goal if defined?(@account_linked_to_any_goal)
 
       @account_linked_to_any_goal = account.linked_to_goal?
+    end
+
+    # Legacy SnapTrade rows already held "Other" before no-op label rules logged
+    # provenance, so check active rules before repairing one on replay.
+    def rule_assigns_other_label?(transaction)
+      return false unless transaction.persisted?
+
+      other_label_rules.any? do |rule|
+        rule.matching_scope(only_id: transaction.id).exists?
+      rescue Rule::SafeRegex::TimeoutError
+        true
+      end
+    end
+
+    def other_label_rules
+      @other_label_rules ||= account.family.rules
+        .where(active: true, resource_type: "transaction")
+        .joins(:actions)
+        .where(rule_actions: { action_type: "set_investment_activity_label", value: "Other" })
+        .distinct
+        .includes(conditions: :sub_conditions)
+        .to_a
     end
 
     # Writes provider-owned metadata onto the transaction.
