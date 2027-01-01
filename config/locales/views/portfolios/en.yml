@@ -101,6 +101,20 @@ en:
       card_note_html: The Income card in the overview shows %{amount}. It leaves out entries you excluded and accounts you closed, counts the cash accounts behind your brokers, and can use a different day's exchange rate.
       cash_received: Received as cash
       chart_label: Dividends and interest
+      expected:
+        around: Around %{date}
+        basis:
+          annual: From %{payments} yearly payments
+          half_yearly: From %{payments} half-yearly payments
+          monthly: From %{payments} monthly payments
+          quarterly: From %{payments} quarterly payments
+        columns:
+          expected: Next payment
+          last_payment: Last paid
+        explainer: Worked out from the dates your holdings have paid on. Nobody has announced these payments, and the amounts may differ.
+        inferred: Inferred
+        late: Around %{date}, not recorded yet
+        title: Expected payments
       fee_ratio: "%{ratio} of average value"
       fee_ratio_hint: Fees charged in the period as a share of the average value over it. Not annualised.
       fees: Fees in this period

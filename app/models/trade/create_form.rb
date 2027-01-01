@@ -100,11 +100,9 @@ class Trade::CreateForm
       entry = save_entry_in_transaction do
         # Only resolution is rescued. The transaction's commit callbacks run
         # after the entry saved below has committed (on the web path) and outside
-        # this rescue: when resolution schedules a deferred enqueue (e.g.
-        # SecurityPlaceholderSettlementJob for a pending placeholder), a
-        # queue failure there must surface as-is instead of being reported
-        # as dividend_requires_security for the already-saved entry, which
-        # would invite a duplicate on retry.
+        # this rescue: a failure there must surface as-is instead of being
+        # reported as dividend_requires_security for the already-saved entry,
+        # which would invite a duplicate on retry.
         sec = begin
           security
         rescue => e

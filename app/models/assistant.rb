@@ -34,6 +34,7 @@ module Assistant
     Function::CreateBill,
     Function::UpdateBill,
     Function::RecordBillPayment,
+    Function::SkipBillOccurrence,
     # Prepares a broker trade CSV with the manual import's own steps and
     # leaves it pending; nothing is imported until the user publishes it.
     Function::PrepareTradeImport,

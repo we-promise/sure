@@ -15,7 +15,7 @@ zh-TW:
       categories: 分類
       setup: 設定
     over_allocation_warning:
-      over_allocated_message: 您的預算分配超額了，請調整您的分配。
+      over_allocated_message: 您分配的金額超過了預算，請調整。
       fix_allocations: 修正分配
     actuals_summary:
       income: 收入
@@ -23,17 +23,17 @@ zh-TW:
     budgeted_summary:
       expected_income: 預期收入
       budgeted: 預算
-      earned: 已賺得 %{amount}
+      earned: 已收入 %{amount}
       over: 超支 %{amount}
       left: 剩餘 %{amount}
-      spent: 已花費 %{amount}
+      spent: 已支出 %{amount}
     edit:
       setup_title: 設定您的預算
-      setup_description: 在下方輸入您每月的收入與計畫支出，以完成預算設定。
+      setup_description: 輸入您這個月打算支出的金額。如果也想追蹤收入，可以一併填入預期收入。
       budgeted_spending: 預算支出
       expected_income: 預期收入
       autosuggest_title: 自動建議收入與支出預算
-      autosuggest_description: 這會依據您的交易紀錄推算。AI 可能會出錯，請確認後再繼續。
+      autosuggest_description: 依據您過去的交易，填入您平常每月的收入與支出。請先確認金額再繼續。
       continue: 繼續
     name:
       custom_range: '%{start} - %{end_date}'
@@ -55,13 +55,13 @@ zh-TW:
         short_title: 正常
         title: 正常
       over_budget_categories:
-        short_title: 超預算
-        title: 超預算
+        short_title: 超支
+        title: 超支
       filter:
         all: 全部
         aria_label: 篩選預算分類
         on_track: 正常
-        over_budget: 超預算
+        over_budget: 超支
       tabs:
         actual: 實際
         budgeted: 預算
@@ -80,7 +80,7 @@ zh-TW:
       one: 有 1 筆帳單未保留，因為沒有可用的匯率
       other: 有 %{count} 筆帳單未保留，因為沒有可用的匯率
     allocation_progress:
-      budget_exceeded_html: 預算超支 <span class="text-red-500 privacy-sensitive">%{amount}</span>
+      budget_exceeded_html: 超出預算 <span class="text-red-500 privacy-sensitive">%{amount}</span>
       left_to_allocate: 尚待分配
       over_set: 已設定 > 100%
       percent_set: 已設定 %{percent}
@@ -98,7 +98,7 @@ zh-TW:
       button_title: 從這個分類移出金額
       cancel: 取消
       dialog_title: 移動金額
-      no_destination: 目前沒有其他可以移入金額的預算分類——分類無法將金額移給自己的上層分類或子分類。
+      no_destination: 目前沒有其他分類可以接收這筆金額。金額不能移到同一個分類的上層分類或子分類。
       submit: 移動
       amount_label: 金額
       available: 可用 %{amount}
@@ -109,7 +109,7 @@ zh-TW:
         different_budgets: 兩個分類必須屬於同一份預算。
         insufficient_funds: 這超過了此分類已分配的金額。
         non_positive_amount: 請輸入大於零的金額。
-        parent_child: 金額無法在分類與其子分類之間移動——請直接調整子分類。
+        parent_child: 金額無法在分類與其子分類之間移動，請直接調整子分類。
         same_category: 請選擇另一個分類來接收這筆金額。
         uncategorized: 「未分類」不是真正的預算分類，因此無法移入或移出金額。
     no_categories:
@@ -125,7 +125,7 @@ zh-TW:
       overview: 概覽
       spending: '%{date} 的支出'
       status: 狀態
-      overspent: 已超出
+      overspent: 已超支
       left: 可用
       budgeted: 預算
       rolled_over: 已結轉

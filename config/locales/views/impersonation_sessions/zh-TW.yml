@@ -2,11 +2,11 @@
 zh-TW:
   impersonation_sessions:
     approve:
-      success: 請求已批准
+      success: 請求已核准
     complete:
       success: 工作階段已完成
     create:
-      success: 請求已傳送給使用者，等待批准中
+      success: 請求已傳送給使用者，等待核准中。
     join:
       success: 已加入工作階段
     leave:

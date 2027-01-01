@@ -108,7 +108,7 @@ class Trade::CreateFormTest < ActiveSupport::TestCase
   # failure becomes nil, the explicit guard returns the
   # dividend_requires_security error entry, and nothing is saved. This also
   # passed under the old broad rescue, so it does not verify the rescue
-  # narrowing — the deferred settlement-enqueue test below covers that.
+  # narrowing — the commit-failure test below covers that.
   # It does pin the inner branch's existence: without that rescue, the
   # StandardError would propagate out of create instead of returning the
   # error entry, failing this test.
@@ -137,51 +137,52 @@ class Trade::CreateFormTest < ActiveSupport::TestCase
     end
   end
 
-  # Resolution schedules SecurityPlaceholderSettlementJob for a ticker with
-  # both a pending placeholder and a listed security; ApplicationJob defers
-  # that enqueue until the entry's transaction commits. A queue failure at
-  # that point must surface — the dividend is already saved — not be
-  # reported as dividend_requires_security, which would invite a duplicate
-  # on retry. Here the deferred enqueue fires when the
-  # Entry.transaction(requires_new: true) savepoint in
-  # save_entry_in_transaction completes inside the outer fixture
-  # transaction; in the web path the real commit runs it. (The
-  # resolver_test.rb assert_enqueued_with test is not the same mechanism:
-  # it calls resolve directly, and the fixture transaction is not
-  # joinable, so its enqueue is not deferred at all.)
-  test "a dividend whose deferred settlement enqueue fails at commit surfaces the failure and keeps the saved entry" do
-    Security.create!(ticker: "PNDY", offline: true, offline_reason: "resolution_pending")
-    Security.create!(ticker: "PNDY", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
-    stub_listed_search("PNDY")
-    # app/jobs/application_job.rb sets enqueue_after_transaction_commit =
-    # true (inherited by SecurityPlaceholderSettlementJob), so perform_later
-    # registers the job's enqueue as a transaction commit callback rather
-    # than calling it inline. job.enqueue's queue boundary is
-    # queue_adapter.enqueue(job), with queue_adapter resolved through the
-    # job's own class — so stubbing only
-    # SecurityPlaceholderSettlementJob.queue_adapter reroutes only this
-    # job's (deferred) enqueue, while every other job still resolves the
-    # real adapter from its own class. The framework sends only
-    # SecurityPlaceholderSettlementJob instances to this adapter, so it can
-    # raise unconditionally.
-    SecurityPlaceholderSettlementJob.stubs(:queue_adapter).returns(FailingSettlementQueueAdapter.new)
+  # A commit callback runs once the entry has committed, outside the resolution
+  # rescue. Reported as dividend_requires_security, its failure would invite a
+  # duplicate of the saved dividend.
+  test "a failure while the dividend commits surfaces as-is and keeps the saved entry" do
+    Security.stubs(:search_provider).returns([])
+    Entry.any_instance.stubs(:committed!).raises(StandardError, "commit boom")
 
     assert_difference "Entry.count", 1 do
       error = assert_raises(StandardError) do
-        create_activity("dividend", date: Date.current, amount: 5, manual_ticker: "PNDY")
+        create_activity("dividend", date: Date.current, amount: 5, manual_ticker: "COMMITTEST")
       end
 
-      assert_equal "queue unavailable", error.message
+      assert_equal "commit boom", error.message
+    end
+  end
+
+  # Resolution queues SecurityPlaceholderSettlementJob for a ticker with both a
+  # pending placeholder and a listed security, once the entry's transaction
+  # commits. The dividend is saved by then, so a queue failure must not
+  # interrupt the rest of the save. Here the enqueue fires when the
+  # Entry.transaction(requires_new: true) savepoint in
+  # save_entry_in_transaction completes inside the outer fixture transaction;
+  # in the web path the real commit runs it.
+  test "a dividend whose deferred settlement enqueue fails at commit is saved, locked and synced" do
+    placeholder = Security.create!(ticker: "PNDY", offline: true, offline_reason: "resolution_pending")
+    listed = Security.create!(ticker: "PNDY", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    stub_listed_search("PNDY")
+    # Only this job's adapter fails; every other job keeps the real one.
+    SecurityPlaceholderSettlementJob.stubs(:queue_adapter).returns(FailingSettlementQueueAdapter.new)
+
+    @account.expects(:sync_later).once
+
+    entry = nil
+    assert_difference "Entry.count", 1 do
+      entry = create_activity("dividend", date: Date.current, amount: 5, manual_ticker: "PNDY")
     end
 
-    # Fixtures contain no PNDY security or trade, so this match can only be
-    # the entry saved above.
-    dividend_entry = @account.entries.reload.find do |entry|
-      entry.entryable.is_a?(Trade) && entry.entryable.security.ticker == "PNDY"
-    end
+    assert entry.persisted?
+    assert_empty entry.errors
+    assert_equal listed, entry.trade.security
+    assert_equal "Dividend", entry.trade.investment_activity_label
+    assert entry.reload.locked?(:amount)
 
-    assert dividend_entry&.persisted?
-    assert_equal "Dividend", dividend_entry&.entryable&.investment_activity_label
+    failure = DebugLogEntry.where(category: "security_resolution", level: "error").sole
+    assert_equal placeholder.id, failure.metadata["placeholder_id"]
+    assert_equal listed.id, failure.metadata["security_id"]
   end
 
   test "dividend, interest and fee entries that fail to save do not leave a new security behind" do

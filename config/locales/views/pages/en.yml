@@ -39,6 +39,7 @@ en:
       placeholder: Terms of service content will be displayed here.
     dashboard:
       welcome: "Welcome back, %{name}"
+      welcome_no_name: Welcome back
       subtitle: "Here's what's happening with your finances"
       new: "New"
       sections_aria_label: "Dashboard sections"

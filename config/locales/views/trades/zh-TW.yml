@@ -4,6 +4,11 @@ zh-TW:
     sale_limit:
       exceeds_holding: "無法賣出 %{qty} %{ticker}：此帳戶在 %{date} 僅持有 %{available}。"
       exceeds_later_holding: "無法賣出 %{qty} %{ticker}：此日期最多可賣出 %{available}，否則持倉會在 %{date} 低於零。"
+    api_errors:
+      activity_label_must_match_type: 當 type 為 %{type} 時，investment_activity_label 必須是 %{label}
+      invalid_activity_label: 投資活動標籤無效
+      invalid_type: 類型無效
+      supported_types: type 必須是下列其中之一：%{types}
     form:
       account: 轉帳帳戶（選填）
       account_prompt: 搜尋帳戶
@@ -23,20 +28,33 @@ zh-TW:
       type_dividend: 股息
       type_interest: 利息
       dividend_requires_security: 股息必須指定證券
-      trade_requires_security: 買入與賣出交易必須指定證券（代碼）
+      security_required: 必須指定證券（代號）
+      trade_requires_security: 買入與賣出交易必須指定證券（代號）
       held_security: "%{name} (%{ticker})，持有 %{qty}"
       held_security_prompt: "選擇持倉"
       held_security_hint: "不在清單中？請先新增買入。"
+    trade:
+      scheduled: 已排程
+      scheduled_tooltip: 日期在未來，在那之前不會影響您的餘額
     header:
       buy: 買入
       sell: 賣出
       dividend: 股息
       interest: 利息
+      contribution: 投入
+      exchange: 兌換
+      fee: 手續費
+      other: 其他
+      reinvestment: 股息再投資
+      sweep_in: 資金掃入
+      sweep_out: 資金掃出
+      transfer: 轉帳
+      withdrawal: 提領
       current_market_price_label: 目前市價
       overview: 概覽
       purchase_price_label: 買入價格
       purchase_qty_label: 買入數量
-      symbol_label: 代碼
+      symbol_label: 代號
       total_return_label: 未實現損益
     new:
       title: 新增交易
@@ -49,10 +67,13 @@ zh-TW:
       date_label: 日期
       delete: 刪除
       fee_label: 交易手續費
-      delete_subtitle: 此操作將無法復原
+      lot_label: 賣出的是哪一筆
+      lot_oldest_first: 從最早的一筆開始
+      lot_option: '%{date} · %{qty} 股 @ %{price}'
+      delete_subtitle: 此操作無法復原
       delete_title: 刪除交易紀錄
       details: 詳情
-      provider_disabled_warning: 價格更新已暫停 - %{provider} 供應商已停用。請到設定中重新啟用它，或把這筆持股重新對應到其他供應商。
+      provider_disabled_warning: 價格更新已暫停：%{provider} 已停用。請到設定中重新啟用它，或把這筆持股改用其他供應商。
       exclude_subtitle: 此筆交易將不計入報表與分析計算
       exclude_title: 從分析中排除
       no_category: 未分類
