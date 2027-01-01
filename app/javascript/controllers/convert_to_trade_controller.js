@@ -6,6 +6,7 @@ export default class extends Controller {
   static values = {
     amountCents: Number,
     currency: String,
+    locale: String,
     priceMismatchMessage: String
   }
 
@@ -94,7 +95,7 @@ export default class extends Controller {
 
   formatMoney(cents) {
     const dollars = cents / 100
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat(this.localeValue || 'en-US', {
       style: 'currency',
       currency: this.currencyValue || 'USD'
     }).format(dollars)
