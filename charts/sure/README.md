@@ -669,6 +669,7 @@ The chart pins Pipelock 3.10.0 by tag and multi-architecture image digest. Read 
 
 ### Upgrading from 3.8
 
+- If you mount a shared evidence volume for signed action receipts, back up your evidence and stop every Pipelock proxy sharing that recorder directory before upgrading or rolling back. The Pipelock Deployment uses Kubernetes' default rolling update strategy, so scale the Pipelock Deployment to `0` replicas before running `helm upgrade` and scale it back up once the upgrade finishes.
 - Pipelock 3.10.0 fixes a balanced-mode regression where an ordinary Sure tool result could prevent a later authorized write. Test a read followed by a write after upgrading. Check the JSON-RPC response for errors even when the HTTP status is 200.
 - Sure explicitly enables built-in prompt-injection wording rules to retain its existing checks. For request bodies Pipelock can inspect, `warn` now logs and forwards prompt-injection wording that 3.8 could block. To block those requests, keep enforcement enabled and set `pipelock.requestBodyScanning.action` to `block`. The default HTTPS tunnel does not expose request bodies to the proxy.
 
