@@ -6,6 +6,8 @@
 class Assistant::Function::SearchFamilyFiles < Assistant::Function
   self.ai_feature = :search_documents
 
+  annotate :read_only
+
   class << self
     def name
       "search_family_files"

@@ -206,7 +206,7 @@ class TransactionsController < ApplicationController
           type: "category_rule",
           category_id: transaction.category_id,
           category_name: transaction.category.name,
-          merchant_name: @entry.name_for(Current.accessible_account_ids)
+          merchant_name: @entry.name
         }
       end
 
@@ -457,9 +457,10 @@ class TransactionsController < ApplicationController
       # Default activity label if not provided
       activity_label ||= is_sell ? "Sell" : "Buy"
 
-      # Create trade entry with note about conversion
+      # Create trade entry with note about conversion. The note stays on the
+      # account for everyone who can open it, so the name is as all of them read it.
       conversion_note = t("transactions.convert_to_trade.conversion_note",
-        original_name: @entry.name,
+        original_name: @entry.name_for(@entry.account.account_ids_open_to_every_reader),
         original_date: I18n.l(@entry.date, format: :long))
 
       new_entry = @entry.account.entries.create!(
@@ -728,6 +729,8 @@ class TransactionsController < ApplicationController
     def needs_rule_notification?(transaction)
       return false if Current.user.guest?
       return false if Current.user.rule_prompts_disabled
+      # The prompt's rule matches the name; the stand-in for a hidden account matches none.
+      return false if transaction.entry.name_hidden_from?(Current.accessible_account_ids)
 
       if Current.user.rule_prompt_dismissed_at.present?
         time_since_last_rule_prompt = Time.current - Current.user.rule_prompt_dismissed_at
@@ -917,7 +920,10 @@ class TransactionsController < ApplicationController
     # Permitted search filters from the q param, with blank values and
     # unsupported ai_status / attachment_status values dropped.
     def search_params
-      cleaned_params = params.fetch(:q, {})
+      q = params[:q]
+      q = ActionController::Parameters.new unless q.is_a?(ActionController::Parameters)
+
+      cleaned_params = q
               .permit(
                 :start_date, :end_date, :search, :amount,
                 :amount_operator, :active_accounts_only, :budget_id,

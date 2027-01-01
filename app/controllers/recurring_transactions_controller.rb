@@ -24,11 +24,13 @@ class RecurringTransactionsController < ApplicationController
   def index
     scope = Current.family.recurring_transactions
                   .accessible_by(Current.user)
-                  .includes(:merchant)
+                  .includes(:merchant, :recurrence_rules)
 
     # Fresh detections wait in their own review strip until confirmed; they
     # are not real bills yet and would only be noise inside the main table.
     @suggested_income, @suggested_bills = scope.suggested.order(next_expected_date: :asc).partition(&:typed_income?)
+    # Ended rows (removed or dismissed series) stay listed so they can be
+    # resumed: their identity still blocks marking the transaction again.
     @recurring_transactions = scope.where.not(status: :suggested)
                                    .order(status: :asc, next_expected_date: :asc)
     @family = Current.family
@@ -195,6 +197,8 @@ class RecurringTransactionsController < ApplicationController
     apply_editable_identity
     apply_frequency_preset
 
+    # end_after_count submits only while the type reads installment (the form
+    # disables it otherwise), so any other type leaves the stored count alone.
     if @recurring_transaction.typed_installment? && @recurring_transaction.end_after_count.present?
       @recurring_transaction.end_mode = "after_count"
       @recurring_transaction.anchor_date ||= @recurring_transaction.last_occurrence_date
@@ -305,7 +309,7 @@ class RecurringTransactionsController < ApplicationController
     # actually reach.
     def declare_candidates(income:)
       identifier = RecurringTransaction::Identifier.new(Current.family)
-      accessible_ids = Current.user.accessible_accounts.pluck(:id)
+      accessible_ids = Current.accessible_account_ids
 
       patterns = if income
         # Already sorted heaviest-source-first, so the paycheck leads.
@@ -323,7 +327,10 @@ class RecurringTransactionsController < ApplicationController
           latest = pattern[:entries].max_by(&:date)
 
           {
-            name: pattern[:name].presence || latest.entryable.try(:merchant)&.name.presence || latest.name,
+            # A name-keyed pattern is named after its entries, which may name
+            # an account the user cannot open (Transaction#redact_name).
+            name: pattern[:name].presence&.then { |name| latest.entryable.redact_name(name, accessible_ids) } ||
+                  latest.entryable.try(:merchant)&.name.presence || latest.name_for(accessible_ids),
             amount: pattern[:expected_amount_avg].abs,
             currency: pattern[:currency],
             last_date: pattern[:last_occurrence_date],

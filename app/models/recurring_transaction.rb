@@ -166,20 +166,26 @@ class RecurringTransaction < ApplicationRecord
 
   # +text+, one of the names this series answers to (its own, the detected
   # one, a learned bank text), as read by someone who can open only the
-  # accounts in +accessible_account_ids+ (see #display_name).
+  # accounts in +accessible_account_ids+ (see #display_name). A learned text
+  # is read with the account it was learned with, any other with the series'
+  # while it still refers to it: the name the series was made with
+  # (#matcher_name), or one that still contains the account's name. A bill
+  # renamed to anything else reads as written.
   def name_as_read(text, accessible_account_ids = nil)
     return text if text.blank?
 
-    named_account&.redact(text, accessible_account_ids || Current.accessible_account_ids) || text
+    account = alias_named_account(text) || named_account&.then { |named| named if named.named_in?(text, matcher_name) }
+    account&.redact(text, accessible_account_ids || Current.accessible_account_ids) || text
   end
 
   # The name to store when someone who can open only +accessible_account_ids+
   # sends +submitted+ for this series: the stand-in they were shown for a
-  # hidden account keeps the stored name, anything else is a rename.
+  # hidden account keeps the stored name, also when their access changed
+  # since they read it; anything else is a rename.
   def unredact_name(submitted, accessible_account_ids)
     return submitted unless name.present? && named_account
 
-    submitted == display_name(accessible_account_ids) ? name : submitted
+    [ display_name(accessible_account_ids), display_name(Set.new) ].include?(submitted) ? name : submitted
   end
 
   # The account this series' name refers to, kept from the transfer leg or fee
@@ -190,6 +196,13 @@ class RecurringTransaction < ApplicationRecord
 
   def named_account=(value)
     super(value.to_h)
+  end
+
+  # The account a learned bank text refers to, kept with it by
+  # Allocator#learn_from_manual_attach!.
+  def alias_named_account(text)
+    stored = matcher_hints["alias_named_accounts"] if matcher_hints.is_a?(Hash)
+    Transfer::NamedAccount.load(stored[text]) if stored.is_a?(Hash)
   end
 
   # Takes the name of +entry+, a transaction it is made from, as someone who
@@ -640,8 +653,13 @@ class RecurringTransaction < ApplicationRecord
   end
 
   def current_occurrence
-    recurring_occurrences.open_status.order(:due_on).first ||
-      recurring_occurrences.order(due_on: :desc).first
+    if recurring_occurrences.loaded?
+      recurring_occurrences.select(&:scheduled?).min_by(&:due_on) ||
+        recurring_occurrences.max_by(&:due_on)
+    else
+      recurring_occurrences.open_status.order(:due_on).first ||
+        recurring_occurrences.order(due_on: :desc).first
+    end
   end
 
   # The occurrences are the schedule. They are what the app materializes,
@@ -709,11 +727,10 @@ class RecurringTransaction < ApplicationRecord
     end
   end
 
-  # Deliberately strict -- same name ignoring case and spacing, same amount AND
-  # same expected day -- so concurrent subscription tiers to one merchant are
-  # never flagged as duplicates of each other.
+  # Compare amounts only within a currency. Currency codes are case-insensitive,
+  # just as they are in Money::Currency.
   def duplicate_key
-    [ (name.presence || merchant&.name).to_s.downcase.gsub(/\s+/, " ").strip, amount, expected_day_of_month ]
+    [ (name.presence || merchant&.name).to_s.downcase.gsub(/\s+/, " ").strip, currency.to_s.upcase, amount, expected_day_of_month ]
   end
 
   # How many whole cycles have elapsed since this was due, using the series'
@@ -1151,6 +1168,36 @@ class RecurringTransaction < ApplicationRecord
   # Assigns rather than saves: callers are mid-edit and persist the record.
   def pin_schedule
     self.matcher_hints = matcher_hints.to_h.merge("schedule_pinned_at" => Time.current.iso8601)
+  end
+
+  # Re-anchors the schedule: `date` becomes the next due date and the one an
+  # every-N cadence counts from. Occurrence rows before it belong to the
+  # schedule it replaces, so the schedule never projects an occurrence before
+  # it again (see #schedule_starts_on). Kept in matcher_hints beside the pin,
+  # which travels with exports. Assigns rather than saves, like pin_schedule.
+  def restart_schedule_on(date)
+    self.anchor_date = date
+    self.next_expected_date = date
+    self.matcher_hints = matcher_hints.to_h.merge("schedule_starts_on" => date.iso8601)
+  end
+
+  # The date a re-anchored schedule starts on, or nil when it never was.
+  # Schedule.for takes it as a floor on raw occurrence dates, so the bill
+  # page, next_due_date and generation all start there, and rows an earlier
+  # schedule left before it stand in for none of the new occurrences.
+  def schedule_starts_on
+    value = matcher_hints.to_h["schedule_starts_on"]
+    Date.iso8601(value) if value.present?
+  rescue Date::Error
+    nil
+  end
+
+  # Due date of the latest occurrence that is paid or carries a confirmed
+  # payment, in full or in part. The cycles up to it are paid history, so a
+  # schedule re-anchored before it would lay new obligations among them.
+  def last_paid_due_on
+    paid_ids = RecurringAllocation.confirmed.select(:recurring_occurrence_id)
+    recurring_occurrences.paid.or(recurring_occurrences.where(id: paid_ids)).maximum(:due_on)
   end
 
   # Mark as inactive

@@ -1,6 +1,8 @@
 class Assistant::Function::UpdateBudget < Assistant::Function
   include Assistant::Function::MonthResolvable
 
+  annotate :destructive, idempotent: true
+
   class << self
     def name
       "update_budget"
@@ -109,10 +111,6 @@ class Assistant::Function::UpdateBudget < Assistant::Function
     Budget.transaction do
       budget = Budget.find_or_bootstrap(family, start_date: start_date, user: user)
 
-      if attrs.key?(:budgeted_spending) && !attrs.key?(:expected_income) && budget.expected_income.nil?
-        attrs[:expected_income] = 0
-      end
-
       budget.update!(attrs) if attrs.any?
 
       changes = category_changes.map do |change|
@@ -135,7 +133,7 @@ class Assistant::Function::UpdateBudget < Assistant::Function
       month: budget.to_param,
       totals: {
         budgeted_spending: format_money(budget.budgeted_spending),
-        expected_income: format_money(budget.expected_income),
+        expected_income: (format_money(budget.expected_income) if budget.expects_income?),
         allocated_spending: format_money(budget.allocated_spending),
         available_to_allocate: format_money(budget.available_to_allocate)
       },

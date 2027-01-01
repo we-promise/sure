@@ -1,4 +1,12 @@
+# DeleteCategory — deletes a category, moving its transactions to a
+# replacement or leaving them uncategorized. It deletes only with the
+# preview_token from preview_delete_category (see DeleteCategorySupport and
+# PreviewToken).
 class Assistant::Function::DeleteCategory < Assistant::Function
+  include Assistant::Function::DeleteCategorySupport
+
+  annotate :destructive, idempotent: true
+
   class << self
     def name
       "delete_category"
@@ -13,7 +21,11 @@ class Assistant::Function::DeleteCategory < Assistant::Function
         of a deleted top-level category are kept and become top-level categories. Budget
         allocations for the deleted category are removed.
 
-        Confirm with the user before calling this tool.
+        Requires preview_token from preview_delete_category with the same id
+        and replacement_id. Show the user that preview and call this only once
+        they confirm. The token expires after
+        #{Assistant::Function::PreviewToken::PREVIEW_TOKEN_TTL.inspect}; if any of it changed since the preview,
+        nothing is deleted and a fresh preview with a new token is returned.
       INSTRUCTIONS
     end
   end
@@ -24,47 +36,36 @@ class Assistant::Function::DeleteCategory < Assistant::Function
 
   def params_schema
     build_schema(
-      required: [ "id" ],
+      required: %w[id preview_token],
       properties: {
-        id: {
-          type: "string",
-          description: "ID of the category to delete (use get_categories to find it)"
-        },
-        replacement_id: {
-          type: "string",
-          description: "ID of a category to move the deleted category's transactions to (optional). Transactions become uncategorized if omitted."
-        }
+        **category_properties,
+        preview_token: preview_token_property(Assistant::Function::PreviewDeleteCategory.name)
       }
     )
   end
 
   def call(params = {})
-    category = find_category(params["id"])
-    return error("not_found", "Category with id '#{params["id"]}' not found.") unless category
+    confirm_with_preview(
+      params,
+      preview_tool: Assistant::Function::PreviewDeleteCategory.name,
+      resolve: -> { category_to_delete(params) },
+      preview: method(:preview),
+      lock: method(:lock_categories)
+    ) do |_preview, category, replacement|
+      name = category.name_with_parent
+      category.replace_and_destroy!(replacement)
 
-    replacement = nil
-    # Only an omitted or null replacement_id uncategorizes the transactions; any
-    # other value, blank included, must be the id of a category in the family.
-    unless params["replacement_id"].nil?
-      replacement = find_category(params["replacement_id"])
-      return error("replacement_not_found", "Replacement category with id '#{params["replacement_id"]}' not found.") unless replacement
-      return error("invalid_replacement", "A category cannot replace itself.") if replacement == category
+      message = "Category '#{name}' deleted."
+      message += " Its transactions were moved to '#{replacement.reload.name_with_parent}'." if replacement
+      { success: true, deleted: true, id: category.id, replacement_id: replacement&.id, message: message }
     end
-
-    name = category.name_with_parent
-    category.replace_and_destroy!(replacement)
-
-    message = "Category '#{name}' deleted."
-    message += " Its transactions were moved to '#{replacement.reload.name_with_parent}'." if replacement
-    { success: true, id: category.id, replacement_id: replacement&.id, message: message }
   end
 
   private
-    def find_category(id)
-      family.categories.find_by(id: id) if valid_uuid?(id)
-    end
-
-    def error(key, message)
-      { success: false, error: key, message: message }
+    # The category and its replacement, in id order so two deletions that
+    # replace each other's category wait instead of deadlocking. A row deleted
+    # since the lookup is simply not locked; resolving again refuses it.
+    def lock_categories(category, replacement)
+      Category.where(id: [ category.id, replacement&.id ].compact).order(:id).lock.load
     end
 end

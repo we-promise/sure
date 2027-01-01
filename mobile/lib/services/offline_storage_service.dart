@@ -294,6 +294,9 @@ class OfflineStorageService {
         kind: transaction.kind,
         excluded: transaction.excluded,
         splitParent: transaction.splitParent,
+        transferMatched: transaction.transferMatched,
+        transferPayment: transaction.transferPayment,
+        transferCategorizable: transaction.transferCategorizable,
         syncStatus: SyncStatus.synced,
       );
       await _dbHelper.insertTransaction(offlineTransaction.toDatabaseMap());

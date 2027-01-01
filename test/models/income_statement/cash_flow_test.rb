@@ -70,6 +70,16 @@ class IncomeStatement::CashFlowTest < ActiveSupport::TestCase
     assert_equal "12.345", summary[:spending_comparison][:current_total]
   end
 
+  test "rounds the savings rate when an exchange rate has many decimals" do
+    eur = @family.accounts.create!(name: "EUR", currency: "EUR", balance: 0, accountable: Depository.new)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @month, rate: "1.234567890123456")
+    create_transaction(account: @account, amount: -3000, date: @month)
+    create_transaction(account: eur, currency: "EUR", amount: 10, date: @month)
+    result = summary
+    assert_equal "12.34567890123456", result[:spending]
+    assert_equal "99.5885", result[:savings_rate]
+  end
+
   test "savings rate may be negative and currency remains attached" do
     @family.update!(currency: "JPY")
     @account.update!(currency: "JPY")

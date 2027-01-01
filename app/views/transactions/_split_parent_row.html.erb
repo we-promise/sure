@@ -58,6 +58,8 @@
                     class: "hover:underline" %>
               </span>
             </div>
+
+            <%= render "transactions/note", entry: entry %>
           </div>
         </div>
       </div>
@@ -67,7 +69,7 @@
   <div class="hidden md:flex items-center gap-1 col-span-2">
   </div>
 
-  <div class="shrink-0 col-span-4 lg:col-span-2 ml-auto flex items-center justify-end gap-2">
-    <%= content_tag :p, format_money(-entry.amount_money), class: "privacy-sensitive" %>
+  <div class="shrink-0 col-span-4 lg:col-span-2 ml-auto lg:ml-0 flex items-center justify-end gap-2">
+    <%= content_tag :p, format_money(-entry.amount_money), class: "privacy-sensitive whitespace-nowrap" %>
   </div>
 </div>

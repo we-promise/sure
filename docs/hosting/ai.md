@@ -299,21 +299,21 @@ to a JSON object mapping header names to values:
 # Single-quoted so the shell does not interpret braces or quotes.
 # A value containing the literal {session_id} is replaced with the chat's UUID
 # on each chat request, identifying the conversation rather than the install.
+# Background AI work (a PDF import, a sync, a rule run) takes the correlation id of its job.
 OPENAI_EXTRA_HEADERS='{"x-opencode-session":"{session_id}"}'
 
-# Static value instead — sent on every OpenAI-provider request, including
-# batch jobs (auto-categorize, merchant detection, PDF processing):
+# Static value instead — sent unchanged on every OpenAI-provider request:
 OPENAI_EXTRA_HEADERS='{"x-opencode-session":"b3f1c2d4-0000-0000-0000-000000000000"}'
 ```
 
 Behavior:
 
-- A value containing the literal `{session_id}` is substituted with the chat's UUID on each chat request, so requests are attributable per conversation. Batch flows only receive static (non-`{session_id}`) headers, because a session only exists for a chat. If your gateway requires the header on every endpoint, use a static value.
-- Extra headers are attached to **chat requests** made by the OpenAI-compatible provider. Batch flows (auto-categorize, merchant detection, PDF processing) only receive static headers.
+- A value containing the literal `{session_id}` is substituted with the chat's UUID on each chat request, so requests are attributable per conversation. Background AI requests (PDF import, categorization, merchant detection) take the correlation id of the job that makes them, such as the import or the sync, so one job's requests share a session. For some jobs it is built from the family id (`family:<id>:<feature>`), so separate runs for one family can share a session. A request made outside a job takes its own call id.
+- Extra headers are attached to the chat and generation requests of the OpenAI-compatible provider, and to OCR done through a chat model. Embedding requests and native OCR can't carry them (see below).
 - Values are stringified: nested JSON objects/arrays become Ruby inspect-style strings, not valid JSON. Header values must be plain strings.
 - User headers merge over the client's managed headers — setting `Authorization` here would override the access token.
 - Unset, blank, malformed, or non-object JSON is ignored with an error in the logs; chat keeps working. The raw value is never logged.
-- Static headers are sent on OpenAI vector-store calls and on configured OpenAI health probes (model list, chat and tool checks), which use the same client builder. Embedding calls still refuse a static-header endpoint: RubyLLM can't send headers there. A gateway that requires the header only on embeddings is not supported.
+- Static headers are sent on OpenAI vector-store calls and on configured OpenAI health probes (model list, chat and tool checks), which use the same client builder. The chat and tool checks also send the session header, filled with the call's own id; the model list check doesn't. Embedding calls and native OCR still refuse a static-header endpoint: RubyLLM can't send headers there. A gateway that requires the header only on embeddings is not supported.
 - ENV-only: there is no settings-page equivalent. The value is re-read every time a provider client is built (nothing is cached), but updating the environment requires restarting the app.
 
 ## Local LLM Setup (Ollama)
@@ -1250,7 +1250,9 @@ against official sources on that date, except the Claude and OpenAI rows: those
 were last reviewed on November 1, 2026, without re-checking the Gemini rows.
 The file's `verified_on` supplies the full-table verification date shown on
 the LLM usage screen. This is a manual review date, not a claim that providers
-changed every price that day.
+changed every price that day. The Mistral rows added on December 26, 2026 were
+checked on that date and the full-table date was left alone, so they read as
+newer than it.
 
 The **Refresh LLM pricing** workflow runs on every release tag and on demand.
 It runs `bin/update_llm_pricing`, which reads
@@ -1665,35 +1667,11 @@ too. Any other `LLM_JSON_MODE` applies to every feature.
 
 ### Function Calling
 
-The assistant uses OpenAI's function calling (tool use) to access user data:
-
-**Available functions:**
-
-Read and analysis:
-- `get_transactions` - Search transactions with filters, sorting and pagination
-- `get_recurring_transactions` - Detected and manual recurring transactions (subscriptions, bills) with totals
-- `get_accounts` - Accounts with ids and current balances; opt-in balance history series
-- `get_holdings` - Investment holdings
-- `get_balance_sheet` - Net worth, assets and liabilities with a configurable history period and interval
-- `get_income_statement` - Income and expenses for a period, with monthly series, prior-period comparison and account filtering
-- `get_budget` - Budget summary for a month
-- `get_merchants` - Merchants with the ids update_transaction accepts and the exact names get_transactions filters on
-- `get_tags` / `get_categories` - Tag and category listings with pagination
-
-Write:
-- `update_transaction`, `update_budget`, `create_goal`
-- `split_transaction` / `unsplit_transaction` - Split a transaction into parts, re-split it, or undo the split
-- `unmatch_transfer` - Unlink a wrongly matched transfer
-- `update_transfer` - Count a transfer into an investment account as spending or as a plain transfer
-- `create_tag` / `update_tag`, `create_category` / `update_category` / `delete_category`
-
-Documents:
-- `import_bank_statement` - Import bank statement data
-- `search_family_files` - Search uploaded documents (vector store)
-
-These are defined in `app/models/assistant/function/`. Preview tools
-(Statement Vault, `get_valuations`, `get_insights`) are listed in
-[mcp.md](mcp.md#preview-tools).
+The assistant reads and changes user data through function calling (tool use),
+with the same tools as the [MCP server](mcp.md#available-tools), defined in
+`app/models/assistant/function/`. `delete_transaction`,
+`delete_category` and `unmatch_transfer` need a token from their
+read-only [preview tool](mcp.md#deletes-preview-first) in the chat too.
 
 ### PDF import
 

@@ -1156,14 +1156,33 @@ class TransactionTest < ActiveSupport::TestCase
     assert_equal "Transfer to another account", leg.reload.name_for(account_ids_of(users(:family_member)))
   end
 
-  test "the shared leg names nobody's deleted account after that account is deleted" do
+  test "after an account is deleted its leg's name reads as before only for those who could open it" do
     transfer = transfer_to_hidden_account
     leg = transfer.outflow_transaction
+    sharer = families(:dylan_family).users.create!(first_name: "Sam", last_name: "Share", email: "sam-#{SecureRandom.hex(4)}@example.com",
+                                                   password: "Password1!secure", role: "member")
+    shared_account.account_shares.create!(user: sharer, permission: "read_only")
+    hidden_account.account_shares.create!(user: sharer, permission: "read_only")
     hidden_account.destroy!
 
-    assert_equal "Transfer to another account", leg.reload.name_for(account_ids_of(users(:family_member)))
-    assert_equal "Transfer to another account", leg.name_for(account_ids_of(users(:family_admin)))
-    assert_equal "Transfer to Hidden Savings", leg.entry.name
+    assert_equal "Transfer to Hidden Savings", leg.reload.name_for(users(:family_admin).accessible_account_ids)
+    assert_equal "Transfer to Hidden Savings", leg.name_for(sharer.reload.accessible_account_ids)
+    assert_equal "Transfer to another account", leg.name_for(users(:family_member).accessible_account_ids)
+    assert_equal "Transfer to another account", leg.name_for(Set.new)
+
+    assert_not_includes Transaction.with_counterpart_hidden_from(users(:family_admin)).ids, leg.id
+    assert_not_includes Transaction.with_counterpart_hidden_from(sharer).ids, leg.id
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "a leg released before its account was deleted reads as before for those who could open it" do
+    transfer = transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    transfer.reload.destroy!
+    hidden_account.destroy!
+
+    assert_equal "Transfer to Hidden Savings", leg.reload.name_for(users(:family_admin).accessible_account_ids)
+    assert_equal "Transfer to another account", leg.name_for(users(:family_member).accessible_account_ids)
   end
 
   test "a released leg names the other account again once the user can open it" do
@@ -1235,10 +1254,121 @@ class TransactionTest < ActiveSupport::TestCase
     assert_empty Transaction.with_counterpart_hidden_from(users(:family_admin)).where(id: [ leg_entry.entryable_id, part.entryable_id ])
 
     hidden_account.destroy!
-    assert_includes Transaction.with_counterpart_hidden_from(users(:family_admin)).ids, leg_entry.entryable_id
+    assert_not_includes Transaction.with_counterpart_hidden_from(users(:family_admin)).ids, leg_entry.entryable_id
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg_entry.entryable_id
+  end
+
+  test "a confirmed leg toggled to one-time does not name the hidden account" do
+    transfer = transfer_to_hidden_account(source_fee_amount: 2)
+    transfer.outflow_transaction.update!(kind: "one_time")
+    leg = Transaction.find(transfer.outflow_transaction_id)
+
+    assert_equal "Transfer to another account", leg.name_for(account_ids_of(users(:family_member)))
+  end
+
+  test "a leg released from a hidden account and matched to an open one still does not name the hidden one" do
+    leg = released_leg_matched_to_open_account
+
+    assert_equal "Transfer to another account", leg.name_for(account_ids_of(users(:family_member)))
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+    assert_equal "Transfer to Hidden Savings", leg.name_for(account_ids_of(users(:family_admin)))
+  end
+
+  test "a rematched leg keeps the hidden account its name refers to through a later unlink" do
+    leg = released_leg_matched_to_open_account
+    leg.transfer.destroy!
+    leg = Transaction.find(leg.id)
+
+    assert_equal "Transfer to another account", leg.name_for(account_ids_of(users(:family_member)))
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "a released leg renamed since no longer reads with the account its old name referred to" do
+    transfer = transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    transfer.reload.destroy!
+    leg.entry.reload.update!(name: "Payment to Dentist")
+
+    assert_equal "Payment to Dentist", Transaction.find(leg.id).name_for(account_ids_of(users(:family_member)))
+    assert_not_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "with_counterpart_hidden_from leaves out another family's released legs" do
+    other_family_entry = create_transaction(account: accounts(:depository), name: "Transfer to Elsewhere")
+    other_family_entry.transaction.update_columns(extra: { "named_account" => { "account_id" => SecureRandom.uuid, "account_name" => "Elsewhere" } })
+
+    assert_not_includes Transaction.with_counterpart_hidden_from(users(:empty)).ids, other_family_entry.entryable_id
+  end
+
+  test "unredact_name keeps the stored name for the stand-in sent back trimmed or after access was granted" do
+    transfer = transfer_to_hidden_account
+    entry = transfer.outflow_transaction.entry
+    entry.update!(name: " Transfer to Hidden Savings ")
+
+    assert_equal " Transfer to Hidden Savings ", entry.unredact_name("Transfer to another account", account_ids_of(users(:family_member)))
+    assert_equal " Transfer to Hidden Savings ", entry.unredact_name("Transfer to another account", account_ids_of(users(:family_admin)))
+    assert_equal "Moving money", entry.unredact_name("Moving money", account_ids_of(users(:family_member)))
+  end
+
+  test "a released leg renamed with a name that still names the hidden account keeps hiding it" do
+    transfer = transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    transfer.reload.destroy!
+    leg.entry.reload.update!(name: "Transfer to hidden savings (June)")
+
+    assert_equal "Transfer to another account", Transaction.find(leg.id).name_for(account_ids_of(users(:family_member)))
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "a generated name over two lines does not name the account once it is renamed" do
+    leg = transfer_to_hidden_account.outflow_transaction.entry
+    leg.update!(name: "Transfer to Hidden Savings\nREF 4471")
+    hidden_account.update!(name: "Rainy Day Fund")
+
+    assert_equal "Transfer to another account", Transaction.find(leg.entryable_id).name_for(account_ids_of(users(:family_member)))
+  end
+
+  test "a leg matched to the wrong account, unlinked and matched to the hidden one keeps the hidden one once that transfer goes" do
+    leg = leg_named_after_hidden_account_matched_to_wrong_account_then_hidden_one
+    leg.transfer.destroy!
+
+    assert_equal "Transfer to another account", Transaction.find(leg.id).name_for(account_ids_of(users(:family_member)))
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "a series made from a leg whose name refers to a hidden account keeps that account, not an earlier counterpart" do
+    leg = leg_named_after_hidden_account_matched_to_wrong_account_then_hidden_one
+
+    series = RecurringTransaction.create_from_transaction(leg)
+
+    assert_equal hidden_account.id, series.named_account.account_id
+    assert_equal "Transfer to another account", series.display_name(account_ids_of(users(:family_member)))
   end
 
   private
+    def released_leg_matched_to_open_account
+      Transaction.find(match_leg_released_from_hidden_account.outflow_transaction_id)
+    end
+
+    # A bank's "Transfer to Hidden Savings" from the shared account, matched
+    # first to a deposit into an account the member can open and unlinked,
+    # then matched to the deposit into Hidden Savings it was. Returns the leg.
+    def leg_named_after_hidden_account_matched_to_wrong_account_then_hidden_one
+      leg = create_transaction(account: shared_account, name: "Transfer to Hidden Savings", amount: 100).transaction
+      wrong = families(:dylan_family).accounts.create!(name: "Open Savings", owner: users(:family_admin), balance: 0,
+                                                        currency: "USD", accountable: Depository.new)
+      wrong.account_shares.create!(user: users(:family_member), permission: "read_only")
+
+      [ wrong, hidden_account ].each_with_index do |account, index|
+        Transfer.find_by(outflow_transaction_id: leg.id)&.destroy!
+        deposit = create_transaction(account: account, name: "Deposit #{index}", amount: -100)
+        Transfer.create!(inflow_transaction: deposit.transaction, outflow_transaction: Transaction.find(leg.id), status: "confirmed")
+        Transaction.find(leg.id).update!(kind: "funds_movement")
+      end
+
+      Transaction.find(leg.id)
+    end
+
     # A transfer between an account the family member can open and one only
     # the admin can, named the way Sure names it.
     def transfer_to_hidden_account(from: shared_account, to: hidden_account, source_fee_amount: nil)

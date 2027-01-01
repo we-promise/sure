@@ -119,7 +119,7 @@ class SimplefinAccount::Liabilities::OverpaymentAnalyzer
       start_date = (@now.to_date - window_days.days)
 
       # Prefer materialized entries
-      entries = account.entries.where("date >= ?", start_date).select(:amount, :date)
+      entries = account.entries.excluding_split_parents.where("date >= ?", start_date).select(:amount, :date)
       txns = entries.map { |e| { amount: to_decimal(e.amount), date: e.date } }
       return txns if txns.size >= min_txns
 

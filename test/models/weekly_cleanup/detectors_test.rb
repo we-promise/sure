@@ -67,6 +67,20 @@ class WeeklyCleanup::DetectorsTest < ActiveSupport::TestCase
     assert finding.samples.none? { |s| s.include?("Noted Purchase") }
   end
 
+  test "missing context detector skips the lines of a split transaction with an attachment" do
+    with_receipt = create_transaction(account: @account, name: "Furniture", date: 1.day.ago, amount: 300)
+    with_receipt.entryable.attachments.attach(io: StringIO.new("test"), filename: "receipt.pdf", content_type: "application/pdf")
+    with_receipt.split!([ { name: "Desk", amount: 150 }, { name: "Chair", amount: 150 } ])
+    without_receipt = create_transaction(account: @account, name: "Tools", date: 1.day.ago, amount: 300)
+    without_receipt.split!([ { name: "Drill", amount: 150 }, { name: "Saw", amount: 150 } ])
+
+    samples = WeeklyCleanup::Detectors::MissingContext.new(@family).generate.samples.join
+
+    assert_match "Drill", samples
+    assert_match "Saw", samples
+    assert_no_match(/Desk|Chair/, samples)
+  end
+
   test "stale imports detector finds failed and stuck imports" do
     failed = imports(:transaction)
     failed.update!(status: "failed")
@@ -80,6 +94,19 @@ class WeeklyCleanup::DetectorsTest < ActiveSupport::TestCase
 
     assert finding
     assert_equal 2, finding.count
+  end
+
+  test "duplicate imported entries do not name an account the user cannot open" do
+    transfer = create_transfer_to_hidden_account
+    leg = transfer.outflow_transaction.entry
+    transfer.reload.destroy!
+    leg.reload.update!(import: imports(:transaction), date: 3.days.ago)
+    create_transaction(account: leg.account, name: leg.name, date: leg.date, amount: leg.amount, import: imports(:transaction))
+
+    finding = WeeklyCleanup::Detectors::DuplicateImportedEntries.new(@family, user: users(:family_member)).generate
+
+    assert finding.samples.any? { |sample| sample.include?("another account") }, finding.samples.inspect
+    assert finding.samples.none? { |sample| sample.downcase.include?("hidden savings") }, finding.samples.inspect
   end
 
   test "duplicate imported entries detector groups same account/date/amount/name imports" do

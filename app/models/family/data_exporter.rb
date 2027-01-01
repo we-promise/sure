@@ -471,6 +471,8 @@ class Family::DataExporter
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
+        named_account = exported_named_account(transaction)
+        transaction_data[:named_account] = named_account if named_account
         split_lines = serialize_split_lines_for_export(transaction.entry)
         transaction_data[:split_lines] = split_lines if split_lines.any?
 
@@ -512,14 +514,15 @@ class Family::DataExporter
 
       # Export trades with full data. Lots are rebuilt from trades on sync, so
       # a trade carries only what the user set on its lot: the lot's total
-      # cost, and, on a sale, the trade whose lot it names to sell from. Trades
+      # cost with its currency, and, on a sale, the trade whose lot it names to
+      # sell from. Trades
       # go in the order Holding::PortfolioCache#trades replays them: by date,
       # then as entered, buys before sales entered together. An import stamps
       # entries in file order, so the file's order is the imported replay
       # order, and a named lot, which replays before its sale, is always
       # ahead of it, even when an import arrives in chunks.
-      lot_total_costs = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
-        .where.not(manual_total_cost: nil).pluck(:source_entry_id, :manual_total_cost).to_h
+      costed_lots = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
+        .where.not(manual_total_cost: nil).index_by(&:source_entry_id)
       # The trade records load in bounded batches, each in the replay order
       # of its ids; the lines written from them are held with the rest.
       trade_ids = @family.trades
@@ -539,6 +542,7 @@ class Family::DataExporter
               ticker: trade.security.ticker,
               security_name: trade.security.name,
               exchange_operating_mic: trade.security.exchange_operating_mic,
+              **trade.security.slice(*Family::DataImporter::SECURITY_PRICING_ATTRIBUTES).symbolize_keys,
               date: trade.entry.date,
               qty: trade.qty,
               price: trade.price,
@@ -551,7 +555,8 @@ class Family::DataExporter
               # trade's), the cash balance from amount_currency (the entry's),
               # which can differ from it.
               amount_currency: trade.entry.currency,
-              lot_total_cost: lot_total_costs[trade.entry.id],
+              lot_total_cost: costed_lots[trade.entry.id]&.manual_total_cost,
+              lot_total_cost_currency: costed_lots[trade.entry.id]&.manual_cost_currency,
               lot_source_trade_id: trade.lot_source_entry&.entryable_id,
               created_at: trade.created_at,
               updated_at: trade.updated_at
@@ -577,6 +582,7 @@ class Family::DataExporter
             country_source: holding.security.country_source,
             kind: holding.security.kind,
             website_url: holding.security.website_url,
+            **holding.security.slice(*Family::DataImporter::SECURITY_PRICING_ATTRIBUTES).symbolize_keys,
             date: holding.date,
             qty: holding.qty,
             price: holding.price,
@@ -591,6 +597,14 @@ class Family::DataExporter
             cost_basis_locked_at: holding.cost_basis_locked_at&.iso8601(6),
             security_locked: holding.security_locked
           }
+        }.to_json
+      end
+
+      # Export stock plan grants, each with its vesting schedule
+      EquityGrant.joins(:account).where(accounts: { family_id: @family.id }).includes(:vests, :security).find_each do |grant|
+        lines << {
+          type: "EquityGrant",
+          data: serialize_equity_grant_for_export(grant)
         }.to_json
       end
 
@@ -655,7 +669,7 @@ class Family::DataExporter
 
       child_entries.map do |child_entry|
         transaction = child_entry.entryable
-        {
+        line = {
           id: transaction.id,
           entry_id: child_entry.id,
           amount: child_entry.amount,
@@ -675,7 +689,18 @@ class Family::DataExporter
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
+        named_account = exported_named_account(transaction)
+        line[:named_account] = named_account if named_account
+        line
       end
+    end
+
+    # The account the transaction's name refers to, recorded when a transfer
+    # it was in was released (Transfer::NamedAccount), so its name stays
+    # hidden after an import from those who cannot open that account.
+    def exported_named_account(transaction)
+      recorded = transaction.extra["named_account"] if transaction.extra.is_a?(Hash)
+      recorded if recorded.is_a?(Hash)
     end
 
     def split_child_entries_for_export(parent_entry)
@@ -712,6 +737,27 @@ class Family::DataExporter
         inflow_transaction_id: family_transaction_ids,
         outflow_transaction_id: family_transaction_ids
       )
+    end
+
+    # The security is named apart from the ticker, which can be typed before
+    # one is found, so an import restores the exact listing.
+    def serialize_equity_grant_for_export(grant)
+      {
+        id: grant.id,
+        account_id: grant.account_id,
+        grant_identifier: grant.grant_identifier,
+        ticker: grant.ticker,
+        grant_type: grant.grant_type,
+        grant_date: grant.grant_date,
+        total_units: grant.total_units,
+        strike_price: grant.strike_price,
+        forfeited_on: grant.forfeited_on,
+        notes: grant.notes,
+        security: grant.security&.slice(:id, :ticker, *Family::DataImporter::SECURITY_ATTRIBUTES),
+        vests: grant.vests.map { |vest| vest.as_json(only: Family::DataImporter::EQUITY_VEST_ATTRIBUTES) },
+        created_at: grant.created_at,
+        updated_at: grant.updated_at
+      }
     end
 
     def serialize_recurring_transaction_for_export(recurring_transaction)
@@ -757,6 +803,7 @@ class Family::DataExporter
         weekend_adjust: recurring_transaction.weekend_adjust,
         holiday_calendar: recurring_transaction.holiday_calendar,
         matcher_hints: recurring_transaction.matcher_hints,
+        named_account: recurring_transaction.named_account&.to_h,
         dedup_scope: recurring_transaction.dedup_scope,
         replaced_by_id: recurring_transaction.replaced_by_id,
         created_at: recurring_transaction.created_at,

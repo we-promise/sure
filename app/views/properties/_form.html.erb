@@ -24,7 +24,7 @@
                                        min: 0 %>
         <%= property_form.select :area_unit,
                                  [[t("properties.overview_fields.square_feet"), "sqft"], [t("properties.overview_fields.square_meters"), "sqm"]],
-                                 { label: t("properties.form.area_unit") } %>
+                                 { label: t("properties.form.area_unit"), selected: property_form.object.area_value ? property_form.object.area_unit : Current.family.default_area_unit } %>
       </div>
 
       <%= property_form.fields_for :address do |address_form| %>

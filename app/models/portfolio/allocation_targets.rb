@@ -34,7 +34,8 @@ class Portfolio::AllocationTargets
 
   # Weights and band may arrive as form strings; anything that is not a
   # finite number ("Infinity" and "NaN" parse) is kept as nil so validation
-  # refuses it.
+  # refuses it. So is one far outside any weight's size or precision: "1e9999999"
+  # is a short string, but adding it up or writing it out takes all its digits.
   def initialize(weights: {}, band: DEFAULT_BAND)
     @weights = weights.to_h.to_h { |asset_class, weight| [ asset_class.to_s, to_number(weight) ] }
     @band = to_number(band)
@@ -62,12 +63,13 @@ class Portfolio::AllocationTargets
   private
     def to_number(value)
       number = value.is_a?(Numeric) ? value.to_d : BigDecimal(value.to_s, exception: false)
-      number if number&.finite?
+      number if number&.finite? && number.abs < 1_000_000 && number.scale <= 20
     end
 
-    # JSON has no decimal type, and a BigDecimal serialises as a string.
+    # Keep fractional values as decimal strings so JSON round trips preserve
+    # the exact weights that passed the sum-to-100 validation.
     def storable(number)
-      number == number.to_i ? number.to_i : number.to_f
+      number == number.to_i ? number.to_i : number.to_s("F")
     end
 
     def weights_are_asset_classes

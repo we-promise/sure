@@ -11,6 +11,9 @@
 # the column labels. No entry, trade or security is written: the import stays
 # pending until it is published.
 class Assistant::Function::PrepareTradeImport < Assistant::Function
+  # replace_import_id deletes the earlier pending import.
+  annotate :destructive
+
   # Header spellings brokers use, per column key. Matched case- and
   # punctuation-insensitively; an explicit column_mapping always wins.
   HEADER_SYNONYMS = {
@@ -144,7 +147,7 @@ class Assistant::Function::PrepareTradeImport < Assistant::Function
         **mapping.transform_keys { |key| :"#{key}_col_label" }
       ).tap do |created|
         created.generate_rows_from_csv
-        created.reload.sync_mappings
+        created.reload.sync_mappings(user: user)
       end
     end
 

@@ -3,6 +3,9 @@
 class Assistant::Function::SplitTransaction < Assistant::Function
   include Assistant::Function::SplitSupport
 
+  # replace_existing deletes the parts it replaces, and repeating it creates new ones.
+  annotate :destructive
+
   MIN_SPLITS = 2
   MAX_SPLITS = 20
   NAME_LIMIT = 255

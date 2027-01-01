@@ -1,6 +1,8 @@
 class Assistant::Function::GetDocumentText < Assistant::Function
   include Assistant::Function::StatementVaultSupport
 
+  annotate :read_only
+
   # Roughly 4 characters per token, so this is about 3k tokens of document per
   # call. Big enough for a statement page, small enough that a 40-page PDF
   # cannot flood the context in one go.

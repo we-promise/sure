@@ -1,4 +1,6 @@
 class Assistant::Function::UpdateTransaction < Assistant::Function
+  annotate :destructive, idempotent: true
+
   AMOUNT_TYPES = %w[income expense inflow outflow].freeze
   # Parameters a read_write share may not send.
   WRITE_ONLY_PARAMS = %w[name date amount type one_time investment_activity_label].freeze

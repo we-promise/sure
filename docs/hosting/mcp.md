@@ -23,7 +23,7 @@ This is the best option for Claude.ai and other MCP clients that support OAuth. 
 - `/.well-known/oauth-authorization-server`
 - `POST /register` for dynamic client registration
 
-These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the `read_write` scope.
+These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the MCP-only `mcp:read_write` scope.
 
 ### 2. Static bearer token via environment variables
 
@@ -55,7 +55,7 @@ openssl rand -base64 32
 The `MCP_USER_EMAIL` must match the email address of an existing, active Sure user. The AI assistant will have access to all financial data for that user's family.
 
 > [!CAUTION]
-> The AI assistant can call the MCP tools available to the specified user. This includes reading financial data and write-capable tools such as statement import, goal/category/tag changes, transaction updates, and budget updates. Only set this for users you trust with your AI provider.
+> The AI assistant can call the MCP tools available to the specified user. This includes reading financial data and write-capable tools such as statement import, goal/category/tag changes, creating, updating and deleting transactions, deleting categories, and budget updates. Only set this for users you trust with your AI provider.
 
 ## Configuration
 
@@ -101,9 +101,28 @@ POST /mcp
 
 MCP supports OAuth authorization-code flow for clients such as Claude Code.
 Clients should discover the protected-resource metadata, register dynamically,
-request the advertised `read_write` scope, and send the resulting access token
-as a Bearer token. Dynamically registered clients are assigned this scope so
-their tokens can authenticate to MCP.
+request the advertised MCP scope, and send the resulting access token as a
+Bearer token. Dynamically registered clients are assigned the MCP-only `mcp:read_write`
+scope so their tokens can authenticate to MCP without granting global JSON API
+write access.
+
+**Reconnect within 90 days of upgrading.** The upgrade migration records its
+first run in the installation database. Restarts and migration retries do not
+extend this window. Fresh schema loads without the marker have no legacy window.
+
+Older public OAuth registrations do not identify whether they were created for
+MCP or the JSON API. Sure leaves their scopes, tokens and grants untouched.
+Reauthorize with `mcp:read_write`. If your registration only supports
+`read_write`, remove and re-add the connector to register a new client.
+Clients can omit the scope on the new registration or request `mcp:read_write`
+explicitly. Revoke obsolete authorizations separately to retire broad credentials.
+
+Before the cutoff, valid legacy `read_write` tokens can still access MCP. At
+the cutoff and afterward, `/mcp` returns HTTP 403 `insufficient_scope` for
+tokens without MCP access. Neither OAuth nor API refresh will renew a legacy
+`read_write` token for an MCP-only public application after the window closes.
+The deadline does not extend token lifetimes, revoke JSON API permissions,
+or change refresh behavior for ordinary API applications or Sure Mobile.
 
 For self-hosted deployments or clients without OAuth support, requests may use
 the legacy `MCP_API_TOKEN` as a Bearer token:
@@ -140,6 +159,7 @@ At the time of writing, `tools/list` includes:
 | Tool | Description |
 |------|-------------|
 | `get_transactions` | Search transactions with filters (exact names or ids), sorting by date or absolute amount, and pagination |
+| `get_uncategorized_transactions` | Spending with no category yet, grouped by payee |
 | `get_recurring_transactions` | Detected and manual recurring transactions (subscriptions, bills, salaries) with expected dates and per-currency totals |
 | `get_accounts` | Accounts with ids and current balances; pass `include_balance_series: true` for a period-bounded history series |
 | `get_holdings` | Query investment holdings |
@@ -151,12 +171,15 @@ At the time of writing, `tools/list` includes:
 | `get_categories` | Categories with hierarchy and pagination |
 | `create_goal` | Create a savings goal linked to depository accounts |
 | `set_opening_balance` | Set a manual account's opening balance and the date it applies from, reporting whether the current balance changes. Supports `dry_run` |
-| `unmatch_transfer` | Unlink a confirmed or pending transfer (by either transaction's id) so a wrong match can be redone; rejects the pairing for auto-match by default. Supports `dry_run` |
+| `preview_unmatch_transfer` / `unmatch_transfer` | Unlink a confirmed or pending transfer (by either transaction's id) so a wrong match can be redone; rejects the pairing for auto-match by default and deletes the transfer's fee transactions. [Previews first](#deletes-preview-first) |
 | `update_transfer` | Switch a confirmed transfer into an investment or crypto account between an investment contribution (counted as spending) and a plain transfer, e.g. when a brokerage or crypto account only converts currency. Supports `dry_run` |
 | `create_tag` / `update_tag` | Manage tags |
-| `create_category` / `update_category` / `delete_category` | Manage categories: create, rename, recolor, move between parents, and delete (optionally moving transactions to a replacement) |
+| `create_category` / `update_category` | Manage categories: create, rename, recolor, move between parents |
+| `preview_delete_category` / `delete_category` | Delete a category, optionally moving its transactions to a replacement. [Previews first](#deletes-preview-first) |
+| `create_transaction` | Create a transaction on an account the user can write to; retries with the same `external_id` return the existing one |
 | `update_transaction` | Edit a transaction's name, date, amount, notes, category, merchant, tags and investment activity label, or mark it one-time |
 | `split_transaction` / `unsplit_transaction` | Split a transaction into parts with their own amounts, categories and tags (optionally excluding some, e.g. a flatmate's share), re-split it, or undo the split |
+| `preview_delete_transaction` / `delete_transaction` | Permanently delete a transaction and its ledger entry. [Previews first](#deletes-preview-first) |
 | `get_transfer_match_candidates` | A transaction's current transfer (including a pending auto-match) or the transactions it could be matched with, as in the "Match transfer" dialog |
 | `match_transfer` | Match a transaction as a transfer with an existing counterpart, or create the counterpart in a target account (e.g. a manual loan). Supports `dry_run` |
 | `review_transfer` | Confirm or reject a pending auto-matched transfer |
@@ -172,6 +195,33 @@ When their AI feature is available, both AI-backed tools run in a worker. If no
 worker polls that queue, or too many calls are already waiting, they answer
 `isError` with a "busy, try again" message; `import_bank_statement` says to call
 again with the same `pdf_import_id` when its extraction is still running.
+
+### Tool annotations
+
+Every tool in `tools/list` carries MCP [tool annotations](https://modelcontextprotocol.io/specification/2025-06-18/schema#toolannotations), so a client can ask for confirmation on writes and let reads through:
+
+| Tools | `readOnlyHint` | `destructiveHint` | `idempotentHint` |
+|-------|----------------|-------------------|------------------|
+| Reads (`get_*` except `get_budget`, `list_account_statements`, `search_family_files`, `preview_*`) | `true` | | |
+| Additions (`create_*`, `import_bank_statement`, `upload_account_statement`, `record_bill_payment`, `get_budget`, which creates a month's budget the first time it is read) | `false` | `false` | `true` only for `import_bank_statement` (per `pdf_import_id`), `upload_account_statement` and `get_budget` |
+| Changes and deletions (`update_*`, `delete_*`, `apply_rule`, `match_transfer`, `review_transfer`, `unmatch_transfer`, `set_opening_balance`, `record_valuation`, `split_transaction`, whose `replace_existing` deletes the parts it replaces, `unsplit_transaction`, `prepare_trade_import`, whose `replace_import_id` deletes the earlier pending import, `suggest_security_classification`, which replaces a pending proposal and clears the answers the new one leaves out, `skip_bill_occurrence`) | `false` | `true` | `true` except `apply_rule`, `match_transfer`, `split_transaction` and `prepare_trade_import` |
+
+`openWorldHint` is `false` on every tool: they only read and change the family's own data. Annotations are hints for the client; Sure still enforces each user's permissions on every call.
+
+### Deletes preview first
+
+`delete_transaction`, `delete_category` and `unmatch_transfer` change something only with a `preview_token` from their read-only preview tool, as `apply_rule` needs one from `preview_rule`:
+
+1. Call `preview_delete_transaction`, `preview_delete_category` or `preview_unmatch_transfer` with the arguments the change will take. Nothing changes. The result has a `preview` of what would go and a `preview_token`. The preview is the transaction, with a split's children or, for a transfer leg, the transfer, its other leg and the fee transactions deleted with it; the category with its transaction count, replacement, subcategories, budget allocations and the recurring bills left uncategorized; or the transfer with the fee transactions it would delete and whether the pairing would be rejected. An entry in an account the caller cannot open shows only `account: "another account"`, and a category's bills are listed only where the caller can open their accounts (`uncategorized_bill_count` counts them all).
+2. Call the delete tool with the same arguments and that `preview_token` to make the change.
+
+The preview tools carry `readOnlyHint`, and the delete tools `destructiveHint`, so a client that asks before destructive calls asks once, on the call that makes the change, and an "always allow" given to a preview tool does not cover the delete.
+
+The token is bound to the delete tool, the user, the record and what the preview showed, and expires after 30 minutes. A delete call without a token, or with one for another record, user or tool, or an expired one, returns `preview_required` with `preview_tool` naming the preview tool to call. The confirming call locks the record and checks the caller's access again: write access lost since the preview gets the same refusal a first call would, with no preview. Then it rebuilds the preview before it writes; if that differs from what the token was issued for (a changed transaction, split or fee; for a category, also a different `replacement_id`, new transactions or bills in it; for a transfer, a different `reject` or a new fee), the call returns `preview_stale` with a fresh preview and a token for the same delete tool. In every one of these cases nothing changes.
+
+`delete_transaction` and `unmatch_transfer` refuse a transfer with `transfer_spans_unwritable_account` when one of its fee transactions is in an account the caller cannot write, since deleting a leg or unlinking deletes the fees. The web's transfer unlink refuses the same case.
+
+Clients written against the earlier one-call contract get `preview_required` instead of the change until they call the preview tool and pass its token. `unmatch_transfer` no longer takes `dry_run`: `preview_unmatch_transfer` is the preview.
 
 ### Preview Tools
 
@@ -194,9 +244,10 @@ permissions enforced in the web UI.
 | `get_bill_details` | One bill's full configuration, open occurrences, payment history, price-change history and cost analytics |
 | `get_paycheck_plan` | Income plan sliced into pay periods: what is due before the next payday, what stays reserved for later bills, what is safe to spend |
 | `get_bill_audit` | Deterministic bills review: possible duplicates, price changes, trials about to convert, upcoming renewals, long-overdue bills and undeclared recurring patterns |
-| `create_bill` | Create a bill, subscription, installment plan or income schedule |
-| `update_bill` | Update one bill's configuration; amount changes apply from today forward |
+| `create_bill` | Create a bill, subscription, installment plan or income schedule, including a custom every-N-weeks/months/years cadence |
+| `update_bill` | Update one bill's configuration; amount changes apply from today forward. Can set a custom cadence, re-anchor the series on a new next due date (rebuilding only open future occurrences), and preview the occurrence changes with `dry_run` |
 | `record_bill_payment` | Record a partial payment against a bill's open occurrence, or settle it in full |
+| `skip_bill_occurrence` | Mark one open occurrence skipped (a duplicate or phantom date), as Skip does on the Bills page |
 | `prepare_trade_import` | Map a broker's trade CSV to a pending trade import with the manual import's own steps, and report the mapping, detected date format, invalid rows and a sample. Nothing is imported: the import stays pending until it is published from the Imports page |
 | `suggest_security_classification` | Propose an asset class, sub-class, sector and region for held securities. Records a proposal for a person to approve and changes no security; securities classified by hand or locked are skipped. The app cannot list or approve proposals yet |
 
@@ -262,7 +313,7 @@ curl -X POST https://your-sure-instance/mcp \
   }'
 ```
 
-Response includes tool names, descriptions, and JSON schemas for parameters.
+Response includes tool names, descriptions, JSON schemas for parameters, and each tool's [annotations](#tool-annotations).
 
 ### OAuth discovery
 
@@ -278,7 +329,7 @@ The authorization-server metadata includes:
 - `authorization_endpoint`: `https://your-sure-instance/oauth/authorize`
 - `token_endpoint`: `https://your-sure-instance/oauth/token`
 - `registration_endpoint`: `https://your-sure-instance/register`
-- `scopes_supported`: `["read_write"]`
+- `scopes_supported`: `["mcp:read_write"]`
 
 ### Call a Tool
 
@@ -464,6 +515,17 @@ MCP does not depend on the in-app assistant. To use only your own agent, set the
 - The user exists in the database
 - The user is active (deactivated users are rejected)
 - There are no typos or extra spaces
+
+### "insufficient_scope" error
+
+**Symptom:** Requests return HTTP 403 with `insufficient_scope`.
+
+**Fix:** The bearer token is valid but does not grant MCP access. Reauthorize
+with the `mcp:read_write` scope. If the existing client registration does not allow that
+scope, remove and re-add the connector to register a new MCP-only client.
+The `WWW-Authenticate` header advertises the required scope and the protected
+resource metadata URL. Missing, expired, revoked, or otherwise invalid
+credentials continue to return HTTP 401.
 
 ### Pipelock connection refused
 

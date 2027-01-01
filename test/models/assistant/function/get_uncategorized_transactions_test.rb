@@ -24,6 +24,21 @@ class Assistant::Function::GetUncategorizedTransactionsTest < ActiveSupport::Tes
     refute @fn.to_definition[:strict]
   end
 
+  test "reads the names of transfer legs, fees and split parts without a query per transaction" do
+    add_rows = lambda do
+      create_uncategorized(name: "CB 02/09 CARREFOUR MARKET", amount: 12)
+      create_transfer_to_hidden_account(source_fee_amount: 2)
+      create_uncategorized(name: "Bulk shop", amount: 20).split!([ { name: "Food", amount: 12 }, { name: "Home", amount: 8 } ])
+    end
+    queries = -> { capture_sql_queries { @fn.call }.size }
+
+    add_rows.call
+    baseline = queries.call
+    3.times { add_rows.call }
+
+    assert_equal baseline, queries.call
+  end
+
   test "groups the same payee across differently dated bank labels" do
     create_uncategorized(name: "CB 02/09 CARREFOUR MARKET", amount: 86.42, date: Date.current - 40)
     create_uncategorized(name: "CB 04/10 CARREFOUR MARKET", amount: 51.10, date: Date.current - 10)

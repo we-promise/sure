@@ -1,7 +1,7 @@
 <%# locals: (recurring_transaction:) %>
 
 <div class="group flex lg:grid lg:grid-cols-12 items-center text-primary text-sm font-medium p-3 lg:p-4">
-  <div class="pr-4 lg:pr-10 flex items-center gap-3 lg:gap-4 col-span-8 min-w-0">
+  <div class="pr-4 lg:pr-10 flex items-center gap-3 lg:gap-4 col-span-7 min-w-0">
     <div class="max-w-full">
       <%= content_tag :div, class: ["flex items-center gap-3 lg:gap-4"] do %>
         <% if recurring_transaction.merchant.present? %>
@@ -30,7 +30,7 @@
           <div class="space-y-0.5">
             <div class="flex items-center gap-1 min-w-0">
               <div class="truncate flex-shrink">
-                <%= recurring_transaction.merchant.present? ? recurring_transaction.merchant.name : recurring_transaction.name %>
+                <%= recurring_transaction.merchant.present? ? recurring_transaction.merchant.name : recurring_transaction.display_name %>
               </div>
 
               <div class="flex items-center gap-1 flex-shrink-0">
@@ -55,12 +55,12 @@
     <span class="text-xs text-secondary"><%= t("recurring_transactions.recurring") %></span>
   </div>
 
-  <div class="col-span-2 ml-auto text-right shrink-0">
+  <div class="col-span-3 ml-auto lg:ml-0 lg:justify-self-end text-right shrink-0">
     <% display_amount = recurring_transaction.manual? && recurring_transaction.expected_amount_avg.present? ? recurring_transaction.expected_amount_avg : recurring_transaction.amount %>
     <% if recurring_transaction.transfer? %>
-      <%= content_tag :p, format_money(Money.new(display_amount.abs, recurring_transaction.currency)), class: [ "font-medium", "privacy-sensitive", "text-secondary" ] %>
+      <%= content_tag :p, format_money(Money.new(display_amount.abs, recurring_transaction.currency)), class: [ "font-medium", "whitespace-nowrap", "privacy-sensitive", "text-secondary" ] %>
     <% else %>
-      <%= content_tag :p, format_money(-Money.new(display_amount, recurring_transaction.currency)), class: ["font-medium", "privacy-sensitive", display_amount.negative? ? "text-success" : "text-subdued"] %>
+      <%= content_tag :p, format_money(-Money.new(display_amount, recurring_transaction.currency)), class: ["font-medium", "whitespace-nowrap", "privacy-sensitive", display_amount.negative? ? "text-success" : "text-subdued"] %>
     <% end %>
   </div>
 </div>

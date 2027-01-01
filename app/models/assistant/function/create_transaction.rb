@@ -9,6 +9,8 @@
 # from both the /mcp endpoint and the in-app assistant — the same surface that
 # already carries the equally-mutating UpdateTransaction.
 class Assistant::Function::CreateTransaction < Assistant::Function
+  annotate :additive
+
   class << self
     # The tool's stable name; this is the MCP function identifier callers use.
     def name
@@ -389,7 +391,7 @@ class Assistant::Function::CreateTransaction < Assistant::Function
       {
         id: transaction.id,
         entry_id: entry.id,
-        name: entry.name,
+        name: entry_name(entry),
         date: entry.date,
         amount: entry.amount.to_s,
         amount_formatted: format_money(entry),

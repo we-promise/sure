@@ -5,6 +5,9 @@ class Account < ApplicationRecord
 
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
+  # After cleanup_transfers, whose releases record this account on the legs
+  # left behind, and before the shares go.
+  before_destroy { Transfer::NamedAccount.keep_readers_of(self) }
 
   after_destroy_commit :move_account_statements_to_inbox
 
@@ -77,6 +80,8 @@ class Account < ApplicationRecord
     @scheduled_entry_flows = nil
     @current_holdings_total = nil
     @supported_history = nil
+    remove_instance_variable(:@preloaded_first_valuation) if defined?(@preloaded_first_valuation)
+    remove_instance_variable(:@preloaded_opening_date) if defined?(@preloaded_opening_date)
     super
   end
 
@@ -125,6 +130,18 @@ class Account < ApplicationRecord
       .where("accounts.owner_id = :uid OR account_shares.user_id = :uid", uid: user.id)
       .distinct
   }
+
+  # The users who can open this account (#accessible_by): its owner and those
+  # it is shared with.
+  def reader_ids
+    [ owner_id, *account_shares.pluck(:user_id) ].compact.uniq
+  end
+
+  # Ids of the accounts every user who can open this one can open too: what
+  # text stored on it for all of them may name (Entry#name_for).
+  def account_ids_open_to_every_reader
+    User.where(id: reader_ids).map(&:accessible_account_ids).reduce(:&) || Set.new
+  end
 
   # Accounts every active member of the account's family can access (owned or
   # shared with them), the same test as accessible_by applied to all of them.
@@ -194,6 +211,7 @@ class Account < ApplicationRecord
   normalizes :institution_domain, with: ->(value) { normalize_institution_domain(value) }
   # No dependent: option; before_destroy captures IDs, after_destroy_commit moves statements back to inbox.
   has_many :account_statements
+  has_many :equity_grants, dependent: :destroy
 
   delegated_type :accountable, types: Accountable::TYPES, dependent: :destroy
   delegate :subtype, to: :accountable, allow_nil: true
@@ -299,7 +317,7 @@ class Account < ApplicationRecord
       super(attribute, options)
     end
 
-    def create_and_sync(attributes, skip_initial_sync: false, opening_balance_date: nil)
+    def create_and_sync(attributes, skip_initial_sync: false, opening_balance_date: nil, anchor_opening_balance: true)
       attributes[:accountable_attributes] ||= {} # Ensure accountable is created, even if empty
       # Default cash_balance to balance unless explicitly provided (e.g., Crypto sets it to 0)
       attrs = attributes.dup
@@ -324,34 +342,38 @@ class Account < ApplicationRecord
         loan_start_date = account.accountable.start_date if initial_balance && account.loan?
         opening_balance_date = loan_start_date if loan_start_date && loan_start_date > Entry.min_supported_date
 
-        manager = Account::OpeningBalanceManager.new(account)
-        result = manager.set_opening_balance(
-          balance: initial_balance || account.balance,
-          date: opening_balance_date
-        )
-        raise result.error if result.error
-
-        # When the opening balance differs from the entered current balance
-        # (a loan created with its original principal), the opening anchor is
-        # the account's only entry — the initial sync would recalculate
-        # today's balance back to it, silently discarding what the user just
-        # typed. Anchor today's balance too so both survive.
-        #
-        # Only when the opening anchor is on an earlier day: the opening date
-        # is user-supplied and may be today, and a same-day reconciliation
-        # would be matched to the opening anchor by date and overwrite it.
-        # On its own date the opening balance wins.
-        if initial_balance && initial_balance != account.balance && manager.opening_date < Date.current
-          # An explicit reconciliation, not CurrentBalanceManager: for cash
-          # accounts its transaction-adjustment strategy computes a zero delta
-          # here (account.balance already holds the entered value) and would
-          # only rewrite the opening anchor, leaving today's balance unanchored
-          # for the first sync.
-          reconciliation = Account::ReconciliationManager.new(account).reconcile_balance(
-            balance: account.balance,
-            date: Date.current
+        # A provider whose history arrives later can leave the opening anchor
+        # out: the balance it reports today anchors the account instead.
+        if anchor_opening_balance
+          manager = Account::OpeningBalanceManager.new(account)
+          result = manager.set_opening_balance(
+            balance: initial_balance || account.balance,
+            date: opening_balance_date
           )
-          raise reconciliation.error_message unless reconciliation.success?
+          raise result.error if result.error
+
+          # When the opening balance differs from the entered current balance
+          # (a loan created with its original principal), the opening anchor is
+          # the account's only entry — the initial sync would recalculate
+          # today's balance back to it, silently discarding what the user just
+          # typed. Anchor today's balance too so both survive.
+          #
+          # Only when the opening anchor is on an earlier day: the opening date
+          # is user-supplied and may be today, and a same-day reconciliation
+          # would be matched to the opening anchor by date and overwrite it.
+          # On its own date the opening balance wins.
+          if initial_balance && initial_balance != account.balance && manager.opening_date < Date.current
+            # An explicit reconciliation, not CurrentBalanceManager: for cash
+            # accounts its transaction-adjustment strategy computes a zero delta
+            # here (account.balance already holds the entered value) and would
+            # only rewrite the opening anchor, leaving today's balance unanchored
+            # for the first sync.
+            reconciliation = Account::ReconciliationManager.new(account).reconcile_balance(
+              balance: account.balance,
+              date: Date.current
+            )
+            raise reconciliation.error_message unless reconciliation.success?
+          end
         end
 
         account.auto_share_with_family! if account.family.share_all_by_default?
@@ -895,7 +917,25 @@ class Account < ApplicationRecord
   end
 
   def first_valuation
+    return @preloaded_first_valuation if defined?(@preloaded_first_valuation)
+
     entries.valuations.order(:date).first
+  end
+
+  # Reads #first_valuation for all of the accounts in one query, for a caller
+  # about to ask each of them and change none. An account with no valuation
+  # opens the day before its first entry (Account::OpeningBalanceManager), so
+  # #opening_anchor_date is read for those in one more.
+  def self.preload_first_valuations(accounts)
+    first = Entry.valuations.where(account_id: accounts.map(&:id))
+                 .select("DISTINCT ON (entries.account_id) entries.*").order(:account_id, :date).index_by(&:account_id)
+    accounts.each { |account| account.instance_variable_set(:@preloaded_first_valuation, first[account.id]) }
+
+    without = accounts.reject { |account| first.key?(account.id) }
+    return if without.empty?
+
+    oldest = Entry.where(account_id: without.map(&:id)).group(:account_id).minimum(:date)
+    without.each { |account| account.instance_variable_set(:@preloaded_opening_date, oldest[account.id]&.prev_day || Date.current) }
   end
 
   def first_valuation_amount
@@ -1123,7 +1163,9 @@ class Account < ApplicationRecord
     end
 
     def owner_belongs_to_family
-      owner_user = User.lock.find_by(id: owner_id)
+      # Holds off a family change, but not another transaction sharing an account
+      # with this user, which could be waiting on the same lock the other way round.
+      owner_user = User.lock("FOR NO KEY UPDATE").find_by(id: owner_id)
       return if owner_user&.family_id == family_id
 
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")

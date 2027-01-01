@@ -8,7 +8,7 @@ json.date entry.date
 json.amount entry.amount_money.format
 json.amount_cents money_to_minor_units(entry.amount_money)
 json.currency entry.currency
-json.name entry.name
+json.name transaction.name_for(api_accessible_account_ids)
 json.kind transaction.kind
 
 json.account do

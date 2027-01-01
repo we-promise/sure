@@ -231,6 +231,19 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes JSON.parse(response.body)["transfers"].map { |transfer| transfer["id"] }, @transfer.id
   end
 
+  test "a leg released from a hidden account and matched again does not name that account" do
+    transfer = match_leg_released_from_hidden_account
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    key = ApiKey.create!(user: member, name: "Member read", scopes: [ "read" ], display_key: "test_member_#{SecureRandom.hex(8)}")
+
+    get api_v1_transfer_url(transfer), headers: api_headers(key)
+
+    assert_response :success
+    assert_equal "Transfer to another account", JSON.parse(response.body).dig("outflow_transaction", "name")
+    assert_no_match "Hidden Savings", response.body
+  end
+
   private
 
     def create_transaction(account, amount:, date:, name:)

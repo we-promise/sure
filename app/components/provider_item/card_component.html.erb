@@ -26,6 +26,11 @@
                 <%= helpers.icon "loader", size: "sm", class: "animate-spin" %>
                 <%= tag.span card_t("syncing") %>
               </div>
+            <% elsif item.credentials_update_required? %>
+              <div class="text-warning flex items-center gap-1">
+                <%= helpers.icon "alert-triangle", size: "sm", color: "warning" %>
+                <%= tag.span card_t("requires_update") %>
+              </div>
             <% elsif sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
                 <%= render DS::Tooltip.new(text: sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
@@ -49,6 +54,16 @@
 
         <% if Current.user&.admin? %>
           <div class="flex items-center gap-2">
+            <% if item.credentials_update_required? %>
+              <%= render DS::Link.new(
+                text: card_t("update_credentials"),
+                icon: "refresh-cw",
+                variant: "secondary",
+                href: helpers.settings_providers_path,
+                frame: "_top"
+              ) %>
+            <% end %>
+
             <% if Rails.env.development? %>
               <%= helpers.icon(
                 "refresh-cw",

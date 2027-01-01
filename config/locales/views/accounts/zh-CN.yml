@@ -72,6 +72,7 @@ zh-CN:
     form:
       balance: 该日期余额：
       opening_balance_date_label: 初始余额日期
+      opening_balance_date_hint: 输入该日结束时的余额。只有该日期之后的交易才会改变余额：若填当前余额请选择今天，或选择早于您即将添加的第一笔交易的日期。
       name_label: 账户名称
       name_placeholder: 示例账户名称
       additional_details: 其他详情
@@ -114,6 +115,7 @@ zh-CN:
       syncing: 正在同步账户……
     new:
       import_accounts: 导入账户
+      bank_account_hint: 支票、储蓄或现金
       container:
         select: 选择
         navigate: 浏览

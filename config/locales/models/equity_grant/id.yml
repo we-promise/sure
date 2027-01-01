@@ -1,0 +1,13 @@
+---
+id:
+  activerecord:
+    errors:
+      models:
+        equity_grant:
+          attributes:
+            account:
+              not_an_investment: harus berupa rekening investasi
+        equity_vest:
+          attributes:
+            units_withheld:
+              exceeds_units: tidak boleh melebihi jumlah unit yang vest

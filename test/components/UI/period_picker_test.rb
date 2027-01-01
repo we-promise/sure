@@ -13,6 +13,15 @@ class UI::PeriodPickerTest < ViewComponent::TestCase
     end
   end
 
+  # Turbo loads a link on hover, and a period's page is slow to compute and
+  # saves that period as the user's default.
+  test "no row is loaded on hover, the custom range's included" do
+    range = Period.custom(start_date: 10.days.ago.to_date, end_date: Date.current)
+    render_inline(UI::PeriodPicker.new(selected: range, url: "/", frame: "dashboard_sections"))
+
+    assert_equal Period.all.size + 1, page.all("a[role='menuitemradio'][data-turbo-prefetch='false']").size
+  end
+
   test "marks the selected period with aria-checked and a check glyph" do
     render_inline(UI::PeriodPicker.new(selected: "last_90_days", url: "/", frame: "dashboard_sections"))
 

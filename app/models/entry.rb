@@ -11,8 +11,12 @@ class Entry < ApplicationRecord
   DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
-  # Key in transactions.extra marking a stale pending the sync excluded on its own.
+  # Key in transactions.extra marking a pending the sync excluded on its own, as
+  # stale or as the duplicate of a booking.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
+
+  # Key in transactions.extra marking an exclusion the user made by hand.
+  USER_EXCLUDED_KEY = "user_excluded".freeze
 
   # Raised when a split would be replaced or removed while one of its parts is
   # a leg of a confirmed transfer. Destroying that part destroys the transfer
@@ -101,11 +105,12 @@ class Entry < ApplicationRecord
   before_destroy :record_transfer_named_accounts, if: :transaction?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
-  # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
+  # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
   # also covers a write of the same value, e.g. a user excluding the entry from a
-  # page loaded before the sync excluded it.
-  before_save :clear_auto_excluded_pending_mark, if: -> { @excluded_assigned }
+  # page loaded before the sync excluded it. A change of `excluded` also ends the
+  # user's own exclusion.
+  before_save :clear_exclusion_marks, if: -> { @excluded_assigned }
   after_save -> { @excluded_assigned = false }
 
   # Split rows in the order they were entered. Without an ORDER BY PostgreSQL
@@ -299,9 +304,53 @@ class Entry < ApplicationRecord
     super
   end
 
-  # True for a pending entry that auto_exclude_stale_pending(mark: true) excluded.
+  # True for a pending entry that auto_exclude_stale_pending(mark: true) or
+  # reconcile_pending_duplicates excluded.
   def auto_excluded_pending?
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
+  end
+
+  # Excluded by hand, not by a cleanup or a rule. The `excluded` lock cannot tell:
+  # un-excluding leaves the same lock, and Sure may exclude the entry again later.
+  # Exclusions older than the mark count as not the user's.
+  def user_excluded?
+    excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(USER_EXCLUDED_KEY) == true
+  end
+
+  # Does nothing if the entry was included again since it was loaded.
+  def mark_user_excluded!
+    return unless entryable.is_a?(Transaction)
+
+    marked = Transaction.where(id: Entry.where(id: id, excluded: true).select(:entryable_id))
+      .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", USER_EXCLUDED_KEY ])
+    return if marked.zero?
+
+    entryable.extra = (entryable.extra || {}).merge(USER_EXCLUDED_KEY => true)
+    entryable.clear_attribute_changes([ :extra ])
+  end
+
+  # Excludes a pending that looks like the duplicate of a booking, and marks the
+  # exclusion as automatic: amount and date can also match a different purchase,
+  # which then books under its own id and must be re-activated by the import.
+  # Returns false, changing nothing, when the entry was excluded or booked since
+  # it was loaded.
+  def exclude_reconciled_pending!
+    with_split_lock do |txn|
+      next false if excluded? || !txn&.pending?
+
+      # Mark last: writing `excluded` clears the mark.
+      update!(excluded: true)
+      txn.update!(extra: txn.extra.merge(AUTO_EXCLUDED_PENDING_KEY => true))
+    end
+  end
+
+  # Makes an automatically excluded pending a normal entry again. Re-checks the
+  # mark under the row locks: a user who excluded the entry since it was loaded
+  # has cleared it, and their exclusion must stand.
+  def reactivate_auto_excluded_pending!
+    with_split_lock do
+      update!(excluded: false) if auto_excluded_pending? # also drops the mark
+    end
   end
 
   # Retroactively reconcile pending transactions that have a matching posted version
@@ -360,11 +409,12 @@ class Entry < ApplicationRecord
           account: acct.name,
           match_type: "exact"
         }
+        next unless dry_run || pending_entry.exclude_reconciled_pending!
+
         stats[:details] << detail
         stats[:reconciled] += 1
 
         unless dry_run
-          pending_entry.update!(excluded: true)
           Rails.logger.info("Reconciled pending→posted duplicate: excluded entry #{pending_entry.id} (#{pending_entry.name}) matched to #{posted_match.id}")
         end
         next
@@ -465,9 +515,12 @@ class Entry < ApplicationRecord
     amount.negative? ? "income" : "expense"
   end
 
+  # Called after a user's own edit, never by a sync or a rule.
   def lock_saved_attributes!
+    excluded_by_user = saved_change_to_excluded? && excluded? # super saves again, which resets saved changes
     super
     entryable.lock_saved_attributes!
+    mark_user_excluded! if excluded_by_user
   end
 
   # Columns no rule condition or action reads: how an entry was edited, and
@@ -542,23 +595,50 @@ class Entry < ApplicationRecord
   # The name to store when someone who can open only +accessible_account_ids+
   # sends +submitted+ for this entry. A form or API client sends back the name
   # it was shown when another field changes; where that was the stand-in for a
-  # hidden account, the stored name stays. Any other name is a rename.
+  # hidden account, the stored name stays, also when their access changed
+  # since they read it and when surrounding spaces were trimmed. Any other
+  # name is a rename.
   def unredact_name(submitted, accessible_account_ids)
-    submitted == name_for(accessible_account_ids) ? name : submitted
+    shows_name?(submitted, accessible_account_ids) ? name : submitted
   end
 
-  # #unredact_name for the rows of a split of this entry: a row may send back
-  # the name shown for the part in its place, for another part, or for this
-  # entry, which the split editor prefills in a new row.
+  # #unredact_name for the rows of a split of this entry. A row the split
+  # editor filled from an existing part sends that part's id as +part_id+ and
+  # is compared with that part only. A row without one, or with the id of a
+  # part replaced since the form was opened (the split was saved elsewhere),
+  # may send back the name shown for the part in its place, for another part,
+  # or for this entry, which the editor prefills in a new row. A row that
+  # keeps a part's stored name also keeps the account recorded with it
+  # (+named_account+, which #split! stores on the new part).
   def unredact_split_names(splits, accessible_account_ids)
-    shown = ->(entry) { [ entry.name_for(accessible_account_ids), entry.name ] }
-    parts = child_entries.in_split_order.map(&shown)
-    parent = shown.call(self)
+    parts = child_entries.in_split_order.to_a
 
     splits.each_with_index.map do |split, index|
-      _, stored = [ parts[index], *parts, parent ].compact.find { |displayed, _| displayed == split[:name] }
-      stored ? split.merge(name: stored) : split
+      own_part = parts.find { |part| part.id == split[:part_id].presence }
+      candidates = own_part ? [ own_part ] : [ parts[index], *parts ].compact
+      source = (candidates + [ self ]).find { |candidate| candidate.shows_name?(split[:name], accessible_account_ids) }
+      split = split.except(:part_id)
+      next split unless source
+
+      split.merge(name: source.name, named_account: (source.entryable.named_account_record_for(source.name) if source.transaction?))
     end
+  end
+
+  # Whether the name someone who can open only +accessible_account_ids+ reads
+  # stands in for an account they cannot open. A rule matching names cannot be
+  # offered from it: the stand-in matches no stored name.
+  def name_hidden_from?(accessible_account_ids)
+    name_for(accessible_account_ids) != name
+  end
+
+  # Whether +submitted+ is this entry's name as someone who can open only
+  # +accessible_account_ids+ reads it now, or as someone who can open none of
+  # the accounts it names did (the stand-in they read before access changed).
+  def shows_name?(submitted, accessible_account_ids)
+    return false if submitted.nil?
+
+    submitted = submitted.to_s.strip
+    [ name_for(accessible_account_ids), name_for(Set.new) ].any? { |shown| shown.to_s.strip == submitted }
   end
 
   def entryable_name_short
@@ -814,6 +894,9 @@ class Entry < ApplicationRecord
     self.class.transaction do
       children = splits.map do |split_attrs|
         child_transaction = Transaction.new(
+          # A part keeps the account recorded with the name it restores
+          # (#unredact_split_names); nothing else is copied into extra.
+          extra: split_attrs[:named_account] ? { "named_account" => split_attrs[:named_account] } : {},
           category_id: split_attrs[:category_id],
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
@@ -945,6 +1028,9 @@ class Entry < ApplicationRecord
     # - category_id: nil means "no category" (column value)
     # - tag_ids: [] means "delete all taggings" (join table operation)
     #
+    # merchant_id behaves like a column: an explicitly provided nil/blank value
+    # clears the merchant, while omitting the key leaves it unchanged.
+    #
     # To avoid accidentally clearing tags when only updating other fields,
     # tags are only modified when explicitly requested via update_tags: true.
     #
@@ -954,15 +1040,18 @@ class Entry < ApplicationRecord
     # @param bulk_update_params [Hash] The parameters to update
     # @param update_tags [Boolean] Whether to update tags (default: false)
     def bulk_update!(bulk_update_params, update_tags: false)
+      entryable_attributes = { category_id: bulk_update_params[:category_id] }.compact_blank
+
+      if bulk_update_params.key?(:merchant_id)
+        entryable_attributes[:merchant_id] = bulk_update_params[:merchant_id].presence
+      end
+
       bulk_attributes = {
         date: bulk_update_params[:date],
         notes: bulk_update_params[:notes],
         name: bulk_update_params[:name],
         reconciled_status: bulk_update_params[:reconciled_status],
-        entryable_attributes: {
-          category_id: bulk_update_params[:category_id],
-          merchant_id: bulk_update_params[:merchant_id]
-        }.compact_blank
+        entryable_attributes: entryable_attributes
       }.compact_blank
 
       tag_ids = Array.wrap(bulk_update_params[:tag_ids]).reject(&:blank?)
@@ -1077,7 +1166,7 @@ class Entry < ApplicationRecord
           if update_tags && entry.transaction?
             entry.transaction.tag_ids = tag_ids
             entry.transaction.save!
-            entry.entryable.lock_attr!(:tag_ids) if entry.transaction.tags.any?
+            entry.entryable.lock_attr!(:tag_ids)
             changed = true
             lockable_change = true
           end
@@ -1141,14 +1230,17 @@ class Entry < ApplicationRecord
 
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
-    def clear_auto_excluded_pending_mark
+    def clear_exclusion_marks
       return unless entryable_type == "Transaction" && entryable_id
 
-      Transaction.where(id: entryable_id).where("transactions.extra ->> ? IS NOT NULL", AUTO_EXCLUDED_PENDING_KEY)
-        .update_all([ "extra = extra - ?::text", AUTO_EXCLUDED_PENDING_KEY ])
+      keys = [ AUTO_EXCLUDED_PENDING_KEY ]
+      keys << USER_EXCLUDED_KEY if will_save_change_to_excluded?
 
-      if association(:entryable).loaded? && entryable.extra&.key?(AUTO_EXCLUDED_PENDING_KEY)
-        entryable.extra = entryable.extra.except(AUTO_EXCLUDED_PENDING_KEY)
+      Transaction.where(id: entryable_id).where("transactions.extra ?| ARRAY[:keys]", keys: keys)
+        .update_all([ "extra = extra - ARRAY[?]", keys ])
+
+      if association(:entryable).loaded? && entryable.extra&.keys&.intersect?(keys)
+        entryable.extra = entryable.extra.except(*keys)
       end
     end
 

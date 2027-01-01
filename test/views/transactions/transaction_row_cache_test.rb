@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Transactions::TransactionRowCacheTest < ActionView::TestCase
-  include TransactionsHelper, EntriesHelper
+  include TransactionsHelper, EntriesHelper, EntriesTestHelper
 
   setup do
     Current.session = Session.create!(user: users(:family_admin))
@@ -61,6 +61,29 @@ class Transactions::TransactionRowCacheTest < ActionView::TestCase
 
     Current.session = Session.create!(user: users(:family_member))
     assert_not_equal base, row_key
+  end
+
+  test "toggling show notes renders the row fresh" do
+    @entry.update!(notes: "Invoice 4711")
+    assert_not_includes render_row, "Invoice 4711"
+
+    Current.user.update!(preferences: Current.user.preferences.merge("transactions_show_notes" => true))
+    assert_includes render_row, "Invoice 4711"
+
+    Current.user.update!(preferences: Current.user.preferences.merge("transactions_show_notes" => false))
+    assert_not_includes render_row, "Invoice 4711"
+  end
+
+  test "the key changes when the transfer's note becomes unreadable" do
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:credit_card), amount: 25)
+    entry = transfer.outflow_transaction.entry
+    key = ->(ids) do
+      @transfer_visible_account_ids = nil
+      @accessible_account_ids = ids.to_set
+      transaction_row_cache_key(entry, view_ctx: "global", in_split_group: false)
+    end
+
+    assert_not_equal key.([ accounts(:depository).id, accounts(:credit_card).id ]), key.([ accounts(:depository).id ])
   end
 
   test "the key changes when manual reconciliation is toggled" do
@@ -170,6 +193,23 @@ class Transactions::TransactionRowCacheTest < ActionView::TestCase
       assert_includes html, "another account"
       assert_not_includes html, "Hidden Savings"
     end
+  end
+
+  test "a cached fee row follows the rename of a hidden account its name mentions" do
+    hidden = @entry.account.family.accounts.create!(name: "Savings", owner: users(:family_admin), balance: 0,
+                                                    currency: "USD", accountable: Depository.new)
+    fee = Transfer::Creator.new(
+      family: @entry.account.family, source_account_id: accounts(:depository).id, destination_account_id: hidden.id,
+      date: Date.current, amount: 100, source_fee_amount: 2
+    ).create.fee_transactions.sole.entry
+    fee.update!(name: "Savings / Vault fee")
+
+    view_as users(:family_member)
+    assert_includes render_row(entry: fee), "another account / Vault fee"
+
+    hidden.update!(name: "Vault")
+    view_as users(:family_member)
+    assert_includes render_row(entry: fee), "Savings / another account fee"
   end
 
   test "cached rows preserve the current filtered drawer context" do

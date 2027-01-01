@@ -26,6 +26,20 @@ class SecurityAuditLogTest < ActiveSupport::TestCase
     assert_equal "203.0.113.5", log.ip_address
   end
 
+  test "log_mfa_password_failed! records only a distinct actor in metadata" do
+    @request.request_parameters = { "password" => "incorrect", "code" => "123456" }
+    log = SecurityAuditLog.log_mfa_password_failed!(user: @user, request: @request, actor: @user)
+
+    assert_equal "mfa_password_failed", log.event_type
+    assert_equal @user, log.user
+    assert_equal "203.0.113.5", log.ip_address
+    assert_empty log.metadata
+
+    actor = users(:sure_support_staff)
+    log = SecurityAuditLog.log_mfa_password_failed!(user: @user, request: @request, actor: actor)
+    assert_equal({ "actor_user_id" => actor.id }, log.metadata)
+  end
+
   test "log_password_changed! does not include the password anywhere" do
     log = SecurityAuditLog.log_password_changed!(user: @user, request: @request)
 

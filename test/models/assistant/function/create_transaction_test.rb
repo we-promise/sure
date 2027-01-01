@@ -300,4 +300,18 @@ class Assistant::Function::CreateTransactionTest < ActiveSupport::TestCase
     entry = Entry.find_by(name: "Immediate Rule Target", account: @account)
     assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @user.family, { transaction_ids: [ entry.entryable_id ] } ])
   end
+
+  test "a repeat call returns the existing transaction's name as the user may read it" do
+    leg = create_transfer_to_hidden_account.outflow_transaction.entry
+    leg.update_columns(external_id: "bank-ref-1", source: "bank")
+
+    result = Assistant::Function::CreateTransaction.new(users(:family_member)).call(
+      "account_id" => leg.account_id, "date" => leg.date.iso8601, "amount" => 100, "type" => "expense",
+      "name" => "Anything", "external_id" => "bank-ref-1", "source" => "bank"
+    )
+
+    assert_equal false, result[:created], result.inspect
+    assert_equal "Transfer to another account", result[:transaction][:name]
+    assert_no_match "Hidden Savings", result.to_json
+  end
 end

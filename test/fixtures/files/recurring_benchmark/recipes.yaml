@@ -1,0 +1,212 @@
+# Made-up payment histories for the recurring detection benchmark. No customer data.
+#
+# Every case is one kind of payee. The generator makes many histories from it, each with its own
+# provider, prices and dates. What detection should find follows from the recipe: exactly the
+# entries under `series`, unless they were cancelled. `purchases` are never bills.
+#
+# Values: a list picks one entry, {from, to} picks a number in between.
+#
+# series:
+#   every                      weekly, biweekly, four_weekly, semimonthly, monthly, quarterly, semiannual, annual
+#   payments                   how many payments the history has
+#   amount                     the price, fixed for the whole history unless one of these is set:
+#     varies_percent           every payment differs from the price by up to this much
+#     increase_percent         one price increase somewhere in the history
+#     yearly_increase_percent  every payment is higher than the one before
+#   amount: same               the first series' price, for a second contract
+#   days_after_first           how far a second contract is billed after the first
+#   month_end                  due on the last day of the month
+#   booking                    next_business_day or previous_business_day, when due on a weekend
+#   delay                      days a payment usually takes to show up
+#   late_once                  one payment is this many days late
+#   skipped                    this many payments in the middle are missing
+#   cancelled_days_ago         the last payment was this long ago, so nothing should be suggested
+#
+# purchases:
+#   every_days                 days between two visits
+#   weekday                    only on this weekday (0 is Sunday)
+#   for_days                   how far back they go
+#   same_price                 every visit costs the same
+#
+# bank_texts are used instead of a merchant. %{provider}, %{date} and %{reference} are filled in.
+
+as_of: 2026-06-17
+histories_per_case: 20
+
+cases:
+  # --- Bills with a stable price ---
+  streaming:
+    providers: [ Netflix, Spotify, Disney Plus, YouTube Premium, Audible, Dropbox ]
+    series:
+      - { every: monthly, payments: { from: 3, to: 18 }, amount: [ 4.99, 9.99, 10.99, 13.99, 17.99 ], delay: [ 0, 0, 0, 1 ] }
+  rent:
+    providers: [ Hausverwaltung Berger, Wohnbau Nord, Oakfield Properties ]
+    series:
+      - { every: monthly, payments: { from: 3, to: 24 }, amount: { from: 480.0, to: 1650.0 }, booking: next_business_day }
+  month_end_loan:
+    providers: [ Sparkasse Kredit, Autobank, Santander Loan ]
+    series:
+      - { every: monthly, payments: { from: 3, to: 24 }, amount: { from: 120.0, to: 640.0 }, month_end: true, booking: next_business_day }
+  cleaner_weekly:
+    providers: [ Reinigung Kowalski, Bright Homes Cleaning, Musikschule Allegro ]
+    series:
+      - { every: weekly, payments: { from: 6, to: 40 }, amount: [ 25.0, 38.0, 45.0, 60.0 ], delay: [ 0, 0, 0, 0, 1 ] }
+  vegetable_box_biweekly:
+    providers: [ Gemüsekiste Hofgut, HelloFresh, Oddbox ]
+    series:
+      - { every: biweekly, payments: { from: 4, to: 26 }, amount: [ 19.9, 24.5, 32.0, 54.99 ], delay: [ 0, 0, 0, 1 ] }
+  gym_four_weekly:
+    providers: [ McFit, FitX, PureGym ]
+    series:
+      - { every: four_weekly, payments: { from: 4, to: 20 }, amount: [ 19.9, 24.99, 29.99 ], booking: next_business_day }
+  public_fees_quarterly:
+    providers: [ Rundfunk ARD ZDF DRadio, Stadtkasse Musterstadt, Wasserverband Süd ]
+    series:
+      - { every: quarterly, payments: { from: 2, to: 9 }, amount: [ 55.08, 38.4, 91.25, 142.0 ], booking: next_business_day }
+  insurance_semiannual:
+    providers: [ HUK Coburg, Allianz, GEICO ]
+    series:
+      - { every: semiannual, payments: { from: 2, to: 5 }, amount: { from: 90.0, to: 460.0 }, booking: next_business_day }
+  membership_annual:
+    providers: [ ADAC, Namecheap, Deutsches Jugendherbergswerk, Amazon Prime ]
+    series:
+      - { every: annual, payments: { from: 2, to: 4 }, amount: [ 14.99, 35.0, 54.0, 89.9 ], delay: [ 0, 0, 1, 2 ] }
+
+  # --- Bills that don't behave ---
+  insurance_annual_rising:
+    providers: [ Haftpflichtkasse, ERGO, State Farm ]
+    series:
+      - { every: annual, payments: { from: 2, to: 4 }, amount: { from: 60.0, to: 700.0 }, yearly_increase_percent: { from: 1.0, to: 9.0 }, booking: next_business_day }
+  subscription_price_increase:
+    providers: [ Netflix, Spotify, Disney Plus, Zeit Online ]
+    series:
+      - { every: monthly, payments: { from: 6, to: 18 }, amount: [ 8.99, 10.99, 13.99, 19.9 ], increase_percent: { from: 9.0, to: 35.0 }, delay: [ 0, 0, 0, 1 ] }
+  electricity_varying:
+    providers: [ Stadtwerke Musterstadt, E.ON, Pacific Gas ]
+    series:
+      - { every: monthly, payments: { from: 5, to: 24 }, amount: { from: 45.0, to: 190.0 }, varies_percent: 40, booking: next_business_day }
+  mobile_usage_varying:
+    providers: [ Telefónica, congstar, T-Mobile ]
+    series:
+      - { every: monthly, payments: { from: 5, to: 24 }, amount: [ 14.99, 24.99, 39.99 ], varies_percent: 15, delay: [ 0, 0, 1, 2 ] }
+  monthly_one_late_payment:
+    providers: [ Kindergarten Sonnenschein, Sportverein 1904, Volkshochschule ]
+    series:
+      - { every: monthly, payments: { from: 4, to: 18 }, amount: [ 12.5, 35.0, 80.0 ], booking: next_business_day, late_once: { from: 3, to: 7 } }
+  monthly_one_skipped:
+    providers: [ Fitnessstudio Aktiv, Patreon, Tierfutter Abo ]
+    series:
+      - { every: monthly, payments: { from: 5, to: 18 }, amount: [ 7.0, 22.5, 39.0 ], skipped: 1, delay: [ 0, 0, 0, 1 ] }
+
+  # --- Several things at one provider ---
+  two_contracts_same_price:
+    providers: [ Telekom, Vodafone, O2 ]
+    series:
+      - { every: monthly, payments: { from: 4, to: 18 }, amount: [ 9.99, 19.99, 29.95 ], booking: next_business_day }
+      - { every: monthly, payments: { from: 4, to: 18 }, amount: same, days_after_first: { from: 8, to: 20 }, booking: next_business_day }
+  monthly_and_annual_contract:
+    providers: [ Allianz, HUK Coburg, AXA ]
+    series:
+      - { every: monthly, payments: { from: 6, to: 24 }, amount: { from: 15.0, to: 70.0 }, booking: next_business_day }
+      - { every: annual, payments: { from: 2, to: 3 }, amount: { from: 120.0, to: 520.0 }, booking: next_business_day }
+  subscription_among_purchases:
+    providers: [ Apple, Google Play, Amazon ]
+    series:
+      - { every: monthly, payments: { from: 4, to: 18 }, amount: [ 2.99, 9.99, 14.99 ], delay: [ 0, 0, 0, 1 ] }
+    purchases:
+      - { every_days: { from: 4, to: 35 }, for_days: { from: 150, to: 500 }, amount: { from: 5.0, to: 120.0 } }
+  annual_among_purchases:
+    providers: [ Amazon, IKEA Family, Decathlon ]
+    series:
+      - { every: annual, payments: { from: 2, to: 3 }, amount: [ 29.0, 49.9, 89.9 ], delay: [ 0, 0, 1 ] }
+    purchases:
+      - { every_days: { from: 6, to: 50 }, for_days: { from: 400, to: 800 }, amount: { from: 8.0, to: 160.0 } }
+
+  # --- Bank texts without a merchant ---
+  stable_bank_text:
+    providers: [ Stadtwerke Musterstadt, Debeka, Vodafone GmbH ]
+    bank_texts: [ "%{provider}", "SEPA LASTSCHRIFT %{provider}" ]
+    series:
+      - { every: monthly, payments: { from: 3, to: 18 }, amount: { from: 12.0, to: 210.0 }, booking: next_business_day }
+  changing_bank_text:
+    providers: [ Stadtwerke Musterstadt, Debeka, Vodafone GmbH, Spotify ]
+    bank_texts: [ "SEPA LASTSCHRIFT %{provider} %{date}", "PAYPAL *%{provider} %{reference}", "%{provider} RNR %{reference} VOM %{date}" ]
+    series:
+      - { every: monthly, payments: { from: 3, to: 18 }, amount: { from: 12.0, to: 210.0 }, booking: next_business_day }
+
+  # --- Income ---
+  salary_month_end:
+    income: true
+    providers: [ Muster GmbH Lohn, Acme Corp Payroll, Klinikum Gehalt ]
+    series:
+      - { every: monthly, payments: { from: 3, to: 24 }, amount: { from: 1900.0, to: 4800.0 }, month_end: true, booking: previous_business_day }
+  salary_semimonthly:
+    income: true
+    providers: [ Northwind Payroll, Contoso Payroll ]
+    series:
+      - { every: semimonthly, payments: { from: 6, to: 30 }, amount: { from: 900.0, to: 2600.0 }, booking: previous_business_day }
+  wages_biweekly_varying:
+    income: true
+    providers: [ Café Morgenrot Aushilfe, Target Payroll, Lieferdienst Fix ]
+    series:
+      - { every: biweekly, payments: { from: 5, to: 26 }, amount: { from: 400.0, to: 1300.0 }, varies_percent: 20 }
+
+  # --- Regular visits that are not bills ---
+  supermarket:
+    providers: [ REWE, Edeka, Lidl, Aldi, Trader Joe's ]
+    purchases:
+      - { every_days: { from: 2, to: 9 }, for_days: { from: 120, to: 600 }, amount: { from: 9.0, to: 95.0 } }
+  supermarket_every_saturday:
+    providers: [ Kaufland, REWE, Costco ]
+    purchases:
+      - { every_days: [ 7, 7, 7, 7, 14 ], weekday: 6, for_days: { from: 120, to: 600 }, amount: { from: 55.0, to: 120.0 } }
+  hairdresser_same_price:
+    providers: [ Friseur Haarscharf, Barbershop Ali, Great Clips ]
+    purchases:
+      - { every_days: { from: 25, to: 60 }, for_days: { from: 200, to: 800 }, amount: [ 18.0, 25.0, 32.0, 49.0 ], same_price: true }
+  hairdresser_different_prices:
+    providers: [ Salon Bella, Friseur Haarscharf ]
+    purchases:
+      - { every_days: { from: 28, to: 56 }, for_days: { from: 200, to: 800 }, amount: { from: 28.0, to: 85.0 } }
+  bakery_same_price:
+    providers: [ Bäckerei Schmidt, Starbucks, Kiosk am Markt ]
+    purchases:
+      - { every_days: { from: 1, to: 6 }, for_days: { from: 90, to: 500 }, amount: [ 2.8, 3.5, 4.95 ], same_price: true }
+  canteen:
+    providers: [ Betriebskantine, Subway, Dean & David ]
+    purchases:
+      - { every_days: { from: 1, to: 7 }, for_days: { from: 90, to: 500 }, amount: { from: 6.5, to: 12.5 } }
+  fuel:
+    providers: [ Aral, Shell, JET ]
+    purchases:
+      - { every_days: { from: 8, to: 24 }, for_days: { from: 150, to: 700 }, amount: { from: 42.0, to: 88.0 } }
+  parking_same_price:
+    providers: [ Parkhaus Zentrum, EasyPark, Waschpark Clean ]
+    purchases:
+      - { every_days: { from: 3, to: 30 }, for_days: { from: 150, to: 700 }, amount: [ 2.0, 5.0, 12.0 ], same_price: true }
+  train_ticket_same_price:
+    providers: [ Deutsche Bahn, FlixBus, Trainline ]
+    purchases:
+      - { every_days: { from: 6, to: 45 }, for_days: { from: 200, to: 800 }, amount: [ 17.9, 23.8, 39.9 ], same_price: true }
+  cash_machine:
+    providers: [ Geldautomat Sparkasse, ATM Withdrawal ]
+    purchases:
+      - { every_days: { from: 7, to: 32 }, for_days: { from: 150, to: 700 }, amount: [ 50.0, 50.0, 100.0, 100.0, 200.0 ] }
+  pharmacy:
+    providers: [ Rathaus Apotheke, dm Drogerie, CVS ]
+    purchases:
+      - { every_days: { from: 12, to: 80 }, for_days: { from: 200, to: 900 }, amount: { from: 4.0, to: 45.0 } }
+  restaurant:
+    providers: [ Ristorante Da Mario, Sushi Ko, Gasthaus Krone ]
+    purchases:
+      - { every_days: { from: 10, to: 60 }, for_days: { from: 200, to: 900 }, amount: { from: 22.0, to: 95.0 } }
+  online_shop:
+    providers: [ Zalando, eBay, Otto ]
+    purchases:
+      - { every_days: { from: 5, to: 70 }, for_days: { from: 200, to: 900 }, amount: { from: 8.0, to: 180.0 } }
+
+  # --- Over ---
+  cancelled_subscription:
+    providers: [ Sky, Netflix, Fitnessstudio Aktiv ]
+    series:
+      - { every: monthly, payments: { from: 4, to: 18 }, amount: [ 9.99, 25.0, 39.99 ], cancelled_days_ago: { from: 70, to: 300 } }
