@@ -1,4 +1,4 @@
-<%# locals: (statement:, period:, as_of:, performance:, returns:) %>
+<%# locals: (statement:, period:, as_of:, performance:, returns:, can_set_risk_free_rate:) %>
 
 <%# What the portfolio RETURNED over the period, as rates rather than amounts.
     The KPI row above answers "how much"; this answers "how well", which is the
@@ -18,7 +18,8 @@
       "Counted as a zero return" and not "left out": a suppressed day keeps its
       place in the series, so it is an omission for the chained TWR only.
       Volatility still counts it as an observation of zero and its flows still
-      enter the money-weighted series. %>
+      enter the money-weighted series. Sharpe and Sortino do leave out the days
+      with nothing held, so with those on the page a second line says so. %>
   <% if performance.rate_missing? || performance.suppressed_dates.any? %>
     <div class="px-4">
       <%= render DS::Alert.new(title: t("portfolios.performance.incomplete_title"), variant: :warning) do %>
@@ -28,6 +29,9 @@
           <% end %>
           <% if performance.suppressed_dates.any? %>
             <li><%= t("portfolios.performance.suppressed_days", count: performance.suppressed_dates.count) %></li>
+            <% if returns[:sharpe] %>
+              <li><%= t("portfolios.performance.suppressed_days_ratios") %></li>
+            <% end %>
           <% end %>
         </ul>
       <% end %>
@@ -93,5 +97,40 @@
           money: nil,
           rate: returns[:max_drawdown],
           hint: t("portfolios.performance.max_drawdown_hint") %>
+
+    <%# Measured against the family's risk-free rate, so with none set there
+        is nothing to show: the prompt below takes their place. With a rate,
+        nil reads as no data, withheld on volatility's terms -- and, with a
+        valuation-tracked account in scope, because the series is a change in
+        value rather than a return on risk, which the hint then says. %>
+    <% unless performance.risk_free_rate.nil? %>
+      <% flows_unknown_hint = t("portfolios.performance.risk_adjusted_flows_unknown") if performance.valuation_tracked_in_scope? %>
+      <%= render "portfolios/kpi_card",
+            icon: "scale",
+            label: t("portfolios.performance.sharpe"),
+            money: nil,
+            ratio: returns[:sharpe],
+            hint: flows_unknown_hint || t("portfolios.performance.sharpe_hint") %>
+
+      <%= render "portfolios/kpi_card",
+            icon: "shield",
+            label: t("portfolios.performance.sortino"),
+            money: nil,
+            ratio: returns[:sortino],
+            hint: flows_unknown_hint || t("portfolios.performance.sortino_hint") %>
+    <% end %>
   </div>
+
+  <% if performance.risk_free_rate.nil? %>
+    <div id="portfolio-risk-free-rate-prompt" class="px-4">
+      <%= render DS::Alert.new(variant: :info) do %>
+        <% if can_set_risk_free_rate %>
+          <p><%= t("portfolios.performance.risk_free_rate_prompt") %></p>
+          <%= render DS::Link.new(text: t("portfolios.performance.risk_free_rate_link"), href: settings_preferences_path, variant: :default) %>
+        <% else %>
+          <p><%= t("portfolios.performance.risk_free_rate_prompt_member") %></p>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
 </div>

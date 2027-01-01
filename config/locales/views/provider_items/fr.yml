@@ -1,0 +1,7 @@
+---
+fr:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: Impossible de délier %{count} compte. Veuillez réessayer.
+        other: Impossible de délier %{count} comptes. Veuillez réessayer.
