@@ -46,7 +46,9 @@ class Provider::BybitTest < ActiveSupport::TestCase
   end
 
   test "an RSA secret that does not parse is an authentication error" do
-    provider = Provider::Bybit.new(api_key: API_KEY, api_secret: "-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----")
+    pem_lines = OpenSSL::PKey::RSA.generate(2048).to_pem.lines
+    broken_pem = [ pem_lines.first, "not a key\n", pem_lines.last ].join
+    provider = Provider::Bybit.new(api_key: API_KEY, api_secret: broken_pem)
     provider.stubs(:throttle_request)
 
     assert_raises(Provider::Bybit::AuthenticationError) { provider.get_api_key_info }
