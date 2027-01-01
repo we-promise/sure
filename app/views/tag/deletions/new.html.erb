@@ -2,6 +2,11 @@
   <% dialog.with_header(title: t(".delete_tag"), subtitle: t(".explanation", tag_name: @tag.name)) %>
 
   <% dialog.with_body do %>
+    <% if (goal_names = @tag.filled_goal_names).any? %>
+      <div class="mb-4">
+        <%= render DS::Alert.new(variant: :warning, message: t(".fills_goals", goals: goal_names.to_sentence, count: goal_names.size)) %>
+      </div>
+    <% end %>
     <%= styled_form_with url: tag_deletions_path(@tag),
                        data: {
                          turbo: false,

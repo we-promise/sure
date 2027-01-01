@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1192,11 +1192,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.uuid "account_id", null: false
     t.decimal "allocated_amount", precision: 19, scale: 4
     t.datetime "created_at", null: false
+    t.decimal "fill_released_amount", precision: 19, scale: 4, default: "0.0", null: false
+    t.uuid "fill_tag_id"
     t.uuid "goal_id", null: false
     t.datetime "updated_at", null: false
     t.index ["account_id"], name: "index_goal_accounts_on_account_id"
+    t.index ["fill_tag_id"], name: "index_goal_accounts_on_fill_tag_id"
     t.index ["goal_id", "account_id"], name: "index_savings_goal_accounts_on_goal_and_account", unique: true
     t.check_constraint "allocated_amount IS NULL OR allocated_amount >= 0::numeric", name: "chk_goal_accounts_allocation_non_negative"
+    t.check_constraint "fill_released_amount >= 0::numeric", name: "chk_goal_accounts_fill_released_non_negative"
+    t.check_constraint "fill_tag_id IS NULL OR allocated_amount IS NOT NULL", name: "chk_goal_accounts_fill_has_allocation"
   end
 
   create_table "goal_pledges", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -1232,7 +1237,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.text "notes"
     t.string "progress_basis", default: "balance", null: false
     t.string "state", default: "active", null: false
-    t.decimal "target_amount", precision: 19, scale: 4, null: false
+    t.decimal "target_amount", precision: 19, scale: 4
     t.date "target_date"
     t.string "target_mode", default: "fixed", null: false
     t.integer "target_months"
@@ -1241,6 +1246,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.check_constraint "char_length(name::text) <= 255", name: "chk_savings_goals_name_length"
     t.check_constraint "consumed_amount >= 0::numeric", name: "chk_goals_consumed_amount_non_negative"
     t.check_constraint "expected_annual_return >= '-0.5'::numeric AND expected_annual_return <= 0.5", name: "chk_goals_expected_annual_return"
+    t.check_constraint "kind::text <> 'maintained'::text OR target_amount IS NOT NULL", name: "chk_goals_maintained_has_target"
     t.check_constraint "kind::text = ANY (ARRAY['one_off'::character varying::text, 'maintained'::character varying::text])", name: "chk_goals_kind_enum"
     t.check_constraint "progress_basis::text = ANY (ARRAY['balance'::character varying::text, 'contributions'::character varying::text])", name: "chk_goals_progress_basis_enum"
     t.check_constraint "state::text = ANY (ARRAY['active'::character varying::text, 'paused'::character varying::text, 'completed'::character varying::text, 'archived'::character varying::text])", name: "chk_savings_goals_state_enum"
@@ -3510,6 +3516,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
   add_foreign_key "fio_items", "families"
   add_foreign_key "goal_accounts", "accounts", on_delete: :restrict
   add_foreign_key "goal_accounts", "goals", on_delete: :cascade
+  add_foreign_key "goal_accounts", "tags", column: "fill_tag_id", on_delete: :nullify
   add_foreign_key "goal_pledges", "accounts", on_delete: :restrict
   add_foreign_key "goal_pledges", "goals", on_delete: :cascade
   add_foreign_key "goal_pledges", "transactions", column: "matched_transaction_id", on_delete: :nullify

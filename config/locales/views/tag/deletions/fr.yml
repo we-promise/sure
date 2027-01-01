@@ -15,3 +15,6 @@ fr:
           attribuer une nouvelle étiquette ci-dessous."
         replacement_tag_prompt: Sélectionnez l'étiquette
         tag: Étiquette
+        fills_goals:
+          one: "%{goals} est alimenté par cette étiquette. Attribuez-en une nouvelle pour qu'il continue. Sinon, il garde son montant actuel et n'augmente plus."
+          other: "%{goals} sont alimentés par cette étiquette. Attribuez-en une nouvelle pour qu'ils continuent. Sinon, ils gardent leur montant actuel et n'augmentent plus."

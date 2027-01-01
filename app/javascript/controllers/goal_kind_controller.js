@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus"
 // something due on a date. Hiding the target-date field keeps a stale value from being
 // submitted and driving a pace the goal does not have.
 export default class extends Controller {
-  static targets = ["radio", "dateField", "modeField", "modeSelect", "monthsField", "amountField", "amountDerived"]
+  static targets = ["radio", "dateField", "modeField", "modeSelect", "monthsField", "amountField", "amountDerived", "amountHint"]
 
   static values = {
     amountLabel: String,
@@ -44,6 +44,13 @@ export default class extends Controller {
     const derived = months && this.derivableValue
     this.amountFieldTargets.forEach((field) => field.classList.toggle("hidden", derived))
     this.amountDerivedTargets.forEach((field) => field.classList.toggle("hidden", !derived))
+
+    // Only a one-off can go without a target: a reserve is a level to hold.
+    this.amountHintTargets.forEach((hint) => hint.classList.toggle("hidden", maintained))
+    this.amountFieldTargets.forEach((field) => {
+      field.querySelector(".form-field__label span")?.classList.toggle("hidden", !maintained)
+      field.querySelectorAll("input").forEach((input) => { input.required = maintained })
+    })
 
     // Disabled, not merely hidden. A `required` input is still validated by
     // the browser while `display: none`, which then blocks a submit it cannot

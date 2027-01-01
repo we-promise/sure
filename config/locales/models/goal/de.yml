@@ -36,3 +36,5 @@ de:
               locked_once_consumed: "Für dieses Ziel wurde schon Geld als ausgegeben erfasst, deshalb kann es keine Rücklage mehr werden."
             target_amount:
               below_consumed: "Der Zielbetrag darf nicht unter dem liegen, was für dieses Ziel schon als ausgegeben erfasst ist."
+            target_date:
+              requires_target_amount: "braucht einen Zielbetrag. Gib einen ein oder entferne die Frist."

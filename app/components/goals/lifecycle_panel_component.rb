@@ -28,9 +28,20 @@ class Goals::LifecyclePanelComponent < ApplicationComponent
     return :inactive if goal.archived? || goal.paused?
     return :celebration if goal.completed? || goal.status == :reached || goal.status == :funded
     return :reserve_shortfall if goal.maintained?
-    return :empty if goal.current_balance.to_d.zero? && goal.pace.to_d.zero?
+    return :empty if goal.current_balance.to_d.zero? && (deposits_only? || goal.pace.to_d.zero?)
+    return :set_aside unless goal.targeted?
 
     :projection
+  end
+
+  # Pace reads the whole account. It says nothing about a goal that only
+  # counts tagged deposits, or about money with no target to reach.
+  def deposits_only? = goal.tag_filled? || !goal.targeted?
+
+  # A goal without a target has its own wording: the usual sentences are all
+  # "so much of so much".
+  def target_copy(key)
+    goal.targeted? ? key : "#{key}_no_target"
   end
 
   # --- inactive ---
@@ -58,7 +69,7 @@ class Goals::LifecyclePanelComponent < ApplicationComponent
   def celebration_body_key
     return "celebration.body_reserve" if goal.maintained?
 
-    closed? ? "celebration.body" : "celebration.body_reached"
+    closed? ? target_copy("celebration.body") : "celebration.body_reached"
   end
 
   def show_frozen_note? = closed? && goal.completed_at.present?

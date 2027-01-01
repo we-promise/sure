@@ -13,10 +13,16 @@ import {
 // pro-rata message states the consequence instead of scolding.
 //
 // Deliberately separate from goal-form, which is already at 10 targets
-// against the 7 the project guidelines suggest. Three here, and no shared
-// state between them.
+// against the 7 the project guidelines suggest, and shares no state with it.
 export default class extends Controller {
-  static targets = ["allocationInput", "warning", "checkbox"];
+  static targets = [
+    "allocationInput",
+    "amountField",
+    "warning",
+    "checkbox",
+    "tagField",
+    "tagSelect",
+  ];
   static values = {
     currency: String,
     locale: String,
@@ -25,6 +31,8 @@ export default class extends Controller {
     headroom: String,
     wholeBalanceAlone: String,
     converted: String,
+    tagFilled: String,
+    tagEmpty: String,
   };
 
   // A complete number, optionally with one decimal separator and digits after
@@ -50,8 +58,21 @@ export default class extends Controller {
     const checkbox = row.querySelector('input[type="checkbox"]');
     if (!warning) return;
 
+    const unchecked = checkbox && !checkbox.checked;
+    const tagId = this.#refreshTag(row, input, unchecked);
+
     // An unchecked account funds nothing, so it has nothing to say.
-    if (checkbox && !checkbox.checked) return this.#hide(warning);
+    if (unchecked) return this.#hide(warning);
+
+    if (tagId) {
+      const amount = JSON.parse(row.dataset.tagFills || "{}")[tagId];
+      return this.#show(
+        warning,
+        amount
+          ? this.tagFilledValue.replace("{amount}", amount)
+          : this.tagEmptyValue,
+      );
+    }
 
     const balance = Number.parseFloat(row.dataset.balance || "0");
     const others = Number.parseFloat(row.dataset.earmarkedByOthers || "0");
@@ -119,6 +140,21 @@ export default class extends Controller {
         ) + converted,
       );
     }
+  }
+
+  // A tag works the amount out, so the typed one is hidden, and disabled so it
+  // is not submitted beside it. Returns the picked tag's id.
+  #refreshTag(row, input, unchecked) {
+    const field = row.querySelector('[data-goal-earmark-target="tagField"]');
+    if (!field) return "";
+
+    field.classList.toggle("hidden", unchecked);
+    const tagId = field.querySelector("select").value;
+    input.disabled = tagId !== "";
+    input
+      .closest('[data-goal-earmark-target="amountField"]')
+      .classList.toggle("hidden", input.disabled);
+    return tagId;
   }
 
   #show(element, text) {

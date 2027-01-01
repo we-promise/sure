@@ -5,6 +5,8 @@
      targets inside its own element. Scoped to the selector, dateFieldTargets
      came back empty and picking "Reserve to maintain" never hid the date. %>
 <% account_count = goal_account_count_translation %>
+<% fill_tags = Current.family.tags.alphabetically.to_a %>
+<% tag_fills = fill_tags.any? ? Goal::TagFill.preview(linkable_accounts) : {} %>
 <div data-controller="goal-form goal-kind"
      data-goal-form-currency-value="<%= goal.currency.presence || Current.family.primary_currency_code %>"
      data-goal-form-locale-value="<%= account_count[:locale] %>"
@@ -33,7 +35,7 @@
         <%= render "goals/radio_card", form: f, attribute: :kind, value: kind,
                    label: t("goals.form.kinds.#{kind}.label"),
                    hint: t("goals.form.kinds.#{kind}.hint"),
-                   radio_options: { data: { goal_kind_target: "radio", action: "change->goal-kind#refresh" } } %>
+                   radio_options: { data: { goal_kind_target: "radio", action: "change->goal-kind#refresh change->goal-form#refreshSubmitState" } } %>
       <% end %>
     </div>
 
@@ -77,8 +79,10 @@
                           label: t("goals.form.fields.target_amount"),
                           hide_currency: true,
                           required: true,
+                          placeholder: t("goals.form.fields.target_amount_placeholder"),
                           amount_data: { goal_form_target: "amountInput", action: "input->goal-form#suggestedChanged" } %>
         <p class="<%= "hidden" unless goal.errors[:target_amount].any? %> mt-1.5 text-xs text-destructive" data-goal-form-target="amountError"><%= t("goals.form.errors.amount_required") %></p>
+        <p class="mt-1 text-xs text-secondary" data-goal-kind-target="amountHint"><%= t("goals.form.fields.target_amount_hint") %></p>
       </div>
 
       <%# In months mode the balance is worked out, not typed. A read-only
@@ -101,6 +105,9 @@
         <%= f.date_field :target_date,
                          label: t("goals.form.fields.target_date"),
                          data: { goal_form_target: "dateInput", action: "input->goal-form#suggestedChanged" } %>
+        <% goal.errors.messages_for(:target_date).each do |message| %>
+          <p class="mt-1.5 text-xs text-destructive"><%= message %></p>
+        <% end %>
       </div>
     </div>
 
@@ -149,7 +156,9 @@
            data-goal-earmark-whole-balance-alone-value="<%= t("goals.form.earmark.whole_balance_alone") %>"
            data-goal-earmark-prorata-value="<%= t("goals.form.earmark.prorata") %>"
            data-goal-earmark-headroom-value="<%= t("goals.form.earmark.headroom") %>"
-           data-goal-earmark-converted-value="<%= t("goals.form.earmark.converted") %>">
+           data-goal-earmark-converted-value="<%= t("goals.form.earmark.converted") %>"
+           data-goal-earmark-tag-filled-value="<%= t("goals.form.earmark.tag_filled") %>"
+           data-goal-earmark-tag-empty-value="<%= t("goals.form.earmark.tag_empty") %>">
         <% linked_allocation_by_account = goal.goal_accounts.index_by(&:account_id) %>
         <% grouped = linkable_accounts.group_by { |a| a.subtype.to_s.presence || "other" } %>
         <% grouped.each_with_index do |(subtype, accts), group_idx| %>
@@ -160,6 +169,7 @@
               <div class="px-3 py-2.5 hover:bg-surface-hover <%= "border-t border-subdued" if idx > 0 %>"
                    data-balance="<%= account.balance.to_d %>"
                    data-currency="<%= account.currency %>"
+                   data-tag-fills="<%= goal_tag_fill_amounts(account, tag_fills).to_json %>"
                    data-rate="<%= earmark_conversion_rate(goal, account, goal_currency) %>"
                    data-earmarked-by-others="<%= earmarked_by_other_goals(account, pooled: pooled_allocations, current_goal: goal) %>"
                    data-whole-account-claimed="<%= whole_account_claimed_by_other_goals?(account, pooled: pooled_allocations, current_goal: goal) %>">
@@ -182,20 +192,33 @@
                     <p class="text-xs text-secondary tabular-nums privacy-sensitive"><%= t("goals.form.subtypes.#{row_subtype}", default: row_subtype.titleize) %> · <%= Money.new(account.balance, account.currency).format %></p>
                   </div>
                 </label>
-                <%= f.fields_for :allocations do |af| %>
-                  <%= af.money_field account.id,
-                                     label: t("goals.form.fields.earmark_for", account: account.name),
-                                     label_class: "sr-only",
-                                     placeholder: t("goals.form.fields.whole_balance"),
-                                     value: linked_ga&.allocated_amount,
-                                     currency_value_override: account.currency,
-                                     hide_currency: true,
-                                     min: 0,
-                                     container_class: "shrink-0 w-48",
-                                     input_class: "tabular-nums privacy-sensitive privacy-sensitive-interactive",
-                                     amount_data: { goal_earmark_target: "allocationInput", action: "input->goal-earmark#refresh" } %>
-                <% end %>
+                <div class="shrink-0" data-goal-earmark-target="amountField">
+                  <%= f.fields_for :allocations do |af| %>
+                    <%= af.money_field account.id,
+                                       label: t("goals.form.fields.earmark_for", account: account.name),
+                                       label_class: "sr-only",
+                                       placeholder: t("goals.form.fields.whole_balance"),
+                                       value: (linked_ga.allocated_amount if linked_ga && !linked_ga.tag_filled?),
+                                       currency_value_override: account.currency,
+                                       hide_currency: true,
+                                       min: 0,
+                                       container_class: "shrink-0 w-48",
+                                       input_class: "tabular-nums privacy-sensitive privacy-sensitive-interactive",
+                                       amount_data: { goal_earmark_target: "allocationInput", action: "input->goal-earmark#refresh" } %>
+                  <% end %>
                 </div>
+                </div>
+                <% if fill_tags.any? %>
+                  <div class="mt-2 hidden" data-goal-earmark-target="tagField">
+                    <%= f.fields_for :fill_tags do |tf| %>
+                      <%= tf.select account.id,
+                                    options_for_select(fill_tags.map { |tag| [ tag.name, tag.id ] }, linked_ga&.fill_tag_id),
+                                    { label: t("goals.form.fields.fill_tag"), include_blank: t("goals.form.fields.fill_tag_none") },
+                                    aria: { label: t("goals.form.fields.fill_tag_for", account: account.name) },
+                                    data: { goal_earmark_target: "tagSelect", action: "change->goal-earmark#refresh" } %>
+                    <% end %>
+                  </div>
+                <% end %>
                 <%# Never text-destructive: none of this is an error. A goal
                     in progress legitimately claims more than its account
                     holds — that is what saving toward something looks like. %>

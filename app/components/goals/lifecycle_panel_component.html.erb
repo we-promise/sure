@@ -10,7 +10,7 @@
       <%= t("goals.show.#{inactive_heading_key}") %>
     </h2>
     <p class="text-sm text-secondary mt-1 max-w-md tabular-nums privacy-sensitive">
-      <%= t("goals.show.inactive.body", saved: goal.current_balance_money.format(precision: 0), target: goal.target_amount_money.format(precision: 0)) %>
+      <%= t("goals.show.#{target_copy("inactive.body")}", saved: goal.current_balance_money.format(precision: 0), target: goal.target_amount_money&.format(precision: 0)) %>
     </p>
   <% end %>
 
@@ -25,7 +25,7 @@
     <p class="text-sm text-secondary mt-1 max-w-md privacy-sensitive">
       <%= t("goals.show.#{celebration_body_key}",
             saved: goal.current_balance_money.format(precision: 0),
-            target: goal.target_amount_money.format(precision: 0)) %>
+            target: goal.target_amount_money&.format(precision: 0)) %>
     </p>
     <% if show_frozen_note? %>
       <p class="text-xs text-secondary mt-2 tabular-nums privacy-sensitive">
@@ -101,14 +101,45 @@
       <%= helpers.icon("piggy-bank", size: "2xl") %>
     </div>
     <h2 class="text-lg font-semibold text-primary"><%= t("goals.show.empty.heading") %></h2>
-    <p class="text-sm text-secondary mt-1 max-w-md"><%= t("goals.show.empty.body") %></p>
-    <div class="mt-4">
+    <p class="text-sm text-secondary mt-1 max-w-md"><%= t(goal.tag_filled? ? "goals.show.empty.body_tag_filled" : "goals.show.empty.body") %></p>
+    <% unless goal.tag_filled? %>
+      <div class="mt-4">
+        <%= render DS::Link.new(
+          text: t("goals.show.record_pledge_cta"),
+          variant: "primary",
+          size: "sm",
+          href: helpers.new_goal_pledge_path(goal),
+          icon: "plus",
+          frame: :modal
+        ) %>
+      </div>
+    <% end %>
+  <% end %>
+
+<% when :set_aside %>
+  <%= render DS::Card.new(class: "items-center justify-center text-center") do %>
+    <div class="w-16 h-16 rounded-full bg-surface-inset inline-flex items-center justify-center text-secondary mb-3">
+      <%= helpers.icon("wallet", size: "2xl") %>
+    </div>
+    <h2 class="text-lg font-semibold text-primary"><%= t("goals.show.set_aside.heading") %></h2>
+    <p class="text-sm text-secondary mt-1 max-w-md"><%= t("goals.show.set_aside.body") %></p>
+    <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+      <% if offer_recording_a_spend? %>
+        <%= render DS::Link.new(
+          text: t("goals.show.set_aside.consume"),
+          href: helpers.consume_goal_path(goal),
+          variant: "secondary",
+          size: "sm",
+          icon: "hand-coins",
+          frame: :modal
+        ) %>
+      <% end %>
       <%= render DS::Link.new(
-        text: t("goals.show.record_pledge_cta"),
-        variant: "primary",
+        text: t("goals.show.set_aside.cta"),
+        href: helpers.edit_goal_path(goal),
+        variant: "outline",
         size: "sm",
-        href: helpers.new_goal_pledge_path(goal),
-        icon: "plus",
+        icon: "target",
         frame: :modal
       ) %>
     </div>

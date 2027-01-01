@@ -137,14 +137,18 @@
   <%# Top row: ring panel (status, no elevation) + projection chart card %>
   <section class="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-3">
     <div class="rounded-xl p-5 flex flex-col items-center justify-center text-center">
-      <%= render Goals::ProgressRingComponent.new(goal: @goal, size: 180) %>
+      <% if @goal.targeted? %>
+        <%= render Goals::ProgressRingComponent.new(goal: @goal, size: 180) %>
+      <% else %>
+        <%= render Goals::AvatarComponent.new(goal: @goal, size: "xl") %>
+      <% end %>
       <%# The figure the ring is drawn from — held plus already spent on the
           goal — so the two agree. What is still sitting in each account is in
           the funding breakdown below, which is where that question belongs. %>
       <p class="text-xl font-medium text-primary tabular-nums privacy-sensitive mt-4"><%= @goal.progress_amount_money.format(precision: 0) %></p>
       <% if @goal.any_consumption? %>
         <p class="text-xs text-secondary tabular-nums mt-0.5 privacy-sensitive">
-          <%= t(".ring.including_used", amount: @goal.consumed_amount_money.format(precision: 0)) %>
+          <%= t(@goal.targeted? ? ".ring.including_used" : ".ring.used_so_far", amount: @goal.consumed_amount_money.format(precision: 0)) %>
         </p>
       <% end %>
       <%# Same guard as Goal#current_balance: a snapshot means the figure above
@@ -154,7 +158,7 @@
       <% if @goal.contributions_basis? %>
         <p class="text-xs text-secondary tabular-nums mt-0.5 privacy-sensitive"><%= t(".ring.market_value", amount: @goal.market_value_money.format(precision: 0)) %></p>
       <% end %>
-      <% unless @goal.completed? %>
+      <% if @goal.targeted? && !@goal.completed? %>
         <p class="text-xs text-subdued tabular-nums mt-0.5 privacy-sensitive"><%= t(".ring.to_go", amount: @goal.remaining_amount_money.format(precision: 0)) %></p>
       <% end %>
       <% unless @goal.completed? || @goal.status == :reached || @goal.status == :funded || @goal.paused? || @goal.archived? %>
@@ -162,14 +166,24 @@
             catch-up delta when behind so accepting once funds the gap. %>
         <% prefill_amount = @goal.status == :behind && @goal.catch_up_delta_money.amount.positive? ? @goal.catch_up_delta_money.amount.to_f : nil %>
         <div class="mt-4">
-          <%= render DS::Link.new(
-            text: t(".record_pledge_cta"),
-            variant: "primary",
-            size: "sm",
-            href: new_goal_pledge_path(@goal, amount: prefill_amount),
-            icon: "plus",
-            frame: :modal
-          ) %>
+          <% if @goal.tag_filled? %>
+            <%= render DS::Link.new(
+              text: t(".tagged_deposits_cta"),
+              variant: "secondary",
+              size: "sm",
+              href: goal_tagged_transactions_path(@goal),
+              icon: "tag"
+            ) %>
+          <% else %>
+            <%= render DS::Link.new(
+              text: t(".record_pledge_cta"),
+              variant: "primary",
+              size: "sm",
+              href: new_goal_pledge_path(@goal, amount: prefill_amount),
+              icon: "plus",
+              frame: :modal
+            ) %>
+          <% end %>
         </div>
       <% end %>
     </div>

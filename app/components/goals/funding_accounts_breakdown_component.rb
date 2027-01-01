@@ -24,6 +24,7 @@ class Goals::FundingAccountsBreakdownComponent < ApplicationComponent
         # Zero converts without a rate, so only a nonzero share can be left out.
         rate_missing: !native.zero? && goal.missing_exchange_rate_currencies.include?(account.currency),
         earmarked: goal_account&.allocated_amount.present?,
+        fill_tag: goal_account&.fill_tag,
         last_30_money: Money.new(totals[:last_30], goal.currency),
         last_90_money: Money.new(totals[:last_90], goal.currency)
       }

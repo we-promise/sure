@@ -12,6 +12,9 @@ class Tag < ApplicationRecord
   UNTAGGED_FILTER_VALUE = "__untagged__"
 
   belongs_to :family
+  has_many :filled_goal_accounts, class_name: "GoalAccount", foreign_key: :fill_tag_id, inverse_of: :fill_tag
+  # Before the taggings go: they are what the amounts are read from.
+  before_destroy :keep_filled_goal_amounts
   has_many :taggings, dependent: :destroy
   has_many :transactions, through: :taggings, source: :taggable, source_type: "Transaction"
   has_many :import_mappings, as: :mappable, dependent: :destroy, class_name: "Import::Mapping"
@@ -61,6 +64,11 @@ class Tag < ApplicationRecord
     Security.where(id: taggings.where(taggable_type: "Security").select(:taggable_id))
   end
 
+  # Goals that count this tag's deposits, for the delete dialog to name.
+  def filled_goal_names
+    family.goals.where(id: filled_goal_accounts.select(:goal_id)).alphabetically.pluck(:name)
+  end
+
   def replace_and_destroy!(replacement)
     raise ActiveRecord::RecordInvalid, "Replacement tag cannot be the same as the tag being destroyed" if replacement == self
 
@@ -72,6 +80,7 @@ class Tag < ApplicationRecord
           move_taggings_to(replacement)
           # Properties counting this tag's transactions as costs follow them.
           Property.where(cost_tag_id: id).update_all cost_tag_id: replacement.id
+          filled_goal_accounts.update_all fill_tag_id: replacement.id
         end
         destroy!
       end
@@ -86,6 +95,16 @@ class Tag < ApplicationRecord
   end
 
   private
+    # Deleting a label must not take back money set aside for a goal: each link
+    # keeps what the tag had put in it, as a fixed amount.
+    def keep_filled_goal_amounts
+      Goal::TagFill.for_links(filled_goal_accounts).each do |id, fill|
+        GoalAccount.where(id: id).update_all(
+          allocated_amount: fill.amount, fill_tag_id: nil, fill_released_amount: 0, updated_at: Time.current
+        )
+      end
+    end
+
     # Skips objects that already carry the replacement: moving their row would
     # tag them twice. Their old row goes with destroy!. The type is compared the
     # way index_taggings_unique keys it, with a missing type folded to '', so the

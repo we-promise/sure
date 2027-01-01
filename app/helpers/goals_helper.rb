@@ -4,7 +4,7 @@ module GoalsHelper
   # the same question. Built here rather than twice inline: the two wordings
   # drifting apart is how one of them ends up describing the wrong consequence.
   def goal_complete_confirm(goal)
-    body = if goal.progress_percent < 100
+    body = if goal.targeted? && goal.progress_percent < 100
       t("goals.show.confirm_complete_body_short",
         progress: goal.progress_percent,
         saved: goal.current_balance_money.format(precision: 0),
@@ -51,6 +51,16 @@ module GoalsHelper
   # an account in another currency says which one it holds.
   def goal_account_label(account, goal)
     account.currency == goal.currency ? account.name : "#{account.name} · #{account.currency}"
+  end
+
+  def goal_tagged_transactions_path(goal)
+    transactions_path(q: { tags: goal.goal_accounts.filter_map { |link| link.fill_tag&.name }.uniq })
+  end
+
+  # What each tag would put into the goal from `account`, formatted for the hint
+  # under the account while a tag is being picked.
+  def goal_tag_fill_amounts(account, fills)
+    (fills[account.id] || {}).transform_values { |amount| Money.new(amount, account.currency).format }
   end
 
   # Today's account-to-goal rate, so the earmark hint can show the goal-currency

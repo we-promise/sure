@@ -1111,16 +1111,16 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert goal.maintained?
   end
 
-  # A fixed reserve still needs one, and still says so. Asserted on the error the
+  # A reserve is a level to hold, so it still needs one, and still says so. Asserted on the error the
   # form puts in front of the user, not on the status alone: a 422 for some
   # unrelated reason would otherwise keep this green while the guard it names
   # had quietly gone.
-  test "a fixed-amount goal still requires the amount" do
+  test "a fixed-amount reserve still requires the amount" do
     account = unclaimed_account("Fixed Pot")
 
     assert_no_difference -> { Goal.count } do
       post goals_url, params: { goal: {
-        name: "No amount", color: "#4da568",
+        name: "No amount", color: "#4da568", kind: "maintained",
         target_amount: "", account_ids: [ account.id ]
       } }
     end
@@ -1130,6 +1130,70 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     # whether it is shown, so its absence is the assertion.
     assert_select "[data-goal-form-target=amountError]:not(.hidden)", 1,
       "the form did not surface the missing-amount error"
+  end
+
+  test "a one-off goal can be created without a target and its pages render" do
+    account = unclaimed_account("Open Pot")
+
+    assert_difference -> { Goal.count }, 1 do
+      post goals_url, params: { goal: { name: "Rainy day", color: "#4da568", target_amount: "", account_ids: [ account.id ], allocations: { account.id => "300" } } }
+    end
+    goal = Goal.order(created_at: :desc).first
+    assert_equal :no_target, goal.status
+
+    [ goal_url(goal), goals_url, edit_goal_url(goal), consume_goal_url(goal), plan_url ].each do |url|
+      get url
+      assert_response :success, url
+    end
+    get new_goal_pledge_url(goal), headers: { "Turbo-Frame" => "modal" }
+    assert_response :success
+
+    %i[pause resume complete archive].each do |event|
+      patch public_send("#{event}_goal_url", goal)
+      get goal_url(goal)
+      assert_response :success, event.to_s
+    end
+  end
+
+  test "a target date without a target amount is refused and explained" do
+    account = unclaimed_account("Dated Pot")
+
+    assert_no_difference -> { Goal.count } do
+      post goals_url, params: { goal: { name: "When?", color: "#4da568", target_amount: "", target_date: 3.months.from_now.to_date, account_ids: [ account.id ] } }
+    end
+    assert_response :unprocessable_entity
+    assert_match I18n.t("activerecord.errors.models.goal.attributes.target_date.requires_target_amount"), response.body
+  end
+
+  test "a goal can be filled by a tag, then switched back to an amount" do
+    account = unclaimed_account("Tagged Pot")
+    tag = tags(:one)
+
+    post goals_url, params: { goal: { name: "Trip", color: "#4da568", target_amount: "500", account_ids: [ account.id ], fill_tags: { account.id => tag.id } } }
+    goal = Goal.order(created_at: :desc).first
+    link = goal.goal_accounts.sole
+    assert_equal tag, link.fill_tag
+
+    get goal_url(goal)
+    assert_response :success
+    assert_match ERB::Util.html_escape(I18n.t("goals.show.funding_accounts.filled_by_tag", tag: tag.name)), response.body
+    get edit_goal_url(goal)
+    assert_select "select[name='goal[fill_tags][#{account.id}]'] option[selected][value='#{tag.id}']"
+
+    patch goal_url(goal), params: { goal: { account_ids: [ account.id ], fill_tags: { account.id => "" }, allocations: { account.id => "120" } } }
+    assert_nil link.reload.fill_tag_id
+    assert_equal 120, link.allocated_amount
+  end
+
+  test "another family's tag is ignored" do
+    account = unclaimed_account("Foreign Tag Pot")
+    foreign = families(:empty).tags.create!(name: "Theirs")
+
+    post goals_url, params: { goal: { name: "Trip", color: "#4da568", target_amount: "500", account_ids: [ account.id ], allocations: { account.id => "50" }, fill_tags: { account.id => foreign.id } } }
+
+    link = Goal.order(created_at: :desc).first.goal_accounts.sole
+    assert_nil link.fill_tag_id
+    assert_equal 50, link.allocated_amount
   end
 
   # The surface the user actually reads: the figure beside the ring, and the

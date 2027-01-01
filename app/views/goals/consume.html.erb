@@ -15,7 +15,7 @@
                           currency_value_override: @goal.currency,
                           hide_currency: true,
                           min: Money::Currency.new(@goal.currency).step,
-                          max: (@goal.target_amount.to_d - @goal.consumed_amount.to_d).to_f,
+                          max: ((@goal.target_amount - @goal.consumed_amount).to_f if @goal.targeted?),
                           required: true,
                           autofocus: true,
                           input_class: "privacy-sensitive privacy-sensitive-interactive" %>

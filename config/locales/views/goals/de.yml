@@ -33,12 +33,12 @@ de:
       create: Ziel anlegen
       errors:
         accounts_required: Wähl mindestens ein Konto, aus dem gespart wird.
-        amount_required: Setz ein Ziel über null.
+        amount_required: "Gib einen Zielbetrag über null ein. Nur ein einmaliges Ziel ohne Frist kommt ohne aus."
         name_required: Gib deinem Ziel einen Namen.
       fields:
         color: Farbe
         earmark_for: Betrag für %{account} vormerken
-        earmark_hint: Lass den Betrag leer, um den ganzen Saldo dieses Kontos zu verwenden.
+        earmark_hint: "Lass den Betrag leer, um den ganzen Saldo dieses Kontos zu verwenden, oder wähle einen Tag, damit nur Einzahlungen mit diesem Tag zählen."
         funding_accounts: Konten, aus denen gespart wird
         funding_accounts_hint: Der Stand dieses Ziels ist der Saldo dieser Konten – oder der vorgemerkte Anteil davon.
         name: Name
@@ -56,6 +56,11 @@ de:
         target_balance_pending: "Wird beim Speichern berechnet"
         target_balance_hint: "Aus dem Median deiner monatlichen Ausgaben über die oben angegebenen Monate. Wird jeden Monat aktualisiert."
         currency_conversion_hint: "Konten können unterschiedliche Währungen haben. Summen werden in %{currency} umgerechnet, vorgemerkte Beträge bleiben in der Währung des jeweiligen Kontos."
+        target_amount_hint: "Optional. Lass das Feld leer, um einfach Geld zurückzulegen."
+        target_amount_placeholder: "Kein Zielbetrag"
+        fill_tag: "Per Tag füllen"
+        fill_tag_none: "Kein Tag"
+        fill_tag_for: "Tag, der dieses Ziel von %{account} füllt"
       save: Änderungen speichern
       subtypes:
         cd: Festgeld
@@ -90,6 +95,8 @@ de:
         prorata: "Deine Ziele auf diesem Konto summieren sich auf {total} bei einem Saldo von {balance} – sie kommen anteilig voran."
         whole_balance: "Dieses Konto trägt alles bei, was nach den anderen Vormerkungen übrig bleibt."
         whole_balance_alone: "Dieses Ziel verwendet den ganzen Saldo dieses Kontos."
+        tag_filled: "Einzahlungen mit diesem Tag füllen das Ziel: bisher {amount}."
+        tag_empty: "Einzahlungen mit diesem Tag werden das Ziel füllen. Auf diesem Konto gibt es noch keine."
     goal_card:
       accounts:
         one: 1 Konto
@@ -126,6 +133,10 @@ de:
       pace_unknown: "Tempo unbekannt"
       footer_reserve_intact: "Rücklage vollständig"
       footer_reserve_short: "%{amount} fehlen zum Auffüllen"
+      aria_set_aside: "%{amount} zurückgelegt"
+      footer_tag_filled: "Per Tag gefüllt"
+      footer_no_target: "Zurückgelegt"
+      used_so_far: "Bisher %{amount} verwendet"
     index:
       archived_section:
         heading: Archiviert
@@ -223,6 +234,7 @@ de:
         close_cta: "Ziel abschließen"
         close_hint: "Beim Abschließen wird das vorgemerkte Geld für deine anderen Ziele auf demselben Konto frei. Mach das erst, wenn du es wirklich ausgegeben hast."
         frozen: "Erreicht am %{date} · %{amount}"
+        body_no_target: "Ziel mit %{saved} abgeschlossen. Behalte es als Nachweis oder archiviere es jetzt."
       complete: Als erreicht markieren
       confirm_archive_body: Archivierte Ziele verschwinden aus der Hauptliste. Du kannst sie später wiederherstellen.
       confirm_archive_cta: Archivieren
@@ -239,6 +251,7 @@ de:
       empty:
         body: Überweis Geld auf dein verknüpftes Konto. Sure erkennt es beim nächsten Sync. Oder aktualisier den Saldo deines manuellen Kontos.
         heading: Noch keine Einzahlungen
+        body_tag_filled: "Tagge eine Einzahlung auf einem verknüpften Konto, dann zählt sie für dieses Ziel."
       funding_accounts:
         earmarked_of: "%{earmarked} von %{balance} vorgemerkt"
         empty:
@@ -246,6 +259,7 @@ de:
           heading: Noch keine Konten verknüpft
         converted: "≈ %{amount}"
         rate_unavailable: "Noch kein Wechselkurs, deshalb zählt dieses Konto nicht mit."
+        filled_by_tag: "Gefüllt durch Einzahlungen mit dem Tag %{tag}"
       funding_accounts_heading: Konten, aus denen gespart wird
       funding_last_30d: letzte 30 T
       funding_last_90d: letzte 90 T
@@ -254,10 +268,12 @@ de:
         target: Ziel %{amount}
         target_by: Ziel %{amount} bis %{date}
         target_by_past: Ziel %{amount} · fällig war %{date}
+        no_target: "Kein Zielbetrag: zurückgelegtes Geld"
       inactive:
         body: Bisher %{saved} von %{target} gespart.
         heading_archived: Dieses Ziel ist archiviert
         heading_paused: Dieses Ziel ist pausiert
+        body_no_target: "Bisher %{saved} zurückgelegt."
       no_target_date:
         body: Setz eine Frist, um ein Zieldatum hochzurechnen und das nötige Tempo zu verfolgen.
         cta: Frist setzen
@@ -320,6 +336,7 @@ de:
           contributions: Zählte nur, was du bis zum Abschluss des Ziels eingezahlt hattest
         including_used: "Davon %{amount} bereits verwendet"
         aria_label_with_used: "Ziel zu %{percent} % erreicht. %{amount} von %{target}, davon %{used} bereits verwendet."
+        used_so_far: "Bisher %{amount} verwendet"
       status_callout:
         behind: spar %{amount}/Monat mehr, um aufzuholen
         behind_covered: offene Zusagen schließen die Lücke
@@ -332,6 +349,12 @@ de:
       reserve_shortfall:
         heading: "Rücklage unter ihrem Zielsaldo"
         body: "In der Rücklage liegen %{saved} von %{target}. Leg %{missing} dazu, um wieder auf den Zielsaldo zu kommen."
+      tagged_deposits_cta: "Getaggte Einzahlungen ansehen"
+      set_aside:
+        heading: "Zurückgelegtes Geld"
+        body: "Es gibt keinen Zielbetrag. Dieses Geld bleibt von deinen übrigen Salden getrennt, bis du es verwendest."
+        cta: "Zielbetrag festlegen"
+        consume: "Etwas verwendet"
     states:
       active: Aktiv
       archived: Archiviert
@@ -348,6 +371,7 @@ de:
       funded: "Rücklage vollständig"
       depleted: "Auffüllen nötig"
       pace_unknown: "Tempo unbekannt"
+      no_target: "Ohne Zielbetrag"
     unarchive:
       invalid_transition: Dieses Ziel lässt sich in seinem aktuellen Zustand nicht wiederherstellen.
       success: Ziel wiederhergestellt.

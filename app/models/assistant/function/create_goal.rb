@@ -17,6 +17,8 @@ class Assistant::Function::CreateGoal < Assistant::Function
         of their accounts will fund it. Only call once they've confirmed.
 
         Constraints:
+        - The target amount is optional. Leave it out when the user only
+          wants to set money aside; such a goal cannot have a target date.
         - The goal must link to at least one of the user's Depository
           accounts (checking, savings, HSA, CD, money-market).
         - The target is in the family's primary currency. Accounts in other
@@ -38,7 +40,7 @@ class Assistant::Function::CreateGoal < Assistant::Function
 
   def params_schema
     build_schema(
-      required: %w[name target_amount linked_account_names],
+      required: %w[name linked_account_names],
       properties: {
         name: {
           type: "string",
@@ -46,7 +48,7 @@ class Assistant::Function::CreateGoal < Assistant::Function
         },
         target_amount: {
           type: "number",
-          description: "Total amount to save, in the family's primary currency."
+          description: "Optional total amount to save, in the family's primary currency. Omit it to set money aside without a target."
         },
         target_date: {
           type: "string",
@@ -80,7 +82,9 @@ class Assistant::Function::CreateGoal < Assistant::Function
 
     return error("name_required", "Please provide a name for the goal.") if name.blank?
 
-    return error("target_amount_invalid", "Target amount must be greater than zero.") unless target_amount && target_amount > 0
+    if params["target_amount"].present? && !target_amount&.positive?
+      return error("target_amount_invalid", "Target amount must be greater than zero.")
+    end
 
     if linked_account_names.empty?
       return error(
@@ -150,12 +154,12 @@ class Assistant::Function::CreateGoal < Assistant::Function
       success: true,
       goal_id: goal.id,
       name: goal.name,
-      target_amount_formatted: goal.target_amount_money.format,
+      target_amount_formatted: goal.target_amount_money&.format,
       currency: goal.currency,
       target_date: goal.target_date&.iso8601,
       url: absolute_url_for(goal),
       linked_account_names: matched.map(&:name),
-      message: "Created goal '#{goal.name}' (target #{goal.target_amount_money.format}). View it at #{absolute_url_for(goal)}."
+      message: "Created goal '#{goal.name}' (#{goal.targeted? ? "target #{goal.target_amount_money.format}" : "no target"}). View it at #{absolute_url_for(goal)}."
     }
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.join("; "))

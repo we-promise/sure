@@ -1,0 +1,180 @@
+require "test_helper"
+
+class Goal::TagFillTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @family = families(:dylan_family)
+    @tag = @family.tags.create!(name: "Holiday fund")
+    @account = create_account("Pocket money", 5_000)
+    @goal = @family.goals.create!(name: "Holiday", currency: "USD") do |goal|
+      goal.goal_accounts.build(account: @account, fill_tag: @tag)
+    end
+    @link = @goal.goal_accounts.sole
+  end
+
+  test "counts tagged deposits on the linked account only" do
+    deposit 300
+    deposit 200
+    deposit 50, tags: []
+    deposit 70, account: create_account("Elsewhere", 1_000)
+    create_transaction(account: @account, amount: 40, tags: [ @tag ])
+
+    assert_equal 500, balance
+  end
+
+  test "follows an edited amount, a removed tag and a deleted transaction without a callback" do
+    entry = deposit(300)
+    other = deposit(100)
+    entry.update!(amount: -450)
+    assert_equal 550, balance
+
+    entry.entryable.update!(tags: [])
+    assert_equal 100, balance
+
+    other.destroy!
+    assert_equal 0, balance
+  end
+
+  test "counts the parts of a split deposit, never the parent as well" do
+    entry = deposit(1_000)
+    entry.split!([ { name: "Kept", amount: -600, category_id: nil }, { name: "Other", amount: -400, category_id: nil } ])
+    entry.child_entries.find_by!(name: "Kept").entryable.update!(tags: [ @tag ])
+    entry.child_entries.find_by!(name: "Other").entryable.update!(tags: [])
+
+    assert_equal 600, balance
+  end
+
+  test "leaves out excluded, pending and future deposits" do
+    deposit(100).update!(excluded: true)
+    deposit(100).entryable.update!(extra: { "plaid" => { "pending" => true } })
+    deposit(100).update!(date: 3.days.from_now.to_date)
+
+    assert_equal 0, balance
+  end
+
+  test "converts a deposit in another currency and reports one it cannot convert" do
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1.5)
+    ExchangeRate.stubs(:find_or_fetch_rate).with { |args| args[:from] == "EUR" }.returns(ExchangeRate.new(rate: 1.5))
+    ExchangeRate.stubs(:find_or_fetch_rate).with { |args| args[:from] == "GBP" }.returns(nil)
+    deposit 100, currency: "EUR"
+    deposit 100, currency: "GBP"
+
+    goal = Goal.find(@goal.id)
+    assert_equal 150, goal.current_balance
+    assert goal.currency_conversion_incomplete?
+  end
+
+  test "shares one account with fixed and whole-account goals" do
+    deposit 1_000
+    fixed = create_goal("Fixed", allocated_amount: 500)
+    whole = create_goal("Rest")
+
+    assert_equal 1_500, @account.goal_earmarked_total
+    assert_equal 3_500, @account.free_to_earmark
+    assert_equal [ 1_000, 500, 3_500 ], [ @goal, fixed, whole ].map { |goal| Goal.find(goal.id).current_balance }
+  end
+
+  test "is scaled down with the others when the account holds less" do
+    deposit 6_000
+    create_goal("Fixed", allocated_amount: 4_000)
+
+    assert_equal 3_000, balance
+  end
+
+  test "an archived goal still reads its own fill" do
+    deposit 300
+    @goal.archive!
+
+    assert_equal 300, balance
+  end
+
+  test "a spend comes off the fill and cannot exceed it" do
+    deposit 300
+    @goal.consume!(120)
+    assert_equal 180, balance
+    assert_equal 120, @goal.reload.consumed_amount
+
+    error = assert_raises(Goal::ConsumptionRefused) { @goal.consume!(181) }
+    assert_equal :exceeds_earmark, error.reason
+  end
+
+  test "a family page reads every fill in one query" do
+    deposit 100
+    3.times { |i| create_goal("Filled #{i}", fill_tag: @tag) }
+
+    queries = capture_sql { Goal.prepared_for(@family).each(&:current_balance) }
+    assert_equal 1, queries.count { |sql| sql.include?("INNER JOIN taggings") }
+  end
+
+  test "deleting the tag keeps the amount as a fixed one" do
+    deposit 300
+    @goal.consume!(100)
+    @tag.destroy!
+
+    @link.reload
+    assert_nil @link.fill_tag_id
+    assert_equal 200, @link.allocated_amount
+    assert_equal 200, balance
+  end
+
+  test "replacing the tag moves the goal to the replacement" do
+    deposit 300
+    replacement = @family.tags.create!(name: "Travel")
+    @tag.replace_and_destroy!(replacement)
+
+    assert_equal replacement, @link.reload.fill_tag
+    assert_equal 300, balance
+  end
+
+  test "a tag cleared by the database leaves no whole-account claim" do
+    Tag.where(id: @tag.id).delete_all
+
+    assert_not @link.reload.whole_account?
+    assert_equal 0, balance
+  end
+
+  test "picking another tag forgets what was spent under the previous one" do
+    deposit 300
+    @goal.consume!(100)
+    other = @family.tags.create!(name: "Other")
+    deposit 50, tags: [ other ]
+    @link.reload.update!(fill_tag: other)
+
+    assert_equal 50, balance
+  end
+
+  test "refuses another family's tag" do
+    @link.fill_tag = families(:empty).tags.create!(name: "Theirs")
+
+    assert_not @link.valid?
+    assert @link.errors.added?(:fill_tag, :must_belong_to_family)
+  end
+
+  test "preview lists what each tag would fill on each account" do
+    deposit 300
+
+    assert_equal({ @account.id => { @tag.id => 300 } }, Goal::TagFill.preview([ @account ]))
+  end
+
+  private
+    def balance = Goal.find(@goal.id).current_balance
+
+    def deposit(amount, account: @account, tags: [ @tag ], **options)
+      create_transaction(account: account, amount: -amount, tags: tags, **options)
+    end
+
+    def create_account(name, balance)
+      Account.create!(family: @family, accountable: Depository.new, name: name, currency: "USD", balance: balance)
+    end
+
+    def create_goal(name, **link)
+      @family.goals.create!(name: name, target_amount: 9_000, currency: "USD") { |goal| goal.goal_accounts.build(account: @account, **link) }
+    end
+
+    def capture_sql(&block)
+      queries = []
+      ActiveSupport::Notifications.subscribed(->(*, payload) { queries << payload[:sql] }, "sql.active_record", &block)
+      queries
+    end
+end

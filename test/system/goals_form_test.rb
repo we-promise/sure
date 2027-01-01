@@ -9,26 +9,43 @@ class GoalsFormTest < ApplicationSystemTestCase
     @user = users(:family_admin)
     # Goals sit behind the preview gate; without it the visit redirects to the
     # dashboard and the form never renders.
-    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    @user.update!(locale: "en", preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
     sign_in @user
   end
 
   test "the required asterisk survives the label swap" do
     visit new_goal_path
 
-    # This first check is the one that bites: `refresh()` runs on connect, so a
-    # swap that replaced the label's children has already wiped the asterisk by
-    # the time the page is idle — on every goal form, one-off included, with
-    # nothing to put it back.
+    # A one-off can go without a target, so its marker is hidden, not removed:
+    # `refresh()` runs on connect, and a swap that replaced the label's children
+    # would leave nothing to show once a reserve is picked.
     label = find(".form-field__label", text: I18n.t("goals.form.fields.target_amount"))
-    assert label.has_css?("span", text: "*"),
-           "the required marker was gone before anything was even clicked"
+    assert label.has_no_css?("span", text: "*"), "an optional target is marked as required"
 
     choose I18n.t("goals.form.kinds.maintained.label")
 
     swapped = find(".form-field__label", text: I18n.t("goals.form.fields.target_balance"))
     assert swapped.has_css?("span", text: "*"),
            "the label swap deleted the required marker"
+  end
+
+  test "a goal filled by a tag shows what the tag holds and saves without an amount" do
+    account = Account.create!(family: @user.family, owner: @user, accountable: Depository.new, name: "Tag pot", currency: "USD", balance: 900)
+    tag = @user.family.tags.create!(name: "Holiday fund")
+    account.entries.create!(name: "Side job", date: Date.current, amount: -250, currency: "USD", entryable: Transaction.new(tags: [ tag ]))
+    visit new_goal_path
+
+    fill_in "goal[name]", with: "Holiday"
+    check "goal_account_ids_#{account.id}"
+    select "Holiday fund", from: "goal[fill_tags][#{account.id}]"
+
+    assert_text "$250.00 so far"
+    assert_no_field "goal[allocations][#{account.id}]", disabled: :all
+
+    click_on I18n.t("goals.form.create")
+
+    assert_text I18n.t("goals.show.set_aside.heading")
+    assert_text I18n.t("goals.show.funding_accounts.filled_by_tag", tag: "Holiday fund")
   end
 
   test "the pace hint reads naturally in Turkish with two accounts selected" do

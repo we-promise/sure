@@ -32,7 +32,10 @@ class Goal < ApplicationRecord
            class_name: "GoalPledge"
 
   validates :name, presence: true, length: { maximum: 255 }
-  validates :target_amount, presence: true, numericality: { greater_than: 0 }
+  # Optional for a one-off goal: without a target it is money set aside, with
+  # nothing to reach. A reserve is a level to hold, so it always needs one.
+  validates :target_amount, presence: true, if: :maintained?
+  validates :target_amount, numericality: { greater_than: 0 }, allow_nil: true
   validates :currency, presence: true
   # What progress counts: "balance" is what the linked accounts are worth
   # today, "contributions" only what was put in (market gains and losses
@@ -74,6 +77,7 @@ class Goal < ApplicationRecord
   validate :progress_basis_locked_once_completed
   validate :kind_locked_once_consumed
   validate :target_must_cover_what_was_consumed
+  validate :target_date_requires_a_target
   # A reserve has no deadline. Normalising here rather than rejecting: the form
   # hides the field for a reserve, so a date can only arrive from a conversion
   # or a crafted request — refusing would show an error about a field the user
@@ -233,9 +237,9 @@ class Goal < ApplicationRecord
   # drained emergency fund at the very bottom of the list — the exact opposite
   # of what it means.
   #
-  # `pace_unknown` shares rank 2 with `no_target_date`: neither has a pace to
-  # compare against, so neither is ahead of or behind anything.
-  ACTIVE_DISPLAY_STATUS_RANK = { behind: 0, depleted: 0, on_track: 1, no_target_date: 2, pace_unknown: 2, funded: 3 }.freeze
+  # `pace_unknown` and `no_target` share rank 2 with `no_target_date`: none has a
+  # pace to compare against, so none is ahead of or behind anything.
+  ACTIVE_DISPLAY_STATUS_RANK = { behind: 0, depleted: 0, on_track: 1, no_target: 2, no_target_date: 2, pace_unknown: 2, funded: 3 }.freeze
 
   scope :alphabetically, -> { order(Arel.sql("LOWER(name) ASC")) }
   scope :active_first, lambda {
@@ -243,19 +247,24 @@ class Goal < ApplicationRecord
   }
 
   # Family-wide map of live goal earmarks, grouped by account_id:
-  # { account_id => [{ goal_id:, allocated_amount: }, ...] }. The controller
+  # { account_id => [{ goal_id:, allocated_amount:, missing_currencies: }, ...] },
+  # a tag-filled link reporting what its tag has put in it. The controller
   # assigns this to each goal on index (goal.pooled_allocations = ...) so the
   # shared-pool backing math runs ONE query for the whole page instead of one
   # per goal.
   def self.pooled_allocations_for(family)
-    GoalAccount.joins(:goal)
-               .where(goals: { family_id: family.id })
-               .where.not(goals: { state: RELEASED_STATES })
-               .pluck(:account_id, :goal_id, :allocated_amount)
-               .group_by(&:first)
-               .transform_values do |triples|
-                 triples.map { |(_, goal_id, amount)| { goal_id: goal_id, allocated_amount: amount } }
-               end
+    links = GoalAccount.joins(:goal)
+                       .where(goals: { family_id: family.id })
+                       .where.not(goals: { state: RELEASED_STATES })
+    rows = links.pluck(:account_id, :goal_id, :allocated_amount, :id, :fill_tag_id)
+    fills = rows.any?(&:last) ? TagFill.for_links(links) : {}
+
+    rows.group_by(&:first).transform_values do |account_rows|
+      account_rows.map do |(_, goal_id, amount, link_id, _)|
+        fill = fills[link_id]
+        { goal_id: goal_id, allocated_amount: fill ? fill.amount : amount, missing_currencies: fill&.missing_currencies || [] }
+      end
+    end
   end
 
   # Whole-account links held by OTHER goals of this family on any of
@@ -524,6 +533,9 @@ class Goal < ApplicationRecord
 
     {
       saved_money: Money.new(summable.sum { |goal| goal.current_balance.to_d }, currency),
+      # What counts toward the targets: money set aside without one would read
+      # as progress on goals it does not belong to.
+      targeted_saved_money: Money.new(targeted.sum { |goal| goal.current_balance.to_d }, currency),
       target_money: Money.new(targeted.sum { |goal| goal.target_amount.to_d }, currency),
       behind_count: goals.count(&:behind_pace?),
       pending_count: goals.sum { |goal| goal.open_pledges.size }
@@ -657,6 +669,18 @@ class Goal < ApplicationRecord
     missing_exchange_rate_currencies.any?
   end
 
+  # False for money set aside with nothing to reach: no ring, pace or
+  # projection applies to it.
+  def targeted?
+    target_amount.present?
+  end
+
+  # Every account is filled by a tag, so tagging a deposit is the only way to
+  # put money in, and a pledge would change nothing.
+  def tag_filled?
+    goal_accounts.any? && goal_accounts.all?(&:tag_filled?)
+  end
+
   def contributions_basis?
     progress_basis == "contributions"
   end
@@ -773,6 +797,8 @@ class Goal < ApplicationRecord
   # the holiday a goal paid for dropped it from 100% to 20%, and the only way
   # back was to edit the target — falsifying what the user had set out to save.
   def remaining_amount
+    return 0.to_d unless targeted?
+
     @remaining_amount ||= [ target_amount - current_balance - consumed_amount.to_d, 0 ].max
   end
 
@@ -815,12 +841,18 @@ class Goal < ApplicationRecord
     # The checks below therefore run under the lock, on freshly read values.
     with_lock do
       raise ConsumptionRefused.new(:not_active) unless active?
-      raise ConsumptionRefused.new(:exceeds_target) if consumed_amount.to_d + amount > target_amount.to_d
+      raise ConsumptionRefused.new(:exceeds_target) if targeted? && consumed_amount.to_d + amount > target_amount.to_d
 
       link.lock!
       stamp_consumption!(transaction) if transaction
 
-      if link.allocated_amount.present?
+      if link.tag_filled?
+        available = TagFill.for_links(GoalAccount.where(id: link.id))[link.id].amount
+        raise ConsumptionRefused.new(:exceeds_earmark) if native_amount > available
+
+        # The deposits keep their tag, so the spend is taken off beside them.
+        link.update!(fill_released_amount: link.fill_released_amount + native_amount)
+      elsif link.allocated_amount.present?
         # Refused rather than clamped. Clamping released only what the link
         # held while `consumed_amount` took the full figure, so the two sides
         # silently disagreed: money counted as spent that was never released,
@@ -854,8 +886,12 @@ class Goal < ApplicationRecord
         # negative — the target check above has already refused that.
         raise ConsumptionRefused.new(:exceeds_earmark) if native_amount > backed
 
-        still_needed = target_amount.to_d - consumed_amount.to_d - amount
-        link.update!(allocated_amount: [ backed, still_needed / rate ].min)
+        # Without a target there is nothing left to reach to cap it at, so the
+        # link goes on taking whatever the account holds.
+        if targeted?
+          still_needed = target_amount.to_d - consumed_amount.to_d - amount
+          link.update!(allocated_amount: [ backed, still_needed / rate ].min)
+        end
       end
 
       update!(consumed_amount: consumed_amount.to_d + amount)
@@ -883,7 +919,11 @@ class Goal < ApplicationRecord
   # spent part of its savings sat at a 100% ring beside "3,000 of 5,000" — the
   # ring and the numbers disagreeing on the same card, with nothing to explain
   # which one to believe.
+  #
+  # Without a target there is no progress to count, only what is still there.
   def progress_amount
+    return current_balance.to_d unless targeted?
+
     current_balance.to_d + consumed_amount.to_d
   end
 
@@ -1183,6 +1223,7 @@ class Goal < ApplicationRecord
   # :reached         → completed, or no remaining amount
   # :on_track        → has target_date and pace >= required monthly
   # :behind          → has target_date and pace < required monthly
+  # :no_target       → money set aside, nothing to reach
   # :no_target_date  → open-ended
   # :pace_unknown    → has target_date, but no measurable pace to compare
   #
@@ -1195,7 +1236,11 @@ class Goal < ApplicationRecord
     # not an achievement to file away. It is either whole or short.
     return @status[as_of] = (remaining_amount.to_d.zero? ? :funded : :depleted) if maintained?
 
-    @status[as_of] = if completed? || remaining_amount.to_d.zero?
+    @status[as_of] = if completed?
+      :reached
+    elsif !targeted?
+      :no_target
+    elsif remaining_amount.to_d.zero?
       :reached
     elsif target_date.nil?
       :no_target_date
@@ -1337,6 +1382,8 @@ class Goal < ApplicationRecord
   # string, "184 days left" could wrap after "days" and orphan "left" on the
   # next line — which is what a phone did.
   def header_summary_parts
+    return [ I18n.t("goals.show.header.no_target") ] unless targeted?
+
     parts = []
     if target_date
       days = (target_date - Date.current).to_i
@@ -1561,8 +1608,21 @@ class Goal < ApplicationRecord
     # This goal's own earmark on `account` (a BigDecimal, or nil for a
     # whole-balance link). Read from the loaded goal_accounts association so it
     # is correct even for archived goals, which are excluded from the pool.
+    #
+    # A tag-filled link's amount comes from the pool, which already worked it
+    # out for the whole page; a released goal is not in it and reads its own.
     def own_allocation_for(account)
-      goal_accounts.find { |ga| ga.account_id == account.id }&.allocated_amount
+      link = goal_accounts.find { |ga| ga.account_id == account.id }
+      return link&.allocated_amount unless link&.tag_filled?
+
+      row = (pooled_allocations[account.id] || []).find { |r| r[:goal_id] == id }
+      amount, missing = row ? row.values_at(:allocated_amount, :missing_currencies) : own_tag_fills[link.id]&.then { |fill| [ fill.amount, fill.missing_currencies ] }
+      missing_exchange_rate_currencies.merge(missing) if missing.present?
+      amount.to_d
+    end
+
+    def own_tag_fills
+      @own_tag_fills ||= TagFill.for_links(GoalAccount.where(goal_id: id))
     end
 
     def currency_converter
@@ -1730,7 +1790,7 @@ class Goal < ApplicationRecord
         @remaining_amount @remaining_amount_money
         @progress_percent @monthly_target_amount @required_monthly
         @progress_amount_money @consumed_amount_money
-        @pace @pace_money @pace_measurable @status @pooled_allocations @missing_exchange_rate_currencies
+        @pace @pace_money @pace_measurable @status @pooled_allocations @own_tag_fills @missing_exchange_rate_currencies
       ].each do |ivar|
         remove_instance_variable(ivar) if instance_variable_defined?(ivar)
       end
@@ -1826,6 +1886,10 @@ class Goal < ApplicationRecord
       return if target_amount.to_d >= consumed_amount.to_d
 
       errors.add(:target_amount, :below_consumed)
+    end
+
+    def target_date_requires_a_target
+      errors.add(:target_date, :requires_target_amount) if target_date.present? && !targeted?
     end
 
     def kind_locked_while_released

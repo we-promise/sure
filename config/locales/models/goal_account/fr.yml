@@ -7,3 +7,5 @@ fr:
           attributes:
             base:
               account_already_fully_earmarked: Ce compte est déjà entièrement affecté à l'objectif « %{goal_name} ». Indiquez un montant pour le partager.
+            fill_tag:
+              must_belong_to_family: "doit appartenir à la même famille que l'objectif."

@@ -10,6 +10,7 @@ en:
       preview_zero: "Currently {current} of {target} saved."
       preview_nonzero: "Reaches {percent}%, {newTotal} of {target}."
       preview_reached: "Hits your {target} target. Goal reached."
+      preview_no_target: "You'll have {newTotal} set aside."
     create:
       success: Pledge recorded. Sure will confirm it on the next sync.
     renew:

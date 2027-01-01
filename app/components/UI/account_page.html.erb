@@ -10,6 +10,8 @@
                                      extra_repayment: extra_repayment, activity_filters: activity_filters,
                                      net_contributions: @chart_card_requested) %>
 
+    <%= render UI::Account::GoalReservations.new(account: account) %>
+
     <% if (fx_coverage_start = fx_coverage_start_date).present? %>
       <div class="px-3">
         <%= render DS::Alert.new(

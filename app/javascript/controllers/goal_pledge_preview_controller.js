@@ -21,6 +21,7 @@ export default class extends Controller {
     templateZero: String,
     templateNonzero: String,
     templateReached: String,
+    templateNoTarget: String,
   };
 
   connect() {
@@ -53,7 +54,9 @@ export default class extends Controller {
     const percent = target > 0 ? Math.min(100, Math.round((newTotal / target) * 100)) : 0;
 
     let text;
-    if (reached) {
+    if (target <= 0) {
+      text = this.templateNoTargetValue.replace("{newTotal}", this.#money(newTotal));
+    } else if (reached) {
       text = this.templateReachedValue.replace("{target}", this.#money(target));
     } else if (amount === 0) {
       text = this.templateZeroValue

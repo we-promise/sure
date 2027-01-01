@@ -14,3 +14,6 @@ en:
           below."
         replacement_tag_prompt: Select tag
         tag: Tag
+        fills_goals:
+          one: "%{goals} is filled by this tag. Assign a new tag to keep it filling. Otherwise it keeps its current amount and stops growing."
+          other: "%{goals} are filled by this tag. Assign a new tag to keep them filling. Otherwise they keep their current amounts and stop growing."

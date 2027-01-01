@@ -42,3 +42,5 @@ en:
               below_consumed: Can't set a target below what this goal has already recorded as spent.
             currency:
               locked_after_linked: Can't change the currency after the goal is linked to accounts.
+            target_date:
+              requires_target_amount: "needs a target amount. Enter one or remove the date."

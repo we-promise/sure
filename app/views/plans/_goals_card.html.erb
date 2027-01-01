@@ -75,7 +75,7 @@
     <% if summary[:target_money].positive? %>
       <div class="h-1.5 bg-container-inset rounded-full overflow-hidden">
         <div class="h-full bg-inverse rounded-full"
-             style="inline-size: <%= (summary[:saved_money].amount / summary[:target_money].amount * 100).clamp(0, 100).round(1) %>%"></div>
+             style="inline-size: <%= (summary[:targeted_saved_money].amount / summary[:target_money].amount * 100).clamp(0, 100).round(1) %>%"></div>
       </div>
     <% end %>
 
@@ -101,10 +101,6 @@
                 <div class="h-full <%= goal.needs_attention? ? "bg-warning" : "bg-inverse" %> rounded-full"
                      style="inline-size: <%= goal.progress_percent.clamp(0, 100) %>%"></div>
               </div>
-            <% elsif goal.months_of_runway.present? %>
-              <p class="text-xs text-subdued">
-                <%= t(".runway", months: goal.months_of_runway, pace: goal.pace_money.format(precision: 0)) %>
-              </p>
             <% end %>
           </div>
           <span class="shrink-0 text-xs tabular-nums text-primary privacy-sensitive">

@@ -43,9 +43,13 @@ class Goals::CardComponent < ApplicationComponent
   # as its accessible name (>15 strings on a typical card).
   def aria_label
     status_text = I18n.t("goals.status.#{goal.display_status}")
-    progress_text = I18n.t("goals.goal_card.aria_progress",
-                           percent: progress_percent,
-                           target: goal.target_amount_money.format(precision: 0))
+    progress_text = if goal.targeted?
+      I18n.t("goals.goal_card.aria_progress",
+             percent: progress_percent,
+             target: goal.target_amount_money.format(precision: 0))
+    else
+      I18n.t("goals.goal_card.aria_set_aside", amount: goal.current_balance_money.format(precision: 0))
+    end
     [ goal.name, status_text, progress_text ].join(", ")
   end
 
@@ -69,7 +73,7 @@ class Goals::CardComponent < ApplicationComponent
     # A reserve has no deadline, so `pace_money` has nothing to compare
     # against — printing "saving X/mo" next to a floor the user is simply
     # holding reads as progress toward something it is not.
-    return nil if goal.maintained?
+    return nil if goal.maintained? || !goal.targeted?
     return nil if goal.archived? || goal.paused? || goal.completed? || goal.status == :reached
 
     target = goal.monthly_target_amount ? Money.new(goal.monthly_target_amount, goal.currency).format(precision: 0) : nil
@@ -100,6 +104,10 @@ class Goals::CardComponent < ApplicationComponent
         I18n.t("goals.goal_card.footer_reserve_short", amount: goal.remaining_amount_money.format(precision: 0))
     elsif goal.completed? || goal.status == :reached
       I18n.t("goals.goal_card.footer_reached")
+    elsif goal.tag_filled?
+      I18n.t("goals.goal_card.footer_tag_filled")
+    elsif !goal.targeted?
+      I18n.t("goals.goal_card.footer_no_target")
     elsif goal.status == :behind && goal.monthly_target_amount
       I18n.t("goals.goal_card.footer_catch_up", amount: goal.catch_up_delta_money.format(precision: 0))
     elsif goal.status == :no_target_date
@@ -117,6 +125,6 @@ class Goals::CardComponent < ApplicationComponent
   end
 
   def footer_has_money?
-    (goal.status == :behind && goal.monthly_target_amount.present?) || goal.status == :depleted
+    (goal.status == :behind && !goal.tag_filled? && goal.monthly_target_amount.present?) || goal.status == :depleted
   end
 end
