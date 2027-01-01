@@ -199,7 +199,7 @@ class Security::Resolver
       # 4. Rank by exchange_operating_mic relevance (lower index in the list is more relevant)
       sorted_candidates = filtered_candidates.sort_by do |s|
         [
-          exchange_blind_ticker_matches?(s) ? 0 : 1,
+          ticker_match_rank(s),
           exchange_operating_mic.present? && exchange_operating_mics_equivalent?(s.exchange_operating_mic, exchange_operating_mic) ? 0 : 1,
           sorted_country_codes_by_relevance.index(s.country_code&.upcase.to_s) || sorted_country_codes_by_relevance.length,
           sorted_exchange_operating_mics_by_relevance.index(Security.canonical_exchange_operating_mic(s.exchange_operating_mic)) || sorted_exchange_operating_mics_by_relevance.length
@@ -340,6 +340,17 @@ class Security::Resolver
       false
     end
 
+    # Literal ticker matches rank ahead of matches that only agree once
+    # punctuation is removed or a provider suffix is added, so a present
+    # ABC.L is not displaced by ABCL.
+    def ticker_match_rank(candidate)
+      return 0 if Security.send(:isin_query?, symbol)
+      return 0 if symbol.upcase == candidate.ticker&.upcase.to_s
+      return 1 if exchange_blind_ticker_matches?(candidate)
+
+      2
+    end
+
     def compact_ticker_symbol(value)
       value.gsub(/[.\-\s\/_]/, "")
     end
@@ -363,7 +374,8 @@ class Security::Resolver
       return false unless config
 
       suffix = config[:yahoo_suffix]&.upcase
-      return query == "#{ticker}#{suffix}" if suffix.present?
+      # Accept the suffix in both directions: SAP.DE for SAP, or SAP for SAP.DE.
+      return query == "#{ticker}#{suffix}" || ticker == "#{query}#{suffix}" if suffix.present?
 
       false
     end

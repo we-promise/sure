@@ -865,4 +865,30 @@ class Security::ResolverTest < ActiveSupport::TestCase
         Security.new(ticker: match_ticker, name: "Pending Co", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
       ])
     end
+
+  test "prefers a literal ticker match over a normalized match without an exchange" do
+    literal = Security.new(ticker: "ABC.L", exchange_operating_mic: "XLON", country_code: "GB")
+    normalized = Security.new(ticker: "ABCL", exchange_operating_mic: "XNAS", country_code: "US")
+    Security.stubs(:search_provider).returns([ normalized, literal ])
+
+    resolved = Security::Resolver.new("ABC.L").resolve
+
+    assert_equal "ABC.L", resolved.ticker
+    assert_equal "XLON", resolved.exchange_operating_mic
+  end
+
+  test "accepts a yahoo suffixed listing for a bare query without an exchange" do
+    listing = Security.new(
+      ticker: "SAP.DE",
+      exchange_operating_mic: "XETR",
+      country_code: "DE",
+      price_provider: "yahoo_finance"
+    )
+    Security.stubs(:search_provider).returns([ listing ])
+
+    resolved = Security::Resolver.new("SAP").resolve
+
+    assert_equal "SAP.DE", resolved.ticker
+    refute resolved.offline?
+  end
 end
