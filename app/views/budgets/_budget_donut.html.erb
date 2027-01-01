@@ -16,7 +16,7 @@
 
         <% if editable %>
           <%= render DS::Link.new(
-            text: t(".of_budget", amount: budget.budgeted_spending_money.format),
+            text: t(".of_budget", amount: budget.effective_spending_limit_money.format),
             variant: "secondary",
             icon: "pencil",
             icon_position: "right",
@@ -24,7 +24,7 @@
             href: edit_budget_path(budget, **budget_owner_query)
           ) %>
         <% else %>
-          <p class="text-secondary text-sm"><%= t(".of_budget", amount: budget.budgeted_spending_money.format) %></p>
+          <p class="text-secondary text-sm"><%= t(".of_budget", amount: budget.effective_spending_limit_money.format) %></p>
         <% end %>
       <% else %>
         <div data-donut-chart-target="amount" class="text-subdued text-3xl mb-2 privacy-sensitive whitespace-nowrap">

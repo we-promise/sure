@@ -1,4 +1,4 @@
-# Materializes BudgetCategory#rolled_over_amount for a single budget chain:
+# Materializes budget and category rollover for a single budget chain:
 # either a family's household budgets (user nil) or one member's personal
 # budgets. Chains never mix — a personal budget only ever inherits from the
 # same user's earlier personal budgets.
@@ -73,8 +73,21 @@ class Budget::RolloverCalculator
       # deleting a category means.
       carry = {}
 
+      pool_changed = false
+      surplus = 0
+      previous_currency = nil
       chain(from).each do |budget|
         budget.income_statement_accounts = household_account_scope if user.nil?
+
+        # A global pool uses net spending, including uncategorized expenses.
+        # Neither kind of carry crosses a mode or currency boundary.
+        incoming_pool = budget.global_rollover? && previous_currency == budget.currency ? surplus : 0
+        if budget.rolled_over_amount != incoming_pool
+          budget.update_columns(rolled_over_amount: incoming_pool, updated_at: now)
+          pool_changed = true
+        end
+        surplus = budget.global_rollover? ? [ budget.available_to_spend, 0 ].max : 0
+        previous_currency = budget.currency
 
         next_carry = {}
         ring_fenced_children = ring_fenced_children_by_parent(budget)
@@ -84,7 +97,7 @@ class Budget::RolloverCalculator
           # of their own, so there is nothing for them to carry forward.
           next if budget_category.inherits_parent_budget?
 
-          incoming = incoming_carry(carry, budget_category)
+          incoming = budget.global_rollover? ? 0 : incoming_carry(carry, budget_category)
 
           if budget_category[:rolled_over_amount] != incoming
             updates << budget_category.attributes.merge(
@@ -97,7 +110,7 @@ class Budget::RolloverCalculator
           # Gating only what a month receives would let an opted-out month hand
           # its whole allocation to the next one that opts back in, so the
           # surplus a user meant to forfeit would reappear a month later.
-          outgoing = if budget_category.rollover_enabled?
+          outgoing = if !budget.global_rollover? && budget_category.rollover_enabled?
             children = ring_fenced_children[budget_category.category_id] || []
             leftover_for(budget, budget_category, incoming, children)
           else
@@ -119,7 +132,7 @@ class Budget::RolloverCalculator
         BudgetCategory.upsert_all(updates, unique_by: :id, update_only: %w[rolled_over_amount updated_at])
       end
 
-      updates.any?
+      pool_changed || updates.any?
     end
 
     def inputs_cache_key
@@ -154,8 +167,9 @@ class Budget::RolloverCalculator
     # turned rollover on -- costs one query and does nothing.
     def first_relevant_budget_date
       initialized_budgets
-        .joins("INNER JOIN budget_categories ON budget_categories.budget_id = budgets.id")
-        .where("budget_categories.rollover_enabled OR budget_categories.rolled_over_amount <> 0")
+        .joins("LEFT JOIN budget_categories ON budget_categories.budget_id = budgets.id")
+        .where("budgets.global_rollover OR budgets.rolled_over_amount <> 0 OR
+                budget_categories.rollover_enabled OR budget_categories.rolled_over_amount <> 0")
         .minimum(:start_date)
     end
 

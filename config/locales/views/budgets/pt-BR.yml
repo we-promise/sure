@@ -21,6 +21,7 @@ pt-BR:
       income: Receitas
       expenses: Despesas
     budgeted_summary:
+      includes_rollover: "Inclui %{amount} do mês anterior"
       expected_income: Receita prevista
       budgeted: Orçado
       earned: "%{amount} recebidos"
@@ -28,6 +29,9 @@ pt-BR:
       left: "%{amount} restantes"
       spent: "%{amount} gastos"
     edit:
+      global_rollover: "Acumular o saldo restante em um único valor"
+      category_rollover: "Por categoria"
+      rollover: "Acúmulo de saldo a partir deste mês"
       setup_title: Configure seu orçamento
       setup_description: Informe abaixo sua renda mensal e os gastos planejados para configurar seu orçamento.
       budgeted_spending: Gastos orçados

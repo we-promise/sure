@@ -77,6 +77,7 @@ ca:
       categories: Categories
       setup: Configuració
     budgeted_summary:
+      includes_rollover: "Inclou %{amount} del mes anterior"
       budgeted: Pressupostat
       earned: "%{amount} guanyats"
       expected_income: Ingressos esperats
@@ -93,6 +94,9 @@ ca:
       fresh_button: Comença de zero
       title: Configura el teu pressupost
     edit:
+      global_rollover: "Traspassa el romanent com un sol saldo"
+      category_rollover: "Per categoria"
+      rollover: "Traspàs a partir d’aquest mes"
       autosuggest_description: Es basarà en l'historial de transaccions. La IA pot
         equivocar-se, verifica-ho abans de continuar.
       autosuggest_title: Suggereix automàticament el pressupost d'ingressos i despeses

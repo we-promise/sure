@@ -23,7 +23,7 @@ class Budget < ApplicationRecord
   monetize :budgeted_spending, :allocated_spending,
            :actual_spending, :available_to_spend, :available_to_allocate,
            :estimated_spending, :estimated_income, :actual_income, :remaining_expected_income,
-           :total_rolled_over
+           :total_rolled_over, :effective_spending_limit, :rolled_over_amount
 
   class << self
     # The owners whose budgets `user` can read, as `user_id` values: nil (the
@@ -91,6 +91,7 @@ class Budget < ApplicationRecord
           user: owner
         ) do |b|
           b.currency = family.currency
+          b.global_rollover = b.most_recent_initialized_budget&.global_rollover? || false
         end
 
         budget.current_user = user
@@ -98,6 +99,7 @@ class Budget < ApplicationRecord
 
         Budget::RolloverCalculator.new(family: family, user: owner).recompute!
 
+        budget.reload if budget.global_rollover?
         budget
       end
     end
@@ -140,6 +142,20 @@ class Budget < ApplicationRecord
 
   def to_param
     self.class.date_to_param(start_date)
+  end
+
+  def configure!(attributes, global_rollover: nil)
+    transaction do
+      self.global_rollover = global_rollover unless global_rollover.nil?
+      update!(attributes)
+      if saved_change_to_global_rollover?
+        family.budgets.where(user_id: user_id).where("start_date > ?", start_date)
+          .where.not(global_rollover: global_rollover)
+          .update_all(global_rollover: global_rollover, updated_at: Time.current)
+      end
+    end
+
+    Budget::RolloverCalculator.new(family: family, user: user).recompute!
   end
 
   def sync_budget_categories
@@ -355,6 +371,7 @@ class Budget < ApplicationRecord
     Budget.transaction do
       update!(
         budgeted_spending: source_budget.budgeted_spending,
+        global_rollover: source_budget.global_rollover,
         expected_income: source_budget.expected_income
       )
 
@@ -495,14 +512,18 @@ class Budget < ApplicationRecord
     income_statement.avg_expense(category: category)
   end
 
+  def effective_spending_limit
+    budgeted_spending.to_d + (global_rollover? ? rolled_over_amount : 0)
+  end
+
   def available_to_spend
-    (budgeted_spending || 0) - actual_spending
+    effective_spending_limit - actual_spending
   end
 
   def percent_of_budget_spent
-    return 0 unless budgeted_spending > 0
+    return 0 unless effective_spending_limit.positive?
 
-    (actual_spending / budgeted_spending.to_f) * 100
+    (actual_spending / effective_spending_limit.to_f) * 100
   end
 
   # The part of actual_spending that paid bills, line by line: a line's
@@ -534,21 +555,23 @@ class Budget < ApplicationRecord
   end
 
   def allocated_percent
-    return 0 unless budgeted_spending && budgeted_spending > 0
+    return 0 unless effective_spending_limit.positive?
 
-    (allocated_spending / budgeted_spending.to_f) * 100
+    (allocated_spending / effective_spending_limit.to_f) * 100
   end
 
   def available_to_allocate
-    (budgeted_spending || 0) - allocated_spending
+    effective_spending_limit - allocated_spending
   end
 
-  # Informational aggregate only -- deliberately kept out of
+  # In category mode the aggregate is informational only, kept out of
   # `allocated_spending` and `available_to_allocate`, which stay a pure
   # "what did I plan to spend this month" pair. Ring-fenced subcategories
   # carry their own surplus and their parent's is net of theirs, so summing
   # every non-inheriting category counts each amount once.
   def total_rolled_over
+    return rolled_over_amount if global_rollover?
+
     budget_categories.reject(&:inherits_parent_budget?).sum(&:rolled_over_amount)
   end
 

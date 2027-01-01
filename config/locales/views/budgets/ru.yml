@@ -79,6 +79,7 @@ ru:
       categories: Категории
       setup: Настройка
     budgeted_summary:
+      includes_rollover: "Из них %{amount} перенесено"
       budgeted: Запланировано
       earned: "%{amount} заработано"
       expected_income: Ожидаемый доход
@@ -96,6 +97,9 @@ ru:
       fresh_button: Начать с нуля
       title: Настройте ваш бюджет
     edit:
+      global_rollover: "Переносить остаток общей суммой"
+      category_rollover: "По категориям"
+      rollover: "Перенос остатка с этого месяца"
       autosuggest_description: Это будет основано на истории операций. ИИ может ошибаться,
         проверьте перед продолжением.
       autosuggest_title: Автоподсказка дохода и бюджета расходов

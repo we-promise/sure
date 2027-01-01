@@ -702,6 +702,27 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_equal 170, budget_category_for(second).available_to_spend
   end
 
+  test "global rollover nets uncategorized spending and suspends category carry without losing preferences" do
+    first = initialized_budget(2.months.ago)
+    allocate(first, 100)
+    spend(30, budget: first)
+    spend(40, budget: first, category: nil)
+    second = initialized_budget(1.month.ago)
+    allocate(second, 100)
+    recompute!
+    assert_equal 70, stored_rollover(second)
+
+    first.configure!({ budgeted_spending: 200 }, global_rollover: true)
+    assert_equal 130, second.reload.rolled_over_amount
+    assert_equal 0, stored_rollover(second)
+    assert_equal 130, second.total_rolled_over
+    assert_equal 5030, second.available_to_allocate
+
+    first.configure!({}, global_rollover: false)
+    assert_equal 0, second.reload.rolled_over_amount
+    assert_equal 70, stored_rollover(second)
+  end
+
   test "an overspent month rolls over nothing rather than a negative" do
     first = initialized_budget(2.months.ago)
     allocate(first, 100)

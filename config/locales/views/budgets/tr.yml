@@ -78,6 +78,7 @@ tr:
       categories: Kategoriler
       setup: Kurulum
     budgeted_summary:
+      includes_rollover: "Devreden tutar: %{amount}"
       budgeted: Bütçelenen
       earned: "%{amount} kazanıldı"
       expected_income: Beklenen gelir
@@ -95,6 +96,9 @@ tr:
       fresh_button: Sıfırdan başla
       title: Bütçenizi kurun
     edit:
+      global_rollover: "Kalan bütçeyi tek tutar olarak devret"
+      category_rollover: "Kategori bazında"
+      rollover: "Bu aydan itibaren devir"
       autosuggest_description: Bu, işlem geçmişinize dayanacaktır. Yapay zeka hata
         yapabilir, devam etmeden önce doğrulayın.
       autosuggest_title: Gelir ve harcama bütçesini otomatik öner

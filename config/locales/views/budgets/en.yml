@@ -21,6 +21,7 @@ en:
       income: "Income"
       expenses: "Expenses"
     budgeted_summary:
+      includes_rollover: "Includes %{amount} carried over"
       expected_income: "Expected income"
       budgeted: "Budgeted"
       earned: "%{amount} earned"
@@ -28,6 +29,9 @@ en:
       left: "%{amount} left"
       spent: "%{amount} spent"
     edit:
+      rollover: "Rollover from this month onward"
+      category_rollover: "Use category settings"
+      global_rollover: "Carry unused budget as one balance"
       setup_title: "Setup your budget"
       setup_description: "Enter how much you plan to spend this month. Add your expected income if you want to track it too."
       budgeted_spending: "Budgeted spending"

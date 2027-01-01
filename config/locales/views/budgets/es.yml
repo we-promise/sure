@@ -21,6 +21,7 @@ es:
       income: Ingresos
       expenses: Gastos
     budgeted_summary:
+      includes_rollover: "Incluye %{amount} del mes anterior"
       expected_income: Ingresos previstos
       budgeted: Presupuestado
       earned: '%{amount} ganado'
@@ -28,6 +29,9 @@ es:
       left: '%{amount} restante'
       spent: '%{amount} gastado'
     edit:
+      global_rollover: "Traspasar el saldo restante en conjunto"
+      category_rollover: "Por categoría"
+      rollover: "Traspaso a partir de este mes"
       setup_title: Configura tu presupuesto
       setup_description: Introduce a continuación tus ingresos mensuales y el gasto previsto para configurar tu presupuesto.
       budgeted_spending: Gasto presupuestado

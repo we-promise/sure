@@ -18,6 +18,7 @@ vi:
       income: "Thu nhập"
       expenses: "Chi tiêu"
     budgeted_summary:
+      includes_rollover: "Bao gồm %{amount} chuyển sang"
       expected_income: "Thu nhập dự kiến"
       budgeted: "Đã lập ngân sách"
       earned: "%{amount} đã kiếm được"
@@ -25,6 +26,9 @@ vi:
       left: "%{amount} còn lại"
       spent: "%{amount} đã chi"
     edit:
+      global_rollover: "Chuyển toàn bộ số dư thành một khoản"
+      category_rollover: "Theo danh mục"
+      rollover: "Chuyển số dư từ tháng này"
       setup_title: "Thiết lập ngân sách"
       setup_description: "Nhập thu nhập hàng tháng và chi tiêu kế hoạch bên dưới để thiết lập ngân sách."
       budgeted_spending: "Chi tiêu theo ngân sách"
@@ -69,6 +73,8 @@ vi:
       over_set: "> 100% đã đặt"
       percent_set: "%{percent} đã đặt"
     budget_category_form:
+      rollover_label: "Chuyển số dư"
+      rollover_title: "Chuyển phần chưa chi của danh mục này sang tháng sau"
       monthly_average: "%{amount}/tháng tb"
       shared_placeholder: Chia sẻ
       shared_title: Để trống để dùng chung ngân sách của danh mục cha

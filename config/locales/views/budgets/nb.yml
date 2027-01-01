@@ -21,6 +21,7 @@ nb:
       income: Inntekter
       expenses: Utgifter
     budgeted_summary:
+      includes_rollover: "Inkluderer %{amount} fra forrige måned"
       expected_income: Forventet inntekt
       budgeted: Budsjettert
       earned: '%{amount} tjent'
@@ -28,6 +29,9 @@ nb:
       left: '%{amount} igjen'
       spent: '%{amount} brukt'
     edit:
+      global_rollover: "Overfør ubrukt budsjett som ett beløp"
+      category_rollover: "Per kategori"
+      rollover: "Overføring fra og med denne måneden"
       setup_title: Sett opp budsjettet ditt
       setup_description: Skriv inn månedlig inntekt og planlagt forbruk nedenfor for å sette opp budsjettet.
       budgeted_spending: Budsjettert forbruk

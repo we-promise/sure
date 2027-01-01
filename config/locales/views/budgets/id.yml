@@ -21,6 +21,7 @@ id:
       income: "Pemasukan"
       expenses: "Pengeluaran"
     budgeted_summary:
+      includes_rollover: "Termasuk saldo bulan lalu sebesar %{amount}"
       expected_income: "Pemasukan yang diharapkan"
       budgeted: "Dianggarkan"
       earned: "%{amount} diperoleh"
@@ -28,6 +29,9 @@ id:
       left: "sisa %{amount}"
       spent: "%{amount} terpakai"
     edit:
+      global_rollover: "Bawa sisa anggaran sebagai satu saldo"
+      category_rollover: "Per kategori"
+      rollover: "Rollover mulai bulan ini"
       setup_title: "Atur anggaran Anda"
       setup_description: "Masukkan pendapatan bulanan dan rencana pengeluaran Anda di bawah ini untuk mengatur anggaran."
       budgeted_spending: "Pengeluaran yang dianggarkan"

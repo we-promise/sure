@@ -1,6 +1,9 @@
 ---
 hu:
   budgets:
+    budget_nav:
+      setup: Beállítás
+      categories: Kategóriák
     budget_donut:
       spent: "Elköltve"
       new_budget: "Új költségvetés"
@@ -15,6 +18,7 @@ hu:
       income: "Bevétel"
       expenses: "Kiadások"
     budgeted_summary:
+      includes_rollover: "Ebből áthozott összeg: %{amount}"
       expected_income: "Várható bevétel"
       budgeted: "Tervezett"
       earned: "%{amount} megkeresve"
@@ -22,6 +26,9 @@ hu:
       left: "%{amount} maradt"
       spent: "%{amount} elköltve"
     edit:
+      global_rollover: "A maradvány átvitele egy összegben"
+      category_rollover: "Kategóriánként"
+      rollover: "Átvitel ettől a hónaptól"
       setup_title: "Állítsd be a költségvetésed"
       setup_description: "Add meg a havi bevételeidet és tervezett kiadásaidat a költségvetés beállításához."
       budgeted_spending: "Tervezett kiadások"
@@ -60,6 +67,9 @@ hu:
       no_source: "Nem található korábbi költségvetés a másoláshoz"
       already_initialized: "Ez a költségvetés már be van állítva"
   budget_categories:
+    budget_category_form:
+      rollover_label: "Átvitel"
+      rollover_title: "A kategória fel nem használt összegének átvitele a következő hónapra"
     confirm_button:
       confirm: "Megerősítés"
     no_categories:

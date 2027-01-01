@@ -22,7 +22,8 @@ class BudgetsController < ApplicationController
   end
 
   def update
-    @budget.update!(budget_params)
+    rollover = params.dig(:budget, :global_rollover)
+    @budget.configure!(budget_params, global_rollover: { "true" => true, "false" => false }[rollover])
     redirect_to budget_budget_categories_path(@budget, **budget_owner_query)
   end
 
