@@ -100,7 +100,7 @@ class Provider::Redbark::V2NormalizerTest < ActiveSupport::TestCase
 
     assert_equal({
       id: UUID_A, connectionId: UUID_B, provider: "fiskil", name: "Everyday", type: "transaction",
-      institutionName: "Test Bank", accountNumber: "1234", currency: "AUD"
+      institutionName: "Test Bank", accountNumber: "1234", currency: "AUD", accountStatus: "available"
     }, result)
   end
 

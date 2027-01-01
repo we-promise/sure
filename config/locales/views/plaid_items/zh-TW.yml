@@ -2,9 +2,9 @@
 zh-TW:
   plaid_items:
     create:
-      success: 帳戶連結成功。請稍候，系統正在進行同步。
+      success: 帳戶連結成功，正在同步，請稍候。
     destroy:
-      success: 帳戶已排定刪除。
+      success: 帳戶即將刪除。
     errors:
       link_token_generic: 我們現在無法開啟 Plaid。請再試一次；若問題持續發生，請查看伺服器紀錄檔了解詳情。
       link_token_with_message: Plaid 無法開啟連線：%{message}
@@ -21,17 +21,17 @@ zh-TW:
       no_accounts_description: 我們無法從此金融機構載入任何帳戶。
       no_accounts_title: 找不到帳戶
       requires_update: 重新連線
-      status: 上次同步於 %{timestamp}前
+      status: 上次同步：%{timestamp}前
       status_never: 需要同步資料
       syncing: 同步中...
       update: 更新
     select_existing_account:
       no_available_accounts: 沒有可連結的 Plaid 帳戶，請先連結一個新的 Plaid 帳戶。
-      title: 將 %{account_name} 連結至 Plaid
-      description: 選擇一個 Plaid 帳戶來連結至您現有的帳戶
+      title: 將 %{account_name} 連結到 Plaid
+      description: 選擇一個 Plaid 帳戶，連結到您現有的帳戶
       cancel: 取消
       link_account: 連結帳戶
     link_existing_account:
       invalid_account: 所選的 Plaid 帳戶無效
-      already_linked: 這個 Plaid 帳戶已經連結過了
+      already_linked: 此 Plaid 帳戶已連結
       success: 帳戶已成功連結到 Plaid
