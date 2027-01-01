@@ -2,7 +2,7 @@
   <div class="space-y-1 mb-6 flex gap-4 justify-between items-center lg:items-start">
     <div class="space-y-1">
       <h1 class="text-xl lg:text-3xl font-medium text-primary">
-        <%= t("pages.dashboard.welcome", name: Current.user.first_name) %>
+        <%= Current.user.first_name.present? ? t("pages.dashboard.welcome", name: Current.user.first_name) : t("pages.dashboard.welcome_no_name") %>
       </h1>
       <p class="text-sm lg:text-base text-secondary">
         <%= t("pages.dashboard.subtitle") %>

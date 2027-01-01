@@ -1,17 +1,35 @@
 ---
 zh-TW:
   providers:
+    truelayer:
+      description: 透過 TrueLayer 連結您的英國銀行
     property_valuation:
-      not_configured: 尚未設定此房產資料供應商。
+      not_configured: 尚未設定此不動產資料供應商。
       missing_fields: 請提供名稱與完整的美國地址（街道、城市、州別與郵遞區號）。
-      preview_expired: 此房產預覽已過期 — 請重新查詢該地址。
+      missing_fields_gb: 請提供名稱、街道地址與郵遞區號，以及該不動產的 UPRN。
+      preview_expired: 此不動產預覽已過期，請重新查詢該地址。
+      entry_name: '%{provider} 估值'
     rentcast:
       errors:
         no_valuation: RentCast 未針對此地址提供估價。
-        not_found: RentCast 找不到符合此地址的房產。
+        not_found: RentCast 找不到符合此地址的不動產。
     realie:
       errors:
-        no_property: Realie 未針對此地址提供房產資料。
-        no_valuation: Realie 未針對此房產提供估價。
-        not_found: Realie 找不到符合此地址的房產。
-        location_mismatch: Realie 比對到的房產位於不同的城市或郵遞區號。請再次確認地址。
+        no_property: Realie 未針對此地址提供不動產資料。
+        no_valuation: Realie 未針對此不動產提供估價。
+        not_found: Realie 找不到符合此地址的不動產。
+        location_mismatch: Realie 比對到的不動產位於不同的城市或郵遞區號。請再次確認地址。
+    chimnie:
+      errors:
+        invalid_uprn: UPRN 是最多 12 位數的數字。請檢查 UPRN 後再試一次。
+        no_estimate: Chimnie 沒有此不動產的估計價值。
+        not_found: Chimnie 找不到符合此 UPRN 的不動產。
+        unsupported_property: Chimnie 只為住宅類不動產估值；此 UPRN 屬於商業或混合用途的不動產。
+        unauthorized: Chimnie 拒絕了此 API 金鑰。請到「設定 → 自行代管」檢查金鑰。
+        insufficient_balance: 您的 Chimnie 帳戶餘額不足以完成這項請求。
+    terrascoutx:
+      errors:
+        no_property: TerraScoutX 找不到符合此地址的不動產。
+        no_valuation: TerraScoutX 未針對此不動產提供估價。
+        location_mismatch: TerraScoutX 比對到的不動產門牌號碼或郵遞區號不同。請再次確認地址。
+        insecure_url: TERRASCOUTX_URL 必須使用 https://。

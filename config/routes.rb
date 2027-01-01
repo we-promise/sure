@@ -409,6 +409,7 @@ Rails.application.routes.draw do
       get :tools
       patch :tools, action: :update_tools
       get :goals, to: redirect("/onboarding/tools")
+      patch :skip
       get :trial
     end
   end
@@ -786,6 +787,14 @@ Rails.application.routes.draw do
     end
 
     resource :sharing, only: [ :show, :update ], controller: "account_sharings"
+
+    resources :equity_grants, except: :show do
+      member { post :forfeit }
+    end
+    resources :equity_grant_imports, only: %i[new create] do
+      collection { get :template }
+    end
+    resources :equity_vests, only: %i[new create destroy]
   end
 
   resources :account_statements, only: %i[index show create update destroy] do

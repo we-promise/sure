@@ -48,9 +48,7 @@ class Provider::RedbarkAdapter < Provider::Base
 
     # Get family-specific credentials
     redbark_item = family.redbark_items.where.not(api_key: nil).first
-    return nil unless redbark_item&.credentials_configured?
-
-    Provider::Redbark.new(api_key: redbark_item.api_key)
+    redbark_item&.redbark_provider
   end
 
   def sync_path

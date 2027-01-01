@@ -1,0 +1,13 @@
+---
+zh-CN:
+  activerecord:
+    errors:
+      models:
+        credit_card:
+          attributes:
+            after_intro_apr:
+              required_with_expiry: 当优惠利率设置了结束日期时必填
+            apr:
+              required_with_intro: 当存在优惠利率时必填
+            intro_apr_expires_on:
+              required_with_rate: 当设置了优惠期后利率时必填
