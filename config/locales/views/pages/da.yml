@@ -170,7 +170,7 @@ da:
         month_picker_aria_label: Vælg måned
         filter_accounts: Filtrer konti (%{count})
         filter_accounts_all: Alle konti
-        period_scope_hint: Viser den måned, du vælger her — uafhængigt af den tidsperiode,
+        period_scope_hint: Viser den måned, du vælger her - uafhængigt af den tidsperiode,
           der er angivet øverst på oversigtssiden.
         search_accounts: Søg i konti
         apply: Anvend
@@ -204,7 +204,7 @@ da:
         month_picker_aria_label: Vælg måned
         filter_accounts: Filtrer konti (%{count})
         filter_accounts_all: Alle konti
-        period_scope_hint: Viser de måneder, du vælger her — uafhængigt af tidsperioden
+        period_scope_hint: Viser de måneder, du vælger her - uafhængigt af tidsperioden
           øverst på oversigtssiden.
         search_accounts: Søg i konti
         apply: Anvend
@@ -226,7 +226,7 @@ da:
         filter_categories_all: Alle kategorier
         search_categories: Søg i kategorier
         apply: Anvend
-        period_scope_hint: Viser den måned, du vælger her — uafhængigt af den tidsperiode,
+        period_scope_hint: Viser den måned, du vælger her - uafhængigt af den tidsperiode,
           der er angivet øverst på oversigtssiden.
         no_data: Der foreligger ingen udgiftsdata for denne måned
         previous_comparison_days: (1–%{end_day})

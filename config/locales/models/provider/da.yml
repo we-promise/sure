@@ -8,7 +8,7 @@ da:
         by, delstat og postnummer).
       missing_fields_gb: Angiv venligst et navn, gadenavn og postnummer samt ejendommens
         UPRN.
-      preview_expired: Denne ejendomsvisning er udløbet — prøv venligst at søge på
+      preview_expired: Denne ejendomsvisning er udløbet - prøv venligst at søge på
         adressen igen.
       entry_name: '%{provider}-værdiansættelse'
     rentcast:

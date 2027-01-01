@@ -78,7 +78,7 @@ da:
           other: '%{count} transaktioner • seneste %{when}'
         dormant: Ingen aktivitet i %{days} dage
         empty: Der er endnu ikke importeret nogen transaktioner
-        likely_closed: Ingen nylig aktivitet og saldo på nul — det kan være et kort,
+        likely_closed: Ingen nylig aktivitet og saldo på nul - det kan være et kort,
           der er lukket eller udskiftet
         today: i dag
         yesterday: i går
@@ -163,7 +163,7 @@ da:
       stale_pending_note: (ikke medtaget i budgetterne)
       stale_pending_accounts: 'i: %{accounts}'
       reconciled_details_note: (se synkroniseringsoversigten for yderligere oplysninger)
-      duplicate_accounts_skipped: Nogle konti blev udeladt, da de var dubletter —
+      duplicate_accounts_skipped: Nogle konti blev udeladt, da de var dubletter -
         brug »Kobl eksisterende konti sammen« for at sammenlægge dem.
     select_existing_account:
       title: Tilknyt %{account_name} til SimpleFIN

@@ -10,7 +10,7 @@ da:
     cancel:
       cancelled: Eksporten er markeret som mislykket. Du kan oprette en ny eksport
         med det samme.
-      not_cancellable: Denne eksport kan ikke markeres som mislykket lige nu — opgaven
+      not_cancellable: Denne eksport kan ikke markeres som mislykket lige nu - opgaven
         kører muligvis stadig. Prøv igen, når den har været inaktiv i en time.
     destroy:
       success: Eksporten er slettet

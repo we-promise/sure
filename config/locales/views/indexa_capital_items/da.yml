@@ -103,7 +103,7 @@ da:
       setup_description: '%{linked} ud af %{total} konti er tilknyttet. Vælg kontotyper
         til dine nyligt importerede IndexaCapital-konti.'
       setup_needed: Nye konti, der er klar til oprettelse
-      status: Synkroniseret for %{timestamp} — %{summary}
+      status: Synkroniseret for %{timestamp} - %{summary}
       status_without_summary: Synkroniseret for %{timestamp} siden
       status_never: Aldrig synkroniseret
       syncing: Synkroniserer...

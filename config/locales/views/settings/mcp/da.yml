@@ -11,7 +11,7 @@ da:
         how_to_connect_title: Sådan tilslutter du Claude
         step_1: Åbn Claude.ai, og gå til Indstillinger > Tilpas > Tilslutninger.
         step_2: Klik på »Tilføj forbindelse« og indsæt ovenstående MCP-server-URL.
-        step_3: Klik på »Connect« — du bliver omdirigeret til Sure, hvor du skal logge
+        step_3: Klik på »Connect« - du bliver omdirigeret til Sure, hvor du skal logge
           ind og godkende adgangen.
         step_4: Når tilladelsen er givet, kan Claude se dine konti, transaktioner
           og saldooplysninger.

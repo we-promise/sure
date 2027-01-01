@@ -365,7 +365,7 @@ da:
           loading_results: Indlæser de seneste kontrolresultater…
           checked_ago: markeret for %{time_ago} siden
           worker_unhealthy_warning: AI-kontrolkørslerne kører muligvis ikke lige nu
-            — baggrundsprocessen ser ud til at være nede eller overbelastet. Kontroller,
+            - baggrundsprocessen ser ud til at være nede eller overbelastet. Kontroller,
             om din Sidekiq-proces kører.
           alerts:
             custom_openai:
@@ -381,7 +381,7 @@ da:
               message: Endpointet behandlede en almindelig chat-anmodning, men afviste
                 den samme anmodning, når den indeholdt parameteren »tools«. AI-assistenten
                 læser konti, transaktioner og beholdninger via funktionskald, så chatten
-                mislykkes hele tiden — ofte med en lidet hjælpsom 404-fejl — indtil
+                mislykkes hele tiden - ofte med en lidet hjælpsom 404-fejl - indtil
                 man bruger en model, der understøtter »tools«. Vælg en model, hvis
                 udbyder dokumenterer understøttelse af funktionskald. Fejlen blev
                 registreret i Indstillinger → Fejlfindingslogfiler og Rails.logger.

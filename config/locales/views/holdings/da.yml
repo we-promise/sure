@@ -100,11 +100,11 @@ da:
       search_security_placeholder: Søg efter ticker eller navn
       cancel: Annuller
       remap_security: Gem
-      provider_disabled_warning: Prisopdateringer er sat på pause — %{provider}-udbyderen
+      provider_disabled_warning: Prisopdateringer er sat på pause - %{provider}-udbyderen
         er deaktiveret. Skift til en anden udbyder nedenfor, eller aktiver den igen
         under Indstillinger.
       truncated_history_warning: Prishistorikken er kun tilgængelig fra %{date} og
-        frem. For tidligere datoer findes der ingen data fra den valgte udbyder —
+        frem. For tidligere datoer findes der ingen data fra den valgte udbyder -
         dette kan forekomme, hvis aktivet blev noteret efter din handelsdato, eller
         hvis udbyderen kun tilbyder et begrænset historisk tidsrum i sit nuværende
         abonnement.

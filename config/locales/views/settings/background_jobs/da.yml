@@ -37,7 +37,7 @@ da:
         queued: I kø
         recent: Seneste
         unknown: Ukendt
-        stuck: Sidder fast — formodes at være gået tabt
+        stuck: Sidder fast - formodes at være gået tabt
         confirm: Skal denne handling markeres som mislykket? Posten flyttes til en
           endelig status, så den kan forsøges igen. De underliggende data ændres ikke.
         missing_value: '-'
@@ -47,7 +47,7 @@ da:
           release_claim: Frigiv lås
       cancel:
         cancelled: '%{type} er markeret som gået tabt.'
-        not_cancellable: Denne handling kan ikke ændres lige nu — opgaven er muligvis
+        not_cancellable: Denne handling kan ikke ændres lige nu - opgaven er muligvis
           stadig i køen eller i gang. Prøv igen, når den har været inaktiv i 30 minutter.
-        cancelled_error: Markeret som mislykket af en administrator — baggrundsjobbet
+        cancelled_error: Markeret som mislykket af en administrator - baggrundsjobbet
           blev anset for at være gået tabt.

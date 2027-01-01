@@ -55,7 +55,7 @@ da:
       history_note: Når du afbryder forbindelsen, bevares kontiene og deres historik;
         de holder blot op med at blive opdateret.
       history_truncated: Det var ikke muligt at læse alle overførsler til denne adresse
-        — der er flere historiske poster, end en synkronisering kan dække, eller også
+        - der er flere historiske poster, end en synkronisering kan dække, eller også
         afviste explorer-programmet dem. Saldoerne er komplette; nogle overførsler
         mangler.
       native: Native
@@ -105,7 +105,7 @@ da:
       exchange_rate_body: Kryptovalutaer prissættes i USD, og der er ikke konfigureret
         nogen valutakursudbyder til at omregne dem til %{currency}, så disse tegnebøger
         registrerer mængderne, men viser en værdi på nul. Indstil EXCHANGE_RATE_PROVIDER
-        — Frankfurter kræver ingen API-nøgle.
+        - Frankfurter kræver ingen API-nøgle.
       exchange_rate_title: Der er ikke konfigureret nogen valutakursudbyder
       link: Åbn indstillinger for markedsdata
       title: Kryptovalutakurser er ikke konfigureret
@@ -126,7 +126,7 @@ da:
         en enkelt læsning, så kun de %{count} mest troværdige vises.
       cancel: Annuller
       explanation: Aktiver med en kendt pris markeres. Alt andet forbliver umarkeret
-        — tegnebøger samler spam-airdrops, og der er ingen værdi forbundet med at
+        - tegnebøger samler spam-airdrops, og der er ingen værdi forbundet med at
         holde styr på dem.
       native: Native
       no_price: Pris ikke angivet; spores kun efter mængde

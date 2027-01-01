@@ -296,7 +296,7 @@ da:
           inden du aktiverer denne funktion på reelle data.
         data_retention_proxied: Transaktionsbeskrivelser, beløb og dine kategorinavne
           sendes til %{host}. Om disse oplysninger videresendes, og til hvem, afhænger
-          af den, der driver tjenesten — gennemgå den pågældende operatørs opbevaringspolitik,
+          af den, der driver tjenesten - gennemgå den pågældende operatørs opbevaringspolitik,
           inden du aktiverer denne funktion på reelle data.
         confidence_threshold_label: Minimal sikkerhed (0–1)
         confidence_threshold_help: Hvis sikkerhedsniveauet ligger under denne værdi,
@@ -372,7 +372,7 @@ da:
           cloud-modeller med større kontekstvinduer.
         context_window_label: Kontekstvindue (valgfrit)
         context_window_help: 'Det samlede antal tokens, som modellen accepterer. Standard:
-          2048 — øg til 8192+ ved brug af OpenAI i skyen eller lokale modeller med
+          2048 - øg til 8192+ ved brug af OpenAI i skyen eller lokale modeller med
           stor kontekst.'
         max_response_tokens_label: Maks. antal respons-tokens (valgfrit)
         max_response_tokens_help: 'Tokens, der er reserveret til modellens svar. Standardværdi:
@@ -485,7 +485,7 @@ da:
           hente mærkelogoer for værdipapirer (herunder fonde og obligationer, selv
           når MOEX fastsætter kurserne) samt – hvis denne funktion er aktiveret ovenfor
           – kurser for russiske instrumenter.
-        moex_only_notice: Ikke aktiveret for priser over — T-Invest bruges til at
+        moex_only_notice: Ikke aktiveret for priser over - T-Invest bruges til at
           hente mærkelogoer for alle dine værdipapirer, når der konfigureres et token,
           uafhængigt af afkrydsningsfeltet ovenfor.
         env_configured_message: Konfigureret korrekt via miljøvariablen TINKOFF_INVEST_API_KEY.
@@ -639,7 +639,7 @@ da:
           kurserne automatisk én gang om dagen (mandag–fredag) på det angivne tidspunkt.
         market_data_sync_time_label: Importtidspunkt for markedsdata (TT:MM)
         market_data_sync_time_description: Angiv det tidspunkt på dagen, hvor den
-          daglige import af kursdata skal finde sted — f.eks. kort efter, at din primære
+          daglige import af kursdata skal finde sted - f.eks. kort efter, at din primære
           børs har lukket.
         page_cache_days_label: Gem sider i cachen i (dage)
         page_cache_days_description: 'Rapporter genereres på forhånd efter hver synkronisering

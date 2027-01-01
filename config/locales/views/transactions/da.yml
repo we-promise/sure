@@ -387,7 +387,7 @@ da:
       price_mismatch_title: Prisen stemmer muligvis ikke overens
       price_mismatch_message: Din pris (%{entered_price} pr. aktie) afviger betydeligt
         fra %{ticker}’s aktuelle markedskurs (%{market_price}). Hvis dette forekommer
-        forkert, har du muligvis valgt det forkerte værdipapir — prøv at bruge »Indtast
+        forkert, har du muligvis valgt det forkerte værdipapir. Prøv at bruge »Indtast
         brugerdefineret ticker« for at angive det korrekte.
       quantity_label: Antal (aktier)
       quantity_placeholder: f.eks. 20

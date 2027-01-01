@@ -44,7 +44,7 @@ da:
           other: '%{count} tilknyttede konti'
         status:
           active: Synkronisering aktiv
-          repair_required: Der skal foretages en reparation — åbn Sure iOS-appen
+          repair_required: Der skal foretages en reparation - åbn Sure iOS-appen
         last_accepted_at: Senest godkendt af Sure
         last_imported_at: Senest importeret til din familie
         not_yet: Ikke endnu
@@ -318,7 +318,7 @@ da:
       monobank_panel:
         step_1_html: Gå til %{link}, log ind med Monobank-appen og generer et personligt
           token.
-        step_2: Kopier tokenet — det vises kun én gang.
+        step_2: Kopier tokenet - det vises kun én gang.
         step_3: Indsæt tokenet nedenfor, gem, og knyt derefter de kort og sparebøsser,
           du vil holde styr på.
       fio_panel:
@@ -515,7 +515,7 @@ da:
       trading212_panel:
         steps:
           step_1: Gå til Trading 212 → Indstillinger → API (web eller mobilapp).
-          step_2: Opret en ny API-nøgle — Trading 212 viser dig et API-ID og en hemmelig
+          step_2: Opret en ny API-nøgle - Trading 212 viser dig et API-ID og en hemmelig
             nøgle.
           step_3: Indsæt begge nedenstående, vælg dit miljø og din kontovaluta, og
             gem derefter.

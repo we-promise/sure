@@ -108,7 +108,7 @@ da:
       cancel: Annuller
       dialog_title: Overfør penge
       no_destination: Dette er den eneste konvolut, som penge kan flyttes mellem i
-        øjeblikket — en kategori kan ikke overføre penge til sin egen overordnede
+        øjeblikket - en kategori kan ikke overføre penge til sin egen overordnede
         eller underordnede kategori.
       submit: Flyt
       amount_label: Beløb
@@ -121,7 +121,7 @@ da:
         insufficient_funds: Det er mere, end der er afsat til denne kategori.
         non_positive_amount: Indtast et tal større end nul.
         parent_child: Der kan ikke flyttes penge mellem en kategori og dens egen underkategori
-          — juster underkategorien direkte.
+          - juster underkategorien direkte.
         same_category: Vælg en anden kategori, som pengene skal overføres til.
         uncategorized: »Ikke kategoriseret« er ikke en rigtig konvolut, så der kan
           ikke overføres penge til eller fra den.

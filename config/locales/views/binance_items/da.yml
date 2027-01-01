@@ -58,7 +58,7 @@ da:
       setup_description: Vælg de Binance-porteføljer, du vil følge.
       setup_action: Importer konto
       import_accounts_menu: Importer konto
-      stale_rate_warning: Saldoen er omtrentlig — den nøjagtige valutakurs for %{date}
+      stale_rate_warning: Saldoen er omtrentlig - den nøjagtige valutakurs for %{date}
         var ikke tilgængelig. Opdateres ved næste synkronisering.
     select_existing_account:
       title: Kobl Binance-konto til

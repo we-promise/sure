@@ -420,9 +420,9 @@ da:
       imported: Importeret som ny
       awaiting_review: Venter på at blive importeret
       fully_reconciled:
-        one: Der var ikke behov for at importere noget — den eneste transaktion i
+        one: Der var ikke behov for at importere noget - den eneste transaktion i
           kontoudtoget var allerede registreret.
-        other: Der var ikke behov for at importere noget — alle %{count} transaktioner
+        other: Der var ikke behov for at importere noget - alle %{count} transaktioner
           var allerede registreret.
       statement_evidence_html: Afstemt mod %{statement}.
       close: Luk
@@ -435,7 +435,7 @@ da:
     publish:
       started: Din import er gået i gang i baggrunden.
       enqueue_failed: Importen kunne ikke sættes i kø. Der blev ikke offentliggjort
-        noget — prøv venligst igen.
+        noget - prøv venligst igen.
       already_claimed: Denne import er allerede under behandling. Prøv igen om et
         øjeblik.
       max_rows_exceeded: Din import overskrider det maksimale antal rækker på %{max}.
@@ -446,7 +446,7 @@ da:
       started: Importen tilbageføres i baggrunden.
     cancel:
       cancelled: Importen er markeret som mislykket. Du kan prøve igen fra importsiden.
-      not_cancellable: Denne import kan ikke markeres som mislykket lige nu — opgaven
+      not_cancellable: Denne import kan ikke markeres som mislykket lige nu - opgaven
         kører muligvis stadig. Prøv igen, når den har været inaktiv i en time.
     apply_template:
       template_applied: Skabelonen er anvendt.
@@ -717,9 +717,9 @@ da:
       custom_column_requires_inflow: Ved import af brugerdefinerede kolonner skal
         der vælges en indgangskolonne
       interrupted: Baggrundsprocessen blev afbrudt, før den var færdig. De importerede
-        data er blevet tilbageført — du kan roligt prøve igen.
+        data er blevet tilbageført - du kan roligt prøve igen.
       presumed_lost: Markeret som mislykket, efter at baggrundsjobbet blev anset for
-        at være gået tabt. De importerede data er blevet tilbageført — du kan roligt
+        at være gået tabt. De importerede data er blevet tilbageført - du kan roligt
         prøve igen.
       blank_dates: Indtast en dato for hver række, inden du offentliggør.
     document_types:
@@ -854,10 +854,10 @@ da:
         other: Der var allerede %{count} på denne konto, og de blev afstemt med kontoudtoget.
       complete_fully_reconciled:
         one: Alle transaktioner på dette kontoudtog var allerede registreret på din
-          konto. %{count} blev matchet og markeret som afstemt — der var ikke behov
+          konto. %{count} blev matchet og markeret som afstemt - der var ikke behov
           for at importere noget.
         other: Alle transaktioner på dette kontoudtog var allerede registreret på
-          din konto. Alle %{count} blev matchet og markeret som afstemt — der var
+          din konto. Alle %{count} blev matchet og markeret som afstemt - der var
           ikke behov for at importere noget.
       select_account_to_continue: Vælg venligst en konto ovenfor for at fortsætte.
       unknown_document_type: Ukendt

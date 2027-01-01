@@ -51,11 +51,11 @@ da:
       sync_start_date_label: Importer transaktioner fra
       sync_start_date_hint: Fio viser de seneste 90 dage uden yderligere godkendelse.
         For ældre oplysninger skal du låse kontoens fulde historik op i netbanken
-        under Indstillinger → API (hængelås-ikonet) — det åbner et 10-minutters vindue
-        — og synkronisere inden for dette tidsrum.
+        under Indstillinger → API (hængelås-ikonet) - det åbner et 10-minutters vindue
+        - og synkronisere inden for dette tidsrum.
       one_account_notice: Et token gælder for én Fio-konto, så du skal oprette en forbindelse for hver konto, du vil overvåge. Et token kan bruges én gang hvert 30. sekund; en synkronisering, der ankommer før det, overtages af den næste synkronisering.
       connected_account: Tilknyttet konto
-      no_account_yet: Der er endnu ingen konto — den første synkronisering finder
+      no_account_yet: Der er endnu ingen konto - den første synkronisering finder
         den konto, som dette token når frem til.
       account_needs_setup: Er endnu ikke knyttet til en Sure-konto.
       requires_update: Der kræves et nyt token

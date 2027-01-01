@@ -1,11 +1,11 @@
 da:
   weekly_cleanup:
-    chat_title: Ugentlig oprydning — uge %{date}
+    chat_title: Ugentlig oprydning - uge %{date}
     intro: Her er din ugentlige oprydningsrapport. Jeg har fundet %{count} område(r),
-      der er værd at kigge på — alt nedenfor er skrivebeskyttet; der er ikke foretaget
+      der er værd at kigge på - alt nedenfor er skrivebeskyttet; der er ikke foretaget
       ændringer.
-    clean: Der er ikke noget at rydde op i denne uge — alt ser pænt ud.
-    outro: Skriv her, hvis du vil se nærmere på nogle af disse — jeg kan hjælpe dig
+    clean: Der er ikke noget at rydde op i denne uge - alt ser pænt ud.
+    outro: Skriv her, hvis du vil se nærmere på nogle af disse - jeg kan hjælpe dig
       med at kategorisere, flette forhandlere eller gennemgå dubletterne.
     detectors:
       uncategorized_transactions:
@@ -21,5 +21,5 @@ da:
       missing_context:
         heading: Større udgifter uden notater eller kvitteringer (de seneste 7 dage)
       merchant_duplicates:
-        heading: Oprydning af dubletter blandt forhandlere — %{total} forhandlere,
+        heading: Oprydning af dubletter blandt forhandlere - %{total} forhandlere,
           %{clusters} klynger med dubletter (%{coverage} % i klynger)

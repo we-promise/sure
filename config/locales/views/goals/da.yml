@@ -124,11 +124,11 @@ da:
         missing_exchange_rate: Der findes endnu ingen valutakurs for denne kontos
           valuta, så dette udgiftsbeløb kan ikke bogføres.
         non_positive: Indtast et tal større end nul.
-        maintained: En reserve tages af og genopfyldes, den bruges ikke op — underskuddet
+        maintained: En reserve tages af og genopfyldes, den bruges ikke op - underskuddet
           vises allerede på målet.
         exceeds_target: Det er mere, end dette mål nogensinde havde til hensigt at
           spare.
-        account_required: Dette mål finansieres via flere konti — angiv, hvilken konto
+        account_required: Dette mål finansieres via flere konti - angiv, hvilken konto
           pengene stammer fra.
         account_not_linked: Den konto dækker ikke udgifterne til dette mål.
         not_active: Dette mål er ikke længere aktivt, så der kan ikke registreres
@@ -175,7 +175,7 @@ da:
       funding_last_90d: de seneste 90 dage
       milestone: '%{percent} % · %{date}'
       status_callout:
-        depleted: '%{amount} under målsaldoen — fyld op for at genoprette reserven'
+        depleted: '%{amount} under målsaldoen - fyld op for at genoprette reserven'
         behind: spar yderligere %{amount} pr. måned for at indhente det forsømte
         behind_covered: Uindfriede tilsagn udligner forskellen
         on_track: når målet omkring %{date}
@@ -260,7 +260,7 @@ da:
       confirm_complete_cta: Markér som færdig
       confirm_archive_title: Skal dette mål arkiveres?
       confirm_archive_body: Arkiverede mål forsvinder fra hovedlisten. Du kan gendanne
-        dem senere. Arkivering registrerer ikke, hvad du har opnået — sørg for først
+        dem senere. Arkivering registrerer ikke, hvad du har opnået - sørg for først
         at markere målet som afsluttet, hvis du ønsker, at denne oplysning skal bevares.
       confirm_archive_cta: Arkiver
       confirm_delete_title: Skal dette mål slettes?
@@ -280,10 +280,10 @@ da:
       celebration:
         heading_reserve: Bevar uændret
         body_reserve: Din reserve har nået målsaldoen, %{saved} ud af %{target}. Der
-          er intet at gøre — den forbliver øremærket.
+          er intet at gøre - den forbliver øremærket.
         heading: Målet er nået. Godt gået.
         body_reached: Du har nået dit mål på %{saved} ud af %{target}. Indsamlingen
-          er endnu ikke afsluttet — pengene er stadig øremærket til formålet.
+          er endnu ikke afsluttet - pengene er stadig øremærket til formålet.
         close_cta: Luk dette mål
         close_hint: Når du lukker posten, frigives de øremærkede midler til dine andre
           formål på samme konto. Gør dette, når du rent faktisk har brugt pengene.
@@ -402,7 +402,7 @@ da:
         headroom: '{left} der er tilbage til øremærkning på denne konto.'
         converted: Dette øremærkede beløb ≈ {amount}.
         prorata: Dine mål på denne konto beløber sig til {total}, hvilket giver en
-          saldo på {balance} — de vil blive opfyldt forholdsmæssigt.
+          saldo på {balance} - de vil blive opfyldt forholdsmæssigt.
         whole_balance: Denne konto skal dække det beløb, der er tilbage, når de øvrige
           øremærkede midler er brugt.
         whole_balance_alone: Dette mål vil bruge hele saldoen på denne konto.

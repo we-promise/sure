@@ -12,7 +12,7 @@ da:
         skriv løs!
       busy: Jeg er lige ved at afslutte en baggrundsopgave, så er jeg helt til rådighed.
         Bliv bare ved med at skrive!
-    worker_unhealthy_warning: AI-svar leveres muligvis ikke lige nu — baggrundsprocessen
+    worker_unhealthy_warning: AI-svar leveres muligvis ikke lige nu - baggrundsprocessen
       ser ud til at være nede eller overbelastet. Kontroller, at din Sidekiq-proces
       kører.
     ai_greeting:

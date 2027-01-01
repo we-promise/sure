@@ -171,7 +171,7 @@ da:
     show:
       limited_fx_history_warning: Valutakurshistorikken er kun tilgængelig fra den
         %{date}. Transaktioner før denne dato er baseret på omtrentlige valutakonverteringer
-        — dette kan forekomme, når valutaleverandøren kun tilbyder et begrænset historisk
+        - dette kan forekomme, når valutaleverandøren kun tilbyder et begrænset historisk
         tidsrum.
       tabs:
         activity: Aktivitet

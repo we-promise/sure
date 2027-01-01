@@ -47,7 +47,7 @@ da:
       avm_submit: Søg efter ejendom
       avm_preview_title: Bekræft ejendomsoplysningerne
       avm_preview_description: Her er, hvad %{provider} har fundet. Gennemgå oplysningerne,
-        inden du tilføjer ejendommen — der er endnu ikke oprettet noget.
+        inden du tilføjer ejendommen - der er endnu ikke oprettet noget.
       avm_descriptions:
         terrascoutx: Indtast et navn på ejendommen og dens adresse. %{provider}
           henter ejendomsoplysningerne og amtets vurderede værdi fra den
