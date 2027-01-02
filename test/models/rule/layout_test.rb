@@ -56,7 +56,7 @@ class Rule::LayoutTest < ActiveSupport::TestCase
     first_in_group = create_rule("First", group: group)
     second_in_group = create_rule("Second", group: group)
 
-    layout.reorder!([ "group:#{group.id}", "rule:#{loose.id}" ])
+    layout.reorder!([ "group:#{group.id}", "rule:#{loose.id}" ], user: users(:empty))
 
     assert_equal [ first_in_group, second_in_group, loose ], @family.rules.ordered.to_a
     assert_equal [ "group:#{group.id}", "rule:#{loose.id}" ], layout.items.map(&:key)
@@ -69,11 +69,11 @@ class Rule::LayoutTest < ActiveSupport::TestCase
     foreign = rules(:one)
     before = @family.rules.ordered.pluck(:id, :position)
 
-    assert_raises(ArgumentError) { layout.reorder!([ "rule:#{loose.id}" ]) }
-    assert_raises(ArgumentError) { layout.reorder!([ "rule:#{loose.id}", "group:#{group.id}", "rule:#{foreign.id}" ]) }
-    assert_raises(ArgumentError) { layout.reorder!([ "rule:#{loose.id}", "rule:#{loose.id}" ]) }
+    assert_raises(ArgumentError) { layout.reorder!([ "rule:#{loose.id}" ], user: users(:empty)) }
+    assert_raises(ArgumentError) { layout.reorder!([ "rule:#{loose.id}", "group:#{group.id}", "rule:#{foreign.id}" ], user: users(:empty)) }
+    assert_raises(ArgumentError) { layout.reorder!([ "rule:#{loose.id}", "rule:#{loose.id}" ], user: users(:empty)) }
     # A rule inside a group is not a top-level item.
-    assert_raises(ArgumentError) { layout.reorder!([ "rule:#{loose.id}", "rule:#{grouped.id}" ]) }
+    assert_raises(ArgumentError) { layout.reorder!([ "rule:#{loose.id}", "rule:#{grouped.id}" ], user: users(:empty)) }
 
     assert_equal before, @family.rules.ordered.pluck(:id, :position)
     assert_equal 1, foreign.reload.position
@@ -86,7 +86,7 @@ class Rule::LayoutTest < ActiveSupport::TestCase
     second_in_group = create_rule("Second", group: group)
     after_group = create_rule("After")
 
-    layout.reorder_group!(group, [ second_in_group.id, first_in_group.id ])
+    layout.reorder_group!(group, [ second_in_group.id, first_in_group.id ], user: users(:empty))
 
     assert_equal [ before_group, second_in_group, first_in_group, after_group ], @family.rules.ordered.to_a
   end
@@ -96,8 +96,8 @@ class Rule::LayoutTest < ActiveSupport::TestCase
     grouped = create_rule("Grouped", group: group)
     loose = create_rule("Loose")
 
-    assert_raises(ArgumentError) { layout.reorder_group!(group, [ grouped.id, loose.id ]) }
-    assert_raises(ArgumentError) { layout.reorder_group!(group, []) }
+    assert_raises(ArgumentError) { layout.reorder_group!(group, [ grouped.id, loose.id ], user: users(:empty)) }
+    assert_raises(ArgumentError) { layout.reorder_group!(group, [], user: users(:empty)) }
   end
 
   test "deleting a group keeps its rules in place without a group" do
@@ -119,7 +119,7 @@ class Rule::LayoutTest < ActiveSupport::TestCase
     group = @family.rule_groups.create!(name: "Empty")
     last = create_rule("Last")
 
-    layout.reorder!([ "rule:#{last.id}", "group:#{group.id}", "rule:#{first.id}" ])
+    layout.reorder!([ "rule:#{last.id}", "group:#{group.id}", "rule:#{first.id}" ], user: users(:empty))
 
     assert_equal [ "rule:#{last.id}", "group:#{group.id}", "rule:#{first.id}" ], layout.items.map(&:key)
   end

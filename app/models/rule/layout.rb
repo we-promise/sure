@@ -7,6 +7,9 @@
 # Rule.ordered (by position) is the same order the page shows. Every change
 # that moves a rule into or out of a group places it to keep it that way.
 class Rule::Layout
+  # The new order moves rules the user may not manage relative to each other.
+  NotPermittedError = Class.new(StandardError)
+
   Item = Data.define(:rule, :group, :rules) do
     def group? = group.present?
 
@@ -61,7 +64,7 @@ class Rule::Layout
   # Sets the order of the top-level items. keys lists every group and every
   # rule without a group exactly once (Item#key), so a stale page cannot drop
   # an item or put a rule outside its group.
-  def reorder!(keys)
+  def reorder!(keys, user:)
     keys = Array(keys).map(&:to_s)
 
     with_lock do
@@ -71,13 +74,15 @@ class Rule::Layout
       end
 
       by_key = current.index_by(&:key)
-      write_positions!(keys.map { |key| by_key.fetch(key) })
+      reordered = keys.map { |key| by_key.fetch(key) }
+      check_order_of_others!(current.flat_map { |item| item_rules(item) }, reordered.flat_map { |item| item_rules(item) }, user)
+      write_positions!(reordered)
     end
   end
 
   # Sets the order of the rules inside a group. rule_ids lists every rule of
   # the group exactly once. The group keeps its place in the list.
-  def reorder_group!(group, rule_ids)
+  def reorder_group!(group, rule_ids, user:)
     rule_ids = Array(rule_ids).map(&:to_s)
 
     with_lock do
@@ -86,12 +91,28 @@ class Rule::Layout
         raise ArgumentError, "rule_ids must list every rule of the group exactly once"
       end
 
+      by_id = group_rules.index_by(&:id)
+      check_order_of_others!(group_rules, rule_ids.map { |id| by_id.fetch(id) }, user)
       update_rule_positions!(rule_ids.zip(group_rules.map(&:position)))
     end
   end
 
   private
     attr_reader :family, :rules
+
+    # Rules run top to bottom, so the order between two rules decides which
+    # wins. A user may move the rules they manage (Rule#manageable_by?)
+    # anywhere, but not change the order among the others.
+    def check_order_of_others!(before, after, user)
+      return if user.admin?
+
+      others = ->(list) { list.reject { |rule| rule.manageable_by?(user) }.map(&:id) }
+      raise NotPermittedError, "Only an admin can reorder rules of others" unless others.(before) == others.(after)
+    end
+
+    def item_rules(item)
+      item.group? ? item.rules : [ item.rule ]
+    end
 
     def with_lock(&block)
       Rule.transaction do

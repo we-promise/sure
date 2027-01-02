@@ -320,7 +320,7 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_not row.valid?
     assert row.errors.added?(:entity_type, :unsupported_trade_activity)
     assert_not @import.publishable?
-    assert_raises(RuntimeError) { @import.publish_later }
+    assert_raises(Import::NotPublishableError) { @import.publish_later(user: users(:family_admin)) }
   end
 
   test "an income row without an amount is invalid" do

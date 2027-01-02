@@ -77,7 +77,7 @@ class Family::ClassifierRulesTest < ActiveSupport::TestCase
     train_two_categories
     held = uncategorized("Starbucks Coffee")
     exception = name_rule("Hold for review", "Starbucks", tags: [ @tag ], stop_processing: true)
-    Rule::Layout.new(@family).reorder!([ "rule:#{exception.id}" ] + (@family.rules.ordered.ids - [ exception.id ]).map { |id| "rule:#{id}" })
+    Rule::Layout.new(@family).reorder!([ "rule:#{exception.id}" ] + (@family.rules.ordered.ids - [ exception.id ]).map { |id| "rule:#{id}" }, user: @family.users.create!(email: "classifier-admin@example.com", password: user_password_test, role: "admin"))
 
     ApplyRulesJob.perform_now(@family)
 

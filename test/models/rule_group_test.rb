@@ -22,13 +22,13 @@ class RuleGroupTest < ActiveSupport::TestCase
     outside = @family.rules.create!(resource_type: "transaction", active: false,
       actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
 
-    assert_empty @group.switch_rules(true)
+    assert_equal({ failed: [], not_manageable: [] }, @group.switch_rules(true, user: users(:empty)))
 
     assert first.reload.active?
     assert second.reload.active?
     assert_not outside.reload.active?
 
-    assert_empty @group.switch_rules(false)
+    assert_equal({ failed: [], not_manageable: [] }, @group.switch_rules(false, user: users(:empty)))
     assert_not first.reload.active?
   end
 
@@ -39,9 +39,27 @@ class RuleGroupTest < ActiveSupport::TestCase
     plain = create_rule(active: false)
     Rule::SafeRegex.stubs(:with_timeout).raises(Rule::SafeRegex::TimeoutError)
 
-    assert_equal [ rule ], @group.switch_rules(true)
+    assert_equal [ rule ], @group.switch_rules(true, user: users(:empty))[:failed]
     assert_not rule.reload.active?
     assert plain.reload.active?
+  end
+
+  test "switch_rules tells the rules the user may not switch from those that failed" do
+    family = families(:dylan_family)
+    group = family.rule_groups.create!(name: "Shared")
+    own = family.rules.create!(resource_type: "transaction", active: false, rule_group: group, user: users(:family_member),
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    others = family.rules.create!(resource_type: "transaction", active: false, rule_group: group, user: users(:family_admin),
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    already_on = family.rules.create!(resource_type: "transaction", active: true, rule_group: group, user: users(:family_admin),
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+
+    result = group.switch_rules(true, user: users(:family_member))
+
+    assert_equal({ failed: [], not_manageable: [ others ] }, result)
+    assert own.reload.active?
+    assert_not others.reload.active?
+    assert already_on.reload.active?
   end
 
   test "find_or_create_named! finds a group another request created meanwhile" do

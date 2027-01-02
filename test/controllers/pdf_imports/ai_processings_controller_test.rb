@@ -77,7 +77,7 @@ class PdfImports::AiProcessingsControllerTest < ActionDispatch::IntegrationTest
   test "Stop before the publish job runs is refused, and the publish posts its rows" do
     import = imports(:pdf_with_rows)
     import.generate_rows_from_extracted_data
-    import.publish_later
+    import.publish_later(user: users(:family_admin))
 
     delete pdf_import_ai_processing_path(import)
 
@@ -90,7 +90,7 @@ class PdfImports::AiProcessingsControllerTest < ActionDispatch::IntegrationTest
 
   test "Stop after the publish job took its claim is refused" do
     import = imports(:pdf_with_rows)
-    import.publish_later
+    import.publish_later(user: users(:family_admin))
     import.update!(reread_token: nil) # Import#publish consumes the token before import!
 
     delete pdf_import_ai_processing_path(import)

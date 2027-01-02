@@ -79,6 +79,30 @@ class RuleGroupsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "a member can't swap two rules of a group they don't manage" do
+    first = create_rule(group: @group)
+    second = create_rule(group: @group)
+    sign_in users(:family_member)
+
+    patch reorder_rule_group_url(@group), params: { rule_ids: [ second.id, first.id ] }, as: :json
+
+    assert_response :forbidden
+    assert_equal [ first, second ], @family.rules.where(rule_group: @group).ordered.to_a
+  end
+
+  test "a member can move their own rule around others in a group" do
+    first = create_rule(group: @group)
+    second = create_rule(group: @group)
+    own = create_rule(group: @group)
+    own.update!(user: users(:family_member))
+    sign_in users(:family_member)
+
+    patch reorder_rule_group_url(@group), params: { rule_ids: [ own.id, first.id, second.id ] }, as: :json
+
+    assert_response :no_content
+    assert_equal [ own, first, second ], @family.rules.where(rule_group: @group).ordered.to_a
+  end
+
   test "switches all rules of a group on and off" do
     rule = create_rule(group: @group, active: false)
 
@@ -88,6 +112,19 @@ class RuleGroupsControllerTest < ActionDispatch::IntegrationTest
 
     patch activation_rule_group_url(@group, active: false)
     assert_not rule.reload.active?
+  end
+
+  test "a member switching a group switches only their own rules" do
+    own = create_rule(group: @group, active: false)
+    own.update!(user: users(:family_member))
+    other = create_rule(group: @group, active: false)
+    sign_in users(:family_member)
+
+    patch activation_rule_group_url(@group, active: true)
+
+    assert own.reload.active?
+    assert_not other.reload.active?
+    assert_equal I18n.t("rule_groups.activation.not_manageable", count: 1), flash[:alert]
   end
 
   test "groups of another family are not found" do
