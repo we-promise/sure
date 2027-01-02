@@ -26,7 +26,7 @@ class AddAiConsentsToFamiliesMigrationTest < ActiveSupport::TestCase
   end
 
   test "an mcp_only family gets chat off, with bills and its background features on, and becomes builtin" do
-    connection.execute("UPDATE families SET assistant_type = 'mcp_only' WHERE id = #{connection.quote(@family.id)}")
+    set_assistant_type("mcp_only")
 
     migrate
 
@@ -34,6 +34,28 @@ class AddAiConsentsToFamiliesMigrationTest < ActiveSupport::TestCase
     assert consents(@family).key?("bill_setup")
     assert consents(@family).key?("categorize")
     assert_equal "builtin", Family.find(@family.id).assistant_type
+  end
+
+  test "ASSISTANT_TYPE, which overrode each family's own type, is kept as theirs" do
+    { "mcp_only" => "builtin", "builtin" => "external", "external" => "mcp_only" }.each do |env, saved|
+      set_assistant_type(saved)
+      ClimateControl.modify(ASSISTANT_TYPE: env) { migrate }
+
+      assert_equal env != "mcp_only", consents(@family).key?("chat"), env
+      assert_equal env == "external" ? "external" : "builtin", Family.find(@family.id).assistant_type, env
+      roll_back
+    end
+  end
+
+  test "without a known ASSISTANT_TYPE each family's own type counts" do
+    [ nil, "", "other" ].each do |env|
+      set_assistant_type("external")
+      ClimateControl.modify(ASSISTANT_TYPE: env) { migrate }
+
+      assert consents(@family).key?("chat")
+      assert_equal "external", Family.find(@family.id).assistant_type
+      roll_back
+    end
   end
 
   test "a family where only a member had AI on gets only the features a member starts" do
@@ -76,6 +98,15 @@ class AddAiConsentsToFamiliesMigrationTest < ActiveSupport::TestCase
     def migrate
       ActiveRecord::Migration.suppress_messages { AddAiConsentsToFamilies.new.migrate(:up) }
       Family.reset_column_information
+    end
+
+    def roll_back
+      ActiveRecord::Migration.suppress_messages { AddAiConsentsToFamilies.new.migrate(:down) }
+      Family.reset_column_information
+    end
+
+    def set_assistant_type(type)
+      connection.execute("UPDATE families SET assistant_type = #{connection.quote(type)} WHERE id = #{connection.quote(@family.id)}")
     end
 
     def consents(family) = Family.find(family.id).ai_consents

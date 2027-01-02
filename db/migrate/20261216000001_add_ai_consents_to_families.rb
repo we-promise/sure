@@ -28,6 +28,7 @@ class AddAiConsentsToFamilies < ActiveRecord::Migration[8.1]
 
   def up
     add_column :families, :ai_consents, :jsonb, null: false, default: {}
+    save_env_assistant_type
     grant_what_runs_today
     execute "UPDATE families SET assistant_type = 'builtin' WHERE assistant_type NOT IN ('builtin', 'external')"
     add_check_constraint :families, "assistant_type IN ('builtin', 'external')", name: "chk_families_assistant_type"
@@ -39,6 +40,12 @@ class AddAiConsentsToFamilies < ActiveRecord::Migration[8.1]
   end
 
   private
+    # ASSISTANT_TYPE overrode every family's own type, and nothing reads it after this release.
+    def save_env_assistant_type
+      type = ENV["ASSISTANT_TYPE"]
+      execute "UPDATE families SET assistant_type = #{connection.quote(type)}" if type.in?(%w[builtin external mcp_only])
+    end
+
     # `by` is null: the upgrade agreed, not a person.
     def grant_what_runs_today
       at = Time.current.utc.iso8601
