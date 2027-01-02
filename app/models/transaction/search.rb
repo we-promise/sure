@@ -67,17 +67,39 @@ class Transaction::Search
       end
     end
 
+    # Transfer kinds the income statement counts as expenses, whatever
+    # their sign (IncomeStatement::ScopedTransactionsQuery#classification_sql),
+    # unless an activity label marks the row as an internal movement.
+    def counted_as_expense_sql(family)
+      ActiveRecord::Base.sanitize_sql_array([
+        "(transactions.kind IN (?) AND (transactions.investment_activity_label IS NULL OR transactions.investment_activity_label NOT IN (?)))",
+        Transaction::TRANSFER_KINDS - family.analytics_excluded_kinds,
+        Transaction::INTERNAL_MOVEMENT_LABELS
+      ])
+    end
+
+    # The rows the expense sum covers, and the Expense type filter selects.
+    def expense_row_sql(family)
+      ActiveRecord::Base.sanitize_sql_array([
+        "((entries.amount >= 0 AND transactions.kind NOT IN (?)) OR #{counted_as_expense_sql(family)})",
+        Transaction::TRANSFER_KINDS
+      ])
+    end
+
     # Filter by type (expense, income, or transfer). Table-qualified so it
     # works whether `query`'s own model is Transaction or (via EntrySearch) Entry.
-    def apply_type_filter(query, types)
+    # Expense matches the rows the totals count as expenses, so `family` is
+    # needed for the transfer kinds it counts.
+    def apply_type_filter(query, types, family)
       return query unless types.present?
+      raise ArgumentError, "family is required to filter by type" if family.nil?
       return query if types.sort == [ "expense", "income", "transfer" ]
 
       case types.sort
       when [ "transfer" ]
         query.where(transactions: { kind: Transaction::TRANSFER_KINDS })
       when [ "expense" ]
-        query.where("entries.amount >= 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
+        query.where(expense_row_sql(family))
       when [ "income" ]
         query.where("entries.amount < 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
       when [ "expense", "transfer" ]
@@ -85,7 +107,8 @@ class Transaction::Search
       when [ "income", "transfer" ]
         query.where("entries.amount < 0 OR transactions.kind IN (?)", Transaction::TRANSFER_KINDS)
       when [ "expense", "income" ]
-        query.where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
+        query.where(expense_row_sql(family))
+          .or(query.where("entries.amount < 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS }))
       else
         query
       end
@@ -195,6 +218,7 @@ class Transaction::Search
   attribute :ai_status, array: true
   attribute :attachment_status, array: true
   attribute :active_accounts_only, :boolean, default: true
+  attribute :exclude_transfers, :boolean, default: false
 
   # Filters the web list leaves at their defaults; the API sets them.
   attribute :excluded, :boolean
@@ -246,7 +270,8 @@ class Transaction::Search
 
       query = apply_active_accounts_filter(query, active_accounts_only)
       query = self.class.apply_category_filter(query, categories, family)
-      query = self.class.apply_type_filter(query, types)
+      query = self.class.apply_type_filter(query, types, family)
+      query = query.where.not(transactions: { kind: Transaction::TRANSFER_KINDS }) if exclude_transfers
       query = apply_status_filter(query, status)
       query = self.class.apply_reconcile_status_filter(query, reconcile_status, family)
       query = self.class.apply_merchant_filter(query, merchants)
@@ -281,7 +306,9 @@ class Transaction::Search
       # old logic (or by the merged-in branch) must not be loaded into the
       # new Totals: the field sets differ, and a size mismatch makes
       # Marshal.load raise a TypeError that the cache store does not rescue.
-      Rails.cache.fetch("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+      # v6: the expense sum counts loan payments and the investment
+      # contributions the family counts as spending.
+      Rails.cache.fetch("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         # The list still shows scheduled entries, so count how many the totals
         # left out -- the summary uses it to say how many of the listed rows
         # are scheduled. (Tax-advantaged accounts also stay out of the money
@@ -296,40 +323,33 @@ class Transaction::Search
           on: "entries.date"
         )
 
+        # The transfer rows the expense sum does not count stay neutral.
+        expense_row = self.class.expense_row_sql(family)
+        neutral_transfer_row = ActiveRecord::Base.sanitize_sql_array([
+          "(transactions.kind IN (?) AND NOT #{self.class.counted_as_expense_sql(family)})",
+          Transaction::TRANSFER_KINDS
+        ])
+
         # The list shows excluded entries; the sums leave them out, as the
         # reports do. The counts ignore the excluded flag
         # (so an excluded row still counts), but are taken after the scheduled
-        # and tax-advantaged exclusions above. transfer_count lets the summary
-        # tell a transfer-only result set from one whose sums are all zero
+        # and tax-advantaged exclusions above. transfer_count covers the
+        # neutral transfer rows only, and lets the summary tell a result set
+        # of nothing but neutral transfers from one whose sums are all zero
         # because its entries are excluded, and expense_count counts the rows
         # the expense sum covers, leaving out a row with no rate, so a
         # per-purchase average divides by purchases rather than listed rows.
         result = scope
                   .select(
-                    ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
-                      Transaction::TRANSFER_KINDS
-                    ]),
-                    ActiveRecord::Base.sanitize_sql_array([
-                      "COUNT(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false AND #{rate} IS NOT NULL THEN entries.id END) as expense_count",
-                      Transaction::TRANSFER_KINDS
-                    ]),
+                    "COALESCE(SUM(CASE WHEN #{expense_row} AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
+                    "COUNT(CASE WHEN #{expense_row} AND entries.excluded = false AND #{rate} IS NOT NULL THEN entries.id END) as expense_count",
                     ActiveRecord::Base.sanitize_sql_array([
                       "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
                       Transaction::TRANSFER_KINDS
                     ]),
-                    ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
-                      Transaction::TRANSFER_KINDS
-                    ]),
-                    ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
-                      Transaction::TRANSFER_KINDS
-                    ]),
-                    ActiveRecord::Base.sanitize_sql_array([
-                      "COUNT(CASE WHEN transactions.kind IN (?) THEN entries.id END) as transfer_count",
-                      Transaction::TRANSFER_KINDS
-                    ]),
+                    "COALESCE(SUM(CASE WHEN entries.amount < 0 AND #{neutral_transfer_row} AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
+                    "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND #{neutral_transfer_row} AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
+                    "COUNT(CASE WHEN #{neutral_transfer_row} THEN entries.id END) as transfer_count",
                     "COUNT(entries.id) as transactions_count"
                   )
                   .take
@@ -349,12 +369,15 @@ class Transaction::Search
   end
 
   # Currencies of the rows the income and expense sums cover, with or without a
-  # rate. Transfers and excluded rows are listed, but add to neither sum.
+  # rate. Excluded rows and the transfers not counted as expenses are listed,
+  # but add to neither sum.
   def totaled_currencies
-    totals_scope
+    summed = totals_scope
       .where(entries: { excluded: false })
-      .where.not(kind: Transaction::TRANSFER_KINDS)
       .where.not(entries: { amount: 0 })
+
+    summed.where.not(kind: Transaction::TRANSFER_KINDS)
+      .or(summed.where(self.class.counted_as_expense_sql(family)))
       .distinct.pluck("entries.currency")
   end
 
@@ -363,6 +386,7 @@ class Transaction::Search
     [
       family.id,
       family.currency,
+      family.investment_contributions_as_spending?, # decides which transfer kinds count as expenses
       Digest::SHA256.hexdigest(attributes.sort.to_h.to_json), # cached by filters
       family.entries_cache_version,
       ExchangeRate.updated_at_version, # a rate stored later can complete the totals

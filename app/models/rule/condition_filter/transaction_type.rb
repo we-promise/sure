@@ -20,7 +20,8 @@ class Rule::ConditionFilter::TransactionType < Rule::ConditionFilter
   end
 
   def apply(scope, operator, value)
-    # Logic matches Transaction::Search#apply_type_filter for consistency
+    # Sign and kind only. Unlike Transaction::Search.apply_type_filter,
+    # "expense" leaves out the transfer kinds the totals count as expenses.
     case value
     when "income"
       scope.where("entries.amount < 0")
