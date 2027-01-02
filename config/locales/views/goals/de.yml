@@ -33,6 +33,7 @@ de:
       create: Ziel anlegen
       errors:
         accounts_required: Wähl mindestens ein Konto, aus dem gespart wird.
+        fill_tag_unavailable: "Den gewählten Tag gibt es nicht mehr, deshalb wurde nichts gespeichert. Wähl einen anderen Tag oder gib einen Betrag ein."
         amount_required: "Gib einen Zielbetrag über null ein. Nur ein einmaliges Ziel ohne Frist kommt ohne aus."
         name_required: Gib deinem Ziel einen Namen.
       fields:
@@ -95,6 +96,7 @@ de:
         whole_balance: "Dieses Konto trägt alles bei, was nach den anderen Vormerkungen übrig bleibt."
         whole_balance_alone: "Dieses Ziel verwendet den ganzen Saldo dieses Kontos."
         tag_filled: "Einzahlungen mit diesem Tag füllen das Ziel: bisher {amount}."
+        tag_missing: "Einzahlungen in {currencies} zählen noch nicht mit, weil es dafür noch keinen Wechselkurs gibt."
         tag_empty: "Einzahlungen mit diesem Tag werden das Ziel füllen. Auf diesem Konto gibt es noch keine."
     goal_card:
       accounts:
@@ -349,6 +351,7 @@ de:
         heading: "Rücklage unter ihrem Zielsaldo"
         body: "In der Rücklage liegen %{saved} von %{target}. Leg %{missing} dazu, um wieder auf den Zielsaldo zu kommen."
       tagged_transactions_cta: "Getaggte Transaktionen ansehen"
+      tagged_transactions_on_cta: "Getaggte Transaktionen auf %{account} ansehen"
       set_aside:
         heading: "Zurückgelegtes Geld"
         body: "Es gibt keinen Zielbetrag. Dieses Geld bleibt von deinen übrigen Salden getrennt, bis du es verwendest."

@@ -33,6 +33,7 @@ export default class extends Controller {
     converted: String,
     tagFilled: String,
     tagEmpty: String,
+    tagMissing: String,
   };
 
   // A complete number, optionally with one decimal separator and digits after
@@ -65,13 +66,14 @@ export default class extends Controller {
     if (unchecked) return this.#hide(warning);
 
     if (tagId) {
-      const amount = JSON.parse(row.dataset.tagFills || "{}")[tagId];
-      return this.#show(
-        warning,
-        amount
-          ? this.tagFilledValue.replace("{amount}", amount)
-          : this.tagEmptyValue,
-      );
+      const fill = JSON.parse(row.dataset.tagFills || "{}")[tagId];
+      if (!fill) return this.#show(warning, this.tagEmptyValue);
+
+      const filled = this.tagFilledValue.replace("{amount}", fill.amount);
+      const missing = fill.missing
+        ? ` ${this.tagMissingValue.replace("{currencies}", fill.missing)}`
+        : "";
+      return this.#show(warning, filled + missing);
     }
 
     const balance = Number.parseFloat(row.dataset.balance || "0");

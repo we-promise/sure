@@ -158,6 +158,7 @@
            data-goal-earmark-headroom-value="<%= t("goals.form.earmark.headroom") %>"
            data-goal-earmark-converted-value="<%= t("goals.form.earmark.converted") %>"
            data-goal-earmark-tag-filled-value="<%= t("goals.form.earmark.tag_filled") %>"
+           data-goal-earmark-tag-missing-value="<%= t("goals.form.earmark.tag_missing") %>"
            data-goal-earmark-tag-empty-value="<%= t("goals.form.earmark.tag_empty") %>">
         <% linked_allocation_by_account = goal.goal_accounts.index_by(&:account_id) %>
         <% grouped = linkable_accounts.group_by { |a| a.subtype.to_s.presence || "other" } %>

@@ -1195,21 +1195,81 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
 
     get edit_goal_url(goal)
     fills = css_select("[data-tag-fills]").map { |row| JSON.parse(row["data-tag-fills"])[tag.id] }.compact
-    assert_equal [ Money.new(200, account.currency).format ], fills
+    assert_equal [ { "amount" => Money.new(200, account.currency).format } ], fills
 
     get goal_url(goal)
     assert_select "a[href='#{transactions_path(q: { tags: [ "Spent" ], account_ids: [ account.id ] })}']"
   end
 
-  test "another family's tag is ignored" do
-    account = unclaimed_account("Foreign Tag Pot")
+  # The form does not submit an amount beside a tag, so ignoring the tag would
+  # claim the whole account.
+  test "a goal is not saved with a tag that is gone or another family's" do
+    account = unclaimed_account("Stale Tag Pot")
+    gone = families(:dylan_family).tags.create!(name: "Gone").tap(&:destroy!)
     foreign = families(:empty).tags.create!(name: "Theirs")
 
-    post goals_url, params: { goal: { name: "Trip", color: "#4da568", target_amount: "500", account_ids: [ account.id ], allocations: { account.id => "50" }, fill_tags: { account.id => foreign.id } } }
+    [ gone.id, foreign.id, "nonsense" ].each do |tag_id|
+      assert_no_difference -> { Goal.count } do
+        post goals_url, params: { goal: { name: "Trip", color: "#4da568", target_amount: "500", account_ids: [ account.id ], fill_tags: { account.id => tag_id } } }
+      end
+      assert_response :unprocessable_entity
+      assert_match ERB::Util.html_escape(I18n.t("goals.form.errors.fill_tag_unavailable")), response.body
+      assert_select "input[type=checkbox][value='#{account.id}'][checked]"
+    end
+  end
 
-    link = Goal.order(created_at: :desc).first.goal_accounts.sole
-    assert_nil link.fill_tag_id
-    assert_equal 50, link.allocated_amount
+  test "an edit with a tag that is gone changes nothing" do
+    account, other = unclaimed_account("Kept Pot"), unclaimed_account("Dropped Pot")
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: account.currency) do |g|
+      g.goal_accounts.build(account: account, allocated_amount: 50)
+      g.goal_accounts.build(account: other, allocated_amount: 20)
+    end
+
+    patch goal_url(goal), params: { goal: { name: "Renamed", account_ids: [ account.id ], fill_tags: { account.id => SecureRandom.uuid } } }
+
+    assert_response :unprocessable_entity
+    assert_equal "Trip", goal.reload.name
+    assert_equal [ 20, 50 ], goal.goal_accounts.map(&:allocated_amount).sort
+  end
+
+  test "a stale tag on an account left unticked does not matter" do
+    account, other = unclaimed_account("Ticked Pot"), unclaimed_account("Unticked Pot")
+    post goals_url, params: { goal: { name: "Trip", color: "#4da568", target_amount: "500", account_ids: [ account.id ], fill_tags: { other.id => SecureRandom.uuid } } }
+
+    assert_equal account, Goal.order(created_at: :desc).first.linked_accounts.sole
+  end
+
+  test "renaming a goal keeps its link to a disabled account and what was spent from it" do
+    disabled, open = unclaimed_account("Disabled Pot"), unclaimed_account("Open Pot")
+    tag = families(:dylan_family).tags.create!(name: "Disabled pot fund")
+    disabled.entries.create!(name: "Pay", date: Date.current, amount: -300, currency: disabled.currency, entryable: Transaction.new(tags: [ tag ]))
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: disabled.currency) do |g|
+      g.goal_accounts.build(account: disabled, fill_tag: tag)
+      g.goal_accounts.build(account: open, allocated_amount: 10)
+    end
+    goal.consume!(100, account: disabled)
+    disabled.update!(status: "disabled")
+
+    patch goal_url(goal), params: { goal: { name: "Renamed", account_ids: [ open.id ] } }
+    assert_equal "Renamed", goal.reload.name
+
+    disabled.update!(status: "active")
+    assert_equal 200, Goal.find(goal.id).account_backing(disabled).amount
+  end
+
+  test "a goal filled by a different tag on each account links to each pair" do
+    accounts = [ unclaimed_account("Pot A"), unclaimed_account("Pot B") ]
+    tags = %w[X Y].map { |name| families(:dylan_family).tags.create!(name: name) }
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: accounts.first.currency) do |g|
+      accounts.zip(tags) { |account, tag| g.goal_accounts.build(account: account, fill_tag: tag) }
+    end
+
+    get goal_url(goal)
+    accounts.zip(tags) do |account, tag|
+      path = transactions_path(q: { tags: [ tag.name ], account_ids: [ account.id ] })
+      assert_select "a[href='#{path}']", text: I18n.t("goals.show.tagged_transactions_on_cta", account: account.name)
+    end
+    assert_select "a[href*='tags']", 2
   end
 
   # The surface the user actually reads: the figure beside the ring, and the

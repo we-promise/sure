@@ -182,7 +182,8 @@ entered goal-currency amount back into native units before releasing an earmark.
 Unavailable rates never become 1:1 conversions. Read surfaces show the known
 subtotal and a missing-rate warning (`Goal#currency_conversion_incomplete?`
 runs the backing, pace and market-value conversions first, so the warning can
-render above them); writes that require conversion are refused,
+render above them); writes that require conversion are refused, including a
+spend from a whole-account link while a sibling's tagged deposit has no rate,
 and pledge matches wait for a rate. Goal history charts opt into strict currency
 conversion and omit the saved line when it cannot be converted. Existing stored
 balances and transactions are unchanged; no migration is required.
@@ -228,7 +229,8 @@ otherwise quietly reshape pace.
 That reads cash transactions only, so an account maintained by balance
 updates (a manually tracked pension or superannuation fund) would always
 show 0. Each linked account therefore takes exactly one of four paths, in
-this order:
+this order, unless its link is filled by a tag: then only the tagged deposits
+of the same 90 days count (`Goal.tag_pace_for`), and none is a measured zero.
 
 1. **Transactions.** At least one counted transaction in the 90-day
    window: the net inflow above, divided by three. Unchanged.

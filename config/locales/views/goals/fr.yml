@@ -43,6 +43,7 @@ fr:
       create: Créer l'objectif
       errors:
         accounts_required: Sélectionnez au moins un compte de financement.
+        fill_tag_unavailable: "L'étiquette choisie n'existe plus : rien n'a été enregistré. Choisissez une autre étiquette ou indiquez un montant."
         amount_required: "Indiquez une cible supérieure à zéro. Seul un objectif ponctuel sans date peut s'en passer."
         name_required: Donnez un nom à votre objectif.
       earmark:
@@ -52,6 +53,7 @@ fr:
         whole_balance: Ce compte financera le solde restant après les autres affectations.
         whole_balance_alone: "Cet objectif utilisera tout le solde de ce compte."
         tag_filled: "Les dépôts portant cette étiquette alimentent l'objectif : {amount} jusqu'ici."
+        tag_missing: "Les dépôts en {currencies} ne sont pas encore comptés, faute de taux de change."
         tag_empty: "Les dépôts portant cette étiquette alimenteront l'objectif. Il n'y en a pas encore sur ce compte."
       fields:
         expected_annual_return_placeholder: "0"
@@ -378,6 +380,7 @@ fr:
         on_track: atteindra l'objectif vers %{date}
       unarchive: Restaurer
       tagged_transactions_cta: "Voir les transactions étiquetées"
+      tagged_transactions_on_cta: "Voir les transactions étiquetées sur %{account}"
       set_aside:
         heading: "Argent mis de côté"
         body: "Il n'y a pas de cible à atteindre. Cet argent reste à part de vos autres soldes jusqu'à ce que vous l'utilisiez."

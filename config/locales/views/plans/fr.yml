@@ -33,6 +33,7 @@ fr:
         other: "%{count} objectifs excluent les soldes en %{currencies} (pas encore de taux de change)."
       new_goal: Nouvel objectif
       of_targets: sur %{total} tous objectifs confondus
+      untargeted: "%{amount} de plus mis de côté sans cible"
       pending_count:
         one: 1 promesse en attente
         other: "%{count} promesses en attente"

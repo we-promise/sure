@@ -53,19 +53,24 @@ module GoalsHelper
     account.currency == goal.currency ? account.name : "#{account.name} · #{account.currency}"
   end
 
-  def goal_tagged_transactions_path(goal)
-    links = goal.goal_accounts.select(&:tag_filled?)
-    account_ids = Current.user.accessible_accounts.where(id: links.map(&:account_id)).pluck(:id)
-    transactions_path(q: { tags: links.map { |link| link.fill_tag.name }.uniq, account_ids: account_ids })
+  # { account => path to its deposits' tag }, for the accounts this user can see.
+  # One path each: a single search over every tag and account would also list
+  # one account's transactions carrying another account's tag.
+  def goal_tagged_transactions_paths(goal)
+    links = goal.goal_accounts.select(&:tag_filled?).index_by(&:account_id)
+    Current.user.accessible_accounts.where(id: links.keys).alphabetically.to_h do |account|
+      [ account, transactions_path(q: { tags: [ links[account.id].fill_tag.name ], account_ids: [ account.id ] }) ]
+    end
   end
 
   # What each tag would put into the goal from `account`, formatted for the hint
-  # under the account while a tag is being picked. What was spent comes off the
-  # current tag only: picking another one starts afresh.
+  # under the account while a tag is being picked, with the currencies it leaves
+  # out for want of a rate. What was spent comes off the current tag only:
+  # picking another one starts afresh.
   def goal_tag_fill_amounts(account, fills, link)
-    (fills[account.id] || {}).to_h do |tag_id, amount|
-      spent = tag_id == link&.fill_tag_id ? link.fill_released_amount : 0
-      [ tag_id, Money.new([ amount - spent, 0 ].max, account.currency).format ]
+    (fills[account.id] || {}).to_h do |tag_id, fill|
+      fill = fill.less(link.fill_released_amount) if tag_id == link&.fill_tag_id
+      [ tag_id, { amount: Money.new(fill.amount, account.currency).format, missing: fill.missing_currencies.to_sentence.presence }.compact ]
     end
   end
 

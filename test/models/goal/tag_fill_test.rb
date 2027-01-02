@@ -130,12 +130,49 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     assert_equal :exceeds_earmark, error.reason
   end
 
-  test "a family page reads every fill in one query" do
+  test "a family page reads every fill in one query, and every pace in another" do
     deposit 100
     3.times { |i| create_goal("Filled #{i}", fill_tag: @family.tags.create!(name: "Fill #{i}")) }
 
     queries = capture_sql { Goal.prepared_for(@family).each(&:current_balance) }
-    assert_equal 1, queries.count { |sql| sql.include?("INNER JOIN taggings") }
+    assert_equal 2, queries.count { |sql| sql.include?("INNER JOIN taggings") }
+  end
+
+  test "pace counts the tagged deposits only" do
+    @goal.update!(target_amount: 1_200, target_date: 3.months.from_now.to_date)
+    deposit 9_000, tags: []
+    assert_equal [ 0, :behind ], Goal.find(@goal.id).then { |goal| [ goal.pace, goal.status ] }
+
+    deposit 900
+    deposit 500, date: 100.days.ago.to_date
+    @goal.reload.consume!(300)
+    assert_equal 300, Goal.find(@goal.id).pace
+    assert_equal 300, Goal.prepared_for(@family, scope: @family.goals.where(id: @goal.id)).sole.pace
+  end
+
+  test "pace adds the tagged deposits of one account to the net inflow of another" do
+    other = create_account("Elsewhere", 1_000)
+    @goal.goal_accounts.create!(account: other)
+    deposit 300
+    deposit 600, account: other, tags: []
+
+    assert_equal 300, Goal.find(@goal.id).pace
+  end
+
+  test "a spend from the rest of the account waits for the rate of another goal's deposits" do
+    rest = create_goal("Rest")
+    @account.update!(balance: 1_000)
+    without_rates
+    deposit 800, currency: "GBP"
+
+    error = assert_raises(Goal::ConsumptionRefused) { Goal.find(rest.id).consume!(600) }
+    assert_equal :missing_exchange_rate, error.reason
+    assert_equal 0, rest.reload.consumed_amount
+
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(ExchangeRate.new(rate: 1))
+    assert_equal :exceeds_earmark, assert_raises(Goal::ConsumptionRefused) { Goal.find(rest.id).consume!(600) }.reason
+    Goal.find(rest.id).consume!(200)
+    assert_equal 200, rest.reload.consumed_amount
   end
 
   test "deleting the tag keeps the amount as a fixed one" do
@@ -287,7 +324,7 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     dates.each_with_index { |date, i| ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: date - (i % 6), rate: i + 1) }
     dates.each { |date| deposit 1, currency: "EUR", date: date }
 
-    queries = capture_sql { assert_equal 78, Goal::TagFill.preview([ @account ])[@account.id][@tag.id] }
+    queries = capture_sql { assert_equal 78, Goal::TagFill.preview([ @account ])[@account.id][@tag.id].amount }
     assert_equal 1, queries.count { |sql| sql.include?('FROM "exchange_rates"') }
 
     dates.each { |date| deposit 1, currency: "GBP", date: date }
@@ -305,9 +342,12 @@ class Goal::TagFillTest < ActiveSupport::TestCase
   end
 
   test "preview lists what each tag would fill on each account" do
+    without_rates
     deposit 300
+    deposit 100, currency: "GBP"
 
-    assert_equal({ @account.id => { @tag.id => 300 } }, Goal::TagFill.preview([ @account ]))
+    fill = Goal::TagFill::Amount.new(amount: 300, missing_currencies: [ "GBP" ])
+    assert_equal({ @account.id => { @tag.id => fill } }, Goal::TagFill.preview([ @account ]))
   end
 
   private

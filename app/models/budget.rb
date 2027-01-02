@@ -281,8 +281,9 @@ class Budget < ApplicationRecord
         # subtract euros from dollars: a fully earmarked EUR 1,000 account in
         # a USD budget would read 1,200 available, 1,000 earmarked and 200
         # free, when none of it is free.
-        Goal.prepared_for(family, scope: family.goals.where.not(state: Goal::RELEASED_STATES))
-            .sum { |goal| goal.backing_within(ids, currency: currency) }
+        goals = Goal.prepared_for(family, scope: family.goals.where.not(state: Goal::RELEASED_STATES))
+        @missing_earmark_currencies = goals.first&.missing_fill_currencies_on(ids)
+        goals.sum { |goal| goal.backing_within(ids, currency: currency) }
       end
     end
   end
@@ -291,6 +292,13 @@ class Budget < ApplicationRecord
   def missing_cash_currencies
     available_cash
     @missing_cash_currencies ||= Set.new
+  end
+
+  # Currencies of tagged deposits no goal could count for want of a rate, which
+  # leaves free_cash too high by an unknown amount.
+  def missing_earmark_currencies
+    earmarked_for_goals
+    @missing_earmark_currencies || []
   end
 
   def free_cash

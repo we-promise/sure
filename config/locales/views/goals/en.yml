@@ -269,6 +269,7 @@ en:
         body: Make a transfer into your linked account. Sure will catch it on the next sync. Or update your manual account balance.
         body_tag_filled: "Tag a deposit on a linked account and it will count toward this goal."
       tagged_transactions_cta: "See tagged transactions"
+      tagged_transactions_on_cta: "See tagged transactions on %{account}"
       set_aside:
         heading: "Money set aside"
         body: "There's no target to reach. This money is kept apart from the rest of your accounts until you use it."
@@ -367,6 +368,7 @@ en:
         name_required: Give your goal a name.
         amount_required: "Enter a target above zero. Only a one-off goal without a date can go without one."
         accounts_required: Pick at least one funding account.
+        fill_tag_unavailable: "The tag you picked no longer exists, so nothing was saved. Pick another tag or enter an amount."
       earmark:
         headroom: "{left} left to earmark on this account."
         converted: "This earmark ≈ {amount}."
@@ -374,6 +376,7 @@ en:
         whole_balance: This account will fund whatever is left after the other earmarks.
         whole_balance_alone: "This goal will use this account's whole balance."
         tag_filled: "Deposits with this tag fill the goal: {amount} so far."
+        tag_missing: "Deposits in {currencies} aren't counted yet because there's no exchange rate for them."
         tag_empty: "Deposits with this tag will fill the goal. There are none on this account yet."
       fields:
         target_mode: How the target balance is set

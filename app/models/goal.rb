@@ -182,7 +182,7 @@ class Goal < ApplicationRecord
   # they come from holdings (balances.net_market_flows), so an account with
   # none has its growth inside its trend, and a return would count it twice.
   def balance_trend_includes_growth?
-    ids = goal_accounts.reject(&:marked_for_destruction?).map(&:account_id).compact.uniq
+    ids = goal_accounts.reject { |link| link.marked_for_destruction? || link.tag_filled? }.map(&:account_id).compact.uniq
     return false if ids.empty?
 
     evidence = self.class.balance_pace_for(family, self.class.pace_for(family, account_ids: ids), account_ids: ids)
@@ -388,7 +388,13 @@ class Goal < ApplicationRecord
       end
   end
 
-  attr_writer :pooled_pace
+  attr_writer :pooled_pace, :pooled_tag_pace
+
+  # { goal_account_id => TagFill::Amount }: the tagged deposits of pace_for's
+  # window, which are all a tag-filled link is fed by.
+  def self.tag_pace_for(family)
+    TagFill.for_links(GoalAccount.joins(:goal).where(goals: { family_id: family.id }), since: 90.days.ago.to_date)
+  end
 
   BALANCE_PACE_DAYS = 365
   BALANCE_PACE_VALUATION_KINDS = %w[reconciliation current_anchor].freeze
@@ -507,12 +513,14 @@ class Goal < ApplicationRecord
     flows = market_flows_for(family, account_ids: account_ids)
     pace_map = pace_for(family, account_ids: account_ids)
     balance_pace_map = balance_pace_for(family, pace_map, account_ids: account_ids)
+    tag_pace_map = tag_pace_for(family)
     converter = CurrencyConverter.new
     goals.each do |goal|
       goal.currency_converter = converter
       goal.pooled_allocations = pooled
       goal.market_flows = flows
       goal.pooled_pace = pace_map
+      goal.pooled_tag_pace = tag_pace_map
       goal.pooled_balance_pace = balance_pace_map
     end
   end
@@ -626,6 +634,12 @@ class Goal < ApplicationRecord
     linked_accounts
       .select { |account| ids.include?(account.id) }
       .sum { |account| convert_money(Money.new(account_amount_for(account), account.currency), to: currency).amount }
+  end
+
+  # Currencies of the tagged deposits left out of what any goal holds on these
+  # accounts. What is free on them is then unknown.
+  def missing_fill_currencies_on(account_ids)
+    pooled_allocations.values_at(*account_ids).compact.flatten.flat_map { |row| row[:missing_currencies] }.uniq
   end
 
   # Whether this reader can record a spend against this goal. Two doors lead to
@@ -904,6 +918,9 @@ class Goal < ApplicationRecord
         # infer.
         backed = account_amount_for(link.account).to_d
 
+        # What a sibling's tag holds is not fully known, so neither is the rest.
+        raise ConsumptionRefused.new(:missing_exchange_rate) if missing_fill_currencies_on([ link.account_id ]).any?
+
         # Same refusal a fixed earmark gives, for the same reason: the link
         # cannot have supplied money it never backed. `still_needed` cannot go
         # negative — the target check above has already refused that.
@@ -1040,8 +1057,11 @@ class Goal < ApplicationRecord
   # taken out, so pace measures the same thing progress does. An account with
   # no evidence either way contributes 0 here, and makes pace_measurable? false.
   #
-  # NOTE: pace is whole-account inflow by design in this phase, even for an
-  # earmarked goal whose current_balance is only a slice — so runway/status
+  # An account filled by a tag counts its tagged deposits only: nothing else
+  # paid into it reaches the goal.
+  #
+  # NOTE: otherwise pace is whole-account inflow by design in this phase, even for
+  # an earmarked goal whose current_balance is only a slice — so runway/status
   # mix a whole-account numerator with an earmark-scoped balance. Earmark-aware
   # pace is a deliberate follow-up; don't "fix" the basis without that work.
   def pace
@@ -1053,30 +1073,40 @@ class Goal < ApplicationRecord
       # Today's rate, not each entry's: pace is an estimate, and a rate per
       # entry date could reach the provider up to 90 times per currency on
       # every render.
-      net = linked_accounts.sum do |account|
+      tagged, whole = linked_accounts.partition { |account| tag_filled_link_on(account) }
+      net = whole.sum do |account|
         pooled_pace.fetch(account.id, {}).sum do |entry_currency, amount|
           convert_money(Money.new(amount, entry_currency.presence || account.currency)).amount
         end
       end
       # Balance-measured pace is in the account's currency; convert it the
       # same way, at today's rate.
-      from_balances = linked_accounts.sum do |account|
+      from_balances = whole.sum do |account|
         native = account_balance_pace(account)
         native.nil? ? 0.to_d : convert_money(Money.new(native, account.currency)).amount
       end
-      (-net.to_d / 3 + from_balances).round(2)
+      from_tags = tagged.sum do |account|
+        recent = pooled_tag_pace[tag_filled_link_on(account).id]
+        next 0.to_d if recent.nil?
+
+        missing_exchange_rate_currencies.merge(recent.missing_currencies)
+        convert_money(Money.new(recent.amount, account.currency)).amount
+      end
+      ((from_tags - net.to_d) / 3 + from_balances).round(2)
     end
   end
 
   # False when any linked account has no evidence of how its balance moves: no
   # recent transactions, no transactions ever, and no balance updates over a
   # year of history to measure from. All or nothing, because a goal with part
-  # of its money unmeasured cannot honestly be called on track or behind.
+  # of its money unmeasured cannot honestly be called on track or behind. An
+  # account filled by a tag is always measured: no tagged deposit is a zero.
   def pace_measurable?
     return @pace_measurable if defined?(@pace_measurable)
 
     @pace_measurable = linked_accounts.all? do |account|
-      pooled_pace.key?(account.id) ||
+      tag_filled_link_on(account) ||
+        pooled_pace.key?(account.id) ||
         pooled_balance_pace[:balance].key?(account.id) ||
         pooled_balance_pace[:dormant].include?(account.id)
     end
@@ -1666,6 +1696,14 @@ class Goal < ApplicationRecord
 
     def pooled_pace
       @pooled_pace ||= self.class.pace_for(family)
+    end
+
+    def pooled_tag_pace
+      @pooled_tag_pace ||= self.class.tag_pace_for(family)
+    end
+
+    def tag_filled_link_on(account)
+      goal_accounts.find { |link| link.account_id == account.id && link.tag_filled? }
     end
 
     def pooled_balance_pace

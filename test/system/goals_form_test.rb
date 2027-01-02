@@ -33,6 +33,7 @@ class GoalsFormTest < ApplicationSystemTestCase
     account = Account.create!(family: @user.family, owner: @user, accountable: Depository.new, name: "Tag pot", currency: "USD", balance: 900)
     tag = @user.family.tags.create!(name: "Holiday fund")
     account.entries.create!(name: "Side job", date: Date.current, amount: -250, currency: "USD", entryable: Transaction.new(tags: [ tag ]))
+    account.entries.create!(name: "Gift", date: 40.days.ago.to_date, amount: -80, currency: "GBP", entryable: Transaction.new(tags: [ tag ]))
     visit new_goal_path
 
     fill_in "goal[name]", with: "Holiday"
@@ -43,6 +44,7 @@ class GoalsFormTest < ApplicationSystemTestCase
     end
 
     assert_text "$250.00 so far"
+    assert_text "Deposits in GBP aren't counted yet"
     assert_no_field "goal[allocations][#{account.id}]", disabled: :all
 
     click_on I18n.t("goals.form.create")

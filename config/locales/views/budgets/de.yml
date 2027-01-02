@@ -11,7 +11,9 @@ de:
       earmarked: Bereits für Ziele vorgemerkt
       free: Wirklich frei
       goals_link: Ziele anzeigen
+      free_unknown: "Unbekannt"
       currency_warning: "Kontostände in %{currencies} sind nicht enthalten, weil noch kein Wechselkurs zu %{currency} verfügbar ist."
+      earmark_warning: "Einige getaggte Einzahlungen in %{currencies} können noch nicht umgerechnet werden. Für deine Ziele ist also möglicherweise mehr vorgemerkt als angezeigt."
     show:
       categories:
         amount: Betrag

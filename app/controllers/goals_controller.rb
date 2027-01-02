@@ -71,6 +71,7 @@ class GoalsController < ApplicationController
       accounts.each do |account|
         assign_earmark(@goal.goal_accounts.build(account: account), allocations, fill_tags)
       end
+      refuse_unavailable_fill_tags!(@goal, accounts, fill_tags)
       @goal.save!
     end
 
@@ -235,10 +236,10 @@ class GoalsController < ApplicationController
       current_ids = goal.goal_accounts.pluck(:account_id).to_set
 
       # Only unlink accounts the current user can actually see in the picker.
-      # A family goal may be linked to another member's private account, which
-      # never renders as a checkbox — so its absence from the submitted set is
-      # not an intentional removal and must not destroy the link.
-      removable_ids = Current.user.accessible_accounts.where(id: current_ids.to_a).pluck(:id).to_set
+      # A family goal may be linked to another member's private account, or to a
+      # disabled one, which never renders as a checkbox — so its absence from the
+      # submitted set is not an intentional removal and must not destroy the link.
+      removable_ids = linkable_accounts_for_new.map(&:id).to_set
 
       ((current_ids & removable_ids) - desired_ids).each do |id|
         goal.goal_accounts.where(account_id: id).destroy_all
@@ -254,24 +255,36 @@ class GoalsController < ApplicationController
         link = goal.goal_accounts.find { |ga| ga.account_id == account.id } || goal.goal_accounts.build(account: account)
         assign_earmark(link, allocations, fill_tags)
       end
+      refuse_unavailable_fill_tags!(goal, accounts, fill_tags)
       goal.save!
     end
 
     def assign_earmark(link, allocations, fill_tags)
       key = link.account_id.to_s
+      return if fill_tags[key] == :unavailable
+
       link.fill_tag = fill_tags[key] if fill_tags.key?(key)
       link.allocated_amount = allocations[key] if allocations.key?(key) && !link.tag_filled?
     end
 
-    # { account_id_string => Tag_or_nil } from goal[fill_tags]. Blank means the
-    # account is not filled by a tag.
+    # The amount is not submitted beside a tag, so dropping a tag that was deleted
+    # while the form was open would read as a claim on the whole account.
+    def refuse_unavailable_fill_tags!(goal, accounts, fill_tags)
+      return if accounts.none? { |account| fill_tags[account.id.to_s] == :unavailable }
+
+      goal.errors.add(:"goal_accounts.base", t("goals.form.errors.fill_tag_unavailable"))
+      raise ActiveRecord::RecordInvalid.new(goal)
+    end
+
+    # { account_id_string => Tag, nil or :unavailable } from goal[fill_tags].
+    # Blank means the account is not filled by a tag.
     def submitted_fill_tags
       raw = params.dig(:goal, :fill_tags)
       return {} if raw.blank?
 
       ids = raw.to_unsafe_h.transform_values(&:presence)
       tags = Current.family.tags.where(id: ids.values.compact).index_by(&:id)
-      ids.select { |_, tag_id| tag_id.nil? || tags.key?(tag_id) }.transform_values { |tag_id| tags[tag_id] }
+      ids.transform_values { |tag_id| tag_id && tags.fetch(tag_id, :unavailable) }
     end
 
     # { account_id_string => amount_string_or_nil } from goal[allocations].

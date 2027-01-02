@@ -167,13 +167,18 @@
         <% prefill_amount = @goal.status == :behind && @goal.catch_up_delta_money.amount.positive? ? @goal.catch_up_delta_money.amount.to_f : nil %>
         <div class="mt-4">
           <% if @goal.tag_filled? %>
-            <%= render DS::Link.new(
-              text: t(".tagged_transactions_cta"),
-              variant: "secondary",
-              size: "sm",
-              href: goal_tagged_transactions_path(@goal),
-              icon: "tag"
-            ) %>
+            <% tagged_paths = goal_tagged_transactions_paths(@goal) %>
+            <div class="flex flex-col items-center gap-2">
+              <% tagged_paths.each do |account, path| %>
+                <%= render DS::Link.new(
+                  text: tagged_paths.one? ? t(".tagged_transactions_cta") : t(".tagged_transactions_on_cta", account: account.name),
+                  variant: "secondary",
+                  size: "sm",
+                  href: path,
+                  icon: "tag"
+                ) %>
+              <% end %>
+            </div>
           <% else %>
             <%= render DS::Link.new(
               text: t(".record_pledge_cta"),

@@ -6,31 +6,33 @@
 # transaction needs no callback and cannot leave a stale figure behind.
 class Goal::TagFill
   # `missing_currencies` are those left out of `amount` for want of a rate.
-  Amount = Data.define(:amount, :missing_currencies)
+  Amount = Data.define(:amount, :missing_currencies) do
+    def less(spent) = with(amount: [ amount - spent, 0.to_d ].max)
+  end
 
   class << self
     # { goal_account_id => Amount } for the tag-filled links in `goal_accounts`,
-    # in each account's currency. One query, however many links.
-    def for_links(goal_accounts)
+    # in each account's currency. One query, however many links. With `since`,
+    # what came in from that date on, whatever was spent.
+    def for_links(goal_accounts, since: nil)
       links = GoalAccount.where(id: goal_accounts.select(:id)).where.not(fill_tag_id: nil)
                          .joins(:account)
                          .pluck(:id, :account_id, :fill_tag_id, :fill_released_amount, "accounts.currency")
       return {} if links.empty?
 
-      filled = totals(account_ids: links.map(&:second).uniq, tag_ids: links.map(&:third).uniq,
+      filled = totals(account_ids: links.map(&:second).uniq, tag_ids: links.map(&:third).uniq, since: since,
                       currencies: links.to_h { |link| [ link.second, link.fifth ] })
 
       links.to_h do |id, account_id, tag_id, released, _currency|
         total = filled.dig(account_id, tag_id) || Amount.new(amount: 0.to_d, missing_currencies: [])
-        [ id, total.with(amount: [ total.amount - released, 0.to_d ].max) ]
+        [ id, since ? total : total.less(released) ]
       end
     end
 
-    # { account_id => { tag_id => amount } }: what each tag would fill on each
+    # { account_id => { tag_id => Amount } }: what each tag would fill on each
     # account, for the goal form to show before anything is saved.
     def preview(accounts)
       totals(account_ids: accounts.map(&:id), currencies: accounts.to_h { |a| [ a.id, a.currency ] })
-        .transform_values { |by_tag| by_tag.transform_values(&:amount) }
     end
 
     private
@@ -41,7 +43,7 @@ class Goal::TagFill
       # rate or else the one of their date, so a goal holds what the account
       # received and does not drift with the market. Only those are grouped by
       # date and rate; the rest stay one row per tag.
-      def totals(account_ids:, currencies:, tag_ids: nil)
+      def totals(account_ids:, currencies:, tag_ids: nil, since: nil)
         scope = Entry.unscoped
           .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
           .joins("INNER JOIN taggings ON taggings.taggable_id = transactions.id AND taggings.taggable_type = 'Transaction'")
@@ -51,6 +53,7 @@ class Goal::TagFill
           .merge(Entry.unscoped.excluding_scheduled)
           .merge(Transaction.excluding_pending)
         scope = scope.where(taggings: { tag_id: tag_ids }) if tag_ids
+        scope = scope.where(date: since..) if since
 
         sums = scope.group("entries.account_id", "taggings.tag_id", "entries.currency",
                     Arel.sql("CASE WHEN entries.currency <> accounts.currency THEN entries.date END"),
