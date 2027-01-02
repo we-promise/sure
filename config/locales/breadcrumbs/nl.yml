@@ -19,7 +19,6 @@ nl:
     categorize: "Categoriseren"
     changelog: "Wat is er nieuw"
     chats: "Chats"
-    classifier: "Classificatie"
     coinbase_items: "Coinbase"
     coinstats_items: "CoinStats"
     credit_cards: "Creditcards"
@@ -48,7 +47,6 @@ nl:
     kraken_items: "Kraken"
     loans: "Leningen"
     lunchflow_items: "Lunch Flow"
-    mcp: "MCP-server"
     merchants: "Handelaren"
     mercury_items: "Mercury"
     messages: "Berichten"
@@ -93,3 +91,4 @@ nl:
     valuations: "Waarderingen"
     vehicles: "Voertuigen"
     ai_server: Server-AI
+    connected_agents: Verbonden agents

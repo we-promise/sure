@@ -16,17 +16,17 @@ it:
           open: Aperto
           closed: Chiuso
           invite_only: Solo su invito
-        ai_shared: Una nuova famiglia può usare i fornitori IA di questo server, e il loro costo ricade sulle chiavi di questo server.
+        ai_shared: Una nuova famiglia può usare i provider IA di questo server, e il loro costo ricade sulle chiavi di questo server.
         ai_limit_link: Imposta un limite in IA del server
       show:
         general: Impostazioni generali
-        ai: AI
+        ai: IA
         financial_data_providers: Provider dati finanziari
         sync_settings: Impostazioni sincronizzazione
         invites: Codici invito
         title: Self-Hosting
         danger_zone: Zona pericolosa
-        instance_settings_restricted: "Le credenziali dei provider e le impostazioni di sincronizzazione valgono per ogni famiglia di questa istanza, quindi solo un super amministratore può modificarle. L'assistente usato dalla tua famiglia si imposta in Impostazioni → Funzionalità dell'IA. Chi ha accesso al server può promuovere un utente a super amministratore; la guida Docker per il self-hosting mostra il comando nelle note sull'aggiornamento."
+        instance_settings_restricted: Le credenziali dei provider e le impostazioni di sincronizzazione valgono per ogni famiglia di questa istanza, quindi solo un super amministratore può modificarle. L'assistente usato dalla tua famiglia si imposta in Impostazioni → Funzionalità IA. Chi ha accesso al server può promuovere un utente a super amministratore; la guida Docker per il self-hosting mostra il comando nelle note sull'aggiornamento.
         clear_cache: Svuota cache dati
         clear_cache_warning: "Svuotare la cache dei dati ricalcola i saldi e le posizioni dei conti della tua famiglia e ricarica i tassi di cambio e i prezzi dei titoli che utilizzano. Vengono eliminati solo i saldi e le posizioni della tua famiglia; i tassi di cambio e i prezzi dei titoli sono condivisi con le altre famiglie di questa istanza e vengono aggiornati anche per loro. Questo non eliminerà conti, transazioni, categorie o altri dati degli utenti."
         clear_cache_warning_without_provider: "Svuotare la cache dei dati ricalcola i saldi e le posizioni dei conti della tua famiglia. Non è configurato alcun fornitore di tassi di cambio o di prezzi dei titoli, quindi i tassi di cambio e i prezzi salvati vengono mantenuti. Questo non eliminerà conti, transazioni, categorie o altri dati degli utenti."
@@ -34,7 +34,7 @@ it:
           title: Svuotare la cache dei dati?
           body: "Sei sicuro di voler svuotare la cache dei dati? I saldi e le posizioni dei conti della tua famiglia verranno ricalcolati e i tassi di cambio e i prezzi dei titoli che utilizzano verranno ricaricati. Vengono eliminati solo i saldi e le posizioni della tua famiglia; i tassi di cambio e i prezzi dei titoli sono condivisi con le altre famiglie di questa istanza e vengono aggiornati anche per loro. Questa azione non può essere annullata."
           body_without_provider: "Sei sicuro di voler svuotare la cache dei dati? I saldi e le posizioni dei conti della tua famiglia verranno ricalcolati. Non è configurato alcun fornitore di tassi di cambio o di prezzi dei titoli, quindi i tassi di cambio e i prezzi salvati vengono mantenuti. Questa azione non può essere annullata."
-        ai_moved: I fornitori IA e i modelli usati da ciascuna funzionalità si configurano in IA del server.
+        ai_moved: I provider IA e i modelli usati da ciascuna funzionalità si configurano in IA del server.
         ai_link: IA del server
       provider_selection:
         exchange_rate_title: Provider tasso di cambio

@@ -38,7 +38,7 @@ it:
           title: Prompt di %{feature}
           dropped:
             title: Un secondo prompt è stato messo da parte
-            body: Ora c'è uno per funzionalità, qualunque sia il fornitore che la esegue. Ne avevi due, quindi è stato mantenuto quello del fornitore in uso. L'altro compare sotto finché non salvi questa pagina.
+            body: Ora c'è uno per funzionalità, qualunque sia il provider che la esegue. Ne avevi due, quindi è stato mantenuto quello del provider in uso. L'altro compare sotto finché non salvi questa pagina.
         update:
           saved: Prompt salvato.
           invalid: Scegli una versione.

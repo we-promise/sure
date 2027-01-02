@@ -9,6 +9,8 @@ pt-PT:
     availability:
       blocked_by_admin:
         member: O administrador do seu agregado familiar desativou a IA para si.
+      capability_missing:
+        admin: "%{feature} não está disponível: nenhum dos modelos de IA configurados o consegue fazer. Verifique os modelos em Definições → IA do servidor."
       cost_cap_reached:
         admin: 'Limite de gastos com IA atingido: %{limit} (%{cap}). %{feature} está em pausa até %{resets_on}, quando os modelos pagos forem retomados; os modelos gratuitos continuam a funcionar.'
         member: 'Limite de gastos com IA atingido: %{limit} (%{cap}). %{feature} está em pausa até %{resets_on}, quando os modelos pagos forem retomados; os modelos gratuitos continuam a funcionar.'
@@ -21,6 +23,9 @@ pt-PT:
         member: "%{feature} está em pausa até um administrador do agregado familiar rever o que agora envia."
       no_family_consent:
         admin: "%{feature} está desativado para o seu agregado familiar. Ative-o em Definições → Funcionalidades de IA."
+        member: "%{feature} está desativado para o seu agregado familiar. Um administrador do agregado familiar pode ativá-lo."
+      not_configured:
+        admin: "%{feature} não está disponível: não há nenhum modelo de IA configurado para isto. Adicione um em Definições → IA do servidor."
     down:
       model_missing: não tem o modelo
       no_credit: não tem mais crédito

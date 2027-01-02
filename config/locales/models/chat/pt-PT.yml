@@ -5,6 +5,7 @@ pt-PT:
       rate_limited: "O serviço de IA está a ficar sem limite de requisições neste momento. Tente novamente dentro de alguns minutos."
       temporarily_unavailable: "O serviço de IA está temporariamente indisponível neste momento. Tente novamente dentro de alguns minutos."
       misconfigured: "O serviço de IA não está configurado corretamente. Contacte o seu administrador."
+      timed_out: O assistente demorou demasiado tempo a responder. Uma ação que já tinha iniciado pode ainda ser concluída. Tente de novo.
       no_response: "O assistente não respondeu. O worker em segundo plano pode estar em baixo ou a IA pode não estar totalmente configurada. Tente novamente."
       default: "Falha ao gerar uma resposta. Tente novamente."
       stopped: Parou esta resposta. Uma ação que o assistente já tinha iniciado pode ainda ser concluída.

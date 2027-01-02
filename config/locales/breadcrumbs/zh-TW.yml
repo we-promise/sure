@@ -6,7 +6,7 @@ zh-TW:
     account_statements: 對帳單管理
     accounts: 帳戶管理
     ai_documents: 文件
-    ai_features: 人工智慧特點
+    ai_features: AI 功能
     api_key: API 金鑰
     api_keys: API 金鑰
     appearance: 外觀
@@ -20,7 +20,6 @@ zh-TW:
     categorize: 分類
     changelog: 更新日誌
     chats: 對話
-    classifier: 分類器
     coinbase_items: Coinbase
     coinstats_items: CoinStats
     credit_cards: 信用卡
@@ -49,7 +48,6 @@ zh-TW:
     kraken_items: Kraken
     loans: 貸款
     lunchflow_items: Lunch Flow
-    mcp: MCP Server
     merchants: 商家管理
     mercury_items: Mercury
     messages: 訊息
@@ -96,3 +94,4 @@ zh-TW:
     valuations: 估值
     vehicles: 車輛
     ai_server: 伺服器 AI
+    connected_agents: 已連線的代理

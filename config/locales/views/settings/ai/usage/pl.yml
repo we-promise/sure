@@ -4,7 +4,7 @@ pl:
     ai:
       usage:
         unknown_cost: nd.
-        no_price: Bez ceny
+        no_price: Brak ceny
         breakdown:
           title: Według funkcji i modelu
           feature: Funkcja
@@ -37,7 +37,7 @@ pl:
             few: "%{count} żądania, w tym ponowienia"
             many: "%{count} żądań, w tym ponowienia"
           total_tokens: Łączna liczba tokenów
-          prompt: zapytanie
+          prompt: prompt
           completion: odpowiedź
           total_cost: Łączny koszt
           avg_cost_per_call: Śr. koszt/wywołanie

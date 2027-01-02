@@ -5,6 +5,7 @@ es:
       rate_limited: El proveedor de IA está limitando el acceso a su API. Vuelve a intentarlo en unos minutos.
       temporarily_unavailable: El proveedor de IA no está disponible temporalmente. Vuelve a intentarlo en unos minutos.
       misconfigured: El proveedor de IA no está configurado correctamente. Ponte en contacto con tu administrador.
+      timed_out: El asistente tardó demasiado en responder. Es posible que una acción que ya había iniciado termine igualmente. Vuelve a intentarlo.
       no_response: El asistente no ha respondido. Puede que el worker en segundo plano esté caído o que la IA no esté totalmente configurada. Inténtalo de nuevo.
       default: No se pudo generar una respuesta. Inténtalo de nuevo.
       stopped: Has detenido esta respuesta. Es posible que una acción que el asistente ya había iniciado termine igualmente.

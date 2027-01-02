@@ -5,6 +5,7 @@ tr:
       default: Yanıt oluşturulamadı. Lütfen tekrar deneyin.
       misconfigured: Yapay zeka sağlayıcısı doğru yapılandırılmamış. Lütfen yöneticinizle
         iletişime geçin.
+      timed_out: Asistan yanıt vermek için çok uzun sürdü. Asistanın zaten başlattığı bir işlem yine de tamamlanabilir. Lütfen yeniden deneyin.
       no_response: Asistan yanıt vermedi. Arka plan işleyicisi çalışmıyor olabilir
         veya yapay zeka tam olarak yapılandırılmamış olabilir. Lütfen tekrar deneyin.
       rate_limited: Yapay zeka sağlayıcısı şu anda hız sınırına takıldı. Lütfen birkaç

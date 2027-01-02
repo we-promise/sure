@@ -4,11 +4,13 @@ nl:
     prompts_logged: "Wat er naar AI gaat en de antwoorden, inclusief financiële gegevens, kunnen ook worden vastgelegd in Langfuse op %{host}. Wie deze server beheert, kan ze daar lezen."
     spend_limits:
       endpoint: de limiet van de server voor %{name}
-      operator_family: de limiet van je serverbeheerder voor dit huishouden
-      own: de eigen limiet van je huishouden
+      operator_family: de limiet van uw serverbeheerder voor dit huishouden
+      own: de eigen limiet van uw huishouden
     availability:
       blocked_by_admin:
-        member: Je gezinsbeheerder heeft AI voor jou uitgeschakeld.
+        member: Uw gezinsbeheerder heeft AI voor u uitgeschakeld.
+      capability_missing:
+        admin: "%{feature} is niet beschikbaar: geen van de ingestelde AI-modellen kan het. Controleer de modellen onder Instellingen → Server-AI."
       cost_cap_reached:
         admin: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). %{feature} is gepauzeerd tot %{resets_on}, wanneer betaalde modellen weer werken; gratis modellen blijven werken.'
         member: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). %{feature} is gepauzeerd tot %{resets_on}, wanneer betaalde modellen weer werken; gratis modellen blijven werken.'
@@ -17,10 +19,13 @@ nl:
         admin: "%{feature} is niet beschikbaar: %{endpoint} %{problem}. Zie Instellingen → Server-AI."
         member: "%{feature} is niet beschikbaar: %{endpoint} %{problem}."
       consent_outdated:
-        admin: "%{feature} is gepauzeerd: het stuurt nu meer dan je huishouden heeft toegestaan. Bekijk het onder Instellingen → AI-functies."
+        admin: "%{feature} is gepauzeerd: het stuurt nu meer dan uw huishouden heeft toegestaan. Bekijk het onder Instellingen → AI-functies."
         member: "%{feature} is gepauzeerd tot een gezinsbeheerder bekijkt wat het nu stuurt."
       no_family_consent:
-        admin: "%{feature} is uit voor je huishouden. Zet het aan onder Instellingen → AI-functies."
+        admin: "%{feature} is uit voor uw huishouden. Zet het aan onder Instellingen → AI-functies."
+        member: "%{feature} is uit voor uw huishouden. Een gezinsbeheerder kan het aanzetten."
+      not_configured:
+        admin: "%{feature} is niet beschikbaar: er is geen AI-model voor ingesteld. Voeg er een toe onder Instellingen → Server-AI."
     down:
       model_missing: heeft het model niet
       no_credit: heeft geen tegoed meer
@@ -32,5 +37,5 @@ nl:
     consent_rows:
       shadow_categorize: 'Categorieën: vergelijking met een tweede model'
     sends:
-      document_chunks: Tekstblokken van je opgeslagen documenten, naar een embedding-model
-      whole_documents: Je opgeslagen documenten als volledige bestanden naar een vectoropslag
+      document_chunks: Tekstblokken van uw opgeslagen documenten, naar een embedding-model
+      whole_documents: Uw opgeslagen documenten als volledige bestanden naar een vectoropslag

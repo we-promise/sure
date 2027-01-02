@@ -57,8 +57,8 @@ zh-CN:
       transaction_notes: 交易备注
       transaction_types: 每笔交易是收入还是支出
       uploaded_document: 您上传的文档
-      whole_documents: 已存储的文档原件，发送给向量存储
+      whole_documents: 已存储的文档完整文件，发送给向量存储
     spend_limits:
       endpoint: 服务器为 %{name} 设置的上限
-      operator_family: 你的服务器管理员为此家庭设置的上限
-      own: 你的家庭自己的上限
+      operator_family: 您的服务器管理员为此家庭设置的上限
+      own: 您的家庭自己的上限

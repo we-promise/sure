@@ -3,21 +3,26 @@ pt-PT:
   settings:
     mcp:
       show:
-        page_title: Servidor MCP
-        connect_title: Ligar um assistente de IA
-        connect_subtitle: Cole este URL no Claude.ai (ou em qualquer cliente compatível com MCP) para o ligar à sua conta Sure.
         copy_url: Copiar
         copied: Copiado!
-        how_to_connect_title: Como ligar o Claude
-        step_1: "Abra o Claude.ai e vá a Definições → Personalizar → Conectores."
-        step_2: Clique em "Adicionar conector" e cole o URL do servidor MCP acima.
-        step_3: Clique em Ligar — será redirecionado para o Sure para iniciar sessão e autorizar o acesso.
-        step_4: Uma vez autorizado, o Claude pode ler os seus dados de contas, transações e saldo.
-        connected_title: Clientes ligados
-        connected_subtitle: Estas aplicações têm atualmente acesso aos seus dados Sure. Revogue qualquer uma que já não utilize.
-        unknown_client: Cliente desconhecido
-        connected_ago: "Ligado há %{time}"
         revoke: Revogar
-        revoke_confirm: Revogar o acesso deste cliente?
+        page_title: Agentes ligados
+        address: Endereço MCP
+        subtitle: Dê isto ao Claude, Hermes, OpenClaw ou a qualquer outra aplicação que suporte MCP, para que possa usar o Sure em seu nome.
+        how_to_connect_title: Como ligar
+        step_1: Copie o endereço acima.
+        step_2: Nas definições da sua aplicação, adicione um conetor ou servidor MCP e cole o endereço. No Claude, é Definições → Conetores.
+        step_3: Escolha Ligar. O Sure abre e pede para entrar e permitir o acesso.
+        other_way: 'Para que um agente responda ao chat no Sure, ative-o aqui, em Chat:'
+        other_way_link: Funcionalidades de IA
+        connected_title: Ligados agora
+        connected_subtitle: Revogue os que já não usa.
+        unknown_client: Aplicação desconhecida
+        since: desde %{date}
+        read_write: Pode ler e alterar tudo o que pode
+        read: Pode ler tudo o que pode
+        revoke_named: Revogar %{name}
+        revoke_confirm: Revogar %{name}?
+        revoke_confirm_body: Deixa de funcionar com o Sure até voltar a ligá-lo.
       revoke:
         revoked: Ligação revogada.

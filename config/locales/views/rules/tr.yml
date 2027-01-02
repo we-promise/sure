@@ -143,3 +143,23 @@ tr:
     ai_rules:
       categorize: Yapay zeka kategorileri
       detect_merchants: Yapay zeka satıcıları
+    automatic_steps:
+      order_info: Bunlar gösterilen sırayla, yani kurallarınızın sırasıyla çalışır. Sırayı Kurallar sayfasından değiştirin.
+      categorize:
+        title: Yeni işlemler kategorisini nasıl alır
+        history: Geçmişinizden öğrenildi
+        history_info: Yeni işlemleri, benzerlerini nasıl kategorize ettiyseniz öyle kategorize eder. Bu sunucuda, yapay zeka olmadan çalışır.
+      detect_merchants:
+        title: Yeni işlemler satıcısını nasıl alır
+        history: Benzer işlemlerden kopyalandı
+        history_info: Bir işleme, neredeyse aynı olan işlemlerin satıcısını verir. Bu sunucuda, yapay zeka olmadan çalışır.
+      rules:
+        label: Kurallarınız
+        active:
+          one: "%{count} etkin"
+          other: "%{count} etkin"
+      right: Son testte %{percent} oranında doğru
+      tune: Ayarla
+      ai: Yapay zeka
+      not_set_up: Kurulmadı
+      settings: Ayarlar

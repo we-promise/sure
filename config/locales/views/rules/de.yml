@@ -217,6 +217,26 @@ de:
     ai_rules:
       categorize: KI-Kategorien
       detect_merchants: KI-Händler
+    automatic_steps:
+      order_info: Sie laufen in der angezeigten Reihenfolge, also in der Reihenfolge deiner Regeln. Ändere sie auf der Regelseite.
+      categorize:
+        title: Wie neue Transaktionen eine Kategorie bekommen
+        history: Aus deinem Verlauf gelernt
+        history_info: Kategorisiert neue Transaktionen so, wie du ähnliche kategorisiert hast. Läuft auf diesem Server, ohne KI.
+      detect_merchants:
+        title: Wie neue Transaktionen einen Händler bekommen
+        history: Von ähnlichen Transaktionen übernommen
+        history_info: Gibt einer Transaktion den Händler, den ihre fast gleichen Gegenstücke haben. Läuft auf diesem Server, ohne KI.
+      rules:
+        label: Deine Regeln
+        active:
+          one: "%{count} aktiv"
+          other: "%{count} aktiv"
+      right: "%{percent} richtig beim letzten Test"
+      tune: Abstimmen
+      ai: KI
+      not_set_up: Nicht eingerichtet
+      settings: Einstellungen
   rule:
     conditions:
       condition:

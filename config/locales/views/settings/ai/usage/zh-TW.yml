@@ -33,7 +33,7 @@ zh-TW:
             one: "%{count} 個請求，包含重試"
             other: "%{count} 個請求，包含重試"
           total_tokens: Token 總數
-          prompt: 提示 Token
+          prompt: 輸入 Token
           completion: 輸出 Token
           total_cost: 總費用
           avg_cost_per_call: 平均每次呼叫費用
@@ -44,7 +44,7 @@ zh-TW:
           col_model: 模型
           col_tokens: Token 數
           col_cost: 費用
-          failed: 已失敗
+          failed: 失敗
           cancelled: 已取消
           no_usage_data: 所選期間內查無使用資料
           cost_estimates_title: 關於費用預估

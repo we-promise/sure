@@ -8,7 +8,6 @@ es:
       ai_documents_label: Documentos
       ai_features_label: Funciones de IA
       auto_matches_label: Coincidencias automáticas
-      classifier_label: Clasificador
       background_jobs_label: Tareas en segundo plano
       api_key_label: Clave API
       payment_label: Pago
@@ -26,7 +25,6 @@ es:
       profile_label: Información del Perfil
       recurring_transactions_label: Recurrentes
       rules_label: Reglas
-      mcp_label: MCP
       security_label: Seguridad
       self_hosting_label: Autoalojamiento
       sso_providers_label: Proveedores SSO
@@ -42,6 +40,7 @@ es:
       debug_label: Depuración
       ai_section_title: Configuración de IA
       ai_server_label: IA del servidor
+      connected_agents_label: Agentes conectados
     settings_nav_link_large:
       next: Siguiente
       previous: Atrás

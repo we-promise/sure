@@ -8,7 +8,6 @@ nl:
       ai_documents_label: Documenten
       ai_features_label: AI-functies
       auto_matches_label: "Automatische matching"
-      classifier_label: "Classificatie"
       background_jobs_label: "Achtergrondtaken"
       api_key_label: "API-sleutel"
       payment_label: "Betaling"
@@ -26,7 +25,6 @@ nl:
       profile_label: "Profielinformatie"
       recurring_transactions_label: "Terugkerend"
       rules_label: "Regels"
-      mcp_label: "MCP"
       security_label: "Beveiliging"
       self_hosting_label: "Zelfhosting"
       sso_providers_label: "SSO-providers"
@@ -42,6 +40,7 @@ nl:
       debug_label: "Debug"
       ai_section_title: AI-instellingen
       ai_server_label: Server-AI
+      connected_agents_label: Verbonden agents
     settings_nav_link_large:
       next: "Volgende"
       previous: "Terug"

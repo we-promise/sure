@@ -10,8 +10,8 @@ tr:
           feature: Özellik
           model: Sağlayıcı / model
           calls: Çağrılar
-          input: Giriş jetonları
-          output: Çıkış jetonları
+          input: Giriş tokenleri
+          output: Çıkış tokenleri
           cost: Maliyet
           cost_per_call: Çağrı başına
           unpriced:
@@ -26,7 +26,7 @@ tr:
           this_month: Bu ay
           limits_note: Aylık limitler ayın 1'inden itibaren UTC olarak sayılır.
           cost_by_key: "%{server} bu sunucunun anahtarlarıyla, %{own} kendi anahtarlarımızla"
-          our_key: Kendi anahtarımız
+          our_key: Bizim anahtarımız
           col_feature: Özellik
           total_calls: Toplam Çağrı
           requests_in_calls:
@@ -55,7 +55,7 @@ tr:
             other: "%{count} istek"
           request: İstek %{number}
           http_status: HTTP %{code}
-          tokens: "%{prompt}/%{completion} jeton"
+          tokens: "%{prompt}/%{completion} token"
           status:
             succeeded: Başarılı
             failed: Başarısız

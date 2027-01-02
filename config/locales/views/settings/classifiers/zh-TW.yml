@@ -111,6 +111,7 @@ zh-TW:
         smoothing: 平滑值
         smoothing_hint: 加到每個計數上，讓未見過的詞彙不會直接排除某個分類（0.001–10）。1 是原始值；數值越低，越信任已見過的資料。
       show:
+        page_title: 調整 Sure 的學習方式
         add_rule_body: 您的規則中沒有 %{name} 規則，因此沒有東西可以開啟。要將它加入您規則清單的最上方嗎？
         add_rule_cancel: 否
         add_rule_confirm: 加入規則

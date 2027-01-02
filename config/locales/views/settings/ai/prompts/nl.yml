@@ -26,7 +26,7 @@ nl:
           limit_insight: Tot %{count} tekens. %%{title}, %%{body}, %%{period} en %%{facts} worden ingevuld.
           format_missing: 'Dit laat het voorbeeld {"%{key}": ...} weg dat kleine modellen nodig hebben, dus sommige antwoorden zijn misschien onbruikbaar.'
           insight_dig_in: Verder onderzoeken met AI
-          insight_dig_in_help: De vraag die wordt gestuurd wanneer je een inzicht in chat opent.
+          insight_dig_in_help: De vraag die wordt gestuurd wanneer u een inzicht in chat opent.
           save: Opslaan
           save_named: "%{name} opslaan"
           names:
@@ -38,7 +38,7 @@ nl:
           title: Prompt %{feature}
           dropped:
             title: Een tweede prompt is opzijgezet
-            body: Er is nu één per functie, welke aanbieder hem ook draait. Je had er twee, dus die van de gebruikte aanbieder is bewaard. De andere staat hieronder tot je deze pagina opslaat.
+            body: Er is nu één per functie, welke provider hem ook draait. U had er twee, dus die van de gebruikte provider is bewaard. De andere staat hieronder tot u deze pagina opslaat.
         update:
           saved: Prompt opgeslagen.
           invalid: Kies een versie.
