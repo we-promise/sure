@@ -1,0 +1,44 @@
+---
+fr:
+  settings:
+    ai:
+      prompts:
+        label: Invite
+        info: Sure fournit ces instructions au modèle. Automatique choisit la version qui convient au modèle. Simple ajoute un exemple de réponse, pour les petits modèles.
+        info_two: Les instructions que Sure fournit au modèle.
+        edit: Modifier
+        edit_named: Modifier l'invite pour %{feature}
+        automatic_picked: Automatique (%{version})
+        versions:
+          automatic: Automatique
+          standard: Standard
+          simple: Simple
+          anthropic: Pour Claude
+          own: Les nôtres
+        prompt_field:
+          version: Version
+          version_info: Automatique choisit la version qui convient au modèle. Simple ajoute un exemple de la réponse, pour les petits modèles et les serveurs qui ignorent le format strict.
+          version_info_two: Automatique est celle de Sure. Les nôtres partent de celle-ci.
+          words: Instructions
+          our_words: Nos instructions
+          limit: Elles remplacent les instructions de Sure. %{count} caractères au maximum.
+          limit_chat: Elles remplacent les instructions de Sure, y compris ses limites sur les conseils financiers. %{count} caractères au maximum.
+          limit_insight: "%{count} caractères au maximum. %%{title}, %%{body}, %%{period} et %%{facts} sont remplacés."
+          format_missing: 'Cela supprime l''exemple au format {"%{key}": ...} dont les petits modèles ont besoin, si bien que certaines réponses peuvent être inutilisables.'
+          insight_dig_in: Approfondir avec l'IA
+          insight_dig_in_help: La question envoyée lorsque vous ouvrez un aperçu dans la discussion.
+          save: Enregistrer
+          save_named: Enregistrer %{name}
+          names:
+            chat_system: les instructions de la discussion
+            insight_dig_in: la question des aperçus
+            categorize_transactions: les instructions des catégories
+            detect_merchants: les instructions des marchands
+        show:
+          title: Invite %{feature}
+          dropped:
+            title: Une seconde invite a été mise de côté
+            body: 'Il y en a maintenant une par fonctionnalité, quel que soit le fournisseur qui la fait tourner. Vous en aviez deux : celle du fournisseur utilisé a été conservée. L''autre reste ci-dessous jusqu''à l''enregistrement de cette page.'
+        update:
+          saved: Invite enregistrée.
+          invalid: Choisissez une version.

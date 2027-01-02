@@ -1,0 +1,44 @@
+---
+nl:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: De instructies die Sure aan het model geeft. Automatisch kiest de versie die bij het model past. Eenvoudig voegt een voorbeeldantwoord toe, voor kleine modellen.
+        info_two: De instructies die Sure aan het model geeft.
+        edit: Bewerken
+        edit_named: De prompt voor %{feature} bewerken
+        automatic_picked: Automatisch (%{version})
+        versions:
+          automatic: Automatisch
+          standard: Standaard
+          simple: Eenvoudig
+          anthropic: Voor Claude
+          own: Onze eigen
+        prompt_field:
+          version: Versie
+          version_info: Automatisch kiest de versie die bij het model past. Eenvoudig voegt een voorbeeld van het antwoord toe, voor kleine modellen en servers die strikte opmaak negeren.
+          version_info_two: Automatisch is van Sure zelf. Onze eigen begint daarmee.
+          words: Instructies
+          our_words: Onze instructies
+          limit: Deze vervangen de instructies van Sure. Tot %{count} tekens.
+          limit_chat: Deze vervangen de instructies van Sure, inclusief de grenzen voor financieel advies. Tot %{count} tekens.
+          limit_insight: Tot %{count} tekens. %%{title}, %%{body}, %%{period} en %%{facts} worden ingevuld.
+          format_missing: 'Dit laat het voorbeeld {"%{key}": ...} weg dat kleine modellen nodig hebben, dus sommige antwoorden zijn misschien onbruikbaar.'
+          insight_dig_in: Verder onderzoeken met AI
+          insight_dig_in_help: De vraag die wordt gestuurd wanneer je een inzicht in chat opent.
+          save: Opslaan
+          save_named: "%{name} opslaan"
+          names:
+            chat_system: de instructies van chat
+            insight_dig_in: de vraag voor inzichten
+            categorize_transactions: De instructies van Categorieën
+            detect_merchants: De instructies van Handelaren
+        show:
+          title: Prompt %{feature}
+          dropped:
+            title: Een tweede prompt is opzijgezet
+            body: Er is nu één per functie, welke aanbieder hem ook draait. Je had er twee, dus die van de gebruikte aanbieder is bewaard. De andere staat hieronder tot je deze pagina opslaat.
+        update:
+          saved: Prompt opgeslagen.
+          invalid: Kies een versie.

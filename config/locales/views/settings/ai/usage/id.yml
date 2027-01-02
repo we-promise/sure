@@ -3,6 +3,19 @@ id:
   settings:
     ai:
       usage:
+        unknown_cost: N/A
+        breakdown:
+          title: Berdasarkan fitur dan model
+          feature: Fitur
+          model: Endpoint / model
+          calls: Panggilan
+          input: Token masuk
+          output: Token keluar
+          cost: Biaya
+          cost_per_call: Per panggilan
+          unpriced:
+            one: "%{count} panggilan tanpa harga"
+            other: "%{count} panggilan tanpa harga"
         show:
           start_date: "Tanggal Mulai"
           end_date: "Tanggal Akhir"
@@ -27,6 +40,12 @@ id:
           based_on_calls: "Berdasarkan %{with_cost} dari %{total} panggilan dengan data biaya"
           recent_usage_scope: "Setiap panggilan menampilkan semua permintaannya, termasuk yang berada di luar tanggal yang dipilih, sehingga totalnya dapat berbeda dari total di atas yang hanya menghitung permintaan dalam rentang tersebut."
           cancelled: "Dibatalkan"
+          this_month: Bulan ini
+          limits_note: Batas bulanan dihitung sejak tanggal 1, dalam UTC.
+          cost_by_key: "%{server} dengan kunci server ini, %{own} dengan kunci kami"
+          our_key: Kunci kami
+          col_feature: Fitur
+          cost_estimates_prices: Biaya adalah perkiraan berdasarkan harga model yang dipublikasikan RubyLLM, atau harga yang ditetapkan pada model, pada saat setiap panggilan. Biaya sebenarnya dapat berbeda. Model tanpa harga yang diketahui menampilkan "N/A" dan tidak termasuk dalam total biaya.
         requests:
           summary:
             one: "%{count} permintaan"
@@ -37,3 +56,4 @@ id:
             succeeded: "Berhasil"
             failed: "Gagal"
             cancelled: "Dibatalkan"
+          http_status: HTTP %{code}

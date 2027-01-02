@@ -1,0 +1,44 @@
+---
+de:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: Die Anweisungen, die Sure dem Modell gibt. Automatisch wählt die Version, die zum Modell passt. Einfach fügt für kleine Modelle ein Beispiel für eine Antwort hinzu.
+        info_two: Die Anweisungen, die Sure dem Modell gibt.
+        edit: Bearbeiten
+        edit_named: Prompt für %{feature} bearbeiten
+        automatic_picked: Automatisch (%{version})
+        versions:
+          automatic: Automatisch
+          standard: Standard
+          simple: Einfach
+          anthropic: Für Claude
+          own: Unser eigener
+        prompt_field:
+          version: Version
+          version_info: Automatisch wählt die Version, die zum Modell passt. Einfach fügt ein Beispiel der Antwort hinzu, für kleine Modelle und Server, die strenge Formatierung ignorieren.
+          version_info_two: Automatisch stammt von Sure. Unser eigener beginnt damit.
+          words: Anweisungen
+          our_words: Unsere Anweisungen
+          limit: Diese ersetzen die Anweisungen von Sure. Bis zu %{count} Zeichen.
+          limit_chat: Diese ersetzen die Anweisungen von Sure, einschließlich seiner Grenzen bei Finanzberatung. Bis zu %{count} Zeichen.
+          limit_insight: Bis zu %{count} Zeichen. %%{title}, %%{body}, %%{period} und %%{facts} werden eingesetzt.
+          format_missing: 'Das lässt das Beispiel {"%{key}": ...} weg, das kleine Modelle brauchen, daher sind manche Antworten vielleicht unbrauchbar.'
+          insight_dig_in: Mit KI vertiefen
+          insight_dig_in_help: Die Frage, die gesendet wird, wenn du eine Erkenntnis im Chat öffnest.
+          save: Speichern
+          save_named: "%{name} speichern"
+          names:
+            chat_system: die Anweisungen des Chats
+            insight_dig_in: die Frage für Erkenntnisse
+            categorize_transactions: Die Anweisungen für Kategorien
+            detect_merchants: Die Anweisungen für Händler
+        show:
+          title: "%{feature}-Prompt"
+          dropped:
+            title: Ein zweiter Prompt wurde beiseitegelegt
+            body: Es gibt jetzt einen pro Funktion, egal welcher Anbieter sie ausführt. Du hattest zwei, daher wurde der für den genutzten Anbieter behalten. Der andere steht unten, bis du diese Seite speicherst.
+        update:
+          saved: Prompt gespeichert.
+          invalid: Wähle eine Version.

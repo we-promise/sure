@@ -3,6 +3,19 @@ nb:
   settings:
     ai:
       usage:
+        unknown_cost: I/T
+        breakdown:
+          title: Etter funksjon og modell
+          feature: Funksjon
+          model: Endepunkt / modell
+          calls: Kall
+          input: Tokener inn
+          output: Tokener ut
+          cost: Kostnad
+          cost_per_call: Per kall
+          unpriced:
+            one: "%{count} kall uten pris"
+            other: "%{count} kall uten pris"
         show:
           start_date: "Startdato"
           end_date: "Sluttdato"
@@ -27,6 +40,12 @@ nb:
           cancelled: "Avbrutt"
           no_usage_data: "Fant ingen bruksdata for valgt periode"
           cost_estimates_title: "Om kostnadsestimatene"
+          this_month: Denne måneden
+          limits_note: Månedlige grenser regnes fra den 1., i UTC.
+          cost_by_key: "%{server} med denne serverens nøkler, %{own} med våre nøkler"
+          our_key: Vår nøkkel
+          col_feature: Funksjon
+          cost_estimates_prices: Kostnader er estimert ut fra modellprisene RubyLLM publiserer, eller prisene som er satt på en modell, på tidspunktet for hvert kall. Faktiske kostnader kan variere. Modeller uten kjent pris viser "I/T" og er ikke inkludert i kostnadssummene.
         requests:
           summary:
             one: "%{count} forespørsel"
@@ -37,3 +56,4 @@ nb:
             succeeded: "Fullført"
             failed: "Mislyktes"
             cancelled: "Avbrutt"
+          http_status: HTTP %{code}

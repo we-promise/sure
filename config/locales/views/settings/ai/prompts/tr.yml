@@ -1,0 +1,44 @@
+---
+tr:
+  settings:
+    ai:
+      prompts:
+        label: İstem
+        info: Sure'un modele verdiği yönergeler. Otomatik, modele uygun sürümü seçer. Basit, küçük modeller için bir örnek yanıt ekler.
+        info_two: Sure'un modele verdiği yönergeler.
+        edit: Düzenle
+        edit_named: "%{feature} için istemi düzenle"
+        automatic_picked: Otomatik (%{version})
+        versions:
+          automatic: Otomatik
+          standard: Standart
+          simple: Basit
+          anthropic: Claude için
+          own: Kendi
+        prompt_field:
+          version: Sürüm
+          version_info: Otomatik, modele uygun sürümü seçer. Basit, küçük modeller ve katı biçimlendirmeyi yok sayan sunucular için bir yanıt örneği ekler.
+          version_info_two: Otomatik, Sure'un kendi sürümüdür. Kendi sürümümüz ondan başlar.
+          words: Yönergeler
+          our_words: Kendi yönergelerimiz
+          limit: Bunlar Sure'un yönergelerinin yerini alır. En fazla %{count} karakter.
+          limit_chat: Bunlar, finansal tavsiyeye ilişkin sınırları dahil olmak üzere Sure'un yönergelerinin yerini alır. En fazla %{count} karakter.
+          limit_insight: En fazla %{count} karakter. %%{title}, %%{body}, %%{period} ve %%{facts} doldurulur.
+          format_missing: 'Küçük modellerin ihtiyaç duyduğu {"%{key}": ...} örneğini kaldırır; bu yüzden bazı yanıtlar kullanılamaz olabilir.'
+          insight_dig_in: Yapay zekayla derinlemesine incele
+          insight_dig_in_help: Bir içgörüyü sohbette açtığınızda gönderilen soru.
+          save: Kaydet
+          save_named: "%{name} kaydet"
+          names:
+            chat_system: sohbetin yönergeleri
+            insight_dig_in: içgörüler için soru
+            categorize_transactions: Kategorilerin yönergeleri
+            detect_merchants: Satıcıların yönergeleri
+        show:
+          title: "%{feature} istemi"
+          dropped:
+            title: İkinci bir istem bir kenara alındı
+            body: Artık özellik başına bir tane var; hangi sağlayıcının çalıştırdığı fark etmez. İki tane vardı; kullanılan sağlayıcı için olan tutuldu. Diğeri, bu sayfayı kaydedene kadar aşağıda duruyor.
+        update:
+          saved: İstem kaydedildi.
+          invalid: Bir sürüm seçin.
