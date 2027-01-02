@@ -11,6 +11,11 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
       "search_family_files"
     end
 
+    # The number of results a call returns, which Ai::ToolJob's claim also keys on.
+    def result_limit(params)
+      (params["max_results"] || 10).to_i.clamp(1, 20)
+    end
+
     def description
       <<~DESC
         Search through documents that the family has uploaded to their financial document store.
@@ -58,7 +63,7 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
 
   def call(params = {})
     query = params["query"]
-    max_results = (params["max_results"] || 10).to_i.clamp(1, 20)
+    max_results = self.class.result_limit(params)
 
     Rails.logger.debug("[SearchFamilyFiles] query=#{query.inspect} max_results=#{max_results} family_id=#{family.id}")
 

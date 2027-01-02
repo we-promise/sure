@@ -15,10 +15,13 @@ class Ai::ToolJob < ApplicationJob
   # AI queues are missing from the worker's configuration.
   BUSY_HEALTH_REASONS = %i[ai_queues_not_polled no_worker_processes stale_heartbeat].freeze
   RESULT_TTL = 2.minutes
-  # Covers a long AI queue, so a retry joins the queued job instead of starting a second
-  # extraction; the job renews it when it starts and clears it when it ends. A worker that
-  # dies leaves it at most this long, and the unique source_import_id still stops a second draft.
-  INFLIGHT_TTL = 1.hour
+  # How long a claim lets retries join a job; the job renews it when it starts and clears it
+  # when it ends. A claim no job will clear (a worker that dies, or one running code that
+  # doesn't know the claim) makes retries answer "busy" until it expires.
+  # An import's covers a long AI queue, so a retry doesn't start a second extraction, and the
+  # unique source_import_id still stops a second draft. A search's is short: once it expires,
+  # a retry only queues a second search.
+  INFLIGHT_TTLS = { "search_family_files" => 5.minutes, "import_bank_statement" => 1.hour }.freeze
   POLL_INTERVAL = 0.25
   # Each waiter holds a Puma thread, so cap them per web process.
   WAITING = Concurrent::Semaphore.new(2)
@@ -26,20 +29,31 @@ class Ai::ToolJob < ApplicationJob
   class << self
     def timeout_for(fn_class) = TIMEOUTS.fetch(fn_class.name)
 
+    def inflight_ttl_for(function_name) = INFLIGHT_TTLS.fetch(function_name)
+
     def feature_for(function_name)
       Assistant.function_classes.find { _1.name == function_name }&.ai_feature ||
         raise(ArgumentError, "no such AI tool: #{function_name.inspect}")
     end
 
-    # Only an import needs a retry to join a job already running: a search has no lasting
-    # side effect, and its retry can wait for a fresh result. The claim names the caller and
-    # every argument that changes the answer, so another caller's result can never be joined.
+    # A retry joins a job already queued or running instead of starting a second one: an import
+    # because it would extract twice, a search because a second one only lengthens the queue
+    # behind a long chat reply. The claim names the caller and every argument that changes the
+    # answer, so another caller's result can never be joined. A query is digested because it
+    # reaches Redis keys and logs.
     def inflight_key(function_name, user, arguments)
-      return unless function_name == "import_bank_statement"
-
       args = arguments.with_indifferent_access
-      parts = [ user.family_id, user.id, args[:pdf_import_id], args[:account_id], args[:read_as].presence || "auto" ]
-      "ai/tool_inflight/import_bank_statement:#{parts.map { _1.to_s.presence || "-" }.join(":")}"
+      parts =
+        case function_name
+        when "import_bank_statement"
+          [ args[:pdf_import_id], args[:account_id], args[:read_as].presence || "auto" ]
+        when "search_family_files"
+          [ Digest::SHA256.hexdigest(args[:query].to_s), Assistant::Function::SearchFamilyFiles.result_limit(args) ]
+        else
+          return
+        end
+
+      "ai/tool_inflight/#{function_name}:#{([ user.family_id, user.id ] + parts).map { _1.to_s.presence || "-" }.join(":")}"
     end
 
     # Stable across retries so the call's usage rows and traces belong together.
@@ -60,7 +74,7 @@ class Ai::ToolJob < ApplicationJob
       job = new(fn_class.name, user, arguments)
       job.job_id = SecureRandom.uuid
 
-      if inflight && (running_job_id = Ai::SharedState.claim(inflight, job.job_id, expires_in: INFLIGHT_TTL))
+      if inflight && (running_job_id = Ai::SharedState.claim(inflight, job.job_id, expires_in: inflight_ttl_for(fn_class.name)))
         # The claim can outlive the caller's authorization: recheck this caller
         # before handing it the first caller's answer.
         return tool_failure(fn_class) unless authorized_join?(fn_class, user, arguments)
@@ -160,7 +174,7 @@ class Ai::ToolJob < ApplicationJob
 
     def renew_inflight(function_name, user, arguments)
       key = self.class.inflight_key(function_name, user, arguments)
-      Ai::SharedState.write(key, job_id, expires_in: INFLIGHT_TTL) if key && Ai::SharedState.read(key) == job_id
+      Ai::SharedState.write(key, job_id, expires_in: self.class.inflight_ttl_for(function_name)) if key && Ai::SharedState.read(key) == job_id
     rescue StandardError => error
       Rails.logger.warn("[Ai::ToolJob] couldn't renew in-flight claim: #{error.class}")
     end
