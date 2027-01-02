@@ -904,6 +904,8 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
   # accounts rather than once per card.
   test "the accounts grid loads provider-linked accounts without a query per card" do
     link_investment_account(0)
+    # Building the AI configuration's snapshot, once per change, clears the query cache.
+    Ai::Config.current
     one = provider_queries { get portfolio_path }
 
     link_investment_account(1)

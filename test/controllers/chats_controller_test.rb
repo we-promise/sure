@@ -179,6 +179,30 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the sidebar, its toggle and the tab go for a person whose AI an admin turned off, and no one else" do
+    get root_url
+    assert_chat_offered
+
+    member = users(:family_member)
+    sign_in member
+    get root_url
+    assert_chat_offered
+
+    member.update!(ai_allowed: false)
+    get root_url
+    assert_chat_offered false
+  end
+
+  test "the sidebar stays for a person who hasn't turned AI on, and goes when chat has no model" do
+    @user.update!(ai_enabled: false)
+    get root_url
+    assert_chat_offered
+
+    use_ai_routes(chat: [])
+    get root_url
+    assert_chat_offered false
+  end
+
   test "the consent screen tells a family admin, and only an admin, that it also covers the family's background AI" do
     @user.update!(ai_enabled: false)
     get new_chat_url
@@ -293,5 +317,12 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
         metadata: { "account_id" => accounts(:connected).id },
         dedup_key: "idle_cash:private:2026-07", generated_at: Time.current
       )
+    end
+
+    def assert_chat_offered(offered = true)
+      count = offered ? 1 : 0
+      assert_select "[data-app-layout-target='rightSidebar']", count
+      assert_select "[data-action='app-layout#toggleRightSidebar']", count
+      assert_select "nav a[href='#{chats_path}']", count
     end
 end
