@@ -36,6 +36,9 @@ class Trade::VestForm
   # The generated tax's entry as the form showed it, so a save from a page
   # opened before another save typed over that tax still edits its entry.
   attr_accessor :generated_tax_id
+  # The version of the vest the form was opened on (version_of), sent back with
+  # a save, so one from a page opened before another save is refused.
+  attr_writer :version
   attr_reader :entry, :tax_lines, :excluded
 
   validates :date, presence: true
@@ -88,6 +91,16 @@ class Trade::VestForm
     [ labelled.(INCOME_LABEL).first, labelled.(TAX_LABEL) ]
   end
 
+  # Changes whenever a value the form shows does, in the vest or any part of
+  # it, but not with their notes or attachments, which are saved on their own.
+  def self.version_of(entry)
+    saved = [ entry, *entry.vest_parts.includes(:entryable).order(:id) ].map do |part|
+      part.attributes.slice("id", "name", "date", "amount", "excluded")
+          .merge(part.entryable.attributes.slice("qty", "price", "fee", "units_withheld", "category_id"))
+    end
+    Digest::SHA256.hexdigest([ entry.trade.taxes_generated?, *saved ].to_json)
+  end
+
   def initialize(entry: nil, tax_lines: [], **attrs)
     @entry = entry
     self.tax_lines = tax_lines
@@ -107,6 +120,10 @@ class Trade::VestForm
 
   def persisted?
     entry.present?
+  end
+
+  def version
+    @version.presence || (self.class.version_of(entry) if entry)
   end
 
   # Keeps the income and every tax out of budgets and reports, as excluding a
@@ -192,6 +209,10 @@ class Trade::VestForm
       if entry
         Entry.lock_with_transfers!([ entry.id, *entry.vest_parts.ids ])
         entry.reload
+        if version != self.class.version_of(entry)
+          errors.add(:base, I18n.t("vests.form.changed_since_opened"))
+          raise ActiveRecord::Rollback
+        end
       end
       income, old_taxes = entry ? self.class.parts_of(entry) : [ nil, [] ]
       # Read under the lock, so a save that waited takes over the tax the
@@ -233,8 +254,7 @@ class Trade::VestForm
     end
     return false unless recorded
 
-    account.sync_later
-    EntryScheduledSyncJob.schedule_for(@entry)
+    @entry.sync_account_later
     true
   rescue ActiveRecord::RecordInvalid => e
     errors.add(:base, e.record.errors.full_messages.to_sentence)

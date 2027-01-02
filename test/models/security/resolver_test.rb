@@ -736,6 +736,29 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "resolution_pending", placeholder.offline_reason
   end
 
+  test "a picked listing that the search misses is not swapped for another exchange or ticker" do
+    Setting.stubs(:enabled_securities_providers).returns([ "yahoo_finance", "twelve_data" ])
+    us = Security.create!(ticker: "ZBHP", exchange_operating_mic: "XNYS", country_code: "US", price_provider: "yahoo_finance")
+    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(stub(class: Provider::TwelveData)) || true }.returns([
+      Security.new(ticker: "ZBHP", exchange_operating_mic: "XNYS", country_code: "US", price_provider: "yahoo_finance"),
+      Security.new(ticker: "ZBHPX", exchange_operating_mic: "XASX", country_code: "AU", price_provider: "yahoo_finance")
+    ])
+
+    picked = Security::Resolver.from_form(ticker: "ZBHP|XASX|twelve_data", manual_ticker: nil)
+
+    assert_equal [ "ZBHP", "XASX" ], [ picked.ticker, picked.exchange_operating_mic ]
+    assert_equal "resolution_pending", picked.offline_reason, "the next lookup searches for it again"
+    assert_equal "yahoo_finance", us.reload.price_provider
+    assert_not us.offline?
+  end
+
+  test "a ticker sent without an exchange, as by the API, still takes the closest match" do
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "ZCOINX", exchange_operating_mic: "XNAS", country_code: "US") ])
+
+    assert_equal "ZCOINX", Security::Resolver.from_form(ticker: "ZCOIN", manual_ticker: nil).ticker
+    assert_equal "ZCOINX", Security::Resolver.from_form(ticker: nil, manual_ticker: "ZCOI").ticker
+  end
+
   private
     def stub_listed_search(symbol, match_ticker: symbol)
       provider = mock("listed_provider")
