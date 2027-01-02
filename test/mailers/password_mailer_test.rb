@@ -9,6 +9,10 @@ class PasswordMailerTest < ActionMailer::TestCase
     assert_reset_email PasswordMailer.with(user: @user).password_reset, path: "/password_reset/edit"
   end
 
+  test "mobile_password_reset sends the same email with a link that opens the app" do
+    assert_reset_email PasswordMailer.with(user: @user).mobile_password_reset, path: "/password_reset/mobile_redirect"
+  end
+
   private
     def assert_reset_email(email, path:)
       assert_equal [ @user.email ], email.to

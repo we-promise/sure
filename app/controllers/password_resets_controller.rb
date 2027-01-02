@@ -51,6 +51,13 @@ class PasswordResetsController < ApplicationController
     render :edit, status: :unprocessable_entity
   end
 
+  # The emailed link must be https, so this page forwards it to the mobile app's
+  # custom scheme. Analytics stays off because the URL contains the reset token.
+  def mobile_redirect
+    @skip_analytics = true
+    @deep_link = "sureapp://password-reset?#{{ token: params[:token].to_s }.to_query}"
+  end
+
   private
 
     def ensure_password_resets_enabled
