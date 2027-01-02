@@ -236,6 +236,7 @@ nl:
       ca: "Canada"
       au: "Australië"
       eu: "Europa"
+      fr: "Frankrijk"
       in: "India"
       generic: "Algemeen"
     confirm_unlink:
