@@ -1,4 +1,10 @@
 class SimplefinAccount::Investments::HoldingsProcessor
+  # Retry the whole transaction on transient database failures, including PostgreSQL query timeouts.
+  RETRYABLE_DATABASE_ERRORS = [
+    ActiveRecord::TransactionRollbackError, ActiveRecord::LockWaitTimeout,
+    ActiveRecord::ConnectionNotEstablished, ActiveRecord::QueryAborted
+  ].freeze
+
   def initialize(simplefin_account)
     @simplefin_account = simplefin_account
   end
@@ -130,6 +136,8 @@ class SimplefinAccount::Investments::HoldingsProcessor
             position[:basis_complete] = false
           end
         end
+      rescue *RETRYABLE_DATABASE_ERRORS
+        raise
       rescue => e
         ctx = (defined?(symbol) && symbol.present?) ? " #{symbol}" : ""
         Rails.logger.error "Error processing SimpleFin holding#{ctx}: #{e.message}"
@@ -170,6 +178,8 @@ class SimplefinAccount::Investments::HoldingsProcessor
       )
 
       Rails.logger.debug({ event: "simplefin.holding.saved", account_id: account&.id, holding_id: saved.id, security_id: saved.security_id, qty: saved.qty.to_s, amount: saved.amount.to_s, currency: saved.currency, date: saved.date, external_id: saved.external_id, lots: position[:external_ids].size }.to_json)
+    rescue *RETRYABLE_DATABASE_ERRORS
+      raise
     rescue => e
       Rails.logger.error "Error importing SimpleFin position #{position[:security]&.ticker}: #{e.message}"
     end
@@ -316,6 +326,8 @@ class SimplefinAccount::Investments::HoldingsProcessor
           raise "Custom ticker - skipping resolver"
         end
         Security::Resolver.new(sym).resolve
+      rescue *RETRYABLE_DATABASE_ERRORS
+        raise
       rescue => e
         # If provider search fails or any unexpected error occurs, fall back to an offline security
         Rails.logger.warn "SimpleFin: resolver failed for symbol=#{sym}: #{e.class} - #{e.message}; falling back to offline security" unless is_custom

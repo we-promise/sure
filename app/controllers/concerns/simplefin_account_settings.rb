@@ -17,8 +17,8 @@ module SimplefinAccountSettings
       return unless provider.will_save_change_to_cost_basis_override?
 
       if provider.save
-        # A normal sync only reapplies crypto holdings when the feed changes.
-        if @account.accountable_type == "Crypto" && provider.raw_holdings_payload.present?
+        # A running sync may have already processed these holdings with the old setting.
+        if provider.raw_holdings_payload.present?
           SimplefinHoldingsApplyJob.perform_later(provider.id)
         else
           provider.simplefin_item.sync_later

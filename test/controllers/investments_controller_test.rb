@@ -23,7 +23,32 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='account[simplefin][cost_basis_override]'] option[selected][value='per_share']", text: "Per share"
   end
 
-  test "changing or clearing the SimpleFIN basis override resyncs only on change" do
+  test "a basis change reapplies cached holdings even during an investment sync" do
+    provider = link_simplefin_account
+    provider.update!(raw_holdings_payload: [
+      { "id" => "lot", "symbol" => "CUSTOM:CACHED", "quantity" => 10, "market_value" => 1000, "cost_basis" => 800 }
+    ])
+    SimplefinHoldingsApplyJob.perform_now(provider.id)
+    holding = @account.holdings.find_by!(external_id: "simplefin_lot_#{Date.current}")
+    assert_equal 800, holding.cost_basis
+    provider.simplefin_item.syncs.create!(status: :syncing)
+
+    perform_enqueued_jobs only: SimplefinHoldingsApplyJob do
+      patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "total" } } }
+    end
+    assert_equal 80, holding.reload.cost_basis
+
+    assert_no_enqueued_jobs only: SimplefinHoldingsApplyJob do
+      patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "total" } } }
+    end
+
+    perform_enqueued_jobs only: SimplefinHoldingsApplyJob do
+      patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "" } } }
+    end
+    assert_equal 800, holding.reload.cost_basis
+  end
+
+  test "without cached holdings a SimpleFIN basis change requests a sync" do
     provider = link_simplefin_account
 
     assert_enqueued_with(job: SyncJob) do
