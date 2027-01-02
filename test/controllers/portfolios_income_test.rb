@@ -173,6 +173,15 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
     assert_select sentence, count: 0
   end
 
+  test "an opened row gives the last twelve months beside the twelve before" do
+    { Date.new(2026, 9, 5) => 30, Date.new(2026, 3, 5) => 12, Date.new(2025, 8, 5) => 20, Date.new(2024, 9, 1) => 90 }.each { |date, amount| pay amount, on: date }
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_select "#portfolio-income-securities-detail-0 p.privacy-sensitive",
+                  text: I18n.t("portfolios.income.payments.two_years", current: "$42.00", previous: "$20.00"), count: 1
+  end
+
   test "the cash row lists every account's interest newest first" do
     second = create_portfolio_account(family: @user.family, name: "Second broker")
     second.update!(owner: @user)
@@ -292,6 +301,34 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
     assert_equal({ "trailing_total" => "$9.00" }, figures)
   end
 
+  # Also in a period that paid nothing: what comes next does not depend on it.
+  test "the next payment of a security that pays every quarter is listed as inferred" do
+    { Date.new(2026, 8, 6) => 36.4, Date.new(2026, 5, 6) => 30, Date.new(2026, 2, 6) => 30, Date.new(2025, 11, 6) => 30 }.each { |date, amount| pay amount, on: date }
+    holding_snapshot account: @account, date: Date.current, qty: 40, price: 50, cost_basis: 40, security: @payer
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_select "#portfolio-income p", text: I18n.t("portfolios.income.no_income")
+    assert_select "#portfolio-expected-payments span", text: I18n.t("portfolios.income.expected.inferred")
+    assert_equal [ "TSTINC Around November 06, 2026 From 4 quarterly payments", "Around November 06, 2026", "$36.40" ], expected("TSTINC")
+    assert_select "[data-portfolio-expected-payment] td.privacy-sensitive", text: "$36.40"
+
+    travel_to Date.new(2026, 11, 10)
+    holding_snapshot account: @account, date: Date.current, qty: 40, price: 50, cost_basis: 40, security: @payer
+    get portfolio_path(period: "last_30_days")
+    assert_equal "Around November 06, 2026, not recorded yet", expected("TSTINC").second
+  end
+
+  test "nothing is expected of a security that follows no cadence" do
+    [ Date.new(2026, 9, 5), Date.new(2026, 6, 7), Date.new(2026, 5, 8), Date.new(2025, 8, 1) ].each { |date| pay 10, on: date }
+    holding_snapshot account: @account, date: Date.current, qty: 40, price: 50, cost_basis: 40, security: @payer
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_select "#portfolio-income-securities"
+    assert_select "#portfolio-expected-payments", count: 0
+  end
+
   test "the number of queries does not grow with the securities that paid" do
     pay 30, on: Date.new(2026, 9, 5)
     one = capture_sql_queries { get portfolio_path(period: "last_30_days") }
@@ -326,6 +363,10 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
     def payments(key)
       detail = css_select("[data-portfolio-income-row=#{key}] button").sole["aria-controls"]
       css_select("tr##{detail}[hidden] [data-portfolio-income-payment]").to_h { |row| [ row["data-portfolio-income-payment"], row.css("td").last.text.squish ] }
+    end
+
+    def expected(ticker)
+      css_select("[data-portfolio-expected-payment=#{ticker}]").sole.css("th, td").map { |cell| cell.text.squish }
     end
 
     def fees

@@ -5,6 +5,37 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:family_admin)
   end
 
+  test "saving the date format keeps a saved language that is now disabled" do
+    user = users(:family_admin)
+    user.update_column(:locale, "fr")
+    InterfaceLocales.stubs(:available).returns(%i[en])
+
+    get settings_preferences_url
+
+    assert_response :success
+    saved_option = css_select("select#user_locale option[selected]").sole
+    assert_equal "fr", saved_option["value"]
+    assert_select "select#user_locale option[value='']", text: I18n.t("settings.preferences.show.language_auto")
+    assert_select "select#user_locale option[value=de]", count: 0
+
+    patch user_url(user), params: {
+      user: {
+        redirect_to: "preferences",
+        locale: saved_option["value"],
+        family_attributes: { id: user.family.id, date_format: "%Y-%m-%d" }
+      }
+    }
+
+    assert_redirected_to settings_preferences_url
+    assert_equal "fr", user.reload.locale
+    assert_equal "%Y-%m-%d", user.family.date_format
+
+    patch user_url(user), params: { user: { redirect_to: "preferences", locale: "" } }
+
+    assert_redirected_to settings_preferences_url
+    assert_nil user.reload.locale
+  end
+
   test "the risk-free rate is offered to an admin with preview features, at the family's value" do
     user = users(:family_admin)
     user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))

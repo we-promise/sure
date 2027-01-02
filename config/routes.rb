@@ -409,6 +409,7 @@ Rails.application.routes.draw do
       get :tools
       patch :tools, action: :update_tools
       get :goals, to: redirect("/onboarding/tools")
+      patch :skip
       get :trial
     end
   end
@@ -515,6 +516,8 @@ Rails.application.routes.draw do
     get :edit_allocation_targets
     patch :update_allocation_targets
     get :rebalance_plan
+    get :edit_x_ray_settings
+    patch :update_x_ray_settings
   end
 
   resources :budgets, only: %i[index show edit update], param: :month_year do
@@ -784,6 +787,14 @@ Rails.application.routes.draw do
     end
 
     resource :sharing, only: [ :show, :update ], controller: "account_sharings"
+
+    resources :equity_grants, except: :show do
+      member { post :forfeit }
+    end
+    resources :equity_grant_imports, only: %i[new create] do
+      collection { get :template }
+    end
+    resources :equity_vests, only: %i[new create destroy]
   end
 
   resources :account_statements, only: %i[index show create update destroy] do

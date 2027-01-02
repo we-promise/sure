@@ -195,6 +195,12 @@ class RedbarkAccount < ProviderAccount
     )
   end
 
+  # API v2 goes on listing an account the bank closed or the user removed from
+  # the consent, but answers 404 for its transactions and details.
+  def unavailable_upstream?
+    raw_payload.to_h["accountStatus"] == "unavailable"
+  end
+
   def upsert_redbark_transactions_snapshot!(transactions_snapshot)
     assign_attributes(
       raw_transactions_payload: transactions_snapshot

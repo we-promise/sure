@@ -1,8 +1,13 @@
 class IncomeStatement::FamilyStats
+  # Bump when the query's result changes, so cached stats are recomputed.
+  CACHE_VERSION = 2
+
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil, excluding_category_ids: [])
+  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil, excluding_entries: {},
+    excluding_category_ids: [])
     @family = family
+    @excluding_entry_ids, @excluding_shares = excluding_entries.partition { |_, share| share == 1 }.then { |whole, part| [ whole.map(&:first), part.to_h ] }
     @interval = interval
     @account_ids = account_ids
     @excluding_kinds = excluding_kinds
@@ -35,6 +40,8 @@ class IncomeStatement::FamilyStats
     def sql_params
       params = { interval: @interval }
       params[:excluding_kinds] = @excluding_kinds if @excluding_kinds.any?
+      params[:excluding_entry_ids] = @excluding_entry_ids if @excluding_entry_ids.any?
+      params[:excluding_shares] = @excluding_shares.to_json if @excluding_shares.any?
       params[:excluding_category_ids] = @excluding_category_ids if @excluding_category_ids.any?
       params.merge!(range_start: @date_range.begin, range_end: @date_range.end) if @date_range
       base_sql_params(params)
@@ -49,6 +56,14 @@ class IncomeStatement::FamilyStats
       "AND t.kind NOT IN (:excluding_kinds)" if @excluding_kinds.any?
     end
 
+    def excluding_entries_sql
+      "AND ae.id NOT IN (:excluding_entry_ids)" if @excluding_entry_ids.any?
+    end
+
+    def counted_share_sql
+      "* (1 - COALESCE((CAST(:excluding_shares AS jsonb) ->> ae.id::text)::numeric, 0))" if @excluding_shares.any?
+    end
+
     def excluding_categories_sql
       "AND (t.category_id IS NULL OR t.category_id NOT IN (:excluding_category_ids))" if @excluding_category_ids.any?
     end
@@ -59,13 +74,15 @@ class IncomeStatement::FamilyStats
           SELECT
             date_trunc(:interval, ae.date) as period,
             #{classification_sql("t")} as classification,
-            SUM(#{converted_amount_sql("t")}) as total
+            SUM((#{converted_amount_sql("t")}) #{counted_share_sql}) as total
           FROM transactions t
           #{entries_join_sql("t")}
           #{accounts_join_sql}
           WHERE a.family_id = :family_id
             AND t.kind NOT IN (#{budget_excluded_kinds_sql})
+            #{investment_activity_label_sql("t")}
             #{excluding_kinds_sql}
+            #{excluding_entries_sql}
             #{excluding_categories_sql}
             #{date_range_sql}
             AND ae.excluded = false

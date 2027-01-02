@@ -3,6 +3,8 @@
 require "test_helper"
 
 class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
+  include ApiRateLimitTestHelper
+
   setup do
     @user = users(:family_admin)
     @oauth_app = Doorkeeper::Application.create!(
@@ -416,11 +418,12 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
   test "should return 429 when rate limit exceeded" do
     # All requests must use the same hourly rate-limit bucket.
     freeze_time do
-      # Make 100 requests to exhaust the rate limit
-      100.times do
-        get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
-        assert_response :success
-      end
+      # Seed the counter at 99 so the next request uses up the limit
+      # (equivalent to making 100 requests, without the request overhead)
+      seed_api_rate_limit(@api_key, 99)
+
+      get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+      assert_response :success
 
       # 101st request should be rate limited
       get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
@@ -452,9 +455,7 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
     # All requests must use the same hourly rate-limit bucket.
     freeze_time do
       # Exhaust the rate limit
-      100.times do
-        get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
-      end
+      seed_api_rate_limit(@api_key, 100)
 
       # Make the rate-limited request
       get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
@@ -478,12 +479,16 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
       display_key: "other_rate_test_#{SecureRandom.hex(8)}"
     )
 
+    # All requests must use the same hourly rate-limit bucket.
+    freeze_time
+
     begin
-      # Make 50 requests with first API key
-      50.times do
-        get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
-        assert_response :success
-      end
+      # Put the first API key halfway through its budget and verify it
+      # still works
+      seed_api_rate_limit(@api_key, 49)
+      get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+      assert_response :success
+      assert_equal "50", response.headers["X-RateLimit-Remaining"]
 
       # Should still be able to make requests with second API key
       get "/api/v1/test", headers: { "X-Api-Key" => other_api_key.display_key }
@@ -493,6 +498,57 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
       Redis.new.del("api_rate_limit:#{other_api_key.id}")
       other_api_key.destroy
     end
+  end
+
+  test "an API key request succeeds without rate limit headers when Redis refuses the write" do
+    ApiRateLimiter.any_instance.stubs(:increment_request_count!)
+      .raises(Redis::CommandError.new("OOM command not allowed when used memory > 'maxmemory'."))
+    Rails.error.expects(:report).with(instance_of(Redis::CommandError), has_entries(handled: true, severity: :warning))
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :success
+    assert_nil response.headers["X-RateLimit-Limit"]
+    assert_nil response.headers["X-RateLimit-Remaining"]
+    assert_nil response.headers["X-RateLimit-Reset"]
+  end
+
+  test "an API key request succeeds when Redis is unreachable" do
+    ApiRateLimiter.any_instance.stubs(:current_count).raises(Redis::CannotConnectError)
+    Rails.error.expects(:report).with(instance_of(Redis::CannotConnectError), has_entries(handled: true, severity: :warning))
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :success
+    assert_nil response.headers["X-RateLimit-Limit"]
+  end
+
+  test "an exhausted key is still refused when Redis answers reads but not writes" do
+    ApiRateLimiter.any_instance.stubs(:current_count).returns(100)
+    ApiRateLimiter.any_instance.stubs(:increment_request_count!).raises(Redis::CommandError)
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :too_many_requests
+  end
+
+  test "an exhausted key is still refused when Redis fails right after the limit check" do
+    ApiRateLimiter.any_instance.stubs(:current_count).returns(100).then.raises(Redis::CannotConnectError)
+    Rails.error.expects(:report).never
+
+    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+
+    assert_response :too_many_requests
+    assert_equal "0", response.headers["X-RateLimit-Remaining"]
+    assert_equal 100, JSON.parse(response.body).dig("details", "current")
+  end
+
+  test "an invalid API key is still refused when Redis is unreachable" do
+    ApiRateLimiter.any_instance.stubs(:current_count).raises(Redis::CannotConnectError)
+
+    get "/api/v1/test", headers: { "X-Api-Key" => "invalid" }
+
+    assert_response :unauthorized
   end
 
   test "an invalid filter renders a 422 validation error" do

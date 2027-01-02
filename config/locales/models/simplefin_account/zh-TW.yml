@@ -4,4 +4,4 @@ zh-TW:
     errors:
       models:
         simplefin_account:
-          no_balance: SimpleFin 帳戶必須有目前餘額或可用餘額
+          no_balance: SimpleFIN 帳戶必須有目前餘額或可用餘額

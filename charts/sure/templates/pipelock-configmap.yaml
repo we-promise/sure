@@ -162,6 +162,10 @@ data:
     dlp:
       scan_env: true
       include_defaults: true
+{{- if not (hasKey (.Values.pipelock.extraConfig | default dict) "prompt_injection_detection") }}
+    prompt_injection_detection:
+      enabled: true
+{{- end }}
     response_scanning:
       enabled: true
       action: warn

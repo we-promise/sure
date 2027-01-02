@@ -480,6 +480,14 @@ If you run your own process supervisor instead of the official image, set those 
 
 The worker splits `RAILS_MAX_THREADS` between its default and AI lanes (`RAILS_AI_MAX_THREADS`, default `1`), so keep the worker's value at `2` or more; see [Where AI jobs run](ai.md#where-ai-jobs-run-sidekiq-lanes).
 
+### Limit interface languages
+
+To reduce startup memory, set `SURE_LOCALES` in `.env`. For example, `SURE_LOCALES=en` enables English only. Use `SURE_LOCALES=fr,pt-BR` for French, Brazilian Portuguese and English. English is always available as a fallback. An empty value or a list with no recognized codes keeps all languages enabled. Sure logs unrecognized codes at startup. Use the codes shown in Settings → Preferences.
+
+Both example Compose files pass this setting to the web and worker services. For an older Compose file, add `SURE_LOCALES: ${SURE_LOCALES:-}` under `x-rails-env`. Recreate both services after changing the setting.
+
+Sure skips disabled languages when it selects a language for the interface, generated insights and cleanup messages, push notifications, and the bills calendar feed. Existing preferences remain in the database. Sure keeps the formats and translated names it needs to read imports and recognize existing categories and transactions.
+
 ### Operational note for the sample-data button
 
 If you want to load sample/demo data on a small host:
