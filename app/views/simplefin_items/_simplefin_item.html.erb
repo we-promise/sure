@@ -201,6 +201,9 @@
 
         <% if visible_accounts.any? %>
           <%= render "accounts/index/account_groups", accounts: visible_accounts %>
+
+          <%= render "simplefin_items/balance_freshness",
+                     provider_accounts: simplefin_visible_balance_accounts(simplefin_item, visible_accounts) %>
         <% end %>
 
         <%# Sync summary (collapsible) - using shared ProviderSyncSummary component

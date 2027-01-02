@@ -645,6 +645,8 @@ class AccountsController < ApplicationController
       @simplefin_duplicate_only_map = {}
 
       simplefin_item_ids = @simplefin_items.map(&:id)
+      @simplefin_balance_accounts_map = SimplefinAccount.where(simplefin_item_id: simplefin_item_ids)
+        .includes(:account, :linked_account).group_by(&:simplefin_item_id)
       simplefin_accounts_counts_by_item_id =
         if simplefin_item_ids.any?
           SimplefinAccount.where(simplefin_item_id: simplefin_item_ids).group(:simplefin_item_id).count

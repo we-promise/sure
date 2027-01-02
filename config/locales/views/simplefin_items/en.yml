@@ -1,6 +1,13 @@
 ---
 en:
   simplefin_items:
+    balance_freshness:
+      title: Provider balance freshness
+      summary: "%{fresh} recent · %{stale} stale · %{unknown} unknown"
+      description: A successful sync does not necessarily mean your bank has provided an updated balance.
+      unknown: Balance timestamp unavailable
+      stale: "Stale - %{time} ago"
+      updated: "%{time} ago"
     new:
       title: Connect SimpleFIN
       setup_token: Setup token
