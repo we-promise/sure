@@ -1332,7 +1332,9 @@ class Account::ProviderImportAdapter
 
     # Legacy SnapTrade rows already held "Other" before no-op label rules logged
     # provenance, so walk active rules in runner order (respecting stop_processing
-    # and top-rule-wins label claims) before repairing one on replay.
+    # and top-rule-wins label claims) against stored fields without executing
+    # earlier mutating actions during sync. Pre-existing rules already updated
+    # stored rows on prior runs.
     def snaptrade_other_rule_ownership_for(transaction)
       return :none unless transaction.persisted?
       return :none if label_ownership_rules.empty?
