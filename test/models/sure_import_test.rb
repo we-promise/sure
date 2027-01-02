@@ -771,6 +771,20 @@ class SureImportTest < ActiveSupport::TestCase
     }
   end
 
+  test "preflight warns about malformed availability metadata without blocking other account fields" do
+    data = { name: "Deposit", balance: "100", accountable_type: "Depository", liquidity: "locked" }
+    attach_ndjson(build_ndjson([
+      { type: "Account", data: data.merge(id: "a", locked_attributes: [], auto_renew: "no") },
+      { type: "Account", data: data.merge(id: "b", locked_attributes: "broken", auto_renew: "invalid") },
+      { type: "Account", data: data.merge(id: "c", locked_attributes: {}, auto_renew: false) }
+    ]))
+
+    result = @import.sure_preflight
+    assert result.valid?
+    assert_equal 2, result.warnings.count { |w| w[:code] == "invalid_account_locked_attributes" }
+    assert_equal 2, result.warnings.count { |w| w[:code] == "invalid_account_auto_renew" }
+  end
+
   test "preflight rejects invalid accountable types through explicit allowlist" do
     attach_ndjson(build_ndjson([
       { type: "Account", data: {

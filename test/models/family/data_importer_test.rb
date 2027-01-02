@@ -707,6 +707,211 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "imports a manual availability with its release fields" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: {
+          id: "old-cd",
+          name: "Term Deposit",
+          balance: "5000.00",
+          currency: "USD",
+          accountable_type: "Depository",
+          accountable: { subtype: "savings" },
+          liquidity: "locked",
+          locked_attributes: { liquidity: "2026-10-01T00:00:00Z" },
+          available_on: "2027-03-31",
+          auto_renew: true,
+          renewal_term_months: 12
+        }
+      }
+    ])
+
+    account = @family.accounts.find(Family::DataImporter.new(@family, ndjson).import![:account_ids].first)
+
+    assert_equal "locked", account.liquidity
+    assert account.liquidity_manual?
+    assert_equal Date.new(2027, 3, 31), account.available_on
+    assert account.auto_renew?
+    assert_equal 12, account.renewal_term_months
+  end
+
+  test "an exported automatic availability follows the subtype default on import" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: {
+          id: "old-checking",
+          name: "Checking",
+          balance: "100.00",
+          currency: "USD",
+          accountable_type: "Depository",
+          subtype: "cd",
+          accountable: { subtype: "cd" },
+          liquidity: "immediate",
+          auto_renew: true
+        }
+      }
+    ])
+
+    account = @family.accounts.find(Family::DataImporter.new(@family, ndjson).import![:account_ids].first)
+
+    assert_equal "locked", account.liquidity
+    assert_not account.liquidity_manual?
+    assert_not account.auto_renew?, "renewal needs a term"
+  end
+
+  test "a re-import changing subtype and choosing locked preserves unchanged release details" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    data = {
+      id: "deposit", name: "Deposit", balance: "5000", accountable_type: "Depository",
+      accountable: { subtype: "cd" }, liquidity: "locked", available_on: "2027-03-31",
+      auto_renew: true, renewal_term_months: 12
+    }
+    first = build_ndjson([ { type: "Account", data: data } ])
+    account = @family.accounts.find(Family::DataImporter.new(@family, first, import_session: session).import![:account_ids].first)
+    assert_not account.liquidity_manual?
+
+    manual = data.merge(accountable: { subtype: "savings" }, locked_attributes: { liquidity: "2026-10-01T00:00:00Z" })
+    second = build_ndjson([ { type: "Account", data: manual } ])
+    Family::DataImporter.new(@family, second, import_session: session).import!
+
+    assert_equal "savings", account.reload.subtype
+    assert_equal "locked", account.liquidity
+    assert account.liquidity_manual?
+    assert_equal Date.new(2027, 3, 31), account.available_on
+    assert account.auto_renew?
+    assert_equal 12, account.renewal_term_months
+  end
+
+  test "malformed lock metadata does not abort an import or unlock an existing account" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    data = { id: "deposit", name: "Deposit", balance: "100", accountable_type: "Depository", subtype: "savings", liquidity: "locked" }
+    first = build_ndjson([ { type: "Account", data: data.merge(locked_attributes: { liquidity: "2026-10-01T00:00:00Z" }) } ])
+    account = @family.accounts.find(Family::DataImporter.new(@family, first, import_session: session).import![:account_ids].first)
+
+    [ [], "broken" ].each do |locks|
+      ndjson = build_ndjson([ { type: "Account", data: data.merge(locked_attributes: locks, name: "Updated") } ])
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+      assert_equal "Updated", account.reload.name
+      assert_equal "locked", account.liquidity
+      assert account.liquidity_manual?
+    end
+  end
+
+  test "unsupported renewal values keep the previous setting on a matured deposit" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    data = { id: "cd", name: "Deposit", balance: "100", accountable_type: "Depository",
+             subtype: "cd", available_on: "2024-01-01", renewal_term_months: 12 }
+    [ [ false, false ], [ "no", false ], [ "invalid", false ], [ "true", true ],
+      [ "invalid", true ], [ "false", false ], [ 1, true ], [ 0, false ] ].each do |value, expected|
+      ndjson = build_ndjson([ { type: "Account", data: data.merge(auto_renew: value) } ])
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+      account = @family.accounts.sole
+      assert_equal expected, account.auto_renew?, value.inspect
+      assert_equal !expected, account.available_now?(Date.new(2026, 1, 1))
+    end
+  end
+
+  test "a re-import without availability fields keeps the account's release settings" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account_data = {
+      id: "old-cd",
+      name: "Term Deposit",
+      balance: "5000.00",
+      currency: "USD",
+      accountable_type: "Depository",
+      subtype: "cd",
+      accountable: { subtype: "cd" }
+    }
+    first = build_ndjson([ { type: "Account", data: account_data.merge(
+      liquidity: "locked", available_on: "2027-03-31", auto_renew: true, renewal_term_months: 12
+    ) } ])
+    account = @family.accounts.find(Family::DataImporter.new(@family, first, import_session: session).import![:account_ids].first)
+
+    Family::DataImporter.new(@family, build_ndjson([ { type: "Account", data: account_data } ]), import_session: session).import!
+
+    account.reload
+    assert_equal Date.new(2027, 3, 31), account.available_on
+    assert account.auto_renew?
+    assert_equal 12, account.renewal_term_months
+  end
+
+  test "a re-import of an automatic availability unlocks a manual choice" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account_data = {
+      id: "old-savings",
+      name: "Savings",
+      balance: "100.00",
+      currency: "USD",
+      accountable_type: "Depository",
+      subtype: "savings",
+      accountable: { subtype: "savings" }
+    }
+    first = build_ndjson([ { type: "Account", data: account_data.merge(
+      liquidity: "long_term", locked_attributes: { liquidity: "2026-10-01T00:00:00Z" }
+    ) } ])
+    account = @family.accounts.find(Family::DataImporter.new(@family, first, import_session: session).import![:account_ids].first)
+    assert account.liquidity_manual?
+
+    second = build_ndjson([ { type: "Account", data: account_data.merge(liquidity: "immediate") } ])
+    Family::DataImporter.new(@family, second, import_session: session).import!
+
+    account.reload
+    assert_equal "immediate", account.liquidity
+    assert_not account.liquidity_manual?
+  end
+
+  test "a re-import with invalid availability values keeps the valid ones" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account_data = {
+      id: "old-cd",
+      name: "Term Deposit",
+      balance: "5000.00",
+      currency: "USD",
+      accountable_type: "Depository",
+      subtype: "cd",
+      accountable: { subtype: "cd" }
+    }
+    first = build_ndjson([ { type: "Account", data: account_data.merge(
+      available_on: "2027-03-31", auto_renew: true, renewal_term_months: 12
+    ) } ])
+    account = @family.accounts.find(Family::DataImporter.new(@family, first, import_session: session).import![:account_ids].first)
+
+    second = build_ndjson([ { type: "Account", data: account_data.merge(
+      available_on: "someday", renewal_term_months: "invalid"
+    ) } ])
+    Family::DataImporter.new(@family, second, import_session: session).import!
+
+    account.reload
+    assert_equal Date.new(2027, 3, 31), account.available_on
+    assert_equal 12, account.renewal_term_months
+    assert account.auto_renew?
+  end
+
+  test "a re-import that clears the renewal term also stops the renewal" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account_data = {
+      id: "old-cd",
+      name: "Term Deposit",
+      balance: "5000.00",
+      currency: "USD",
+      accountable_type: "Depository",
+      subtype: "cd",
+      accountable: { subtype: "cd" }
+    }
+    first = build_ndjson([ { type: "Account", data: account_data.merge(auto_renew: true, renewal_term_months: 12) } ])
+    account = @family.accounts.find(Family::DataImporter.new(@family, first, import_session: session).import![:account_ids].first)
+    assert account.auto_renew?
+
+    second = build_ndjson([ { type: "Account", data: account_data.merge(renewal_term_months: nil) } ])
+    Family::DataImporter.new(@family, second, import_session: session).import!
+
+    account.reload
+    assert_nil account.renewal_term_months
+    assert_not account.auto_renew?
+  end
+
   test "imports non-destructive account status from ndjson" do
     ndjson = build_ndjson([
       {

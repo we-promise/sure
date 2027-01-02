@@ -66,6 +66,14 @@ class Family::DataImporter
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
   end
 
+  # Unlike Rails' boolean cast, unknown strings must never enable renewal.
+  def self.auto_renew_value(value)
+    case value.to_s.strip.downcase
+    when "true", "1", "t", "on" then true
+    when "false", "0", "f", "off" then false
+    end
+  end
+
   MAPPING_TYPES = {
     accounts: "Account",
     categories: "Category",
@@ -500,6 +508,7 @@ class Family::DataImporter
         # wins, matching SureImport::Preflight#validate_accountables.
         imported_subtype = accountable_data["subtype"].presence || data["subtype"].presence
         account.subtype = imported_subtype if imported_subtype
+        assign_imported_liquidity(account, data)
         # A file from before the setting existed leaves the account's own.
         account.cost_basis_method = data["cost_basis_method"] if Account.cost_basis_methods.key?(data["cost_basis_method"])
         # Anything but true or false keeps the account's own too: Rails casts a
@@ -527,6 +536,49 @@ class Family::DataImporter
         @created_account_ids << account.id if created
         increment_summary("Account", created ? :created : :updated)
       end
+    end
+
+    # Availability (Account::Liquidity). A level the user picked travels as
+    # the exported lock and stays manual; without one the account takes its
+    # subtype's default, as a new account would. Out-of-range values were
+    # already reported by SureImport::Preflight and are ignored here, so they
+    # leave an already imported account's value alone, as does a field missing
+    # from the record (an export from before availability existed). A blank
+    # value clears the field.
+    def assign_imported_liquidity(account, data)
+      level = data["liquidity"].to_s
+      locks = data["locked_attributes"]
+      if level.in?(Account::Liquidity::LEVELS) && (locks.nil? || locks.is_a?(Hash))
+        manual = locks&.dig("liquidity").present?
+        account.liquidity_choice = manual ? level : Account::Liquidity::AUTOMATIC
+      end
+
+      assign_importable(account, :available_on, data) { |value| parse_import_date(value) }
+      return unless data.key?("auto_renew") || data.key?("renewal_term_months")
+
+      renew = data.key?("auto_renew") ? self.class.auto_renew_value(data["auto_renew"]) : account.auto_renew?
+      return if renew.nil?
+
+      assign_importable(account, :renewal_term_months, data) do |value|
+        importable_integer(value, 1..Account::Liquidity::MAX_RENEWAL_TERM_MONTHS)
+      end
+      account.auto_renew = account.renewal_term_months.present? && renew
+    end
+
+    def assign_importable(account, attribute, data)
+      key = attribute.to_s
+      return unless data.key?(key)
+
+      raw = data[key]
+      value = raw.blank? ? nil : yield(raw)
+      return if raw.present? && value.nil?
+
+      account.public_send("#{key}=", value)
+    end
+
+    def importable_integer(value, range)
+      integer = Integer(value.to_s, exception: false)
+      integer if integer && range.cover?(integer)
     end
 
     # What the property form edits. Provider links (avm_*) are left out: the
