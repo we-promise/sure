@@ -13,6 +13,15 @@ class UI::PeriodPickerTest < ViewComponent::TestCase
     end
   end
 
+  # Turbo loads a link on hover, and a period's page is slow to compute and
+  # saves that period as the user's default.
+  test "no row is loaded on hover, the custom range's included" do
+    range = Period.custom(start_date: 10.days.ago.to_date, end_date: Date.current)
+    render_inline(UI::PeriodPicker.new(selected: range, url: "/", frame: "dashboard_sections"))
+
+    assert_equal Period.all.size + 1, page.all("a[role='menuitemradio'][data-turbo-prefetch='false']").size
+  end
+
   test "marks the selected period with aria-checked and a check glyph" do
     render_inline(UI::PeriodPicker.new(selected: "last_90_days", url: "/", frame: "dashboard_sections"))
 
@@ -87,6 +96,27 @@ class UI::PeriodPickerTest < ViewComponent::TestCase
     # Round-trips the active range, so selecting it re-applies rather than clears.
     assert_match(/start_date=#{custom_period.start_date}/, checked.first[:href])
     assert_match(/end_date=#{custom_period.end_date}/, checked.first[:href])
+  end
+
+  test "custom_extra_params replace extra_params on the custom row only" do
+    custom_period = Period.custom(start_date: 15.days.ago.to_date, end_date: Date.current)
+
+    render_inline(UI::PeriodPicker.new(
+      selected: custom_period, url: "/accounts/abc",
+      extra_params: { chart_view: "balance" }, custom_extra_params: { chart_view: "gains" }
+    ))
+
+    links = page.all("a[role='menuitemradio']")
+    assert links[0...-1].all? { |link| link[:href].include?("chart_view=balance") }
+    assert_includes links.last[:href], "chart_view=gains"
+  end
+
+  test "the custom row takes extra_params without custom_extra_params" do
+    custom_period = Period.custom(start_date: 15.days.ago.to_date, end_date: Date.current)
+
+    render_inline(UI::PeriodPicker.new(selected: custom_period, url: "/", extra_params: { chart_view: "balance" }))
+
+    assert_includes page.all("a[role='menuitemradio']").last[:href], "chart_view=balance"
   end
 
   test "a preset selection renders no custom row" do

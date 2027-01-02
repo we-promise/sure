@@ -17,7 +17,16 @@ class Security::Resolver
     exact_match_from_db ||
       exact_match_from_provider ||
       close_match_from_provider ||
+      db_match_held_for_retry ||
       offline_security(reason: provider_search_technical_failure? ? "resolution_pending" : nil)
+  end
+
+  # True when at least one enabled provider's search request errored/timed
+  # out rather than answering with zero results. Only meaningful after
+  # provider_search_result has run (close_match_from_provider always calls
+  # it before resolve reaches the offline_security fallback).
+  def provider_search_technical_failure?
+    provider_search_technical_failure_keys.any?
   end
 
   private
@@ -50,15 +59,14 @@ class Security::Resolver
         exchange_operating_mic: exchange_operating_mic
       )
 
-      # Preserve shared catalog records while letting a pending resolution settle.
-      return security if security.persisted? && !(security.offline? && security.offline_reason == "resolution_pending")
+      # The same listing, online under another country than the caller's. A
+      # search that missed it is no reason to stop its prices for everyone.
+      return use_db_match(security) if security.persisted? && !security.offline?
 
-      if security.new_record?
-        security.assign_attributes(
-          country_code: country_code,
-          offline: true # This tells us that we shouldn't try to fetch prices later
-        )
-      end
+      security.offline = true # This tells us that we shouldn't try to fetch prices later
+      # The caller's country is the family's, a search hint rather than the
+      # listing, so it never replaces a country the row already trusts.
+      security.assign_country(country_code, source: "user_hint") unless trusted_country?(security)
       # Don't clobber a more specific existing reason (e.g. "provider_disabled",
       # "health_check_failed") with "resolution_pending" — only write a new
       # reason when the record doesn't already have a more specific one.
@@ -101,13 +109,36 @@ class Security::Resolver
 
       return nil unless security
 
+      # Without an exchange, the lookup above returns whichever row for the
+      # ticker sorts first. While a placeholder exists, retry the provider so
+      # a successful search can fold it into the listed row, and fall back to
+      # the listed row if the search fails or finds nothing.
+      if exchange_operating_mic.blank? && (placeholder = pending_placeholder_for(symbol))
+        @db_match_held_for_retry = resolution_pending?(security) ? listed_row_besides(placeholder) : security
+        return nil
+      end
+
       # A "resolution_pending" record means the last provider search failed
       # technically (rate limit/timeout), not that the security is a
       # confirmed no-match. Skip the DB fast path so this resolution attempt
       # actually retries the provider instead of returning the same stale
       # offline record forever.
-      return nil if security.offline? && security.offline_reason == "resolution_pending"
+      return nil if resolution_pending?(security)
 
+      use_db_match(security)
+    end
+
+    def listed_row_besides(placeholder)
+      scope = Security.where("UPPER(ticker) = ?", symbol).where.not(id: placeholder.id).order(:id)
+      scope = scope.where(country_code: country_code) if country_code.present?
+      scope.detect { |security| !resolution_pending?(security) }
+    end
+
+    def db_match_held_for_retry
+      use_db_match(@db_match_held_for_retry) if @db_match_held_for_retry
+    end
+
+    def use_db_match(security)
       # When the caller provides an explicit provider (e.g. user selected from
       # search results), honor that choice. Automated syncs (Plaid, SimpleFIN)
       # pass price_provider: nil and will not overwrite.
@@ -168,6 +199,9 @@ class Security::Resolver
       match = sorted_candidates.first
 
       return nil unless match
+      # The row held back from the DB fast path is an exact ticker match;
+      # a search that only offers other tickers does not replace it.
+      return nil if @db_match_held_for_retry && !ticker_matches?(match)
 
       if exchange_operating_mic.present?
         # An explicit exchange scopes the lookup; do not persist a broad-search
@@ -183,8 +217,11 @@ class Security::Resolver
         ticker: match.ticker,
         exchange_operating_mic: match.exchange_operating_mic
       )
+      security = settle_pending_placeholder(security, match)
 
-      security.country_code = match.country_code
+      # A result with no country (crypto, or a provider that leaves it out)
+      # says nothing about the listing, so the row keeps its own.
+      security.assign_country(match.country_code, source: "provider") if match.country_code.present?
 
       # Backfill the name straight from the search result — it's already
       # available here and doesn't depend on a later, separate
@@ -197,21 +234,53 @@ class Security::Resolver
       # those paths is unaffected.
       security.name = match.name if match.name.present? && security.name.blank?
 
-      # Set provider when explicitly provided (user selection) or when the
-      # record is new / has no provider yet. Automated syncs pass nil and
-      # will not overwrite an existing choice.
-      effective_provider = price_provider.presence ||
-        (match.respond_to?(:price_provider) ? match.price_provider.presence : nil)
-
-      if effective_provider.present?
-        security.price_provider = effective_provider
-      end
+      # The provider the user picked wins. Without a pick, as in automated
+      # syncs, the match's fills only a blank one: everyone holding the security
+      # is priced from it. One that is turned off is kept too, so turning it on
+      # again brings the prices back.
+      security.price_provider = price_provider || security.price_provider.presence || match.price_provider.presence
 
       security.save!
 
       reactivate_if_provider_available!(security)
 
       security
+    end
+
+    def trusted_country?(security)
+      security.country_code.present? && !security.country_hint?
+    end
+
+    # A search that fails technically for a ticker without an exchange leaves
+    # a blank-MIC "resolution_pending" placeholder. Once an exchange-less
+    # lookup, the kind that created it, finds the ticker on an exchange, the
+    # placeholder is that instrument: it becomes the listed row, or is merged
+    # into it after commit when one already exists. Left alone, it would keep
+    # receiving holdings whenever a later search failed, splitting one
+    # position across two securities. A lookup for an explicit exchange says nothing about
+    # which listing the placeholder stood for.
+    def settle_pending_placeholder(security, match)
+      return security if exchange_operating_mic.present? || security.exchange_operating_mic.blank?
+
+      placeholder = pending_placeholder_for(match.ticker)
+      return security unless placeholder
+
+      if security.new_record?
+        placeholder.exchange_operating_mic = security.exchange_operating_mic
+        placeholder
+      else
+        SecurityPlaceholderSettlementJob.enqueue(placeholder, security)
+        security
+      end
+    end
+
+    def pending_placeholder_for(ticker)
+      placeholder = Security.find_by_ticker_and_exchange(ticker: ticker, match_blank_mic: true)
+      placeholder if placeholder && resolution_pending?(placeholder)
+    end
+
+    def resolution_pending?(security)
+      security.offline? && security.offline_reason == "resolution_pending"
     end
 
     # If a security was marked offline, bring it back online whenever we have
@@ -271,14 +340,6 @@ class Security::Resolver
         technical_failure: ->(provider) { (@provider_search_technical_failure_keys ||= []) << provider.class.name.demodulize.underscore },
         **params
       )
-    end
-
-    # True when at least one enabled provider's search request errored/timed
-    # out rather than answering with zero results. Only meaningful after
-    # provider_search_result has run (close_match_from_provider always calls
-    # it before resolve reaches the offline_security fallback).
-    def provider_search_technical_failure?
-      provider_search_technical_failure_keys.any?
     end
 
     def provider_search_technical_failure_keys

@@ -3,6 +3,7 @@ fr:
   activerecord:
     attributes:
       goal:
+        expected_annual_return: "Rendement annuel attendu"
         color: Couleur
         currency: Devise
         linked_accounts: Comptes liés
@@ -15,8 +16,14 @@ fr:
       models:
         goal:
           attributes:
+            expected_annual_return:
+              less_than_or_equal_to: "doit être inférieur ou égal à 50 %"
+              horizon_too_long: "ne peut être supposé que jusqu'à 100 ans à l'avance. Choisissez une date cible plus proche ou laissez ce champ vide."
+              growth_in_balance_trend: "ne peut pas être défini ici : les mises à jour de solde d'un compte mesuré ainsi incluent déjà sa croissance. Laissez ce champ vide."
+              greater_than_or_equal_to: "doit être supérieur ou égal à -50 %"
             base:
               at_least_one_linked_account_required: Sélectionnez au moins un compte pour financer cet objectif.
+              missing_exchange_rate: 'Aucun taux de change n''est encore disponible pour l''un des comptes de cet objectif : il ne peut donc pas être terminé.'
               whole_account_conflict_on_restore: "Impossible de restaurer cet objectif : « %{account_name} » est désormais entièrement affecté à « %{goal_name} ». Indiquez d'abord un montant sur l'un des deux."
             kind:
               locked_while_released: Rouvrez cet objectif avant d'en faire une réserve.
@@ -31,5 +38,7 @@ fr:
               blank: Indiquez combien de mois de dépenses cette réserve doit couvrir.
               only_with_months_mode: Les mois de dépenses ne s'appliquent que si la cible est exprimée ainsi.
             linked_accounts:
-              must_be_fundable: Tous les comptes liés doivent être des comptes de trésorerie ou d'investissement.
+              must_be_fundable: Tous les comptes liés doivent être des comptes de trésorerie, d'investissement ou de cryptomonnaies.
               must_belong_to_family: Les comptes liés doivent appartenir au même foyer que l'objectif.
+            progress_basis:
+              locked_once_completed: Rouvrez ou restaurez cet objectif avant de changer ce qui est pris en compte.

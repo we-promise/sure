@@ -126,6 +126,64 @@ class LlmUsageTest < ActiveSupport::TestCase
     assert_in_delta 37.8, pro, 0.0001
   end
 
+  test "calculate_cost estimates mistral-large-4 instead of returning nil" do
+    cost = LlmUsage.calculate_cost(model: "mistral-large-4", prompt_tokens: 1_000_000, completion_tokens: 100_000)
+
+    # 1M input * $0.70/MTok + 100K output * $2.10/MTok = $0.70 + $0.21 = $0.91
+    assert_not_nil cost
+    assert_in_delta 0.91, cost, 0.000001
+  end
+
+  test "calculate_cost bills mistral cache write at 1.0x and cache read at the 0.1x default" do
+    cost = LlmUsage.calculate_cost(
+      model: "mistral-large-4", prompt_tokens: 100_000, completion_tokens: 10_000,
+      cache_creation_tokens: 20_000, cache_read_tokens: 50_000
+    )
+
+    # $0.07 input + $0.021 output + $0.014 cache write (1.0x) + $0.0035 cache read (0.1x).
+    assert_in_delta 0.1085, cost, 0.000001
+  end
+
+  test "mistral-large-latest and mistral-large-4-0 alias the same rate" do
+    %w[mistral-large-latest mistral-large-4-0].each do |model|
+      assert_in_delta 0.7, LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000_000, completion_tokens: 0),
+        0.000001
+    end
+  end
+
+  test "unlisted Mistral versions do not inherit the price of a shorter alias" do
+    %w[mistral-large-4-1 mistralai/mistral-large-4-1 mistral/mistral-large-4-1 mistral-large-4-0-preview].each do |model|
+      assert_equal "mistral", LlmUsage.infer_provider(model), model
+      assert_nil LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000, completion_tokens: 100), model
+    end
+  end
+
+  test "OpenRouter and LiteLLM model IDs use Mistral pricing for categorization estimates" do
+    %w[mistralai/mistral-large-4-0 mistral/mistral-large-4 mistral/mistral-large-4-0].each do |model|
+      assert_equal "mistral", LlmUsage.infer_provider(model), model
+      assert_in_delta 0.000455, LlmUsage.estimate_auto_categorize_cost(
+        model: model, transaction_count: 1, category_count: 5
+      ), 0.000001, model
+    end
+  end
+
+  test "OpenRouter routing shortcuts keep the listed Mistral model's estimate" do
+    %w[nitro floor exacto online nitro:exacto].each do |routing|
+      model = "mistralai/mistral-large-4-0:#{routing}"
+      assert_in_delta 0.000455, LlmUsage.estimate_auto_categorize_cost(
+        model: model, transaction_count: 1, category_count: 5
+      ), 0.000001, model
+    end
+  end
+
+  test "OpenRouter routing shortcuts do not give unlisted models or catalog variants a price" do
+    %w[mistralai/mistral-large-4-1:nitro mistralai/mistral-large-4-0:free:floor
+       mistralai/mistral-large-4-0:nitro:batch mistralai/mistral-large-4-0:nitrogen
+       mistral/mistral-large-4-0:nitro].each do |model|
+      assert_nil LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000, completion_tokens: 100), model
+    end
+  end
+
   test "calculate_cost returns Anthropic pricing for Claude models" do
     cost = LlmUsage.calculate_cost(model: "claude-sonnet-4-6", prompt_tokens: 1_000_000, completion_tokens: 100_000)
 
@@ -145,8 +203,87 @@ class LlmUsageTest < ActiveSupport::TestCase
     end
   end
 
+  test "calculate_cost uses Claude Opus 5.5 rates with its 0.05x cache read" do
+    cost = LlmUsage.calculate_cost(
+      model: "claude-opus-5-5", prompt_tokens: 100_000, completion_tokens: 10_000,
+      cache_creation_tokens: 20_000, cache_read_tokens: 50_000
+    )
+
+    # $0.40 input + $0.20 output + $0.10 cache write + $0.01 cache read.
+    assert_in_delta 0.71, cost, 0.000001
+  end
+
+  { "claude-sonnet-5-5" => 0.10, "claude-fable-5-1" => 0.25, "claude-sonnet-5" => 0.20 }.each do |model, rate|
+    test "calculate_cost uses Anthropic's listed cache read rate for #{model}" do
+      assert_in_delta rate, LlmUsage.calculate_cost(
+        model: model, prompt_tokens: 0, completion_tokens: 0, cache_read_tokens: 1_000_000
+      ), 0.000001
+    end
+  end
+
+  test "Claude Haiku 5.5 long-context tier counts cached input in the prompt length" do
+    # 10K new + 95K cache read = 105K > 100K: $0.005 + $0.00475 + 1K output * $2.50.
+    assert_in_delta 0.01225, LlmUsage.calculate_cost(
+      model: "claude-haiku-5-5", prompt_tokens: 10_000, completion_tokens: 1_000, cache_read_tokens: 95_000
+    ), 0.000001
+    # 10K new + 95K cache write = 105K > 100K: $0.005 + $0.059375 + $0.0025.
+    assert_in_delta 0.066875, LlmUsage.calculate_cost(
+      model: "claude-haiku-5-5", prompt_tokens: 10_000, completion_tokens: 1_000, cache_creation_tokens: 95_000
+    ), 0.000001
+    assert_in_delta 0.0015, LlmUsage.calculate_cost(
+      model: "claude-haiku-5-5", prompt_tokens: 10_000, completion_tokens: 1_000
+    ), 0.000001
+  end
+
+  test "unlisted Claude models fall back to their family's newest rate" do
+    assert_equal "anthropic", LlmUsage.infer_provider("claude-opus-6")
+    assert_equal 4.00, LlmUsage.find_pricing("anthropic", "claude-opus-6")[:prompt]
+    assert_equal 2.00, LlmUsage.find_pricing("anthropic", "claude-sonnet-6-20270101")[:prompt]
+    assert_equal 0.10, LlmUsage.find_pricing("anthropic", "claude-haiku-6")[:prompt]
+    assert_equal 10.00, LlmUsage.find_pricing("anthropic", "claude-fable-6")[:prompt]
+    # A later minor version of a listed major still takes the family's newest rate.
+    assert_equal 4.00, LlmUsage.find_pricing("anthropic", "claude-opus-5-6")[:prompt]
+    assert_equal 0.20, LlmUsage.find_pricing("anthropic", "claude-opus-5-6")[:cache_read]
+
+    # Older listed models keep their own rate instead of the family fallback.
+    assert_equal 15.00, LlmUsage.find_pricing("anthropic", "claude-opus-4-1-20250805")[:prompt]
+    assert_equal 5.00, LlmUsage.find_pricing("anthropic", "claude-opus-4-5-20251101")[:prompt]
+    assert_equal 15.00, LlmUsage.find_pricing("anthropic", "claude-opus-4-0")[:prompt]
+    assert_equal 3.00, LlmUsage.find_pricing("anthropic", "claude-sonnet-4-0")[:prompt]
+  end
+
+  test "unlisted GPT-6 tier releases fall back to the tier's newest rate" do
+    assert_equal "openai", LlmUsage.infer_provider("gpt-6.2-sol")
+    assert_equal 2.00, LlmUsage.find_pricing("openai", "gpt-6.2-sol")[:prompt]
+    assert_equal 2.00, LlmUsage.find_pricing("openai", "gpt-5.7-sol")[:prompt]
+    assert_equal 1.00, LlmUsage.find_pricing("openai", "gpt-6.2-terra")[:prompt]
+    assert_equal 10.00, LlmUsage.find_pricing("openai", "gpt-7-astra-2027-01-01")[:prompt]
+
+    # A version row no longer prices later versions; unknown ones stay N/A.
+    assert_nil LlmUsage.find_pricing("openai", "gpt-5.9")
+  end
+
+  test "OpenAI rows still cover their dated snapshots" do
+    assert_equal 2.00, LlmUsage.find_pricing("openai", "gpt-4.1-2025-04-14")[:prompt]
+    assert_equal 2.50, LlmUsage.find_pricing("openai", "gpt-4o-2024-08-06")[:prompt]
+    assert_equal 5.00, LlmUsage.find_pricing("openai", "gpt-4o-2024-05-13")[:prompt]
+    assert_equal 150.00, LlmUsage.find_pricing("openai", "o1-pro-2025-03-19")[:prompt]
+    assert_equal 1.75, LlmUsage.find_pricing("openai", "gpt-5.3-codex")[:prompt]
+    assert_equal 5.00, LlmUsage.find_pricing("openai", "gpt-5.6")[:prompt]
+    assert_equal 12.50, LlmUsage.find_pricing("openai", "gpt-5.6-cyber")[:prompt]
+  end
+
+  test "find_pricing reads OpenRouter's dotted Claude versions" do
+    assert_equal 5.00, LlmUsage.find_pricing("anthropic", "anthropic/claude-opus-4.6")[:prompt]
+    assert_equal 15.00, LlmUsage.find_pricing("anthropic", "anthropic/claude-opus-4.1")[:prompt]
+    assert_equal 5.00, LlmUsage.find_pricing("anthropic", "anthropic/claude-opus-4.6:thinking")[:prompt]
+  end
+
   {
-    "gpt-5.6-sol" => [ 6.0, 11.0 ],
+    "gpt-6-astra" => [ 15.0, 27.5 ],
+    "gpt-6.1-terra" => [ 1.5, 2.75 ],
+    "gpt-6-luna" => [ 0.15, 0.275 ],
+    "gpt-5.6-sol" => [ 8.0, 14.5 ],
     "gpt-5.6-terra" => [ 3.2, 5.8 ],
     "gpt-5.6-luna" => [ 0.32, 0.58 ],
     "gpt-5.5" => [ 8.0, 14.5 ],
@@ -185,10 +322,10 @@ class LlmUsageTest < ActiveSupport::TestCase
   end
 
   test "GPT-5.6 long-context pricing starts strictly above 272000 input tokens" do
-    assert_in_delta 3.088, LlmUsage.calculate_cost(
+    assert_in_delta 4.36, LlmUsage.calculate_cost(
       model: "gpt-5.6-sol", prompt_tokens: 272_000, completion_tokens: 100_000
     ), 0.000001
-    assert_in_delta 5.176008, LlmUsage.calculate_cost(
+    assert_in_delta 7.220010, LlmUsage.calculate_cost(
       model: "gpt-5.6-sol", prompt_tokens: 272_001, completion_tokens: 100_000
     ), 0.000001
   end
@@ -200,11 +337,11 @@ class LlmUsageTest < ActiveSupport::TestCase
   end
 
   test "calculate_cost returns Google pricing for Gemini 4 Argon" do
-    # gemini-4-argon promotional pricing: $2.00 prompt / $10.00 completion per 1M tokens
+    # gemini-4-argon pricing: $4.00 prompt / $20.00 completion per 1M tokens
     %w[gemini-4-argon google/gemini-4-argon].each do |model|
       cost = LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000_000, completion_tokens: 100_000)
-      # 1M * $2.00 + 100k * $10.00 = $2.00 + $1.00 = $3.00
-      assert_in_delta 3.00, cost, 0.0001
+      # 1M * $4.00 + 100k * $20.00 = $4.00 + $2.00 = $6.00
+      assert_in_delta 6.00, cost, 0.0001
     end
   end
 

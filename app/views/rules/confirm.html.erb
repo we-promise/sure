@@ -19,7 +19,9 @@
       </p>
     <% end %>
 
-    <% if @rule.actions.any? { |a| a.action_type == "auto_categorize" } %>
+    <%= render "rules/ai_unavailable", availabilities: @unavailable_ai %>
+
+    <% if @quote_ai_cost %>
       <% affected_count = @rule.affected_resource_count %>
       <div class="mb-4">
         <%= render DS::Alert.new(title: t(".ai_cost_title"), variant: :info) do %>

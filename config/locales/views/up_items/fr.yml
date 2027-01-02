@@ -14,7 +14,6 @@ fr:
     errors:
       account_processing_failed: Impossible de synchroniser le compte Up
       account_sync_schedule_failed: Impossible de planifier la synchronisation du compte Up
-      sync_failed: Impossible de synchroniser la connexion Up
       transactions_failed: Impossible de récupérer les transactions Up
     institution_summary:
       count:
@@ -29,7 +28,68 @@ fr:
       no_accounts: Aucun compte trouvé
       partial: "%{linked} synchronisés, %{unlinked} à configurer"
   up_items:
+    subtype_select:
+      placeholder:
+        type: "Sélectionnez un type"
+        subtype: "Sélectionnez un sous-type"
+    setup_required:
+      title: "Configuration d'Up requise"
+      steps:
+        return_to_link: "Revenez ici pour lier vos comptes"
+        open_settings_html: "Accédez à <strong>Paramètres > Fournisseurs</strong>"
+        find_section_html: "Trouvez la section <strong>Up</strong>"
+        enter_token: "Saisissez votre jeton d'accès personnel Up"
+      setup_steps: "Étapes de configuration :"
+      settings_link: "Accéder aux paramètres des fournisseurs"
+      heading: "Jeton d'accès personnel non configuré"
+      description: "Avant de pouvoir lier des comptes Up, vous devez ajouter votre jeton d'accès personnel Up."
+    errors:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
+    api_error:
+      title: "Erreur de connexion Up"
+      settings_link: "Vérifier les paramètres des fournisseurs"
+      service_label: "Service indisponible :"
+      service: "L'API Up est peut-être temporairement indisponible."
+      permissions_label: "Mauvais compte :"
+      permissions: "Vérifiez que le jeton appartient bien au compte Up que vous souhaitez lier."
+      network_label: "Problème réseau :"
+      network: "Vérifiez votre connexion Internet."
+      invalid_token_label: "Jeton non valide :"
+      invalid_token: "Vérifiez votre jeton d'accès personnel dans les paramètres des fournisseurs."
+      heading: "Impossible de se connecter à Up"
+      expired_credentials_label: "Jeton révoqué :"
+      expired_credentials: "Créez un nouveau jeton d'accès personnel dans l'application Up."
+      common_issues: "Problèmes courants :"
+    default_connection_name: Connexion Up
+    syncer:
+      transactions_failed:
+        other: "Import Up : la récupération des transactions a échoué pour %{count} comptes"
+        one: "Import Up : la récupération des transactions a échoué pour %{count} compte"
+      processing_transactions: "Traitement des transactions…"
+      importing_accounts: "Import des comptes depuis Up…"
+      import_failed_with_error: "Import Up : %{error}"
+      import_failed: "L'import Up a échoué."
+      checking_account_configuration: "Vérification de la configuration des comptes…"
+      calculating_balances: "Calcul des soldes…"
+      balances_failed: "Comptes dont le solde n'a pas pu être actualisé : %{count}"
+      accounts_need_setup:
+        other: "%{count} comptes doivent être configurés…"
+        one: "%{count} compte doit être configuré…"
+      accounts_failed:
+        other: "Import Up : la mise à jour de %{count} comptes a échoué"
+        one: "Import Up : la mise à jour de %{count} compte a échoué"
+      account_sync_failed:
+        other: "La synchronisation de %{count} comptes Up n'a pas pu être planifiée."
+        one: "La synchronisation de %{count} compte Up n'a pas pu être planifiée."
+      account_processing_failed:
+        other: "Le traitement de %{count} comptes Up a échoué."
+        one: "Le traitement de %{count} compte Up a échoué."
+      failed: Impossible de synchroniser la connexion Up
     complete_account_setup:
+      unexpected_error: "Une erreur inattendue s'est produite"
+      partial_success: "%{created_count} compte(s) créé(s), mais %{failed_count} compte(s) en échec."
+      partial_skipped: "%{created_count} compte(s) créé(s) ; %{skipped_count} compte(s) ignoré(s)."
+      creation_failed_count: "Échec de la création de %{count} compte(s)."
       all_skipped: Aucun compte Up n'a été créé.
       creation_failed: Impossible de créer les comptes Up.
       no_accounts: Aucun compte Up n'a été sélectionné.
@@ -40,27 +100,42 @@ fr:
       success: Connexion Up enregistrée.
     destroy:
       success: Suppression de la connexion Up planifiée.
-      unlink_failed: Impossible de déconnecter la connexion Up
     link_accounts:
+      select_connection: "Choisissez une connexion Up avant de lier des comptes."
+      partial_success: "%{created_count} compte(s) lié(s). %{already_linked_count} compte(s) étaient déjà liés : %{already_linked_names}"
+      partial_invalid: "%{created_count} compte(s) lié(s), %{already_linked_count} déjà lié(s), %{invalid_count} avec un nom non valide"
+      invalid_account_names:
+        other: "Impossible de lier %{count} comptes sans nom"
+        one: "Impossible de lier un compte sans nom"
+      api_error: "Erreur de l'API : %{message}"
+      all_already_linked:
+        other: "Les %{count} comptes sélectionnés sont déjà liés : %{names}"
+        one: "Le compte sélectionné (%{names}) est déjà lié"
       link_failed: Aucun compte n'a été lié.
       no_accounts_selected: Sélectionnez au moins un compte.
-      no_credentials_configured: Configurez d'abord Up dans les paramètres des fournisseurs.
+      no_api_token: Configurez d'abord Up dans les paramètres des fournisseurs.
       success:
         one: 1 compte Up lié.
         other: "%{count} comptes Up liés."
-      unsupported_account_type: Up ne prend pas en charge ce type de compte.
+      invalid_account_type: Up ne prend pas en charge ce type de compte.
     link_existing_account:
+      select_connection: "Choisissez une connexion Up avant de lier des comptes."
+      provider_account_not_found: "Compte Up introuvable"
+      no_api_token: "Jeton d'accès Up introuvable. Veuillez le configurer dans les paramètres des fournisseurs."
+      no_account_specified: "Aucun compte indiqué"
+      invalid_account_name: "Impossible de lier un compte Up sans nom."
+      api_error: "Erreur de l'API : %{message}"
       account_already_linked: Ce compte est déjà lié à un fournisseur.
-      no_account_selected: Sélectionnez un compte Up à lier.
+      missing_parameters: Sélectionnez un compte Up à lier.
       success: Compte Up lié à %{account_name}.
-      up_account_already_linked: Ce compte Up est déjà lié.
+      provider_account_already_linked: Ce compte Up est déjà lié.
     provider_panel:
+      disconnect_label: "Déconnecter %{name}"
       access_token_label: Jeton d'accès personnel
       access_token_placeholder: Collez votre jeton d'accès personnel Up
       add_connection: Ajouter une connexion Up
       connection_name_label: Nom de la connexion
       connection_name_placeholder: Up principal
-      default_connection_name: Connexion Up
       disconnect: Déconnecter
       disconnect_confirm: Voulez-vous vraiment déconnecter %{name} ?
       keep_access_token_placeholder: Laissez vide pour conserver le jeton existant
@@ -69,6 +144,11 @@ fr:
       syncing: Synchronisation...
       update_connection: Mettre à jour la connexion
     select_accounts:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
+      select_connection: "Choisissez une connexion Up dans les paramètres des fournisseurs."
+      no_name_placeholder: "(Sans nom)"
+      no_api_token: "Le jeton d'accès Up n'est pas configuré. Veuillez le configurer dans les paramètres."
+      configure_name_in_up: "Import impossible : veuillez nommer ce compte dans l'application Up"
       cancel: Annuler
       description: Choisissez les comptes Up à ajouter.
       link_accounts: Lier les comptes
@@ -76,14 +156,24 @@ fr:
       no_credentials_configured: Configurez d'abord Up dans les paramètres des fournisseurs.
       title: Lier les comptes Up
     select_existing_account:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
+      select_connection: "Choisissez une connexion Up dans les paramètres des fournisseurs."
+      no_name_placeholder: "(Sans nom)"
+      no_api_token: "Le jeton d'accès Up n'est pas configuré. Veuillez le configurer dans les paramètres."
+      no_account_specified: "Aucun compte indiqué"
+      configure_name_in_up: "Import impossible : veuillez nommer ce compte dans l'application Up"
       account_already_linked: Ce compte est déjà lié à un fournisseur.
       cancel: Annuler
       description: Choisissez un compte Up non lié pour le connecter à ce compte.
       link_account: Lier le compte
-      no_accounts_found: Aucun compte Up non lié n'a été trouvé.
+      all_accounts_already_linked: Aucun compte Up non lié n'a été trouvé.
       no_credentials_configured: Configurez d'abord Up dans les paramètres des fournisseurs.
       title: Lier le compte Up à %{account_name}
     setup_accounts:
+      subtype_labels:
+        loan: "Type de prêt :"
+        depository: "Sous-type de compte :"
+      creating_accounts: "Création des comptes…"
       account_type_label: Type de compte
       account_types:
         depository: Trésorerie
@@ -93,14 +183,15 @@ fr:
       api_error: Impossible de récupérer les comptes Up.
       cancel: Annuler
       choose_account_type: Choisissez un type de compte
-      choose_account_type_description: Ignorez les comptes que vous ne souhaitez pas suivre.
       create_accounts: Créer les comptes
       fetch_failed: Impossible de récupérer les comptes
       no_accounts_to_setup: Aucun compte à configurer
-      no_credentials: Configurez d'abord les identifiants Up.
+      no_api_token: Configurez d'abord les identifiants Up.
       subtitle: Choisissez comment chaque compte Up doit apparaître dans Sure.
       title: Lier les comptes Up
     up_item:
+      update_credentials: "Mettre à jour le jeton"
+      requires_update: "La connexion doit être mise à jour"
       delete: Supprimer
       deletion_in_progress: Suppression en cours
       error: Erreur
@@ -110,6 +201,7 @@ fr:
       setup_description: "%{linked} sur %{total} comptes liés."
       setup_needed: Configuration requise
       status_never: Jamais synchronisé
+      status: Synchronisé il y a %{timestamp}
       status_with_summary: Synchronisé il y a %{timestamp} · %{summary}
       syncing: Synchronisation
     update:

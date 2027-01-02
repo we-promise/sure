@@ -12,6 +12,9 @@ class SnaptradeItem::Importer
   # Prevents treating a partially synced account as "caught up"
   MINIMUM_HISTORY_FOR_INCREMENTAL = 10
 
+  # SnapTrade documents account IDs as UUIDs.
+  ACCOUNT_ID_FORMAT = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
+
   def initialize(snaptrade_item, snaptrade_provider:, sync: nil)
     @snaptrade_item = snaptrade_item
     @snaptrade_provider = snaptrade_provider
@@ -32,10 +35,20 @@ class SnaptradeItem::Importer
     Rails.logger.info "SnaptradeItem::Importer - Found #{linked_accounts.count} linked accounts to process"
 
     linked_accounts.each do |snaptrade_account|
+      # Not processed later either (SnaptradeItem#process_accounts), so what
+      # SnapTrade no longer has of it is not an error worth showing.
+      account = snaptrade_account.current_account
+      next if account&.disabled? || account&.pending_deletion?
+
       import_account_data(snaptrade_account)
     end
+    # Again, now the accounts are read: one that could not be is recorded and
+    # passed over, so nothing else tells the sync.
+    persist_stats!
 
     snaptrade_item.upsert_snaptrade_snapshot!(stats)
+    # A Personal key hit its rate limit: fail this sync, the next one resumes.
+    raise snaptrade_provider.rate_limit_error if snaptrade_provider.rate_limit_error
   rescue Provider::Snaptrade::AuthenticationError => e
     snaptrade_item.update!(status: :requires_update)
     raise
@@ -61,6 +74,11 @@ class SnaptradeItem::Importer
       @stats ||= {}
     end
 
+    # SnaptradeAccounts whose balances were fetched in this import.
+    def fresh_balance_ids
+      @fresh_balance_ids ||= Set.new
+    end
+
     def persist_stats!
       return unless sync&.respond_to?(:sync_stats)
       merged = (sync.sync_stats || {}).merge(stats)
@@ -77,12 +95,16 @@ class SnaptradeItem::Importer
 
       # Track upstream account IDs to detect removed accounts
       upstream_account_ids = []
+      # A row that failed to import or has no ID may be a stored account, so
+      # pruning runs only when every row was identified.
+      all_accounts_identified = true
 
       accounts_data.each do |account_data|
         begin
           import_account(account_data)
-          upstream_account_ids << account_data["id"].to_s if account_data["id"]
+          upstream_account_ids << account_data["id"]
         rescue => e
+          all_accounts_identified = false
           Rails.logger.error "SnaptradeItem::Importer - Failed to import account: #{e.message}"
           stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
           register_error(e, account_data: account_data)
@@ -92,13 +114,13 @@ class SnaptradeItem::Importer
       persist_stats!
 
       # Clean up accounts that no longer exist upstream
-      prune_removed_accounts(upstream_account_ids)
+      prune_removed_accounts(upstream_account_ids) if all_accounts_identified
     end
 
     def import_account(account_data)
       # Find or create the SnaptradeAccount by SnapTrade's account ID
-      snaptrade_account_id = account_data["id"].to_s
-      return if snaptrade_account_id.blank?
+      snaptrade_account_id = account_id_from(account_data)
+      raise ArgumentError, "SnapTrade account row has no valid account ID" if snaptrade_account_id.nil?
 
       snaptrade_account = snaptrade_item.snaptrade_accounts.find_or_initialize_by(
         snaptrade_account_id: snaptrade_account_id
@@ -114,6 +136,11 @@ class SnaptradeItem::Importer
 
         # Pass raw hashes - model handles conversion
         snaptrade_account.upsert_balances!(balances)
+        fresh_balance_ids << snaptrade_account.id
+        # A linked account waits for this sync's holdings (see import_holdings).
+        # An unlinked one has none fetched, and setup creates its Sure account
+        # with this total.
+        snaptrade_account.take_total_from_cash! unless snaptrade_account.current_account
       rescue => e
         Rails.logger.warn "SnaptradeItem::Importer - Failed to fetch balances for account #{snaptrade_account_id}: #{e.message}"
       end
@@ -136,7 +163,8 @@ class SnaptradeItem::Importer
       Rails.logger.info "SnaptradeItem::Importer - Fetching holdings for account #{snaptrade_account.id} (#{snaptrade_account.snaptrade_account_id})"
 
       begin
-        holdings = snaptrade_provider.get_positions(account_id: snaptrade_account.snaptrade_account_id)
+        positions_left_out = false
+        holdings = snaptrade_provider.get_positions(account_id: snaptrade_account.snaptrade_account_id) { positions_left_out = true }
         stats["api_requests"] = stats.fetch("api_requests", 0) + 1
 
         Rails.logger.info "SnaptradeItem::Importer - Got #{holdings.size} holdings from API"
@@ -155,6 +183,7 @@ class SnaptradeItem::Importer
         end
 
         snaptrade_account.upsert_holdings_snapshot!(holdings_data)
+        snaptrade_account.take_total_from_cash! if fresh_balance_ids.include?(snaptrade_account.id) && !positions_left_out
 
         stats["holdings_found"] = stats.fetch("holdings_found", 0) + holdings_data.size
       rescue => e
@@ -206,14 +235,37 @@ class SnaptradeItem::Importer
             "dispatching background fetch job (SnapTrade may still be syncing)"
           )
 
-          SnaptradeActivitiesFetchJob.set(wait: 10.seconds).perform_later(
-            snaptrade_account,
-            start_date: start_date
-          )
-
-          # Mark the account as having pending activities
-          # The background job will clear this flag when done
+          # Mark the account as having pending activities before queueing the
+          # job, so the job never runs unflagged if this write fails. The job
+          # clears the flag when done; SyncCleanerJob clears one left stuck.
           snaptrade_account.update!(activities_fetch_pending: true)
+
+          # A fetch that never queued has nothing to clear the flag, so it is
+          # cleared here. Active Job raises some enqueue failures and reports
+          # an adapter's EnqueueError by returning false.
+          begin
+            queued = SnaptradeActivitiesFetchJob.set(wait: SnaptradeActivitiesFetchJob::RETRY_DELAY).perform_later(
+              snaptrade_account,
+              start_date: start_date
+            )
+          rescue StandardError
+            snaptrade_account.update!(activities_fetch_pending: false)
+            raise
+          end
+
+          unless queued
+            snaptrade_account.update!(activities_fetch_pending: false)
+            DebugLogEntry.capture(
+              category: "provider_sync",
+              level: "error",
+              message: "Could not queue the background SnapTrade activities fetch",
+              source: self.class.name,
+              provider_key: "snaptrade",
+              family: snaptrade_item.family,
+              account_provider: snaptrade_account.account_provider,
+              metadata: { snaptrade_account_id: snaptrade_account.id, start_date: start_date.to_s }
+            )
+          end
         end
       end
 
@@ -299,12 +351,17 @@ class SnaptradeItem::Importer
           stats["activities_found"] = stats.fetch("activities_found", 0) + all_activities.size
         end
 
+        # The liability sign repair only trusts activities a successful fetch brought in
+        snaptrade_account.update_columns(activities_fetch_failed: false) if snaptrade_account.activities_fetch_failed?
         all_activities.size
       rescue => e
         Rails.logger.error "SnaptradeItem::Importer - Failed to fetch activities: #{e.class} - #{e.message}"
         Rails.logger.error e.backtrace.first(5).join("\n") if e.backtrace
         register_error(e, context: "activities", account_id: snaptrade_account.id)
-        0
+        snaptrade_account.update_columns(activities_fetch_failed: true)
+        # nil, not 0: a fetch that failed is not SnapTrade still syncing, and
+        # must not queue the background job to repeat it.
+        nil
       end
     end
 
@@ -382,14 +439,19 @@ class SnaptradeItem::Importer
       stats["total_errors"] = stats.fetch("total_errors", 0) + 1
     end
 
-    def extract_account_name(account_data)
-      return nil if account_data.nil?
+    # SnapTrade account IDs are UUIDs. Anything else (nil, "", "unknown", or an
+    # Array whose to_s is "[]") is treated as a row without an ID.
+    def account_id_from(account_data)
+      account_id = account_data["id"]
+      account_id if account_id.is_a?(String) && account_id.match?(ACCOUNT_ID_FORMAT)
+    end
 
+    # Called from register_error, so it must not raise on a malformed row: an
+    # Array responds to dig and an Integer to [], but both reject a Symbol key.
+    def extract_account_name(account_data)
       if account_data.respond_to?(:name)
         account_data.name
-      elsif account_data.respond_to?(:dig)
-        account_data.dig(:name)
-      elsif account_data.respond_to?(:[])
+      elsif account_data.is_a?(Hash)
         account_data[:name]
       end
     end

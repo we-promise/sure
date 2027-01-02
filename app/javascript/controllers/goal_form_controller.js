@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
-import evaluateAmountExpression, { precisionFromStep } from "utils/evaluate_amount_expression";
+import evaluateAmountExpression, { fixedAmountText, precisionFromStep } from "utils/evaluate_amount_expression";
 
 // Single-form controller for the goal create / edit modal.
 //
@@ -26,14 +26,18 @@ export default class extends Controller {
 
   static values = {
     currency: { type: String, default: "USD" },
+    locale: { type: String, default: "en" },
     suggestedWithDate: { type: String, default: "Save {monthly}/mo across {accounts} to hit it on time." },
     suggestedNoDate: { type: String, default: "Set a target date to project a finish line." },
+    suggestedAccounts: { type: Object, default: { one: "1 account", other: "%{count} accounts" } },
     // Only the create form must pick an account. On edit the checkboxes are
     // populated from visible accounts only, so a goal backed by a now-hidden
     // account renders none — and the controller preserves existing links when
     // account_ids is omitted. Requiring a checkbox there would wedge the form.
     requireAccount: { type: Boolean, default: true },
   };
+
+  #pluralRules;
 
   connect() {
     // Capture the default avatar contents (the "target" icon SVG) so we
@@ -171,7 +175,7 @@ export default class extends Controller {
         return;
       }
       const perMonth = Math.ceil(amount / months);
-      const accountLabel = `${checkedCount} ${checkedCount === 1 ? "account" : "accounts"}`;
+      const accountLabel = this.#accountLabel(checkedCount);
       text = this.suggestedWithDateValue
         .replace("{monthly}", this.#money(perMonth))
         .replace("{accounts}", accountLabel);
@@ -210,11 +214,21 @@ export default class extends Controller {
   // runs.
   #amount() {
     if (!this.hasAmountInputTarget) return Number.NaN;
-    const result = evaluateAmountExpression(this.amountInputTarget.value);
+    const precision = precisionFromStep(this.amountInputTarget.step);
+    const raw = this.amountInputTarget.value;
+    const result = evaluateAmountExpression(raw, { precision });
     if (result === null) return Number.NaN;
 
-    const precision = precisionFromStep(this.amountInputTarget.step);
-    return precision === null ? result : Number(result.toFixed(precision));
+    // Rounded the way the money field submits it (fixedAmountText).
+    return precision === null ? result : Number(fixedAmountText(result, precision, raw));
+  }
+
+  #accountLabel(count) {
+    const translations = this.suggestedAccountsValue || {};
+    this.#pluralRules ||= new Intl.PluralRules(this.localeValue || undefined);
+    const category = this.#pluralRules.select(count);
+    const template = translations[category] || translations.other || "%{count}";
+    return template.replace("%{count}", count);
   }
 
   #money(value) {

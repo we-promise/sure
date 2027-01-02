@@ -1,5 +1,6 @@
 class User < ApplicationRecord
   has_many :financekit_items, dependent: :destroy
+  has_one :retirement_plan, dependent: :destroy
 
   include Encryptable
 
@@ -28,6 +29,7 @@ class User < ApplicationRecord
   has_many :chats, dependent: :destroy
   has_many :api_keys, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
+  has_many :web_push_subscriptions, dependent: :destroy
   has_many :webauthn_credentials, dependent: :destroy
   has_many :mobile_devices, dependent: :destroy
   has_many :invitations, foreign_key: :inviter_id, dependent: :destroy
@@ -43,17 +45,27 @@ class User < ApplicationRecord
   accepts_nested_attributes_for :family, update_only: true
 
   MFA_BACKUP_CODE_COUNT = 8
+  MFA_PASSWORD_ATTEMPTS = 10
+  MFA_PASSWORD_WINDOW = 15.minutes
+  MfaPasswordWindow = Data.define(:id, :retry_after)
 
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validate :email_not_reserved_by_legacy_user, if: :will_save_change_to_email?
   validate :ensure_valid_profile_image
   validates :default_period, inclusion: { in: Period::PERIODS.keys }
   validates :default_account_order, inclusion: { in: AccountOrder::ORDERS.keys }
-  validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }, allow_nil: true
+  validates :locale, inclusion: { in: InterfaceLocales.method(:valid_for) }, allow_nil: true
 
   # Password is required on create unless the user is being created via SSO JIT.
   # SSO JIT users have password_digest = nil and authenticate via OIDC only.
   validates :password, presence: true, on: :create, unless: :skip_password_validation?
-  validates :password, length: { minimum: 8 }, allow_nil: true
+  validates :password, length: { minimum: PasswordPolicy::MIN_LENGTH }, allow_nil: true
+  # `validations: false` above also drops Rails' confirmation and current-password
+  # (password_challenge) checks, so restore both here.
+  validates :password, confirmation: true, allow_blank: true
+  validate :password_challenge_matches, unless: -> { password_challenge.nil? }
+  validate :password_within_byte_limit
+  validate :password_meets_complexity_requirements
   normalizes :email, with: ->(email) { email.strip.downcase }
   normalizes :unconfirmed_email, with: ->(email) { email&.strip&.downcase }
   normalizes :locale, with: ->(locale) { locale.presence }
@@ -93,6 +105,59 @@ class User < ApplicationRecord
 
     User.exists? ? fallback_role : :super_admin
   end
+
+  # A literal legacy match may also be returned by Rails' extended queries.
+  # Only a second, distinct record makes the identity ambiguous.
+  def self.find_by_email_with_legacy_fallback(email)
+    normalized = email.to_s.strip.downcase
+    return nil if normalized.blank?
+
+    legacy = find_by_legacy_plaintext_email(normalized)
+    return find_by(email: normalized) unless legacy
+    return nil if conflicting_email_identity?(legacy, normalized)
+
+    legacy
+  end
+
+  def self.conflicting_email_identity?(legacy, normalized)
+    where(email: normalized).where.not(id: legacy.id).exists?
+  end
+  private_class_method :conflicting_email_identity?
+
+  # Takes the legacy path only for a plaintext row; every other case goes
+  # through authenticate_by, which stays timing-safe for wrong passwords and
+  # unknown emails. The legacy lookup runs first on every login (one indexed
+  # query) so that legacy and encrypted rows cost the same single password
+  # check. Nil and empty passwords are rejected up front, as authenticate_by does.
+  # A user without a local password (SSO only) still costs one hash, so
+  # response time does not reveal such accounts. A non-String password (a
+  # JSON number) is checked as text instead of raising.
+  def self.authenticate_by_email(email:, password:)
+    return nil if password.nil? || password.to_s.empty?
+
+    password = password.to_s
+    normalized = email.to_s.strip.downcase
+    legacy_user = find_by_legacy_plaintext_email(normalized)
+    user = legacy_user || find_by(email: normalized)
+    ambiguous = legacy_user && conflicting_email_identity?(legacy_user, normalized)
+    if ambiguous || (user && user.password_digest.blank?)
+      new(password: password)
+      return nil
+    end
+    return authenticate_by(email: normalized, password: password) unless legacy_user
+
+    legacy_user if legacy_user.authenticate(password)
+  end
+
+  # Legacy rows were always stored normalized (`normalizes :email` predates
+  # encryption), so an exact match uses the unique index. Only well-formed
+  # emails are looked up, so a pasted ciphertext can never match its own row.
+  def self.find_by_legacy_plaintext_email(normalized_email)
+    return nil unless normalized_email.match?(URI::MailTo::EMAIL_REGEXP)
+
+    find_by([ "email = ?", normalized_email ])
+  end
+  private_class_method :find_by_legacy_plaintext_email
 
   class << self
     def human_attribute_name(attribute, options = {})
@@ -163,13 +228,18 @@ class User < ApplicationRecord
 
   # Setting values are shared by every family on the instance, so changing them
   # is a super admin's job: a family admin is anyone who signed up. A
-  # self-hosted instance with a single family has no other tenant to protect,
-  # and installs that predate the super_admin role may not have one, so that
-  # family's admins keep access there.
+  # self-hosted instance with a single real family has no other tenant to
+  # protect. Generated demo households must neither revoke that family's access
+  # nor grant instance access to demo users. Use the generator's synthetic
+  # subscription marker, never an editable family name or user email.
   def manages_instance_settings?
     return true if super_admin?
+    return false unless admin? && Rails.application.config.app_mode.self_hosted?
+    return false if family.subscription&.synthetic?
+    return true if Family.count == 1
 
-    admin? && Rails.application.config.app_mode.self_hosted? && Family.count == 1
+    demo_family_ids = Subscription.where(stripe_id: Subscription::DEMO_STRIPE_ID).select(:family_id)
+    Family.where.not(id: demo_family_ids).limit(2).pluck(:id) == [ family_id ]
   end
 
   def accessible_accounts
@@ -259,6 +329,14 @@ class User < ApplicationRecord
 
   after_update_commit :purge_later, if: -> { saved_change_to_active?(from: true, to: false) }
   after_update_commit :revoke_all_access_tokens, if: -> { saved_change_to_active?(from: true, to: false) }
+  # Runs inside the update's transaction, so the user row stays locked until
+  # commit. Every endpoint that issues a token from an existing credential
+  # (/api/v1/auth/refresh and Oauth::TokensController) takes the same lock
+  # first, so none can mint a token this sweep misses. The sweep after commit
+  # catches grants issued without that lock, such as an authorization code
+  # created by /oauth/authorize while the change was in flight.
+  after_update :revoke_oauth_access, if: :saved_change_to_password_digest?
+  after_update_commit :revoke_oauth_access, if: :saved_change_to_password_digest?
 
   def deactivate
     return true unless active?
@@ -269,6 +347,15 @@ class User < ApplicationRecord
   end
 
   private
+
+    # Do not rely on extended deterministic queries including plaintext when
+    # normalization or encryption settings change during a migration.
+    def email_not_reserved_by_legacy_user
+      return if errors[:email].any? || email.blank?
+      return unless User.encryption_ready?
+
+      errors.add(:email, :taken) if User.where("email = ?", email).where.not(id: id).exists?
+    end
 
     def losing_super_admin_privileges?
       (role_changed? && role_was == "super_admin" && role != "super_admin") ||
@@ -327,9 +414,7 @@ class User < ApplicationRecord
   # provider+uid) are not gated on #active?, so they must be torn down here for
   # revocation to be immediate; the async purge would otherwise leave a window.
   def revoke_all_credentials!
-    Doorkeeper::AccessToken
-      .where(resource_owner_id: id, revoked_at: nil)
-      .update_all(revoked_at: Time.current)
+    revoke_oauth_tokens!
     sessions.destroy_all
     api_keys.destroy_all
     mobile_devices.destroy_all
@@ -343,18 +428,35 @@ class User < ApplicationRecord
   # can never be confused with an unrelated persistence failure.
   class InactiveError < StandardError; end
 
+  # Raised by #with_active_lock! when the password changed between the
+  # caller's password check and the locked issuance step. The new password's
+  # revocation sweep has already run by then, so issuing would hand out a
+  # session or token for the old password that nothing revokes.
+  class StaleCredentialsError < StandardError; end
+
   # The one locked primitive for the actual authorization boundary: asserts
   # this user is eligible for new session/token issuance *right now*, under
   # a row lock, immediately before minting. Callers may additionally check
   # #active? earlier for a fast, friendly rejection (skip an MFA/device
   # round trip) — that's a UX optimization only, never a substitute for
   # this check, however "obviously" already-checked the user seems.
-  def with_active_lock!
+  # Pass the #password_fingerprint taken when the password was checked to
+  # also reject issuance after a concurrent password change.
+  #
+  # FOR NO KEY UPDATE still conflicts with every update and delete of this
+  # row, but not with the FOR KEY SHARE lock Postgres takes on it whenever
+  # another transaction inserts a row pointing at this user (an import
+  # creating owned accounts, a chat). FOR UPDATE would wait for each of those
+  # transactions to commit, holding the sign-in request and its Puma thread
+  # for as long as they run. Two sign-ins of the same user still serialize,
+  # both here and on the sessions_count / last_login_at update.
+  def with_active_lock!(password_fingerprint: nil)
     lock_acquired = false
 
-    with_lock do
+    with_lock("FOR NO KEY UPDATE") do
       lock_acquired = true
       raise InactiveError unless active?
+      raise StaleCredentialsError if password_fingerprint && password_fingerprint != self.password_fingerprint
       yield self
     end
   rescue ActiveRecord::RecordNotFound
@@ -458,6 +560,18 @@ class User < ApplicationRecord
     Array(provider.public_send(item_association.name)) if item_association
   end
 
+  # Revokes every Doorkeeper access token issued to this user (mobile app and
+  # third-party OAuth clients; a revoked token's refresh token is refused too)
+  # and every authorization grant not yet exchanged for one. Returns the
+  # number of tokens and grants revoked.
+  def revoke_oauth_tokens!
+    now = Time.current
+    [
+      Doorkeeper::AccessToken.where(resource_owner_id: id, revoked_at: nil).update_all(revoked_at: now),
+      Doorkeeper::AccessGrant.where(resource_owner_id: id, revoked_at: nil).update_all(revoked_at: now)
+    ]
+  end
+
   # Revokes mobile/third-party API access alongside the web-session
   # invalidation above. Without this, a deactivated user's existing
   # Doorkeeper tokens and API keys stay valid on the wire — currently
@@ -469,8 +583,7 @@ class User < ApplicationRecord
   # before deactivation could otherwise be exchanged for a fresh token
   # afterward.
   def revoke_all_access_tokens
-    tokens_revoked = Doorkeeper::AccessToken.where(resource_owner_id: id, revoked_at: nil).update_all(revoked_at: Time.current)
-    grants_revoked = Doorkeeper::AccessGrant.where(resource_owner_id: id, revoked_at: nil).update_all(revoked_at: Time.current)
+    tokens_revoked, grants_revoked = revoke_oauth_tokens!
     keys_revoked = api_keys.active.visible.update_all(revoked_at: Time.current)
 
     if tokens_revoked > 0 || grants_revoked > 0 || keys_revoked > 0
@@ -479,6 +592,26 @@ class User < ApplicationRecord
         "and #{keys_revoked} API key(s) for deactivated user_id=#{id}"
       )
     end
+  end
+
+  # A new password must lock out whoever signed in to the mobile app or an
+  # OAuth client with the old one: their access and refresh tokens would
+  # otherwise stay valid for up to 30 days and keep renewing. API keys are
+  # created deliberately for integrations and do not depend on the password,
+  # so they stay.
+  def revoke_oauth_access
+    tokens_revoked, grants_revoked = revoke_oauth_tokens!
+
+    if tokens_revoked > 0 || grants_revoked > 0
+      Rails.logger.info(
+        "[AUTH] Revoked #{tokens_revoked} access token(s) and #{grants_revoked} authorization grant(s) " \
+        "after password change for user_id=#{id}"
+      )
+    end
+  end
+
+  def password_fingerprint
+    Digest::SHA256.hexdigest(password_digest.to_s)
   end
 
   def purge
@@ -491,6 +624,64 @@ class User < ApplicationRecord
   end
 
   # MFA
+  # Rack can report the current wait without reserving another attempt.
+  # Password checks read the same window under the account lock.
+  def self.mfa_password_window(user_id)
+    since = MFA_PASSWORD_WINDOW.ago
+    window_id, failures, oldest_at = SecurityAuditLog.mfa_password_window(user_id: user_id, since: since)
+    retry_after = (oldest_at - since).ceil if failures >= MFA_PASSWORD_ATTEMPTS
+    MfaPasswordWindow.new(window_id, retry_after)
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.error("[Mfa] Could not read password confirmations for user #{user_id}: #{e.class}")
+    MfaPasswordWindow.new(nil, 1.minute.to_i)
+  end
+
+  def confirm_mfa_password(password, request:, actor:)
+    with_lock(requires_new: true) do
+      window = self.class.mfa_password_window(id)
+      next window if window.retry_after
+
+      # Reserve the audit entry before checking the password. Only a failed
+      # check commits it as a failure, and no committed history is removed.
+      attempt = SecurityAuditLog.log_mfa_password_failed!(user: self, request: request, actor: actor, window_id: window.id)
+      next :invalid unless authenticate(password)
+
+      if window.id
+        attempt.update!(event_type: "mfa_password_failures_cleared")
+      else
+        attempt.destroy!
+      end
+      :accepted
+    end
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.error("[Mfa] Could not record password confirmation for user #{id}: #{e.class}")
+    # The store may recover before the password window expires.
+    MfaPasswordWindow.new(nil, 1.minute.to_i)
+  end
+
+  # Identify the setup shown on a form without sending the secret back
+  # with the password. This is a concurrency check, not authentication.
+  def otp_fingerprint
+    Digest::SHA256.hexdigest(otp_secret) if otp_secret.present?
+  end
+
+  def complete_mfa_enrollment(code, fingerprint:, request:, actor:)
+    with_lock do
+      next :already_enabled if otp_required?
+      next :setup_changed if otp_secret.blank? || otp_fingerprint != fingerprint
+
+      result = verify_otp(code)
+      case result
+      when :accepted
+        backup_codes = enable_mfa!
+        SecurityAuditLog.log_mfa_enabled!(user: self, request: request, actor: actor)
+      when :invalid
+        disable_mfa!
+      end
+      [ result, backup_codes ]
+    end
+  end
+
   def setup_mfa!
     update!(
       otp_secret: ROTP::Base32.random(32),
@@ -512,6 +703,15 @@ class User < ApplicationRecord
     )
 
     backup_codes
+  end
+
+  def disable_mfa_if_current(fingerprint)
+    with_lock do
+      next false unless otp_required? && otp_secret.present? && otp_fingerprint == fingerprint
+
+      disable_mfa!
+      true
+    end
   end
 
   def disable_mfa!
@@ -603,6 +803,129 @@ class User < ApplicationRecord
     AccountOrder.find(default_account_order) || AccountOrder.default
   end
 
+  # Answers to onboarding's Tools/AI step: where the user is coming from and
+  # how they want AI. They don't import anything or configure a provider.
+  ONBOARDING_TOOLS = %w[
+    actual_budget banktivity copilot_money firefly_iii gnucash lunch_money maybe
+    monarch_money money_manager_ex moneywiz pocketsmith quicken_classic quicken_simplifi ynab other
+  ].freeze
+  ONBOARDING_NO_TOOLS = "nothing_yet".freeze
+  ONBOARDING_AI_MODES = %w[none builtin external].freeze
+  ONBOARDING_OTHER_TOOL_MAX_LENGTH = 80
+
+  def onboarding_tools
+    tools = preferences&.dig("onboarding_tools")
+    tools.is_a?(Array) ? tools : []
+  end
+
+  def onboarding_other_tool
+    preferences&.dig("onboarding_other_tool").presence
+  end
+
+  # The saved answer, unless the AI switch has changed since: then the switch wins, so
+  # resubmitting the step without touching it never turns AI (or household consent) on or off.
+  def onboarding_ai_mode
+    mode = preferences&.dig("onboarding_ai_mode")
+    current = ai_enabled ? "builtin" : "none"
+    return current unless ONBOARDING_AI_MODES.include?(mode)
+
+    (mode != "none") == ai_enabled ? mode : current
+  end
+
+  # "Nothing yet" excludes every other tool and unknown values are dropped.
+  # Built-in and external AI enable this user's AI features; only no AI turns them off.
+  # The household's assistant settings still select the conversation backend.
+  # For an admin that switch is also the household's AI consent (Family#ai_consented?).
+  # Guests always have AI on, so they aren't asked.
+  # rendered_ai_mode is the choice the page showed: when the user left it as it was,
+  # the AI switch stays as it is now, even if it changed after the page rendered.
+  def save_onboarding_tools_and_ai(tools:, other_tool:, ai_mode:, rendered_ai_mode: nil)
+    chosen = Array(tools).map(&:to_s)
+    chosen = chosen.include?(ONBOARDING_NO_TOOLS) ? [ ONBOARDING_NO_TOOLS ] : chosen & ONBOARDING_TOOLS
+    other = other_tool.to_s.strip.first(ONBOARDING_OTHER_TOOL_MAX_LENGTH).presence if chosen.include?("other")
+    mode = ONBOARDING_AI_MODES.include?(ai_mode.to_s) ? ai_mode.to_s : "none"
+
+    transaction do
+      with_locked_preferences do |prefs|
+        prefs["onboarding_tools"] = chosen
+        prefs["onboarding_ai_mode"] = mode unless guest?
+        other ? prefs["onboarding_other_tool"] = other : prefs.delete("onboarding_other_tool")
+      end
+      attributes = { set_onboarding_goals_at: Time.current, onboarded_at: Time.current }
+      attributes[:ai_enabled] = mode != "none" unless guest? || mode == rendered_ai_mode.to_s
+      update!(attributes)
+    end
+  end
+
+  # Finishes setup from its first step: keeps what was filled in there, apart from a photo,
+  # and chooses the currency, date format and language as the second would. They stay once that step
+  # was saved or there are accounts, as the main currency can't be changed after setup. A
+  # family with someone else in it is left alone. False when there was nothing to skip.
+  def skip_onboarding!(country: nil, family_name: nil, moniker: nil, first_name: nil, last_name: nil)
+    now = Time.current
+
+    transaction do
+      # Since this user was loaded, another tab can have saved the preferences or finished
+      # setup, and an admin can have moved them. Saving the preferences writes the family
+      # first, so it is locked first, and no more strongly than a write would: adding an
+      # account locks its owner, then needs the family.
+      locked_family = family.lock!("FOR NO KEY UPDATE")
+      lock!
+      next false if onboarded? || family != locked_family
+
+      if family.users.where.not(id: id).none?
+        family.country = country if LanguagesHelper::COUNTRY_MAPPING.key?(country.to_s.to_sym)
+        family.name = family_name if family_name.present?
+        # Only an admin may set it (see UsersController#user_params), and someone moved
+        # here alone need not be one.
+        family.moniker = moniker if admin? && Family::MONIKERS.include?(moniker)
+
+        if set_onboarding_preferences_at.nil? && family.accounts.none?
+          family.assign_attributes(
+            currency: family.default_currency_for_country,
+            date_format: family.default_date_format_for_country,
+            locale: I18n.locale.to_s
+          )
+        end
+
+        family.save!
+      end
+
+      update!(
+        first_name: first_name.presence || self.first_name,
+        last_name: last_name.presence || self.last_name,
+        set_onboarding_preferences_at: set_onboarding_preferences_at || now,
+        set_onboarding_goals_at: set_onboarding_goals_at || now,
+        onboarded_at: now
+      )
+    end
+  end
+
+  # Whether the activity feed of a linked account always lists the balance
+  # updates its syncs leave behind (see Account#hides_balance_updates_by_default?).
+  # Off until turned on in Settings > Preferences. The activity Filter menu can
+  # show them for one view without changing this.
+  def show_balance_updates?
+    preferences&.dig("show_balance_updates") == true
+  end
+
+  # @param value [Boolean, String] a form value such as "true" or "false"
+  def update_show_balance_updates(value)
+    shown = ActiveModel::Type::Boolean.new.cast(value) == true
+    with_locked_preferences { |prefs| prefs["show_balance_updates"] = shown }
+  end
+
+  # The stored hash Portfolio::AllocationTargets reads, or nil when none is set.
+  def portfolio_allocation_targets
+    stored = preferences&.dig("portfolio_allocation_targets")
+    stored.is_a?(Hash) ? stored : nil
+  end
+
+  # Called by Portfolio::AllocationTargets#save_for once the targets are valid.
+  def update_portfolio_allocation_targets(targets)
+    with_locked_preferences { |prefs| prefs["portfolio_allocation_targets"] = targets }
+  end
+
   MANUAL_ACCOUNT_ORDER_LIMIT = 500
 
   # Drag-and-drop order of accounts per account group, keyed by accountable
@@ -682,7 +1005,7 @@ class User < ApplicationRecord
   def parsed_release_tag_version!(tag)
     raise ArgumentError, "invalid release tag" unless tag.to_s.match?(/\Av\d+\.\d+\.\d+(?:[-+.][0-9A-Za-z.-]+)?\z/)
 
-    Semver.from_release_tag(tag).version
+    Calver.from_release_tag(tag).version
   end
 
   def parsed_release_tag_version(tag)
@@ -753,21 +1076,52 @@ class User < ApplicationRecord
     end
   end
 
-  # Reports preferences management
-  def reports_section_collapsed?(section_key)
-    preferences&.dig("reports_collapsed_sections", section_key) == true
+  # Section preferences for the pages built on the Reports section
+  # framework (Reports, the portfolio hub). Each page is a namespace; its
+  # order lives under "<namespace>_section_order" and its collapsed set under
+  # "<namespace>_collapsed_sections", so two pages never read or write each
+  # other's keys. Reports' original keys are the "reports" namespace, so
+  # nothing already stored changes meaning. Each namespace maps to its
+  # default order; the portfolio's is read from its registry so the two
+  # lists cannot drift.
+  SECTION_DEFAULT_ORDERS = {
+    "reports" => %w[trends_insights transactions_breakdown].freeze,
+    "portfolio" => Portfolio::SectionRegistry::KEYS
+  }.freeze
+
+  def section_order(namespace)
+    prefix = section_namespace!(namespace)
+    stored = preferences&.[]("#{prefix}_section_order")
+    stored.is_a?(Array) ? stored.map(&:to_s).uniq : SECTION_DEFAULT_ORDERS.fetch(prefix).dup
   end
 
-  def reports_section_order
-    preferences&.[]("reports_section_order") || default_reports_section_order
+  def section_collapsed?(namespace, section_key)
+    prefix = section_namespace!(namespace)
+    collapsed = preferences&.[]("#{prefix}_collapsed_sections")
+    collapsed.is_a?(Hash) && collapsed[section_key] == true
   end
 
-  def update_reports_preferences(prefs)
+  # `order` replaces the namespace's order; `collapsed` merges into the
+  # namespace's collapsed set (one key per toggle, so quick successive
+  # toggles keep each other's state). The namespace decides which keys are
+  # written: a caller cannot reach another page's keys through this method.
+  # Only an array of keys (deduplicated) and a hash of key => flag are stored;
+  # any other shape is dropped, since the readers index into them.
+  def update_section_preferences(namespace, order: nil, collapsed: nil)
+    prefix = section_namespace!(namespace)
+    prefs = {}
+    prefs["#{prefix}_section_order"] = order.map(&:to_s).uniq if order.is_a?(Array)
+    collapsed = collapsed.to_unsafe_h if collapsed.respond_to?(:to_unsafe_h)
+    if collapsed.is_a?(Hash)
+      prefs["#{prefix}_collapsed_sections"] = collapsed.to_h { |key, flag| [ key.to_s, ActiveModel::Type::Boolean.new.cast(flag) == true ] }
+    end
+    return true if prefs.empty?
+
     with_locked_preferences do |updated_prefs|
       prefs.each do |key, value|
         if value.is_a?(Hash)
-          updated_prefs[key] ||= {}
-          updated_prefs[key] = updated_prefs[key].merge(value)
+          stored = updated_prefs[key]
+          updated_prefs[key] = (stored.is_a?(Hash) ? stored : {}).merge(value)
         else
           updated_prefs[key] = value
         end
@@ -775,9 +1129,85 @@ class User < ApplicationRecord
     end
   end
 
+  # The portfolio X-ray's settings, as Portfolio::XRay::Settings stores them.
+  def portfolio_x_ray_preferences
+    stored = preferences&.[]("portfolio_x_ray")
+    stored.is_a?(Hash) ? stored : {}
+  end
+
+  # Yields the stored settings, re-read under the row lock, and saves what
+  # the block returns, so a save from a stale user keeps another's change.
+  def update_portfolio_x_ray_preferences
+    with_locked_preferences do |prefs|
+      stored = prefs["portfolio_x_ray"]
+      prefs["portfolio_x_ray"] = yield(stored.is_a?(Hash) ? stored : {})
+    end
+  end
+
+  TRANSACTIONS_PER_PAGE_OPTIONS = [ 10, 20, 30, 50, 100 ].freeze
+
+  # Reports preferences management
+  def reports_section_collapsed?(section_key)
+    section_collapsed?("reports", section_key)
+  end
+
+  def reports_section_order
+    section_order("reports")
+  end
+
+  REPORTS_BIGGEST_EXPENSES_LIMITS = [ 5, 10, 25 ].freeze
+  DEFAULT_REPORTS_BIGGEST_EXPENSES_LIMIT = 10
+
+  def reports_biggest_expenses_limit
+    stored = preferences&.[]("reports_biggest_expenses_limit")
+    REPORTS_BIGGEST_EXPENSES_LIMITS.include?(stored) ? stored : DEFAULT_REPORTS_BIGGEST_EXPENSES_LIMIT
+  end
+
+  def update_reports_preferences(prefs)
+    return false unless update_section_preferences(
+      "reports",
+      order: prefs["reports_section_order"],
+      collapsed: prefs["reports_collapsed_sections"]
+    )
+
+    # A limit outside the offered choices is dropped, like any other bad value.
+    limit = Integer(prefs["reports_biggest_expenses_limit"].to_s, exception: false)
+    return true unless REPORTS_BIGGEST_EXPENSES_LIMITS.include?(limit)
+
+    with_locked_preferences { |updated_prefs| updated_prefs["reports_biggest_expenses_limit"] = limit }
+  end
+
   # Transactions preferences management
   def show_split_grouped?
     preferences&.dig("show_split_grouped") != false
+  end
+
+  def transactions_compact?
+    preferences&.dig("transactions_compact") == true
+  end
+
+  def transactions_group_by_date?
+    preferences&.dig("transactions_group_by_date") != false
+  end
+
+  def transactions_show_notes?
+    preferences&.dig("transactions_show_notes") == true
+  end
+
+  def transactions_per_page
+    value = preferences&.dig("transactions_per_page").to_i
+    TRANSACTIONS_PER_PAGE_OPTIONS.include?(value) ? value : nil
+  end
+
+  def update_transaction_preferences(prefs)
+    transaction do
+      lock!
+      updated_prefs = (preferences || {}).deep_dup
+      prefs.each do |key, value|
+        updated_prefs[key.to_s] = value
+      end
+      update!(preferences: updated_prefs)
+    end
   end
 
   # Returns whether the user has enabled the two-column dashboard layout.
@@ -803,8 +1233,23 @@ class User < ApplicationRecord
     preferences&.dig("disable_modal_click_outside") == true
   end
 
+  def push_budget_warnings_enabled?
+    preferences&.dig("push_budget_warnings_enabled") == true
+  end
+
   def preview_features_enabled?
     preferences&.dig("preview_features_enabled") == true
+  end
+
+  # The experimental Sankey comparison chart (and its feedback prompt) is
+  # opt-in on top of preview features, so a user can keep preview features
+  # enabled without a second chart rendering underneath the cash flow widget.
+  def cashflow_preview_enabled?
+    preferences&.dig("cashflow_preview_enabled") == true
+  end
+
+  def net_cash_account_ids
+    preferences&.dig("net_cash_account_ids")
   end
 
   private
@@ -849,6 +1294,33 @@ class User < ApplicationRecord
       skip_password_validation == true
     end
 
+    def password_challenge_matches
+      digest_was = password_digest_was
+      return if digest_was.present? && BCrypt::Password.new(digest_was).is_password?(password_challenge)
+
+      errors.add(:password_challenge)
+    end
+
+    # has_secure_password validations: false also drops its 72-byte check, so
+    # every path that sets a password relies on this one.
+    def password_within_byte_limit
+      return unless PasswordPolicy.too_long?(password)
+
+      errors.add(:password, :too_long, count: PasswordPolicy::MAX_BYTES)
+    end
+
+    # Runs on every password assignment, so each path that sets one (sign-up,
+    # admin reset, API signup, password change and reset) gets the same rules.
+    # Stored passwords are not re-checked: password is only set on assignment.
+    def password_meets_complexity_requirements
+      return if password.nil?
+
+      # Length is covered by the length and byte-limit validations above.
+      (PasswordPolicy.unmet_requirements(password) - %i[too_short too_long]).each do |requirement|
+        errors.add(:password, requirement)
+      end
+    end
+
     # The dashboard only sends the order of the widgets it rendered, so put
     # each hidden widget back after the one it followed before.
     def keep_hidden_sections_in_order(new_order, old_order)
@@ -863,8 +1335,11 @@ class User < ApplicationRecord
       %w[insights_feed cashflow_sankey outflows_donut net_worth_chart balance_sheet]
     end
 
-    def default_reports_section_order
-      %w[trends_insights transactions_breakdown]
+    def section_namespace!(namespace)
+      namespace = namespace.to_s
+      raise ArgumentError, "unknown section namespace #{namespace.inspect}" unless SECTION_DEFAULT_ORDERS.key?(namespace)
+
+      namespace
     end
     def ensure_valid_profile_image
       return unless profile_image.attached?

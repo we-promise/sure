@@ -20,34 +20,46 @@ class Family::Syncer
   end
 
   def perform_post_sync
-    family.auto_match_transfers!
+    match_transfers
     family.backfill_provider_merchant_logos
 
     Rails.logger.info("Applying rules for family #{family.id}")
-    ApplyRulesJob.perform_later(family)
+    ApplyRulesJob.perform_later(family, warm_reports: true)
+  end
+
+  # Every `*_items` association whose model is Syncable, found by reflection
+  # so a new integration takes part in the nightly family sync (and may carry
+  # a SyncSchedule) as soon as it includes Syncable and exposes a `syncable`
+  # scope. This list also drives the destructive Family::FinancialDataReset, so
+  # an association added here is wiped by a reset as well.
+  def self.syncable_item_associations
+    Family.reflect_on_all_associations(:has_many).filter_map do |association|
+      next unless association.name.to_s.end_with?("_items")
+      next unless association.klass.included_modules.include?(Syncable)
+
+      association.name
+    rescue NameError
+      nil
+    end
   end
 
   private
+    # The accounts in this sync left their matching to this one, so a failure is
+    # retried in a job. Post-sync runs in the transaction that finishes the sync,
+    # and the savepoint keeps a database error from undoing that as well.
+    def match_transfers
+      Family.transaction(requires_new: true) { family.auto_match_transfers! }
+    rescue => e
+      Rails.logger.error("Error matching transfers for family #{family.id}, retrying in a job: #{e.message}")
+      Sentry.capture_exception(e) { |scope| scope.set_tags(family_id: family.id) }
+      AutoMatchTransfersJob.perform_later(family)
+    end
 
-    # Collect all syncable provider items via reflection so new `*_items`
-    # integrations participate in nightly family sync as soon as they include
-    # Syncable and expose a `syncable` scope.
     def child_syncables
-      provider_items = syncable_item_associations.flat_map do |association|
+      provider_items = self.class.syncable_item_associations.flat_map do |association|
         family.public_send(association).syncable
       end
 
       provider_items + family.accounts.manual
-    end
-
-    def syncable_item_associations
-      Family.reflect_on_all_associations(:has_many).filter_map do |association|
-        next unless association.name.to_s.end_with?("_items")
-        next unless association.klass.included_modules.include?(Syncable)
-
-        association.name
-      rescue NameError
-        nil
-      end
     end
 end
