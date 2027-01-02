@@ -54,15 +54,17 @@ class MintImportTest < ActiveSupport::TestCase
   end
 
   test "amounts without a leading zero keep their value" do
-    import = mint_import(<<~CSV)
+    import = mint_import(<<~"CSV")
       Date,Amount,Account Name,Description,Category,Labels,Currency,Notes,Transaction Type
       01/01/2024,.50,Checking,Fee,Fees,,USD,,debit
       01/02/2024,-.50,Checking,Fee,Fees,,USD,,debit
       01/03/2024,.50,Checking,Refund,Fees,,USD,,credit
       01/04/2024,-.50,Checking,Refund,Fees,,USD,,credit
+      01/05/2024,\u2212.50,Checking,Fee,Fees,,USD,,debit
+      01/06/2024,\u2212.50,Checking,Refund,Fees,,USD,,credit
     CSV
 
-    assert_equal [ 0.5, 0.5, -0.5, -0.5 ], signed_amounts(import)
+    assert_equal [ 0.5, 0.5, -0.5, -0.5, 0.5, -0.5 ], signed_amounts(import)
   end
 
   test "amounts without a leading zero use the import's decimal separator" do
