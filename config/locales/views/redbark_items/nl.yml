@@ -15,6 +15,7 @@ nl:
         one: "%{count} instelling"
         other: "%{count} instellingen"
     errors:
+      accounts_not_recognised: "Redbark gaf geen van de rekeningen terug die deze verbinding al heeft, dus er is niets gewijzigd. Als je al je banken in Redbark hebt vervangen, verwijder dan deze verbinding en voeg haar opnieuw toe."
       provider_not_configured: "Redbark-provider is niet geconfigureerd"
     syncer:
       accounts_need_setup: "%{count} accounts moeten worden ingesteld..."

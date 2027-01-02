@@ -7,6 +7,22 @@ class Assistant::Function::GetBillAuditTest < ActiveSupport::TestCase
     @family.recurring_transactions.destroy_all
   end
 
+  test "equal amounts in different currencies are not duplicate bills" do
+    create_series(name: "Streaming Co", amount: 15.99, currency: "USD")
+    create_series(name: "Streaming Co", amount: 15.99, currency: "EUR")
+
+    assert_empty call_tool.dig(:possible_duplicates, :items)
+  end
+
+  test "keeps only the matching currency in a duplicate group regardless of code case" do
+    first = create_series(name: "Streaming Co", amount: 15.99, currency: "USD", dedup_scope: "a")
+    create_series(name: "Streaming Co", amount: 15.99, currency: "EUR", dedup_scope: "b")
+    second = create_series(name: "Streaming Co", amount: 15.99, currency: "usd", dedup_scope: "c")
+
+    group = call_tool.dig(:possible_duplicates, :items).sole
+    assert_equal [ first.id, second.id ].sort, group[:bills].pluck(:id).sort
+  end
+
   test "flags exact duplicates but never subscription tiers" do
     create_series(name: "Streaming Co", amount: 15.99, dedup_scope: "a")
     create_series(name: "Streaming Co", amount: 15.99, dedup_scope: "b")

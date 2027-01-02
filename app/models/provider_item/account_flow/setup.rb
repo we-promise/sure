@@ -164,20 +164,19 @@ class ProviderItem::AccountFlow
           # Counted only once the transaction has committed: a COMMIT that fails
           # rolls the account back, and the rescue below counts it as failed.
           account = ActiveRecord::Base.transaction do
-            linked_account = Account.create_and_sync(
+            attributes = provider_account.new_account_attributes(
+              selected_type,
               {
-                family: family,
                 name: provider_account.name,
                 balance: provider_account.balance_for(selected_type),
                 currency: provider_account.currency.presence || family.currency,
-                accountable_type: selected_type,
                 accountable_attributes: selected_subtype.present? ? { subtype: selected_subtype } : {}
-              },
-              skip_initial_sync: true,
-              anchor_opening_balance: anchor_new_accounts?
+              }
             )
+            linked_account = Account.create_and_sync(attributes.merge(family: family, accountable_type: selected_type), skip_initial_sync: true, anchor_opening_balance: anchor_new_accounts?)
 
             AccountProvider.create!(account: linked_account, provider: provider_account)
+            account_created(linked_account)
             extras = account_extras[provider_account_id.to_s]
             provider_account.update!(extras) if extras.present?
             linked_account
@@ -203,7 +202,7 @@ class ProviderItem::AccountFlow
     rescue provider_error_class => e
       Rails.logger.error("#{provider_name} API error: #{e.message}")
       capture_setup_failure("Inline account fetch failed", e)
-      I18n.t("#{i18n_scope}.setup_accounts.api_error", message: e.message)
+      I18n.t("#{i18n_scope}.setup_accounts.api_error", message: provider_error_message(e))
     rescue StandardError => e
       Rails.logger.error("Unexpected error fetching #{provider_name} accounts: #{e.class}: #{e.message}")
       capture_setup_failure("Inline account fetch failed", e)

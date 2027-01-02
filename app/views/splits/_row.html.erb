@@ -41,7 +41,7 @@
         <%= row.collection_select :category_id,
               categories,
               :id,
-              :display_name,
+              :display_name_with_parent,
               { selected: category_id, include_blank: t("splits.new.uncategorized"), label: t("splits.new.category_label"),
                 variant: :badge, searchable: true, scoped_ids: true } %>
       </div>
