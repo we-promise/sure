@@ -15,7 +15,7 @@ Pipelock runs as a separate proxy service alongside Sure with two listeners:
 
 When `HTTPS_PROXY=http://pipelock:8888` is set, outbound HTTPS requests from clients that honor the variable are routed through Pipelock. The default Sure examples don't configure TLS interception, so Pipelock can control the tunnel destination and connection but can't read encrypted request or response bodies. Body scanning requires TLS interception plus installing Pipelock's CA in the client container.
 
-Sure’s shared AI HTTP transport honors the proxy variables and skips destinations listed in `NO_PROXY`, including the local Compose service `openclaw`. Some provider clients may open direct connections, and Docker Compose doesn't enforce a network route that prevents bypass.
+The Compose example and the Helm chart set both `HTTP_PROXY` and `HTTPS_PROXY`, so most of Sure's outgoing requests use Pipelock, including bank syncs and calls to remote AI providers. Calls to hosts listed in `NO_PROXY` go direct: in the Compose example that includes the bundled `ollama` and `openclaw` services, and in the Helm chart any `.svc.cluster.local` host. A few other connections also go direct; see [Sending outbound traffic through a proxy](docker.md#sending-outbound-traffic-through-a-proxy-optional) for the list. Docker Compose doesn't enforce a network route that prevents bypass.
 
 ### MCP reverse proxy (inbound)
 
@@ -121,7 +121,7 @@ Clients then send `Proxy-Authorization: Bearer <listener token>` alongside their
 
 ### Running without Pipelock
 
-To use `compose.example.ai.yml` without Pipelock, remove the `pipelock` service and its `depends_on` entries from `web` and `worker`, then unset the proxy env vars (`HTTPS_PROXY`, `HTTP_PROXY`).
+To use `compose.example.ai.yml` without Pipelock, remove the `pipelock` service and its `depends_on` entries from `web` and `worker`, then unset the proxy env vars (`HTTPS_PROXY`, `HTTP_PROXY`). To use a different proxy instead, change their values; see [Sending outbound traffic through a proxy](docker.md#sending-outbound-traffic-through-a-proxy-optional).
 
 Or use the standard `compose.example.yml` which does not include Pipelock.
 

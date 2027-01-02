@@ -83,6 +83,12 @@ x-rails-env: &rails_env
   # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md
   LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
   LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
+  # To send Sure's outgoing requests through an HTTP proxy, uncomment all three.
+  # Set both proxy variables, and list services on your own network in NO_PROXY;
+  # see "Sending outbound traffic through a proxy" in docs/hosting/docker.md
+  # HTTP_PROXY: "http://proxy.example.com:3128"
+  # HTTPS_PROXY: "http://proxy.example.com:3128"
+  # NO_PROXY: "example.lan"
   # NOTE: enabling OpenAI will incur costs when you use AI-related features in the app (chat, rules).  Make sure you have set appropriate spend limits on your account before adding this.
   OPENAI_ACCESS_TOKEN: ${OPENAI_ACCESS_TOKEN}
   OPENAI_MODEL: ${OPENAI_MODEL:-}
