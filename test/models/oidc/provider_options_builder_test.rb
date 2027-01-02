@@ -59,6 +59,58 @@ module Oidc
       assert_equal "login", options[:prompt]
     end
 
+    test "accepts any supported ID token algorithm unless one is configured" do
+      options = ProviderOptionsBuilder.call(base_config)
+
+      assert_nil options[:client_signing_alg]
+      assert_nil options[:jwks_uri]
+    end
+
+    test "pins the configured ID token signing algorithm and JWKS" do
+      JsonJwtMlDsa.stubs(:supported?).with("ML-DSA-65").returns(true)
+
+      options = ProviderOptionsBuilder.call(base_config(
+        id_token_signing_alg: " ML-DSA-65 ",
+        jwks_uri: "https://idp.example.com/jwks-pq.json"
+      ))
+
+      assert_equal "ML-DSA-65", options[:client_signing_alg]
+      assert_equal "https://idp.example.com/jwks-pq.json", options[:jwks_uri]
+    end
+
+    test "leaves the provider out when the pinned algorithm is not supported" do
+      [ "none", "HS1", "EdDSA" ].each do |alg|
+        assert_nil ProviderOptionsBuilder.call(base_config(id_token_signing_alg: alg)), alg
+      end
+    end
+
+    test "leaves the provider out when a symmetric algorithm is pinned" do
+      %w[HS256 HS384 HS512].each do |alg|
+        assert_nil ProviderOptionsBuilder.call(base_config(id_token_signing_alg: alg)), alg
+      end
+    end
+
+    test "leaves the provider out when ML-DSA is pinned but OpenSSL cannot verify it" do
+      JsonJwtMlDsa.stubs(:supported?).with("ML-DSA-65").returns(false)
+
+      assert_nil ProviderOptionsBuilder.call(base_config(id_token_signing_alg: "ML-DSA-65"))
+    end
+
+    test "leaves the provider out when jwks_uri is not an https URL" do
+      [ "file:///etc/jwks.json", "idp.example.com/jwks.json", "https://", "http://idp.example.com/jwks.json" ].each do |uri|
+        assert_nil ProviderOptionsBuilder.call(base_config(jwks_uri: uri)), uri
+      end
+    end
+
+    test "accepts a plain http jwks_uri only for a plain http issuer" do
+      options = ProviderOptionsBuilder.call(base_config(
+        issuer: "http://idp.internal:9000",
+        jwks_uri: "http://idp.internal:9000/jwks-pq.json"
+      ))
+
+      assert_equal "http://idp.internal:9000/jwks-pq.json", options[:jwks_uri]
+    end
+
     private
       def base_config(overrides = {})
         {

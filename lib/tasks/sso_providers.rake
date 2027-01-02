@@ -58,6 +58,16 @@ namespace :sso_providers do
             next
           end
 
+          # Database providers can't hold these yet; moving one would silently
+          # drop its ID token verification policy.
+          yaml_only = provider_config.slice(:id_token_signing_alg, :jwks_uri).select { |_, value| value.to_s.strip.present? }
+          if yaml_only.any?
+            error_msg = "#{name} sets #{yaml_only.keys.join(' and ')}, which database providers don't support yet. Keep it in config/auth.yml"
+            puts "ERROR: #{error_msg}"
+            errors << error_msg
+            next
+          end
+
           # Find or initialize provider
           provider = SsoProvider.find_or_initialize_by(name: name)
           is_new = provider.new_record?
@@ -123,7 +133,7 @@ namespace :sso_providers do
         puts "\nDRY RUN: No changes were saved to the database"
         puts "Run without DRY_RUN=true to apply changes"
       else
-        puts "\nSeeding completed successfully!"
+        puts errors.any? ? "\nSeeding completed with errors, see above." : "\nSeeding completed successfully!"
         puts "Note: Clear provider cache or restart server for changes to take effect"
       end
 
