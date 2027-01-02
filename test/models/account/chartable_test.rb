@@ -676,6 +676,42 @@ class Account::ChartableTest < ActiveSupport::TestCase
     assert_equal 1_000, contributions.values[1].trend.previous.amount, "the trend follows the line's own opening"
   end
 
+  # A balance snapshot is its day's close, so the prepended point is too: the
+  # line counts from the 1,000 held before that day's 100 market gain, as on a
+  # daily chart, and does not open at 1,100 and drop back.
+  test "on a coarse interval net contributions of a history opened by a snapshot match the daily line" do
+    day_one = Date.new(2026, 3, 2)
+    account = account_opened_by_snapshot(date: day_one + 2, amount: 1_100)
+    lay_balance account: account, date: day_one, opening: 1_000, closing: 1_000
+    lay_balance account: account, date: day_one + 2, opening: 1_000, closing: 1_100, market_flow: 100
+    lay_balance account: account, date: day_one + 10, opening: 1_100, closing: 1_400, cash_flow: 300
+    provider_deposit account: account, date: day_one + 10, amount: 300
+    period = Period.custom(start_date: day_one, end_date: day_one + 14)
+
+    value = account.balance_series(period: period, interval: "1 week")
+    contributions = account.balance_series(period: period, view: :net_contributions, interval: "1 week")
+    daily = account.balance_series(period: period, view: :net_contributions, interval: "1 day")
+
+    assert_equal [ day_one + 2, day_one + 7, day_one + 14 ], value.values.map(&:date)
+    assert_equal [ 1_100, 1_100, 1_400 ], value.values.map { |v| v.value.amount }
+    assert_equal [ 1_000, 1_000, 1_300 ], contributions.values.map { |v| v.value.amount }
+    assert_equal [ day_one + 2, 1_000 ], [ daily.values.first.date, daily.values.first.value.amount ]
+  end
+
+  test "on a coarse interval gains of a history opened by a snapshot start at that day's gains" do
+    day_one = Date.new(2026, 3, 2)
+    account = account_opened_by_snapshot(date: day_one + 2, amount: 1_100)
+    account.holdings.create!(security: securities(:aapl), date: day_one + 2, qty: 10, price: 110, amount: 1_100,
+                             currency: "USD", cost_basis: 60)
+    provider_deposit account: account, date: day_one + 10, amount: 300
+    period = Period.custom(start_date: day_one, end_date: day_one + 14)
+
+    [ "1 day", "1 week" ].each do |interval|
+      first = account.balance_series(period: period, view: :gains, interval: interval).values.first
+      assert_equal [ day_one + 2, 500 ], [ first.date, first.value.amount ], interval
+    end
+  end
+
   # The incomplete check reads the same flows as the line: a deposit in a
   # currency with no rate at all makes it true.
   test "net_contributions_incomplete? reports a flow with no rate" do
@@ -826,6 +862,16 @@ class Account::ChartableTest < ActiveSupport::TestCase
     # performance.
     def gaps(value, contributions)
       value.values.zip(contributions.values).map { |v, c| v.value.amount - c.value.amount }
+    end
+
+    # A linked account with a balance the user recorded before linking it.
+    def account_opened_by_snapshot(date:, amount:)
+      account = create_portfolio_account(family: families(:empty))
+      coinstats_item = account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      account.account_providers.create!(provider: coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
+      account.entries.create!(name: "Balance", date: date, amount: amount, currency: "USD",
+                              entryable: Valuation.new(kind: "reconciliation"))
+      account
     end
 
     # A deposit the provider posted: what makes its date the first broker

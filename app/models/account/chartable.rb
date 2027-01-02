@@ -1,6 +1,6 @@
 module Account::Chartable
   extend ActiveSupport::Concern
-  SPARKLINE_CACHE_VERSION = "v5-#{ExchangeRate::CONVERSION_CACHE_VERSION}"
+  SPARKLINE_CACHE_VERSION = "v6-#{ExchangeRate::CONVERSION_CACHE_VERSION}"
 
   def favorable_direction
     classification == "asset" ? "up" : "down"
@@ -174,9 +174,11 @@ module Account::Chartable
     # point reset on the first provider activity date. The
     # normalizer's rule decides, not the point's value, since a reset point
     # can equal the day's close (a flow offset by the market). False when
-    # there is no such point.
+    # there is no such point, and when a balance snapshot starts the history:
+    # the point is that day's close even when prepended.
     def value_point_before_activity?(value_series, builder:, date:)
       return false unless date && value_series.values.any? { |value| value.date == date }
+      return false if supported_history.starts_with_user_snapshot?
 
       builder.balance_series.values.none? { |value| value.date == date } ||
         supported_history.resets_point_on?(date)
