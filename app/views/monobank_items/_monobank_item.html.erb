@@ -3,4 +3,23 @@
       item: monobank_item,
       visible_accounts: visible_accounts,
       sync_stats_map: @monobank_sync_stats_map
-    ) %>
+    ) do |card| %>
+  <%# Accounts the last sync left for a later one. The card shows this only to a
+      viewer who sees every account, since it speaks for the whole connection. %>
+  <% skipped = card.stats["accounts_skipped"].to_i %>
+  <% if skipped.positive? %>
+    <% card.with_status_note do %>
+      <%= render DS::Tooltip.new(
+            text: monobank_skipped_accounts_tooltip(
+              card.stats["accounts_skipped_reasons"],
+              show_budget_hint: self_hosted? && Current.user&.admin?
+            ),
+            icon: "alert-triangle",
+            size: "sm",
+            color: "warning",
+            as: :span
+          ) %>
+      <span class="text-xs text-warning"><%= t("monobank_items.monobank_item.accounts_not_updated", count: skipped) %></span>
+    <% end %>
+  <% end %>
+<% end %>

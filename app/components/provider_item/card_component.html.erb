@@ -48,6 +48,11 @@
                   <%= card_t("status_never") %>
                 <% end %>
               </p>
+              <% if status_note? && whole_connection_visible? %>
+                <div class="flex items-center gap-1 mt-1">
+                  <%= status_note %>
+                </div>
+              <% end %>
             <% end %>
           </div>
         </div>

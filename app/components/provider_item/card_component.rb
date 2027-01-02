@@ -9,6 +9,11 @@
 class ProviderItem::CardComponent < ApplicationComponent
   attr_reader :item, :visible_accounts
 
+  # A provider's own line about the last completed sync, under the status line,
+  # such as accounts it left for a later sync. It describes the whole
+  # connection, so only a viewer who sees every account gets it.
+  renders_one :status_note
+
   # @param visible_accounts [Array<Account>] the connection's accounts this
   #   viewer may see. Never the connection's own list (#3630).
   def initialize(item:, visible_accounts:, sync_stats_map: nil, account_counts_map: nil, institutions_count_map: nil)

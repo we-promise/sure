@@ -46,6 +46,16 @@ class DS::TooltipTest < ViewComponent::TestCase
     assert_selector "[role=tooltip].whitespace-normal", visible: :all
   end
 
+  # whitespace-normal wraps only at spaces, so a word wider than the bubble
+  # (an env var name, a URL) needs break-words to stay inside it.
+  test "content wraps a word longer than the bubble" do
+    render_inline(DS::Tooltip.new(text: "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC"))
+    assert_selector "[role=tooltip] .text-inverse.break-words", visible: :all
+
+    render_inline(DS::Tooltip.new(text: "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC", variant: :surface))
+    assert_selector "[role=tooltip] .text-primary.break-words", visible: :all
+  end
+
   test "rejects unknown variants" do
     assert_raises(ArgumentError) { DS::Tooltip.new(variant: :neon) }
   end

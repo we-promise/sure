@@ -2,7 +2,8 @@
 # process the linked ones and schedule their balance syncs. Status text and
 # errors come from `<key>_items.syncer.*`; a subclass names its credential
 # errors in #credentials_error? and may override the hooks #import_arguments,
-# #process_arguments, #import_result_errors and #awaiting_setup_accounts.
+# #process_arguments, #import_result_errors, #collect_import_stats and
+# #awaiting_setup_accounts.
 class ProviderItem::Syncer
   include SyncStats::Collector
 
@@ -36,6 +37,7 @@ class ProviderItem::Syncer
     # Phase 1: Import data from the provider API
     update_status(sync, :importing_accounts)
     import_result = provider_item.public_send(:"import_latest_#{provider_key}_data", **import_arguments(sync, synced_at: synced_at))
+    collect_import_stats(sync, import_result)
     sync_errors.concat(import_result_errors(import_result))
     raise ImportFailedError, (sync_errors.first || sync_error(:import_error, :import_failed))[:message] if import_failed?(import_result)
 
@@ -162,6 +164,13 @@ class ProviderItem::Syncer
     # The keyword arguments for `process_accounts`.
     def process_arguments(synced_at:)
       {}
+    end
+
+    # Sync stats from the import result, recorded before a failed import stops
+    # the sync, so they are kept either way. collect_data_quality_stats replaces
+    # the sync's notices and details rather than adding to them, so a provider
+    # that also reports them from #collect_processing_warnings must combine both.
+    def collect_import_stats(_sync, _import_result)
     end
 
     # The unlinked provider accounts still awaiting setup, or nil to count every

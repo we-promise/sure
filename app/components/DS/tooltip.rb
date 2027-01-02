@@ -73,9 +73,9 @@ class DS::Tooltip < ApplicationComponent
 
   def content_classes
     if variant == :surface
-      "text-primary font-normal max-w-80 whitespace-normal"
+      "text-primary font-normal max-w-80 whitespace-normal break-words"
     else
-      "text-inverse font-normal max-w-80 whitespace-normal"
+      "text-inverse font-normal max-w-80 whitespace-normal break-words"
     end
   end
 

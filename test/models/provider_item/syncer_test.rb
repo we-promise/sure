@@ -93,4 +93,20 @@ class ProviderItem::SyncerTest < ActiveSupport::TestCase
 
     assert_not @item.reload.pending_account_setup?, "dismissed accounts alone are not awaiting setup"
   end
+
+  # A provider records what its import reported even when that import then
+  # fails the sync.
+  test "the import-stats hook gets the import result before a failed import stops the sync" do
+    result = { success: false, error: "down", noted: 2 }
+    @item.stubs(:import_latest_lunchflow_data).returns(result)
+    syncer_class = Class.new(LunchflowItem::Syncer) do
+      def collect_import_stats(sync, import_result) = merge_sync_stats(sync, { "noted" => import_result[:noted] })
+    end
+
+    sync = Sync.create!(syncable: @item)
+    assert_raises(ProviderItem::Syncer::SafeSyncError) { syncer_class.new(@item).perform_sync(sync) }
+
+    assert_equal 2, sync.reload.sync_stats["noted"]
+    assert_nothing_raised { LunchflowItem::Syncer.new(@item).send(:collect_import_stats, sync, result) }
+  end
 end

@@ -217,6 +217,28 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_includes render_with.call(user: :family_admin, visible: :all), reconciled
   end
 
+  # A provider's note about the last sync, such as accounts it left for later,
+  # describes the whole connection, so it follows the header summary's rule.
+  test "a status note shows under the status line only to a viewer of every account" do
+    note = "2 accounts not updated in the last sync"
+
+    admin = render_card_with_note(note, user: :family_admin, visible: :all)
+    partial = render_card_with_note(note, user: :family_member, visible: :linked, linked: true, second_linked: true)
+
+    assert_includes admin, note
+    assert_operator admin.index(note), :>, admin.index("about 3 hours ago")
+    assert_not_includes partial, note
+  end
+
+  test "a status note is not shown while the connection syncs or after a failed sync" do
+    note = "2 accounts not updated in the last sync"
+
+    assert_not_includes render_card_with_note(note, user: :family_admin, visible: :all, sync_error: "Token expired"), note
+
+    @item.class.any_instance.stubs(:syncing?).returns(true)
+    assert_not_includes render_card_with_note(note, user: :family_admin, visible: :all), note
+  end
+
   test "snapshots treat a blank CSRF token as a difference" do
     assert_equal %(<input name="authenticity_token" value="">\n), normalise_provider_item_html(%(<input name="authenticity_token" value="">))
     assert_equal %(<input name="authenticity_token" value="CSRF">\n), normalise_provider_item_html(%(<input name="authenticity_token" value="abc123">))
@@ -243,6 +265,12 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
 
       renderable = yield(visible)
       renderable.is_a?(Hash) ? ApplicationController.render(**renderable) : ApplicationController.render(renderable, layout: false)
+    end
+
+    def render_card_with_note(note, **options)
+      render_card(options) do |visible|
+        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible).tap { |card| card.with_status_note_content(note) }
+      end
     end
 
     def render_card_with_stats(options)
