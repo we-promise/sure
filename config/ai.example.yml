@@ -58,6 +58,8 @@
 #     probe_check: chat                    # the provider's check: models (default) lists the server's models; chat sends a tiny request, which also catches a spent balance
 #     extra_headers:                       # sent with every request; a value of {session_id} becomes the chat's id
 #       X-Gateway-Project: sure
+#     server_key_headers:                  # not sent when a household uses its own key: Authorization, your organization's id
+#       OpenAI-Organization: org-your-id
 #     models:                              # with no models: line, the preset's own; listing them replaces that list
 #       - name: gpt-6.2-sol                # one the preset lists: its capabilities and context window come from the preset
 #       - name: gpt-6-luna

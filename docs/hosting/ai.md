@@ -286,22 +286,41 @@ on your own network), and put its model first in the Categories route.
 ### Extra headers
 
 Some gateways require custom headers (OpenRouter's `HTTP-Referer`, a gateway's project id). Set
-them in **Extra headers (JSON)** when you add a provider under **Not listed?**, later on any
-provider's page, or in `extra_headers:` in the AI config file. Kilo's organization, for example, is
-`{"X-KiloCode-OrganizationId": "your-id"}`. Jev servers are sent none.
+them when you add a provider under **Not listed?**, later on any provider's page, or in the AI config
+file. Jev servers are sent none.
+
+A household can use its own key on a provider, so there are three sets:
+
+| Box | Who fills it in | Sent with |
+| --- | --- | --- |
+| **Extra headers (JSON)** on the provider's page (`extra_headers:`) | Super admin | Every request, whoever's key it runs on |
+| **Headers for the server's key only (JSON)** below it (`server_key_headers:`) | Super admin | Only requests on the server's key |
+| **Extra headers (JSON)** under **Our key** on **Settings → AI features** | Household admin | Only that household's requests on its own key |
 
 ```yaml
 extra_headers:
   x-opencode-session: "{session_id}"   # replaced with the chat's id, or the job's for background AI
   X-Gateway-Project: sure              # sent on every request, background jobs included
+server_key_headers:
+  X-KiloCode-OrganizationId: your-id   # not sent when a household uses its own key
 ```
+
+- **Put your own account's headers in the second box,** such as `Authorization` or Kilo's
+  `{"X-KiloCode-OrganizationId": "your-id"}`. In the first, they go out with a household's key too.
+- A household on its own Kilo organization puts that organization's ID in its own box.
+- If a household sets a header that's also in the first box, the first box's value is sent. Names
+  ignore case.
+- Household admins can't see that the server has headers.
+- The second box isn't shown for an agent or a server on your own network, since households can't use
+  their own key there.
 
 - A value holding the literal `{session_id}` is filled with the chat's UUID on each chat request,
   so requests are attributable per conversation. Background features send the id of their job
   instead, so one PDF import's or one rule run's requests share a session. The model list, document
   search's embeddings and native OCR get only the static headers.
-- Header values are plain strings, never shown again on the page. A header you set replaces Sure's
-  own of the same name: setting `Authorization` here overrides the key.
+- Header values are plain strings, never shown again on the page.
+- An `Authorization` header replaces the key on the model list, some checks, document search's
+  embeddings and file stores. Chat and background AI always send the key.
 
 ## Routes, failover and households
 
@@ -347,6 +366,18 @@ counted.
   there, picked from the provider's list; they always run on its key. **Edit** corrects a model's price
   or what it can do, and keeps its place in lists.
 - Set **our limit** on what its own keys may spend each month.
+
+**To enter a key for someone else,** such as a parent who shares your server, a super admin can act as
+them:
+
+1. Open any page with `?admin=true` at the end of its address. A bar appears at the top.
+2. Enter that person's user ID and choose **Request Impersonation**. They must be an admin of their
+   household. No page shows the ID; to find it:
+   `docker compose exec web bin/rails runner 'puts User.find_by(email: "them@example.com").id'`.
+3. They sign in and choose **Approve**.
+4. Choose their session in the bar, then **Join**. On **Settings → AI features**, enter the key under
+   **Our key**.
+5. Choose **Leave** when you're done.
 
 **With one household**, these are the server's own settings, so AI features shows the server's models
 instead, and hides the household's keys and limit. They appear for both households when another
@@ -450,7 +481,8 @@ bin/rails ai:export_config > ai.yml
 
 It prints the configuration the database holds now as a config file, with each secret
 replaced by a placeholder that a comment at the top lists: `${AI_KEY_<ENDPOINT>}` for a key,
-`${AI_HEADER_<ENDPOINT>_<HEADER>}` for an extra header's value, and `${AI_URL_<ENDPOINT>}`
+`${AI_HEADER_<ENDPOINT>_<HEADER>}` for an extra header's value (`${AI_SERVER_KEY_HEADER_…}` for one sent
+only with the server's key), and `${AI_URL_<ENDPOINT>}`
 for a base URL holding a password or a query. Keys saved only on the pages aren't anywhere else, so to get
 their values too, run
 
