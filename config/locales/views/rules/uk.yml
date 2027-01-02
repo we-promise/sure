@@ -1,5 +1,8 @@
 uk:
   rules:
+    value_picker:
+      unavailable: Недоступно
+      merchant_prompt: Виберіть продавця
     no_action: Немає дії
     no_condition: Немає умови
     rule:

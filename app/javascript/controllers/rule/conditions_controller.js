@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
+import { buildRuleValuePicker } from "utils/rule_value_picker";
 
 // Connects to data-controller="rule--conditions"
 export default class extends Controller {
@@ -9,6 +10,7 @@ export default class extends Controller {
     "operatorSelect",
     "subConditionTemplate",
     "subConditionsList",
+    "plainValueTemplate",
   ];
 
   connect() {
@@ -53,9 +55,13 @@ export default class extends Controller {
       (filter) => filter.key === e.target.value,
     );
 
-    if (conditionFilter.type === "select") {
+    if (conditionFilter.picker) {
+      this.#buildPickerFor(conditionFilter.picker);
+    } else if (conditionFilter.type === "select") {
+      this.#restorePlainValueField();
       this.#buildSelectFor(conditionFilter);
     } else {
+      this.#restorePlainValueField();
       this.#buildTextInputFor(conditionFilter);
     }
 
@@ -67,11 +73,30 @@ export default class extends Controller {
     this.#toggleValueFieldVisibility();
   }
 
+  // The field that posts the value: a plain input or select, or the hidden
+  // input of a picker (whose search box must not count).
   get valueInputEl() {
-    const textInput = this.filterValueTarget.querySelector("input");
-    const selectInput = this.filterValueTarget.querySelector("select");
+    return this.filterValueTarget.querySelector('[name$="[value]"]');
+  }
 
-    return textInput || selectInput;
+  // Category and merchant use the transaction form's searchable pickers; the
+  // picker's controller connects once the clone is in the document.
+  #buildPickerFor(picker) {
+    const pickerEl = buildRuleValuePicker(
+      this.filterValueTarget,
+      `condition-${picker}`,
+    );
+    if (pickerEl) this.filterValueTarget.replaceChildren(pickerEl);
+  }
+
+  // A picker replaced the plain field; put a plain one back for the select
+  // and text builders to convert.
+  #restorePlainValueField() {
+    if (!this.filterValueTarget.querySelector("[data-rule-value-picker]")) return;
+
+    this.filterValueTarget.replaceChildren(
+      this.plainValueTemplateTarget.content.cloneNode(true),
+    );
   }
 
   #updateOperatorsField(conditionFilter) {
@@ -132,8 +157,14 @@ export default class extends Controller {
 
     if (this.valuelessOperatorsValue.includes(operator)) {
       this.filterValueTarget.classList.add("hidden");
-      // Clear the value since it's not needed
-      if (this.valueInputEl) {
+      // Clear the value since it's not needed. A picker is swapped for a
+      // blank one, so it doesn't keep showing a choice it no longer posts.
+      const picker = this.filterValueTarget.querySelector(
+        "[data-rule-value-picker]",
+      );
+      if (picker) {
+        this.#buildPickerFor(picker.dataset.ruleValuePicker);
+      } else if (this.valueInputEl) {
         this.valueInputEl.value = "";
       }
     } else {

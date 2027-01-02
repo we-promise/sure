@@ -1,6 +1,9 @@
 ---
 es:
   rules:
+    value_picker:
+      unavailable: No disponible
+      merchant_prompt: Selecciona un comercio
     no_action: Sin acción
     no_condition: Sin condición
     notification_baseline_timed_out: Esta regla sigue desactivada. Comprobar qué transacciones cumple ya tardó demasiado y, sin esa comprobación, enviaría un correo por todas ellas. Simplifica sus condiciones y vuelve a activarla.

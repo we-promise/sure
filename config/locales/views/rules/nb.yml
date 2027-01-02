@@ -1,6 +1,9 @@
 ---
 nb:
   rules:
+    value_picker:
+      unavailable: Ikke tilgjengelig
+      merchant_prompt: Velg en forhandler
     no_action: Ingen handling
     no_condition: Ingen betingelse
     recent_runs:

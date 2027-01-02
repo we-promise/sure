@@ -1,6 +1,9 @@
 ---
 pt-PT:
   rules:
+    value_picker:
+      unavailable: Indisponível
+      merchant_prompt: Selecione um comerciante
     no_action: Sem ação
     no_condition: Sem condição
     rule:

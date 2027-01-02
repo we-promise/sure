@@ -1,6 +1,9 @@
 ---
 en:
   rules:
+    value_picker:
+      unavailable: Unavailable
+      merchant_prompt: Select a merchant
     no_action: No Action
     no_condition: No condition
     unsupported_action: Unsupported action

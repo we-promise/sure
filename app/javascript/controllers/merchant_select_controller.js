@@ -200,6 +200,8 @@ export default class extends Controller {
       this.listboxTarget.insertAdjacentHTML("beforeend", merchant.html);
       const newOption = this.listboxTarget.lastElementChild;
       this.applySelection(newOption);
+      // Lets a form with several pickers (the rule editor) list it in each.
+      this.dispatch("created", { detail: { html: merchant.html } });
       this.searchTarget.value = "";
       this.filter();
       this.close();

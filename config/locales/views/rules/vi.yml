@@ -1,6 +1,9 @@
 ---
 vi:
   rules:
+    value_picker:
+      unavailable: Không khả dụng
+      merchant_prompt: Chọn nhà cung cấp
     no_action: Không có hành động
     no_condition: Không có điều kiện
     rule:
