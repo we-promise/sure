@@ -4,10 +4,11 @@ vi:
     ai:
       usage:
         unknown_cost: N/A
+        no_price: Không có giá
         breakdown:
           title: Theo tính năng và mô hình
           feature: Tính năng
-          model: Điểm cuối / mô hình
+          model: Nhà cung cấp / mô hình
           calls: Lượt gọi
           input: Token đầu vào
           output: Token đầu ra
@@ -17,6 +18,8 @@ vi:
             one: "%{count} lượt gọi chưa có giá"
             other: "%{count} lượt gọi chưa có giá"
         show:
+          page_title: Lịch sử sử dụng
+          subtitle: Mỗi tính năng AI đã dùng gì, và tốn bao nhiêu.
           start_date: "Ngày bắt đầu"
           end_date: "Ngày kết thúc"
           filter: "Lọc"
@@ -24,8 +27,8 @@ vi:
           avg_cost_per_call: "Chi phí tb/lượt gọi"
           based_on_calls: "Dựa trên %{with_cost} trong %{total} lượt gọi có dữ liệu chi phí"
           total_tokens: "Tổng token"
-          prompt: "lệnh"
-          completion: "hoàn thành"
+          prompt: lời nhắc
+          completion: đầu ra
           total_cost: "Tổng chi phí"
           recent_usage: "Sử dụng gần đây"
           col_date: "Ngày"

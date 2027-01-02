@@ -3,6 +3,8 @@ nb:
   settings:
     hostings:
       invite_code_settings:
+        ai_shared: En ny husholdning kan bruke denne serverens AI-leverandører, og kostnaden deres føres på denne serverens nøkler.
+        ai_limit_link: Sett en grense under Server-AI
         description: Styr hvordan nye personer registrerer seg for din instans av %{product}.
         email_confirmation_description: Når aktivert, må brukere bekrefte e-postadressen sin når de endrer den.
         email_confirmation_title: Krev e-postbekreftelse
@@ -18,6 +20,9 @@ nb:
         default_family_none: Ingen (opprett ny husholdning)
       show:
         general: Generelle innstillinger
+        ai: AI
+        ai_moved: AI-leverandørene og modellene hver funksjon bruker, settes opp under Server-AI.
+        ai_link: Server-AI
         financial_data_providers: Finansdata-leverandører
         invites: Invitasjonskoder
         title: Selvhosting
@@ -32,7 +37,7 @@ nb:
         property_valuation_providers: Leverandører av eiendomsverdier
         sync_settings: Synkroniseringsinnstillinger
         demo_refresh: "Oppdatering av demodata"
-        instance_settings_restricted: "Påloggingsinformasjon for leverandører, den delte AI-tilkoblingen og synkroniseringsinnstillingene gjelder for alle husholdninger på denne instansen, så bare en superadministrator kan endre dem. Hvilken assistent husholdningen din bruker, velges fortsatt per husholdning. Den som har tilgang til serveren, kan gjøre en bruker til superadministrator. Kommandoen står i oppgraderingsnotatene i veiledningen for selvhosting med Docker."
+        instance_settings_restricted: Påloggingsinformasjon for leverandører og synkroniseringsinnstillingene gjelder for alle husholdninger på denne instansen, så bare en superadministrator kan endre dem. Hvilken assistent husholdningen din bruker, velges under Innstillinger → AI-funksjoner. Den som har tilgang til serveren, kan gjøre en bruker til superadministrator. Kommandoen står i oppgraderingsnotatene i veiledningen for selvhosting med Docker.
         reset_market_data: "Tilbakestill markedsdata for alle husholdninger"
         reset_market_data_warning: "Sletter valutakursene og verdipapirkursene som leverandørene dine kan hente på nytt, importerer dem igjen og synkroniserer deretter alle kontoer. Totalbeløp i utenlandsk valuta kan vises uten omregning til importen er ferdig."
         confirm_reset_market_data:
@@ -43,6 +48,7 @@ nb:
         success: Innstillinger oppdatert
         invalid_onboarding_state: Ugyldig registreringsmodus
         invalid_sync_time: Ugyldig tidsformat for synkronisering. Bruk formatet HH:MM (f.eks. 02:30).
+        invalid_chat_retention_days: Antall dager før ubrukte chatter slettes, må være et helt tall fra 0 til %{maximum}.
         scheduler_sync_failed: Innstillingene er lagret, men synkroniseringsplanen kunne ikke oppdateres. Prøv igjen eller sjekk serverloggene.
         invalid_demo_family: "Den valgte husholdningen må eie den konfigurerte demo-e-postadressen."
         select_demo_family: "Velg en demohusholdning til engangsbruk først."
@@ -96,6 +102,9 @@ nb:
           tinkoff_invest: T-Invest (T-Bank)
           frankfurter: Frankfurter
           mansa: Mansa
+      chat_retention_settings:
+        title: Slett ubrukte chatter etter (dager)
+        description: Hver natt slettes chatter som ingen har skrevet i på så mange dager, sammen med meldingene. AI-bruk og kostnaden står fortsatt i bruksloggen. 0 beholder alle chatter.
       brand_fetch_settings:
         description: Skriv inn klient-ID-en du har fått fra Brandfetch
         env_configured_message: Brandfetch-klient-ID-en er konfigurert via miljøvariabelen BRAND_FETCH_CLIENT_ID.

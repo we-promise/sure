@@ -10,6 +10,13 @@ nb:
         date_format: "Datoformat"
         general_subtitle: "Konfigurer preferansene dine"
         general_title: "Generelt"
+        ai_title: AI
+        ai_subtitle: Din egen AI-innstilling. Den endrer ingen andres.
+        ai_enabled: Bruk AI
+        ai_enabled_hint: For chat, regninger og dokumentsøk. De sender meldingene, transaksjonene og dokumentene dine til denne serverens AI-leverandør uten anonymisering. AI-funksjoner som en familieadministrator har slått på for husholdningen, fortsetter å kjøre.
+        household_ai: Slått på i husholdningen din
+        household_ai_none: Ingen AI-funksjoner
+        household_ai_sends: Hva hver av dem sender
         transactions_title: "Transaksjoner"
         transactions_subtitle: "Angi hvordan transaksjoner skal fungere"
         manual_reconciliation: "Manuell avstemming"

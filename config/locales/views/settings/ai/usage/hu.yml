@@ -4,10 +4,11 @@ hu:
     ai:
       usage:
         unknown_cost: N/A
+        no_price: Nincs ár
         breakdown:
           title: Funkció és modell szerint
           feature: Funkció
-          model: Végpont / modell
+          model: Szolgáltató / modell
           calls: Hívások
           input: Bemeneti tokenek
           output: Kimeneti tokenek
@@ -17,6 +18,8 @@ hu:
             one: "%{count} hívás ár nélkül"
             other: "%{count} hívás ár nélkül"
         show:
+          page_title: Használati előzmények
+          subtitle: Mit használt az egyes AI-funkciók, és mibe került.
           start_date: "Kezdő dátum"
           end_date: "Záró dátum"
           filter: "Szűrő"

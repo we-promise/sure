@@ -1,15 +1,31 @@
 ---
 nb:
   ai:
+    spend_limits:
+      endpoint: serverens grense for %{name}
+      operator_family: serveradministratorens grense for denne husholdningen
+      own: husholdningens egen grense
     availability:
+      blocked_by_admin:
+        member: Familieadministratoren din har slått av AI for deg.
       capability_missing:
-        admin: "%{feature} er ikke tilgjengelig: ingen av de konfigurerte AI-modellene støtter det. Sjekk modellene under Innstillinger → Selvhosting."
+        admin: "%{feature} er ikke tilgjengelig: ingen av de konfigurerte AI-modellene støtter det. Sjekk modellene under Innstillinger → Server-AI."
         member: "%{feature} er ikke tilgjengelig: ingen av de konfigurerte AI-modellene støtter det."
+      cost_cap_reached:
+        admin: "Grensen for AI-forbruk er nådd: %{limit} (%{cap}). %{feature} er pauset til %{resets_on}, når betalte modeller fortsetter; gratismodeller fortsetter å kjøre."
+        member: "Grensen for AI-forbruk er nådd: %{limit} (%{cap}). %{feature} er pauset til %{resets_on}, når betalte modeller fortsetter; gratismodeller fortsetter å kjøre."
+        without_detail: Grensen for AI-forbruk er nådd. %{feature} er pauset til den nullstilles; gratismodeller fortsetter å kjøre.
       down:
-        admin: "%{feature} er utilgjengelig: %{endpoint} %{problem}. Se Innstillinger → AI-helse."
+        admin: "%{feature} er utilgjengelig: %{endpoint} %{problem}. Se Innstillinger → Server-AI."
         member: "%{feature} er utilgjengelig: %{endpoint} %{problem}."
+      consent_outdated:
+        admin: "%{feature} er pauset: den sender nå mer enn husholdningen din har godkjent. Se over det under Innstillinger → AI-funksjoner."
+        member: "%{feature} er pauset til en familieadministrator har sett over hva den nå sender."
+      no_family_consent:
+        admin: "%{feature} er av for husholdningen din. Slå den på under Innstillinger → AI-funksjoner."
+        member: "%{feature} er av for husholdningen din. En familieadministrator kan slå den på."
       not_configured:
-        admin: "%{feature} er ikke tilgjengelig: ingen AI-modell er satt opp for dette. Legg til en under Innstillinger → Selvhosting."
+        admin: "%{feature} er ikke tilgjengelig: ingen AI-modell er satt opp for dette. Legg til en under Innstillinger → Server-AI."
         member: "%{feature} er ikke tilgjengelig: AI er ikke satt opp for dette på denne instansen."
       user_disabled:
         member: "%{feature} krever at AI er slått på. Du kan slå det på fra AI-assistenten."
@@ -29,6 +45,7 @@ nb:
       embed: "Dokumenter"
       extract_pdf: "PDF-import"
       shadow_categorize: "Kategorier: sammenligning med en andre modell"
+    prompts_logged: Ledetekster og svar, inkludert økonomiske data, kan også bli logget i Langfuse på %{host}. Den som driver denne serveren, kan lese dem der.
     sends:
       bill_configuration: "Regningens nåværende innstillinger"
       category_names: "Kategorinavnene dine"

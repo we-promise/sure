@@ -1,0 +1,10 @@
+---
+ro:
+  chat:
+    errors:
+      timed_out: Asistentul a durat prea mult să răspundă. O acțiune pe care a început-o deja poate să se termine totuși. Te rugăm să încerci din nou.
+      stopped: Ai oprit acest răspuns. O acțiune pe care asistentul o începuse deja poate să se termine totuși.
+      no_credit: Contul furnizorului IA nu mai are credit. Te rugăm să contactezi administratorul.
+      too_long: Acest chat este prea lung pentru model. Te rugăm să începi un chat nou.
+      no_answer: Modelul nu a returnat un răspuns (%{reason}). Te rugăm să încerci din nou sau să pui o întrebare mai scurtă.
+      unavailable: Asistentul nu este disponibil momentan. Te rugăm să contactezi administratorul.

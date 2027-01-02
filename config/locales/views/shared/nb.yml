@@ -1,6 +1,8 @@
 ---
 nb:
   shared:
+    ai_served_by:
+      switched: "%{answered} (byttet fra %{from})"
     dot_separator: "·"
     confirm_modal:
       accept: Bekreft
@@ -53,6 +55,12 @@ nb:
       expense: Utgift
       income: Inntekt
       transfer: Overføring
+    ai_stopped_banner:
+      title:
+        one: En AI-funksjon sluttet å virke
+        other: "%{count} AI-funksjoner sluttet å virke"
+      review: Se over AI-funksjonene
+      dismiss: Lukk
     sidekiq_health_banner:
       title: Noen data kan være utdaterte
       body: Bakgrunnsjobber blir ikke behandlet, så saldoer, nettoformue og kontosynkroniseringer kan være utdaterte eller mangle.

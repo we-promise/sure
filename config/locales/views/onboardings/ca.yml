@@ -73,14 +73,17 @@ ca:
           builtin:
             title: El teu assistent s'activa.
             body: Això activa l'assistent de l'app per al teu compte. Quin proveïdor d'IA fa servir, i si està disponible, continua depenent de la configuració d'IA d'aquesta instància.
-            not_configured: Aquesta instància encara no té cap proveïdor d'IA configurat. Un administrador en pot afegir un a Configuració → Self hosting.
+            not_configured: Aquesta instància encara no té cap proveïdor d'IA configurat. Un administrador en pot afegir un a Configuració → Funcions d'IA.
+            not_configured_config_file: Aquesta instància encara no té cap proveïdor d'IA configurat. La IA aquí es defineix amb el fitxer de configuració d'IA (AI_CONFIG), així que qui executa el servidor hi n'ha d'afegir un.
             unavailable: La configuració d'IA actual de la teva llar no permet fer servir l'assistent de l'app, així que no respondrà fins que un administrador la canviï.
           external:
             title: Connecta el teu agent quan vulguis.
-          admin_html: Això només afecta el teu compte. Com a administrador, tries quines funcions d'IA utilitza el teu grup familiar i veus què envia cadascuna a la pàgina %{link}.
+            link: Connecta'l a Agents connectats
+            body: Això manté la IA activada per al teu compte. Quan la teva llar estigui configurada per al xat extern, les converses fan servir el teu assistent extern configurat en lloc de l'assistent integrat de %{product_name}, a la mateixa interfície de xat. %{product_name} continua gestionant les importacions, la categorització i altres processos de registre principal. El teu agent pot interactuar-hi mitjançant MCP o sure-cli. Aquesta opció no configura el backend del xat ni crea, canvia o elimina cap connexió.
+          admin_html: Això només afecta el teu compte. Com a administrador, tries quines funcions d'IA utilitza la teva llar i veus què envia cadascuna a la pàgina %{link}.
           features_link: Funcions d'IA
         household:
-          note_html: Com que ets l'únic membre del teu grup familiar, això també activa les seves funcions d'IA. Cadascuna envia algunes de les teves dades a un model d'IA; pots desactivar-les més tard a la pàgina %{link}.
+          note_html: Com que ets l'únic membre de la llar, això també activa les seves funcions d'IA i afegeix regles que ordenen les noves transaccions amb IA. Cadascuna envia algunes de les teves dades a un model d'IA; pots desactivar-les més tard a la pàgina %{link}.
           what_it_sends: Què envia cada funció
       submit: Següent
     trial:

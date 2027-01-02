@@ -5,4 +5,10 @@ vi:
       rate_limited: "Nhà cung cấp AI đang bị giới hạn tốc độ. Vui lòng thử lại sau vài phút."
       temporarily_unavailable: "Nhà cung cấp AI tạm thời không khả dụng. Vui lòng thử lại sau vài phút."
       misconfigured: "Nhà cung cấp AI chưa được cấu hình đúng. Vui lòng liên hệ quản trị viên."
+      timed_out: Trợ lý trả lời quá lâu. Một hành động mà nó đã bắt đầu có thể vẫn hoàn tất. Vui lòng thử lại.
+      stopped: Bạn đã dừng câu trả lời này. Một hành động mà trợ lý đã bắt đầu có thể vẫn hoàn tất.
       default: "Không thể tạo phản hồi. Vui lòng thử lại."
+      no_credit: Tài khoản của nhà cung cấp AI đã hết tín dụng. Vui lòng liên hệ quản trị viên của bạn.
+      too_long: Cuộc trò chuyện này quá dài đối với mô hình. Vui lòng bắt đầu cuộc trò chuyện mới.
+      no_answer: Mô hình không trả về câu trả lời (%{reason}). Vui lòng thử lại, hoặc hỏi một câu ngắn hơn.
+      unavailable: Trợ lý hiện không khả dụng. Vui lòng liên hệ quản trị viên của bạn.

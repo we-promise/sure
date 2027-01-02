@@ -52,6 +52,7 @@ nb:
           background_jobs: "Jobber"
           hosted_usage: "Bruk"
           configuration: "Konfigurasjon"
+        loading_ai: Laster AI-helse
         alert:
           title: Bakgrunnsjobbene kjører ikke
         status_section_title: Sidekiq-status
@@ -181,6 +182,11 @@ nb:
             title: "Logtail"
             description: "Valgfri videresending av produksjonslogger. Når den ikke er konfigurert, fortsetter applikasjonen å logge til standard utdata."
             guidance: "Sett LOGTAIL_API_KEY og LOGTAIL_INGESTING_HOST sammen, og start de berørte tjenestene på nytt. Denne sjekken sender ingen testlogg."
+      ai:
+        settings:
+          one: 1 AI-innstilling må sjekkes.
+          other: "%{count} AI-innstillinger må sjekkes."
+        server_ai: Server-AI
       configuration:
         description: "Konfigurasjon som er synlig for denne webprosessen. Disse sjekkene sender ikke e-post, kontakter ikke leverandører og laster ikke opp eller ned filer. Konfigurert betyr at innstillingene finnes, ikke at levering, leverandørtilgang eller lagringstilgang er bekreftet."
         statuses:

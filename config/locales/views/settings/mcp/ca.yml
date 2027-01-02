@@ -3,8 +3,26 @@ ca:
   settings:
     mcp:
       show:
+        page_title: Agents connectats
+        address: Adreça MCP
+        subtitle: Dona-la a Claude, Hermes, OpenClaw o qualsevol altra aplicació que admeti MCP, perquè pugui fer servir Sure com tu.
         copy_url: Copia
         copied: Copiat!
+        how_to_connect_title: Com connectar-la
+        step_1: Copia l'adreça de dalt.
+        step_2: A la configuració de la teva aplicació, afegeix un connector o servidor MCP i enganxa l'adreça. A Claude, és Configuració → Connectors.
+        step_3: Tria Connecta. S'obre Sure, i et demana que iniciïs sessió i ho permetis.
+        other_way: "Perquè un agent respongui el xat a Sure, activa-ho a Xat aquí:"
+        other_way_link: Funcions d'IA
+        connected_title: Connectats ara
+        connected_subtitle: Revoca els que ja no facis servir.
+        unknown_client: Aplicació desconeguda
+        since: des del %{date}
+        read_write: Pot llegir i canviar tot el que tu pots
+        read: Pot llegir tot el que tu pots
         revoke: Revoca
+        revoke_named: Revoca %{name}
+        revoke_confirm: Revocar %{name}?
+        revoke_confirm_body: Deixarà de funcionar amb Sure fins que la tornis a connectar.
       revoke:
         revoked: Connexió revocada.

@@ -3,7 +3,9 @@ nb:
   messages:
     assistant:
       reasoning: "Assistentens resonnement"
+      used_tools: Brukte %{tools}
     create:
+      blank: Skriv en melding først.
       chat_not_found: Denne chatten er ikke lenger tilgjengelig.
     chat_form:
       placeholder: Spør om hva som helst ...

@@ -1,0 +1,9 @@
+---
+ro:
+  chats:
+    status:
+      retry: Reîncearcă
+      stop: Oprește
+      stopping: Se oprește ...
+      queued: Se așteaptă trimiterea
+      withdraw: Retrage

@@ -1,0 +1,23 @@
+---
+hu:
+  settings:
+    mcp:
+      show:
+        page_title: Csatlakoztatott ügynökök
+        address: MCP-cím
+        subtitle: Add ezt a Claude-nak, a Hermesnek, az OpenClaw-nak vagy bármely más MCP-t támogató alkalmazásnak, hogy a Sure-t a te nevedben használhassa.
+        how_to_connect_title: Csatlakoztatás módja
+        step_1: Másold ki a fenti címet.
+        step_2: Az alkalmazásod beállításaiban adj hozzá egy összekötőt vagy MCP-szervert, és illeszd be a címet. A Claude-ban ez a Beállítások → Összekötők.
+        step_3: Válaszd a Csatlakozás lehetőséget. A Sure megnyílik, és bejelentkezést kér, majd engedélyezést.
+        other_way: "Ahhoz, hogy egy ügynök válaszoljon a csevegésre a Sure-ban, kapcsold be itt, a Csevegés alatt:"
+        other_way_link: AI-funkciók
+        connected_title: Most csatlakoztatva
+        connected_subtitle: Visszavonhatod azokat, amelyeket már nem használsz.
+        unknown_client: Ismeretlen alkalmazás
+        since: "%{date} óta"
+        read_write: Mindent olvashat és módosíthat, amit te
+        read: Mindent olvashat, amit te
+        revoke_named: "%{name} visszavonása"
+        revoke_confirm: "Visszavonod: %{name}?"
+        revoke_confirm_body: Addig nem működik a Sure-ral, amíg újra nem csatlakoztatod.

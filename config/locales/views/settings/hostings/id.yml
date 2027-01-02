@@ -3,6 +3,8 @@ id:
   settings:
     hostings:
       invite_code_settings:
+        ai_shared: Keluarga baru dapat menggunakan penyedia AI server ini, dan biayanya masuk ke kunci server ini.
+        ai_limit_link: Atur batas di Server AI
         description: Atur cara pengguna baru mendaftar ke instans %{product} Anda.
         email_confirmation_description: Jika diaktifkan, pengguna harus mengonfirmasi
           alamat email mereka saat mengubahnya.
@@ -26,13 +28,16 @@ id:
       show:
         demo_refresh: Pembaruan data demo
         general: Pengaturan Umum
+        ai: AI
+        ai_moved: Penyedia AI dan model yang digunakan setiap fitur diatur di Server AI.
+        ai_link: Server AI
         financial_data_providers: Penyedia Data Keuangan
         property_valuation_providers: Penyedia Valuasi Properti
         sync_settings: Pengaturan Sinkronisasi
         invites: Kode Undangan
         title: Self-Hosting
         danger_zone: Zona Berbahaya
-        instance_settings_restricted: Kredensial penyedia, koneksi AI bersama, dan pengaturan sinkronisasi berlaku untuk setiap keluarga di instans ini, sehingga hanya super admin yang dapat mengubahnya. Pilihan asisten yang digunakan keluarga Anda tetap diatur per keluarga. Seseorang dengan akses ke server dapat mempromosikan pengguna menjadi super admin; panduan self-hosting Docker mencantumkan perintahnya di bagian catatan pembaruan.
+        instance_settings_restricted: Kredensial penyedia dan pengaturan sinkronisasi berlaku untuk setiap keluarga di instans ini, sehingga hanya super admin yang dapat mengubahnya. Asisten yang digunakan keluarga Anda diatur di Pengaturan → Fitur AI. Seseorang dengan akses ke server dapat mempromosikan pengguna menjadi super admin; panduan self-hosting Docker mencantumkan perintahnya di bagian catatan pembaruan.
         clear_cache: Hapus cache data
         clear_cache_warning: Menghapus cache data akan menghapus semua nilai tukar, harga sekuritas, saldo rekening, dan data lainnya. Tindakan ini tidak akan menghapus rekening, transaksi, kategori, atau data milik pengguna lainnya.
         confirm_clear_cache:
@@ -74,6 +79,9 @@ id:
           tinkoff_invest: T-Invest (T-Bank)
           frankfurter: Frankfurter
           mansa: Mansa
+      chat_retention_settings:
+        title: Hapus obrolan yang tidak digunakan setelah (hari)
+        description: Setiap malam, obrolan yang tidak ditulisi siapa pun selama jumlah hari ini dihapus beserta pesannya. Penggunaan AI dan biayanya tetap ada di riwayat penggunaan. 0 menyimpan setiap obrolan.
       brand_fetch_settings:
         description: Masukkan Client ID yang diberikan oleh Brandfetch
         env_configured_message: Anda berhasil mengonfigurasi Client ID Brandfetch melalui variabel lingkungan BRAND_FETCH_CLIENT_ID.
@@ -194,6 +202,7 @@ id:
         success: Pengaturan diperbarui
         invalid_onboarding_state: Status pendaftaran tidak valid
         invalid_sync_time: Format waktu sinkronisasi tidak valid. Harap gunakan format HH:MM (misalnya, 02:30).
+        invalid_chat_retention_days: Jumlah hari sebelum obrolan yang tidak digunakan dihapus harus berupa bilangan bulat dari 0 sampai %{maximum}.
         scheduler_sync_failed: Pengaturan disimpan, tetapi gagal memperbarui jadwal sinkronisasi. Silakan coba lagi atau periksa log server.
         invalid_page_cache_days: "Jumlah hari penyimpanan halaman cache harus berupa bilangan bulat dari %{minimum} hingga %{maximum}."
         invalid_page_cache_max_mb: "Ukuran cache maksimum harus berupa bilangan bulat megabita dari %{minimum} hingga %{maximum}."

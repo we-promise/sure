@@ -4,6 +4,8 @@ hu:
     self_hostable:
       redis_configured: "A Redis most megfelelően van konfigurálva! Mostantól beállíthatod a Sure alkalmazásodat."
   shared:
+    ai_served_by:
+      switched: "%{answered} (átváltva innen: %{from})"
     dot_separator: "·"
     confirm_modal:
       accept: Megerősítés
@@ -40,3 +42,9 @@ hu:
       expense: Kiadás
       income: Bevétel
       transfer: Átutalás
+    ai_stopped_banner:
+      title:
+        one: Egy AI-funkció leállt
+        other: "%{count} AI-funkció leállt"
+      review: AI-funkciók átnézése
+      dismiss: Elvetés

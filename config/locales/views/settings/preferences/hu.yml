@@ -8,6 +8,13 @@ hu:
         date_format: Dátumformátum
         general_subtitle: Preferenciáid beállítása
         general_title: Általános
+        ai_title: AI
+        ai_subtitle: A saját AI-beállításod. Másokét nem változtatja meg.
+        ai_enabled: AI használata
+        ai_enabled_hint: A csevegéshez, az ismétlődő fizetésekhez és a dokumentumkereséshez. Az üzeneteidet, tranzakcióidat és dokumentumaidat névtelenítés nélkül küldik a szerver AI-szolgáltatójának. A háztartásod számára egy családi adminisztrátor által bekapcsolt AI-funkciók tovább futnak.
+        household_ai: A háztartásodban be van kapcsolva
+        household_ai_none: Nincs AI-funkció
+        household_ai_sends: Mindegyik mit küld
         default_period: Alapértelmezett időszak
         default_account_order: Számlák alapértelmezett sorrendje
         language: Nyelv

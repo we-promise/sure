@@ -1,0 +1,12 @@
+---
+hu:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Mostantól AI-funkciók futnak a háztartásod tranzakcióin a %{product_name} alkalmazásban
+      greeting: Szia %{name},
+      intro: "%{admin} bekapcsolta a(z) %{product} AI-funkcióit, amelyek a háztartásod tranzakcióin futnak a háttérben, a tiedeket is beleértve. Kérés nélkül futnak, ezért szólunk róla."
+      an_admin: Egy családi adminisztrátor
+      sends: "Ezt küldi az AI-modellnek:"
+      own_switch: Az AI-funkciók, amelyeket te magad indítasz, például a csevegés, továbbra is a te saját AI-beállításodat követik.
+      settings_button: Az AI-beállításaid
+      footer_note: Egy családi adminisztrátor ezeket a funkciókat a Beállítások → AI-funkciók menüpontban kapcsolhatja ki.

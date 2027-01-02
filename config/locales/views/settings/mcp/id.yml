@@ -3,8 +3,26 @@ id:
   settings:
     mcp:
       show:
+        page_title: Agen terhubung
+        address: Alamat MCP
+        subtitle: Berikan ini ke Claude, Hermes, OpenClaw, atau aplikasi lain yang mendukung MCP, agar dapat menggunakan Sure atas nama Anda.
         copy_url: "Salin"
         copied: "Tersalin!"
+        how_to_connect_title: Cara menghubungkan
+        step_1: Salin alamat di atas.
+        step_2: Di pengaturan aplikasi Anda, tambahkan connector atau server MCP dan tempel alamatnya. Di Claude, itu Pengaturan → Connectors.
+        step_3: Pilih Hubungkan. Sure terbuka, dan meminta Anda masuk serta mengizinkannya.
+        other_way: "Agar agen menjawab obrolan di Sure, aktifkan di bagian Obrolan di sini:"
+        other_way_link: Fitur AI
+        connected_title: Terhubung sekarang
+        connected_subtitle: Cabut yang tidak lagi Anda gunakan.
+        unknown_client: Aplikasi tidak dikenal
+        since: sejak %{date}
+        read_write: Dapat membaca dan mengubah semua yang dapat Anda lakukan
+        read: Dapat membaca semua yang dapat Anda lakukan
         revoke: "Cabut"
+        revoke_named: Cabut %{name}
+        revoke_confirm: Cabut %{name}?
+        revoke_confirm_body: Aplikasi tidak lagi berfungsi dengan Sure sampai Anda menghubungkannya lagi.
       revoke:
         revoked: "Koneksi dicabut."

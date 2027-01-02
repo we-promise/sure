@@ -3,6 +3,30 @@ ro:
   rules:
     no_action: Nicio acțiune
     no_condition: Nicio condiție
+    ai_rules:
+      categorize: Categorii IA
+      detect_merchants: Comercianți IA
+    automatic_steps:
+      order_info: Acestea rulează în ordinea afișată, care este ordinea regulilor tale. Schimb-o pe pagina Reguli.
+      categorize:
+        title: Cum primesc tranzacțiile noi o categorie
+        history: Învățat din istoricul tău
+        history_info: Categorizează tranzacțiile noi așa cum ai categorizat tranzacții similare. Rulează pe acest server, fără IA.
+      detect_merchants:
+        title: Cum primesc tranzacțiile noi un comerciant
+        history: Copiat din tranzacții similare
+        history_info: Dă unei tranzacții comerciantul pe care îl au tranzacțiile sale aproape duplicate. Rulează pe acest server, fără IA.
+      rules:
+        label: Regulile tale
+        active:
+          one: "%{count} activă"
+          few: "%{count} active"
+          other: "%{count} de active"
+      right: Corectă în %{percent} din cazuri la ultimul test
+      tune: Ajustează
+      ai: IA
+      not_set_up: Nu este configurat
+      settings: Setări
     recent_runs:
       title: Rulări Recente
       description: Vezi istoricul de execuție al regulilor tale incluzând statusul de succes/eșec și numărul de tranzacții.

@@ -5,4 +5,10 @@ hu:
       rate_limited: "Az AI szolgáltató éppen korlátozott. Próbáld újra néhány perc múlva."
       temporarily_unavailable: "Az AI szolgáltató jelenleg nem elérhető. Próbáld újra néhány perc múlva."
       misconfigured: "Az AI szolgáltató nincs megfelelően beállítva. Kérjük, vedd fel a kapcsolatot a rendszergazdával."
+      timed_out: Az asszisztens túl sokáig válaszolt. Egy általa már elindított művelet még befejeződhet. Próbáld meg újra.
+      stopped: Leállítottad ezt a választ. Egy művelet, amelyet az asszisztens már elindított, még befejeződhet.
       default: "Nem sikerült választ generálni. Kérjük, próbáld újra."
+      no_credit: Az AI-szolgáltató fiókjának elfogyott a kerete. Lépj kapcsolatba az adminisztrátorral.
+      too_long: Ez a csevegés túl hosszú a modellnek. Kezdj egy új csevegést.
+      no_answer: A modell nem adott választ (%{reason}). Próbáld meg újra, vagy tegyél fel rövidebb kérdést.
+      unavailable: Az asszisztens most nem érhető el. Lépj kapcsolatba az adminisztrátorral.

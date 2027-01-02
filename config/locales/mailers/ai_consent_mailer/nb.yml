@@ -1,0 +1,12 @@
+---
+nb:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: AI-funksjoner kjører nå på husholdningens transaksjoner i %{product_name}
+      greeting: Hei %{name},
+      intro: "%{admin} slo på AI-funksjoner i %{product} som kjører i bakgrunnen på husholdningens transaksjoner, også dine. De kjører uten at noen ber om det, så vi gir deg beskjed."
+      an_admin: En familieadministrator
+      sends: "Den sender til AI-modellen:"
+      own_switch: AI-funksjonene du starter selv, for eksempel chat, følger fortsatt din egen AI-innstilling.
+      settings_button: Dine AI-innstillinger
+      footer_note: En familieadministrator kan slå av disse funksjonene under Innstillinger → AI-funksjoner.
