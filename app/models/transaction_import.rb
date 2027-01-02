@@ -21,7 +21,7 @@ class TransactionImport < Import
       updated_entries = []
       claimed_entry_ids = Set.new # Track entries we've already claimed in this import
 
-      rows.each_with_index do |row, index|
+      rows.ordered.each_with_index do |row, index|
         mapped_account = if account
           account
         else
@@ -84,6 +84,15 @@ class TransactionImport < Import
             )
           )
         end
+      end
+
+      # reverse_chronological breaks date ties by created_at, and a bulk insert
+      # gives every row the same one, so space the new rows out in CSV order.
+      # Matched entries keep theirs: Account::LedgerFlows reads it to tell which
+      # entries a balance reading had already seen.
+      import_time = Time.current
+      new_transactions.each_with_index do |transaction, index|
+        transaction.entry.created_at = import_time - index / 1000.0
       end
 
       # Save updated entries first
