@@ -114,6 +114,10 @@ class TransfersController < ApplicationController
       end
     rescue Transfer::Removed
       return redirect_after_unsaved_update(t(".removed"))
+    rescue Money::ConversionError
+      return redirect_after_unsaved_update(t("transfers.create.exchange_rate_unavailable"))
+    rescue ActiveRecord::RecordInvalid => e
+      return redirect_after_unsaved_update(e.record.errors.full_messages.to_sentence)
     rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
       Rails.logger.error("Failed to update transfer #{@transfer.id}: #{e.message}")
       return redirect_after_unsaved_update(t(".busy"))
