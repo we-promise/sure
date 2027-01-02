@@ -1,3 +1,4 @@
+# Reconcile CSV transactions while preserving ownership of matched provider records.
 class TransactionImport < Import
   SURE_EXPORT_SETTINGS = {
     amount_type_strategy: "signed_amount",
@@ -56,6 +57,16 @@ class TransactionImport < Import
           exclude_entry_ids: claimed_entry_ids
         )
 
+        provider_entry = if duplicate_entry.nil? && csv_provided_name?(row)
+          adapter.find_duplicate_transaction(
+            date: row.date_iso,
+            amount: row.signed_amount,
+            currency: effective_currency,
+            exclude_entry_ids: claimed_entry_ids,
+            provider_entries_only: true
+          )
+        end
+
         if duplicate_entry
           # Update existing transaction instead of creating a new one. It keeps
           # its original import (if any): the entry belongs to whoever created
@@ -66,6 +77,12 @@ class TransactionImport < Import
           duplicate_entry.import_locked = true  # Protect from provider sync overwrites
           updated_entries << duplicate_entry
           claimed_entry_ids.add(duplicate_entry.id)
+        elsif provider_entry
+          # The provider still owns this entry. Attaching it to the CSV import
+          # would delete it on revert and import_locked would block later syncs.
+          # Preserve its category, tags and notes as well. Claims are per file:
+          # another import may reuse it to avoid creating the same duplicate.
+          claimed_entry_ids.add(provider_entry.id)
         else
           # Create new transaction (no duplicate found)
           # Mark as import_locked to protect from provider sync overwrites
@@ -94,6 +111,11 @@ class TransactionImport < Import
 
       # Bulk import new transactions
       Transaction.import!(new_transactions, recursive: true) if new_transactions.any?
+
+      # Provider-only reconciliation owns no rows for the reaper to recognize.
+      # Commit its completion with reconciliation so worker interruption cannot
+      # turn a successful zero-write import into a retryable failure.
+      update!(status: :complete, error: nil) if new_transactions.empty? && updated_entries.empty? && claimed_entry_ids.any?
     end
   end
 
@@ -152,6 +174,17 @@ class TransactionImport < Import
   end
 
   private
+    # Blank CSV names become the default placeholder, which is not enough to
+    # identify a provider transaction from date and amount alone.
+    def csv_provided_name?(row)
+      return false if row.name.blank?
+      return true unless row.name == default_row_name
+      return false if raw_file_str.blank? || row.source_row_number.blank?
+
+      csv_row = csv_rows[row.source_row_number - 1]
+      csv_row && csv_value(csv_row, name_col_label, "name").present?
+    end
+
     # A profile saved from another bank's file does not fit a Sure export
     # either (see #apply_template!).
     def settings_from_profile(profile)
