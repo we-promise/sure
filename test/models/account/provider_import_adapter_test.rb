@@ -656,6 +656,21 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 3000.00, @account.cash_balance
   end
 
+  test "sync does not refill an investment activity label the user cleared" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    args = { external_id: "plaid_label_cleared", amount: -12.00, currency: "USD", date: Date.current - 3.days,
+             name: "Interest payment", source: "plaid", investment_activity_label: "Interest" }
+
+    entry = adapter.import_transaction(**args)
+    assert_equal "Interest", entry.transaction.investment_activity_label
+
+    entry.transaction.update!(investment_activity_label: nil)
+    entry.transaction.lock_attr!(:investment_activity_label)
+
+    adapter.import_transaction(**args)
+    assert_nil entry.transaction.reload.investment_activity_label
+  end
+
   test "imports holding with all parameters" do
     investment_account = accounts(:investment)
     adapter = Account::ProviderImportAdapter.new(investment_account)
