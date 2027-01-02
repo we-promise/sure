@@ -1,0 +1,36 @@
+es:
+  web_push:
+    title: Notificaciones del navegador
+    description: Recibe nuevos análisis de alta prioridad en este navegador o en la aplicación instalada. Las notificaciones ocultan los datos financieros en la pantalla de bloqueo.
+    enable: Activar este dispositivo
+    disable: Desactivar este dispositivo
+    test: Probar este dispositivo
+    preview: Vista previa
+    session_notice: Las notificaciones se detienen cuando cierras sesión o cuando tu sesión caduca tras 30 días de inactividad. Abre Sure con regularidad para mantener tu sesión activa.
+    ios_guidance: En iPhone o iPad, abre Sure en Safari, elige Compartir → Añadir a pantalla de inicio y, después, activa las notificaciones desde la aplicación instalada. Requiere iOS o iPadOS 16.4 o posterior.
+    notification:
+      body: Hay una nueva alerta financiera disponible. Abre Sure para revisarla.
+      test_body: Tu notificación de prueba ha llegado. Abre Sure para continuar.
+    status:
+      checking: Comprobando este dispositivo…
+      enabled: Las notificaciones están activadas para este dispositivo y esta sesión.
+      disabled: Las notificaciones están desactivadas para este dispositivo.
+      denied: Las notificaciones están bloqueadas en los ajustes del navegador. Permítelas allí y vuelve a activar este dispositivo.
+      unsupported: Este navegador no admite notificaciones. Usa un navegador compatible o la aplicación instalada a través de HTTPS.
+      unconfigured: Las notificaciones del navegador no se han configurado en este servidor.
+      queued: Prueba en cola. Esperando a que el servicio push la acepte.
+      accepted: Aceptada por el servicio push. Comprueba si la notificación ha llegado a este dispositivo; la aceptación no confirma que se haya mostrado.
+      skipped: Prueba omitida porque esta sesión o el acceso a la vista previa han cambiado, o porque la prueba ha caducado. Activa este dispositivo y vuelve a intentarlo.
+      rejected: El servicio push ha rechazado esta prueba. Desactiva este dispositivo y vuelve a activarlo.
+      failed: No se ha podido entregar la prueba. Inténtalo de nuevo más tarde.
+      enqueue_failed: No se ha podido poner la prueba en cola. Inténtalo de nuevo más tarde.
+      pending: Prueba en cola o reintentándose. La entrega puede tardar un momento.
+      expired: La prueba sigue en cola. Revisa los procesos en segundo plano o haz otra prueba más tarde.
+    errors:
+      registration: No se ha podido registrar este dispositivo. Prueba a desactivarlo y volver a activarlo.
+      preview: Activa las funciones en vista previa antes de usar las notificaciones del navegador.
+      unconfigured: Las notificaciones del navegador no se han configurado en este servidor.
+      rate_limited: Demasiadas solicitudes de notificación. Espera un minuto y vuelve a intentarlo.
+      enqueue: No se ha podido poner en cola la notificación de prueba. Inténtalo de nuevo más tarde.
+      request: No se han podido actualizar las notificaciones del navegador. Comprueba tu conexión y vuelve a intentarlo.
+      permission: No se ha concedido el permiso de notificaciones.

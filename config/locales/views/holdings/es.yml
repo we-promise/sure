@@ -52,6 +52,17 @@ es:
       no_holdings: No hay posiciones para mostrar.
       return: Rendimiento total
       weight: Peso
+    lots:
+      title: Lotes
+      opening: En cartera antes de la primera operación
+      unknown: Coste por unidad desconocido
+      per_unit: "%{amount} por unidad"
+      total_cost_label: Total pagado por este lote
+      total_cost_hint: Lo que costó el lote completo cuando lo adquiriste. Al eliminar su operación se eliminan el lote y el coste que hayas establecido.
+      save: Guardar
+      unlock: Borrar el coste manual
+      provider_cost_hint: Tu proveedor facilita el coste de esta posición, por lo que no se pueden establecer los costes de sus lotes.
+      provider_cost_clear_hint: Todavía puedes borrar un coste que hayas establecido antes.
     missing_price_tooltip:
       description: Esta inversión tiene valores faltantes y no pudimos calcular su rendimiento o valor.
       missing_data: Datos faltantes

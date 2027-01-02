@@ -1,0 +1,9 @@
+---
+es:
+  holding_lots:
+    provider_cost: Tu proveedor facilita el coste de esta posición, por lo que no se pueden establecer los costes de sus lotes.
+    update:
+      success: Coste del lote actualizado.
+      error: Introduce lo que costó el lote en total, cero o más.
+    unlock:
+      success: Coste manual eliminado.

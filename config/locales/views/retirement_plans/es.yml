@@ -1,0 +1,164 @@
+---
+es:
+  retirement_plans:
+    edit:
+      heading: Ajustes de independencia financiera
+    form:
+      safe_withdrawal_rate: Tasa de retirada segura (%)
+      safe_withdrawal_rate_hint: La parte de tu cartera de la que piensas vivir cada año. El 4 % es la regla general habitual.
+      expected_annual_return: Rentabilidad anual esperada (%)
+      savings_rate: Tasa de ahorro (%)
+      savings_rate_placeholder: Calculada a partir de tus ingresos y gastos
+      savings_rate_hint: Déjalo en blanco para usar lo que ahorras realmente, según la mediana de tus ingresos y gastos mensuales de los últimos 12 meses completos. La tasa se aplica a tus ingresos registrados de %{income} al año.
+      savings_rate_zero: Tus gastos registrados igualan o superan tus ingresos registrados, así que la tasa de ahorro calculada es del 0 % y el plan no añade nada de tus ingresos. Establece una tasa de ahorro para planificar con ella.
+      no_tracked_income: No hay ingresos registrados en los últimos 12 meses completos, así que el plan no añade nada de tus ingresos, sea cual sea la tasa de ahorro. Cuenta los ingresos que llegan a tus cuentas.
+      retirement_date: Fecha de jubilación
+      retirement_date_hint: El plan funciona por años naturales, así que se te considera jubilado desde el 1 de enero del año de esta fecha.
+      save: Guardar
+      planner_heading: Planificador año a año
+      mode: Planificar para
+      modes:
+        traditional: Jubilarme en mi fecha de jubilación
+        fire: Jubilarme tan pronto como el dinero lo permita
+      birth_year: Año de nacimiento
+      end_age: Planificar hasta la edad de
+      inflation_rate: Inflación (%)
+      returns_hint: La rentabilidad esperada es tu rentabilidad anual compuesta antes de inflación. Las cifras son antes de impuestos.
+      return_volatility: Volatilidad de la rentabilidad (%)
+      return_volatility_hint: Cuánto suele desviarse la rentabilidad de un año de la esperada. Un 12 % corresponde más o menos a una cartera equilibrada; solo acciones varía más.
+      funding_accounts: Financiar el plan desde
+      funding_accounts_hint: Marca las cuentas de las que tira tu plan. Si no marcas ninguna, usa todas tus cuentas de efectivo, inversión y criptomonedas.
+      success_target: Objetivo de confianza (%)
+    update:
+      success: Ajustes de independencia financiera guardados
+    summary:
+      fi_number: Cifra de independencia financiera
+      fi_number_explainer: "%{expenses} al año de gastos de vida con una tasa de retirada del %{rate}"
+      assets: "%{amount} en efectivo e inversiones"
+      progress: "%{percent} % del camino"
+      independent: Independiente financieramente · %{percent} %
+      progress_aria: Progreso hacia tu cifra de independencia financiera
+      savings_rate: Tasa de ahorro
+      of_income: de %{income} al año
+      derived: a partir de tus ingresos y gastos
+      savings_rate_zero: Tus gastos registrados igualan o superan tus ingresos registrados, así que el plan no añade nada de tus ingresos. Establece una tasa de ahorro en los ajustes para planificar con ella.
+      no_tracked_income: No hay ingresos registrados en los últimos 12 meses completos, así que el plan no añade nada de tus ingresos, sea cual sea la tasa de ahorro. Cuenta los ingresos que llegan a tus cuentas.
+      no_expenses: Añade algunos gastos para ver tu cifra de independencia financiera. Se calcula a partir de la mediana de tus gastos mensuales de los últimos 12 meses completos, sin contar los pagos de préstamos ni el dinero que inviertes.
+      unconverted:
+        one: 1 cuenta no se tiene en cuenta porque no tiene tipo de cambio para hoy.
+        other: "%{count} cuentas no se tienen en cuenta porque no tienen tipo de cambio para hoy."
+      edit: Ajustes
+      planner: Planificador año a año
+    show:
+      title: Planificador de jubilación
+      subtitle: Tu cartera año a año, hasta la edad que planificas.
+      settings: Ajustes
+      unconverted_streams:
+        one: 1 línea de gastos o ingresos queda fuera del plan porque no tiene tipo de cambio para hoy.
+        other: "%{count} líneas de gastos o ingresos quedan fuera del plan porque no tienen tipo de cambio para hoy."
+      unconverted_accounts:
+        one: 1 cuenta queda fuera del plan porque no tiene tipo de cambio para hoy.
+        other: "%{count} cuentas quedan fuera del plan porque no tienen tipo de cambio para hoy."
+      monte_carlo: Probabilidad de éxito
+      monte_carlo_loading: Ejecutando %{paths} simulaciones de tu plan.
+      streams: Gastos e ingresos
+      add_stream: Añadir
+      streams_explainer: Estas líneas mueven tu plan año a año. Tu cifra de independencia financiera se calcula a partir de tus gastos de los últimos 12 meses, así que cambiar una línea aquí modifica el plan, pero no esa cifra.
+      no_streams: Aún no has añadido nada. Tus gastos de vida y las cuotas de tus préstamos se añaden la primera vez que guardas tus ajustes.
+      columns:
+        name: Nombre
+        kind: Tipo
+        years: Años
+        amount: Importe
+      stream_kinds:
+        expense: Gasto
+        income: Ingreso
+        one_off: Puntual
+      stream_years: cada año, de %{from} a %{to}
+      stream_once: una vez, en %{year}
+      now: ahora
+      end_age: fin del plan
+      fixed: importe fijo
+      edit: Editar
+      delete: Eliminar
+      confirm_delete: ¿Eliminar %{name}?
+    planner:
+      add_spending: Añadir gasto
+      settings: Ajustes
+      needs:
+        birth_year: Añade tu año de nacimiento en los ajustes para ver tu plan año a año.
+        retirement_date: Añade una fecha de jubilación en los ajustes, o cambia a jubilarte tan pronto como el dinero lo permita.
+        retirement_spending: Añade los gastos que tu jubilación tiene que cubrir para ver hasta cuándo dura el dinero. Sin nada que gastar, cualquier año valdría.
+        spending_unconverted: Tus gastos de jubilación están a la espera de un tipo de cambio a tu divisa, así que todavía no hay nada que planificar.
+        years: Tus ajustes no dejan ningún año que planificar. Revisa tu año de nacimiento, la edad hasta la que planificas y tu fecha de jubilación.
+      outcome:
+        fire: Con las rentabilidades esperadas, podrías jubilarte en %{year}, a los %{age} años, y el dinero dura hasta el final del plan.
+        fire_unreachable: Con las rentabilidades esperadas, ningún año de jubilación llega a los %{end_age} años. Jubilándote en el último año con gastos que cubrir, el dinero se acaba a los %{age} años.
+        lasts: Con las rentabilidades esperadas, el dinero dura hasta los %{end_age} años.
+        runs_out: Con las rentabilidades esperadas, el dinero se acaba a los %{age} años.
+      assumptions: Rentabilidades esperadas, no una previsión. Antes de impuestos. El crecimiento es una única tasa anual para todas tus cuentas de financiación.
+      chart: Cartera al final de cada año, en dinero de hoy
+      table_label: Tu plan año a año
+      columns:
+        year: Año
+        age: Edad
+        contribution: Aportado
+        withdrawal: Retirado
+        growth: Crecimiento
+        end_value: Fin de año
+        end_value_real: En dinero de hoy
+      milestones:
+        title: Hitos, en dinero de hoy
+        names:
+          fi_25: 25 % de tu cifra de IF
+          fi_50: 50 % de tu cifra de IF
+          fi_75: 75 % de tu cifra de IF
+          fi_100: Independencia financiera
+          coast: Coast FI
+        reached: Alcanzado
+        in_year: "%{year}, a los %{age} años"
+        not_reached: No dentro del plan
+        coast_hint: El Coast FI es el momento en que tus ahorros por sí solos, sin añadir nada más, crecerían hasta tu cifra de IF en %{year}.
+        fire_before_fi_number: Tu cifra de IF es %{multiple} veces un año de gastos, la regla del %{rate}. Jubilarte en %{year} solo requiere que el dinero dure hasta los %{end_age} años, contando ingresos como una pensión, así que puede llegar antes de que alcances esa cifra.
+    streams:
+      seeded:
+        living_costs: Gastos de vida
+      form:
+        kind: Tipo
+        kinds:
+          expense: Gasto
+          income: Ingreso, como una pensión
+          one_off: Importe puntual
+        name: Nombre
+        annual_amount: Importe
+        annual_amount_hint: Cada año para gastos o ingresos. Un importe puntual se paga una sola vez, en el año de inicio.
+        start_year: Año de inicio
+        start_year_placeholder: Ahora
+        end_year: Año de fin
+        end_year_placeholder: Fin del plan
+        end_year_hint: Déjalo en blanco para un importe puntual.
+        indexed: Sube con la inflación
+        indexed_hint: Desactívalo para importes fijos, como la cuota de un préstamo.
+        save: Guardar
+      new:
+        heading: Añadir gasto o ingreso
+      edit:
+        heading: Editar gasto o ingreso
+      create:
+        success: Añadido
+      update:
+        success: Guardado
+      destroy:
+        success: Eliminado
+    monte_carlo:
+      unavailable: Este plan no se puede simular. Revisa tu año de nacimiento, la edad hasta la que planificas y tu fecha de jubilación.
+      success_rate: Probabilidad de que el dinero dure
+      success_rate_hint: Proporción de los %{paths} mercados simulados en los que el dinero dura hasta el final del plan, jubilándote en %{year}.
+      stress: Si los peores años llegan primero
+      stress_hint: Las mismas rentabilidades, con los peores años de cada simulación al principio de la jubilación.
+      confident_year: Jubilación más temprana con un %{target} de confianza
+      at_age: a los %{age} años
+      no_confident_year: Ningún año de jubilación alcanza el objetivo antes de los %{end_age} años.
+      heatmap: Probabilidad de éxito según la rentabilidad esperada (filas) y la tasa de ahorro (columnas)
+      heatmap_axes: Rentabilidad / ahorro
+      assumptions: Las rentabilidades anuales varían en torno a la rentabilidad esperada con una volatilidad del %{volatility}, de forma independiente cada año. Antes de impuestos.
