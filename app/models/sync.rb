@@ -369,7 +369,7 @@ class Sync < ApplicationRecord
       # was still running). A stale sync's job has been written off: running rules and broadcasts
       # for it would apply side effects for work the system already abandoned. Only the transfer
       # matching its finished accounts left to it is still queued (handle_stale_transition).
-      perform_post_sync unless stale?
+      perform_post_sync if !stale? && claim_post_sync
     end
 
     # If this sync has a parent, try to finalize it so the child status propagates up the chain.
@@ -617,6 +617,38 @@ class Sync < ApplicationRecord
 
     def all_children_finalized?
       children.none? { |child| child.pending? || child.syncing? }
+    end
+
+    # A sync can be finalized more than once: by its own job, by a child that
+    # finishes before that job does, and by each of several children finishing
+    # together. Post-sync runs again only when more syncs below this one have
+    # finished since it last ran, as their data was not covered then. All levels
+    # count: an account sync added late to a finished provider sync has to reach
+    # the family's post-sync, which applies the rules.
+    #
+    # Called with the row locked. A descendant that finishes after the count is
+    # read finalizes its ancestors itself, waits for the lock and is counted then.
+    def claim_post_sync
+      finished = finished_descendants_count
+      return false if post_sync_descendants_count == finished
+
+      update_column(:post_sync_descendants_count, finished)
+    end
+
+    def finished_descendants_count
+      # uncached: other workers finish descendants while this job runs.
+      self.class.uncached do
+        count = 0
+        parent_ids = [ id ]
+
+        while parent_ids.any?
+          rows = Sync.where(parent_id: parent_ids).pluck(:id, :status)
+          count += rows.count { |_, status| %w[completed failed stale].include?(status) }
+          parent_ids = rows.map(&:first)
+        end
+
+        count
+      end
     end
 
     def perform_post_sync
