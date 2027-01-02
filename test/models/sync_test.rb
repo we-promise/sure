@@ -722,6 +722,17 @@ class SyncTest < ActiveSupport::TestCase
     assert running.reload.full_resync_requested?
   end
 
+  test "a request joining a pending or running sync drops its transfer matching date" do
+    %w[pending syncing].each do |status|
+      account = accounts(:depository)
+      account.syncs.destroy_all
+      sync = Sync.create!(syncable: account, status: status, data: { "match_transfers_from" => Date.current })
+
+      assert_equal sync, account.sync_later(window_start_date: 60.days.ago.to_date)
+      assert_nil sync.reload.match_transfers_from, status
+    end
+  end
+
   # A running sync past the visible window is neither joined nor marked: the
   # request gets its own sync with the window it asked for.
   test "a request beyond a long-running sync's window gets its own sync" do

@@ -22,6 +22,17 @@ class Financekit::DisconnectTest < ActiveSupport::TestCase
     assert_not @source.financekit_account_lineage.reload.discarded?
   end
 
+  test "a retain disconnect queues no sync and keeps the balance of an account without an opening balance" do
+    accept_and_apply(financekit_payload(events: financekit_events.first(2)))
+    account = @source.account
+    account.syncs.destroy_all
+
+    assert_no_enqueued_jobs(only: SyncJob) { @item.disconnect! }
+
+    assert_empty account.syncs.reload
+    assert_equal 112.66.to_d, account.reload.balance
+  end
+
   test "a discard records the request and hands the deletion to a job" do
     accept_and_apply
 

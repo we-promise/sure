@@ -393,6 +393,9 @@ class Sync < ApplicationRecord
       current = Sync.where(id: id, status: %w[pending syncing]).lock("FOR UPDATE SKIP LOCKED").first
       next false unless current
 
+      # The new request may need older transfers matched too.
+      current.update_columns(data: current.data.except("match_transfers_from")) if current.data&.key?("match_transfers_from")
+
       if current.pending?
         current.expand_window_if_needed(new_window_start_date, new_window_end_date)
         true
@@ -402,6 +405,11 @@ class Sync < ApplicationRecord
     end
     reload if taken
     taken
+  end
+
+  # Can be set apart from the window, so a full sync matches only recent transfers.
+  def match_transfers_from
+    data&.dig("match_transfers_from")&.to_date || window_start_date
   end
 
   # If a sync is pending, we can adjust the window if new syncs are created with a wider window.

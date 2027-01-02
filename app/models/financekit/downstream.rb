@@ -42,15 +42,16 @@ class Financekit::Downstream
       # The fan-out itself costs the same whether one capture or fifty just
       # landed, so a drain pays for it once rather than once per capture.
       completed_at = Time.current
+      changed_from = earliest_changed_dates(pending)
       FinancekitBatch.transaction do
         @item.selected_accounts.includes(financekit_account_lineage: [ :account, :account_provider ]).find_each do |mapping|
           account_provider = mapping.financekit_account_lineage.account_provider
-          mapping.account&.sync_later
+          schedule_account_sync(mapping.account, changed_from[mapping.id] || Date.current) if mapping.account
         end
         # Only the per-account fan-out above belongs to one account provider.
         # Anything failing after it is the publisher's, so drop the attribution.
         account_provider = nil
-        @item.family.auto_match_transfers!
+        @item.family.auto_match_transfers!(on_or_after: changed_from.values.min || Date.current)
         ApplyRulesJob.perform_later(@item.family, warm_reports: true)
 
         FinancekitBatch.where(id: pending)
@@ -69,6 +70,24 @@ class Financekit::Downstream
   end
 
   private
+    # An older pair that only becomes matchable later, such as when an exchange
+    # rate arrives, is left to the next family sync.
+    def earliest_changed_dates(batch_ids)
+      FinancekitTransaction
+        .joins(:entry, financekit_account: { financekit_item: :financekit_batches })
+        .where(financekit_batches: { id: batch_ids })
+        .where("financekit_batches.generation = financekit_transactions.generation")
+        .where("financekit_batches.sequence = financekit_transactions.sequence")
+        .group("financekit_transactions.financekit_account_id")
+        .minimum("entries.date")
+    end
+
+    # A sync that was already queued may have been asked to match older transfers.
+    def schedule_account_sync(account, date)
+      sync = account.sync_later
+      sync.update!(data: { "match_transfers_from" => date }) if sync.previously_new_record?
+    end
+
     # Same metadata keys Financekit::Diagnostics derives from a single batch, so
     # downstream events stay searchable alongside the rest of the capture.
     def identity_details(batches)

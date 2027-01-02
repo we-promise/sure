@@ -236,6 +236,91 @@ class Financekit::InboxTest < ActiveSupport::TestCase
     end
   end
 
+  test "downstream work matches transfers from the earliest date the capture changed" do
+    account = @source.account
+    account.syncs.destroy_all
+    later = financekit_events.last.deep_dup
+    later["transaction"].merge!("source_id" => SecureRandom.uuid, "transacted_at" => "2026-09-05T18:00:00Z",
+      "posted_at" => "2026-09-05T19:00:00Z")
+    accept_batch(financekit_payload(events: financekit_events + [ later ]))
+
+    Family.any_instance.expects(:auto_match_transfers!).with(on_or_after: Date.new(2026, 9, 1)).once
+
+    FinancekitInboxJob.perform_now(@item.id)
+
+    assert_equal Date.new(2026, 9, 1), account.syncs.reload.sole.match_transfers_from
+    assert_nil account.syncs.sole.window_start_date, "balances are rebuilt in full"
+  end
+
+  test "each account syncs from its own earliest date and the family matches from the first" do
+    second = map_second_source!
+    uploaded_accounts = [ @source.account, second.account ]
+    uploaded_accounts.each { |account| account.syncs.destroy_all }
+    later = financekit_events.last.deep_dup
+    later["transaction"].merge!("source_id" => SecureRandom.uuid, "source_account_id" => second.source_id,
+      "lineage_id" => second.financekit_account_lineage_id, "mapping_version" => second.mapping_version,
+      "transacted_at" => "2026-09-05T18:00:00Z", "posted_at" => "2026-09-05T19:00:00Z")
+    accept_batch(financekit_payload(events: [ financekit_events.last, later ]))
+
+    Family.any_instance.expects(:auto_match_transfers!).with(on_or_after: Date.new(2026, 9, 1)).once
+
+    FinancekitInboxJob.perform_now(@item.id)
+
+    assert_equal [ Date.new(2026, 9, 1), Date.new(2026, 9, 5) ],
+      uploaded_accounts.map { |account| account.syncs.reload.sole.match_transfers_from }
+  end
+
+  test "an uploaded transaction matches one a few days before the earliest date" do
+    inflow = accounts(:depository).entries.create!(name: "Card payment", amount: "-12.34", currency: "USD",
+      date: Date.new(2026, 8, 29), entryable: Transaction.new)
+    accept_batch
+
+    FinancekitInboxJob.perform_now(@item.id)
+
+    outflow = @source.account.entries.find_by!(source: "financekit")
+    assert Transfer.exists?(inflow_transaction_id: inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+  end
+
+  test "downstream work leaves out the dates of captures already handled" do
+    account = @source.account
+    first = accept_and_apply
+    account.syncs.destroy_all
+    later = financekit_events.last.deep_dup
+    later["transaction"].merge!("source_id" => SecureRandom.uuid, "transacted_at" => "2026-09-05T18:00:00Z",
+      "posted_at" => "2026-09-05T19:00:00Z")
+    accept_batch(financekit_payload(sequence: 2, predecessor_digest: first.payload_digest, events: [ later ]))
+
+    Family.any_instance.expects(:auto_match_transfers!).with(on_or_after: Date.new(2026, 9, 5)).once
+
+    FinancekitInboxJob.perform_now(@item.id)
+
+    assert_equal Date.new(2026, 9, 5), account.syncs.reload.sole.match_transfers_from
+  end
+
+  test "a capture without transactions still syncs the account's balance" do
+    account = @source.account
+    account.syncs.destroy_all
+    accept_batch(financekit_payload(events: financekit_events.first(2)))
+
+    Family.any_instance.expects(:auto_match_transfers!).with(on_or_after: Date.current).once
+
+    FinancekitInboxJob.perform_now(@item.id)
+
+    assert_equal Date.current, account.syncs.reload.sole.match_transfers_from
+  end
+
+  test "a capture joining a sync that is already queued leaves it matching every transfer" do
+    account = @source.account
+    account.syncs.destroy_all
+    queued = account.sync_later
+    accept_batch
+
+    FinancekitInboxJob.perform_now(@item.id)
+
+    assert_equal queued, account.syncs.reload.sole
+    assert_nil queued.reload.match_transfers_from
+  end
+
   test "overlapping downstream workers fan out once" do
     batch, = accept_batch
     assert Financekit::Processor.new(@item).apply_next!.present?
@@ -352,4 +437,14 @@ class Financekit::InboxTest < ActiveSupport::TestCase
     assert_empty @source.account.entries
     assert_equal "unknown", @source.financekit_transactions.find_by!(source_id: @transaction_id).status
   end
+
+  private
+    def map_second_source!
+      source_id = SecureRandom.uuid
+      @item.update!(status: "repair_required",
+        consent: @item.consent.merge("selected_source_account_ids" => [ @source_id, source_id ]))
+      second = FinancekitAccount.map!(@item, source_id, @mapping_input.merge("name" => "Second Wallet"))
+      @item.activate!
+      second
+    end
 end

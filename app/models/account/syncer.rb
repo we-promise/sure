@@ -20,11 +20,12 @@ class Account::Syncer
 
   # A sync from a date on (an entry saved or edited) only changed entries from
   # that date on, so transfer matching only looks at pairs from then; a full
-  # sync matches across the account's whole history. Inside a family sync the
-  # family matches every account at once when it finishes, so this one doesn't.
+  # sync given no date matches across the account's whole history. Inside a
+  # family sync the family matches every account at once when it finishes, so
+  # this one doesn't.
   def perform_post_sync(sync = nil)
     unless sync&.awaiting_family_post_sync?
-      account.family.auto_match_transfers!(account: account, on_or_after: sync&.window_start_date)
+      account.family.auto_match_transfers!(account: account, on_or_after: sync&.match_transfers_from)
     end
     restate_if_cost_basis_method_changed
   end
