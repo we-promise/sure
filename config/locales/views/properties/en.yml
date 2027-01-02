@@ -82,8 +82,8 @@ en:
     overview_fields:
       notes_label: "Notes"
       notes_placeholder: "Registry or cadastral number, deed reference, notary, etc."
-      name_label: "Name"
-      name_placeholder: "Vacation home"
+      name_label: "Property name"
+      name_placeholder: "Main home"
       subtype_prompt: "Select type"
       property_type_label: "Property type"
       year_built_label: "Year Built (optional)"

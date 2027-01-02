@@ -64,7 +64,7 @@ class AccountsTest < ApplicationSystemTestCase
     click_link "Property"
 
     account_name = "[system test] Property Account"
-    fill_in "Name*", with: account_name
+    fill_in "account[name]", with: account_name
     select "Single Family Home", from: "Property type*"
     fill_in "Year Built (optional)", with: 2005
     fill_in "Area (optional)", with: 2250
@@ -151,7 +151,7 @@ class AccountsTest < ApplicationSystemTestCase
     def open_account_edit_dialog
       3.times do
         # A prior (slow) attempt may have already opened the edit form.
-        return if has_field?("Account name", wait: 0)
+        return if has_field?("account[name]", wait: 0)
 
         begin
           within_testid("account-menu") do
@@ -170,9 +170,9 @@ class AccountsTest < ApplicationSystemTestCase
           )
           next
         end
-        return if has_field?("Account name", wait: 2)
+        return if has_field?("account[name]", wait: 2)
       end
-      assert_field "Account name"
+      assert_field "account[name]"
     end
 
     def assert_account_created(accountable_type, &block)
@@ -184,7 +184,7 @@ class AccountsTest < ApplicationSystemTestCase
       institution_domain = "example.com"
       notes = "Test notes for #{accountable_type}"
 
-      fill_in "Account name*", with: account_name
+      fill_in "account[name]", with: account_name
       fill_in "account[balance]", with: 100.99
       find("summary", text: "Additional details").click
       fill_in "Institution name", with: institution_name
@@ -256,9 +256,9 @@ class AccountsTest < ApplicationSystemTestCase
     def update_account_details(name:, institution_name:, institution_domain:, notes:)
       3.times do
         begin
-          open_account_edit_dialog unless has_field?("Account name", wait: 0)
+          open_account_edit_dialog unless has_field?("account[name]", wait: 0)
 
-          fill_in "Account name", with: name
+          fill_in "account[name]", with: name
           unless has_field?("Institution name", wait: 0)
             find("summary", text: "Additional details").click
           end

@@ -3890,6 +3890,25 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-sortable-list-target='item'][data-sortable-list-id=?]", @account.id
   end
 
+  test "the edit form names a loan as a loan and a bank account as an account" do
+    get edit_loan_path(accounts(:loan))
+    assert_select "label", text: /Loan name/
+
+    get edit_depository_path(accounts(:depository))
+    assert_select "label", text: /Account name/
+
+    get new_property_path
+    assert_select "label", text: /Property name/
+  end
+
+  test "a language without a label for the type keeps its own generic one" do
+    users(:family_admin).update!(locale: "de")
+
+    get edit_loan_path(accounts(:loan))
+    assert_select "label", text: /#{I18n.t("accounts.form.name_label", locale: :de)}/
+    assert_select "label", text: /Loan name/, count: 0
+  end
+
   private
     # A manual (unsynced) account with no entries, so counts stay exact.
     def create_manual_account
