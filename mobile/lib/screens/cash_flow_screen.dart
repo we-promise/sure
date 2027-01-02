@@ -66,10 +66,10 @@ class CashFlowScreen extends StatefulWidget {
   final CashFlowPeriod initialPeriod;
 
   @override
-  State<CashFlowScreen> createState() => _CashFlowScreenState();
+  State<CashFlowScreen> createState() => CashFlowScreenState();
 }
 
-class _CashFlowScreenState extends State<CashFlowScreen> {
+class CashFlowScreenState extends State<CashFlowScreen> {
   late final CashFlowService _service = widget.service ?? CashFlowService();
 
   /// Family month start day once known (null until family settings load).
@@ -228,6 +228,27 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
     if (unauthorized) await _handleUnauthorized();
   }
 
+  /// Forces a reload of the current period's report and marks the other
+  /// cached periods stale. The shell keeps this screen resident, so an edit
+  /// made elsewhere is not reflected in the server-calculated reports until
+  /// they reload; marking the rest stale means switching to them refetches
+  /// (while still showing the old figures, flagged Outdated, until it lands).
+  /// The shell calls this when the destination is shown again.
+  Future<void> refreshOnActivation() {
+    _stale.addAll(_reports.keys);
+    // Invalidate every outstanding request, not just the current period's. A
+    // response for another period that was in flight before activation would
+    // otherwise pass its unchanged request-ID check and store a pre-edit
+    // report as fresh (clearing its stale marker), so switching to that period
+    // would show old figures without the Outdated label. Bumping the IDs makes
+    // those late responses drop; selecting the period then refetches.
+    for (final period in _inFlight.keys) {
+      _requestIds[period] = (_requestIds[period] ?? 0) + 1;
+    }
+    _inFlight.clear();
+    return _load(force: true);
+  }
+
   void _selectPeriod(CashFlowPeriod period) {
     if (period == _period) return;
     setState(() {
@@ -244,61 +265,68 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
     final l = AppLocalizations.of(context);
     final report = _visibleReport(_period);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l.cashFlowTitle)),
-      body: RefreshIndicator(
-        onRefresh: () => _load(force: true),
-        child: ListView(
-          // Keep pull-to-refresh available even when content is short.
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            SureSpacing.xl,
-            SureSpacing.md,
-            SureSpacing.xl,
-            SureSpacing.huge,
-          ),
-          children: [
-            _PeriodSelector(selected: _period, onSelected: _selectPeriod),
+    // While resident, the current period's range can move (e.g. a day
+    // rollover) so the cached report no longer matches and nothing else would
+    // reload it, leaving an empty placeholder. Schedule a fetch after the
+    // frame; _load dedupes against any in-flight request for this range.
+    if (report == null && !_loading && !_offline && !_failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _load(force: true),
+      child: ListView(
+        // Keep pull-to-refresh available even when content is short.
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          SureSpacing.xl,
+          SureSpacing.md,
+          SureSpacing.xl,
+          SureSpacing.huge,
+        ),
+        children: [
+          _PeriodSelector(selected: _period, onSelected: _selectPeriod),
+          const SizedBox(height: SureSpacing.xl),
+          if (report == null)
+            _buildPlaceholder(context)
+          else ...[
+            _SummaryCard(
+              report: report,
+              stale: _stale.contains(_period),
+            ),
             const SizedBox(height: SureSpacing.xl),
-            if (report == null)
-              _buildPlaceholder(context)
+            if (report.isEmpty)
+              _MessageState(
+                icon: SureIcons.receipt,
+                title: l.cashFlowEmpty,
+                subtitle: l.cashFlowEmptySubtitle,
+              )
             else ...[
-              _SummaryCard(
-                report: report,
-                stale: _stale.contains(_period),
+              SureSegmentedControl<CashFlowSide>(
+                selected: _side,
+                onChanged: (side) => setState(() => _side = side),
+                segments: [
+                  SureSegment(
+                    value: CashFlowSide.expense,
+                    label: l.cashFlowExpenses,
+                  ),
+                  SureSegment(
+                    value: CashFlowSide.income,
+                    label: l.cashFlowIncome,
+                  ),
+                ],
               ),
               const SizedBox(height: SureSpacing.xl),
-              if (report.isEmpty)
-                _MessageState(
-                  icon: SureIcons.receipt,
-                  title: l.cashFlowEmpty,
-                  subtitle: l.cashFlowEmptySubtitle,
-                )
-              else ...[
-                SureSegmentedControl<CashFlowSide>(
-                  selected: _side,
-                  onChanged: (side) => setState(() => _side = side),
-                  segments: [
-                    SureSegment(
-                      value: CashFlowSide.expense,
-                      label: l.cashFlowExpenses,
-                    ),
-                    SureSegment(
-                      value: CashFlowSide.income,
-                      label: l.cashFlowIncome,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: SureSpacing.xl),
-                _CategoryBreakdown(
-                  report: report,
-                  side: _side,
-                  onCategoryTap: (category) => _openCategory(report, category),
-                ),
-              ],
+              _CategoryBreakdown(
+                report: report,
+                side: _side,
+                onCategoryTap: (category) => _openCategory(report, category),
+              ),
             ],
           ],
-        ),
+        ],
       ),
     );
   }

@@ -53,6 +53,11 @@ class TransactionsProvider with ChangeNotifier {
   List<OfflineTransaction> get offlineTransactions =>
       UnmodifiableListView(_transactions);
 
+  /// The account the published list is currently scoped to, or null when it
+  /// spans every account. Lets resident screens tell whether another
+  /// destination has narrowed the shared list.
+  String? get currentAccountId => _currentAccountId;
+
   bool get isLoading => _isLoading;
   String? get error => _error;
   bool get hasPendingTransactions => _transactions.any((t) =>
@@ -196,6 +201,44 @@ class TransactionsProvider with ChangeNotifier {
         _isLoading = false;
         notifyListeners();
       }
+    }
+  }
+
+  /// Loads one account's transactions offline-first, without changing the
+  /// shared published list, generation or loading state. Calendar uses this so
+  /// its per-account view can never narrow the all-account scope other
+  /// destinations rely on, and so a slow load can't republish after the user
+  /// has moved on. Returns the account's snapshot. A failed sync still returns
+  /// the local snapshot; only an outright read failure returns null, so the
+  /// caller can keep what it was showing instead of blanking it.
+  Future<List<Transaction>?> loadAccountTransactions({
+    required String accessToken,
+    required String accountId,
+    bool forceSync = false,
+  }) async {
+    _lastAccessToken = accessToken; // Store for auto-sync
+    try {
+      var local = await _offlineStorage.getTransactions(accountId: accountId);
+      final isOnline = _connectivityService?.isOnline ?? true;
+      final needsResync = _accountsNeedingResync.contains(accountId);
+      if (isOnline && (forceSync || needsResync || local.isEmpty)) {
+        final result = await _syncService.syncFromServer(
+          accessToken: accessToken,
+          accountId: accountId,
+        );
+        if (result.success) {
+          await _dropDestroyedSplitChildren();
+          _accountsNeedingResync.remove(accountId);
+          local = await _offlineStorage.getTransactions(accountId: accountId);
+        }
+      }
+      return local.map((t) => t.toTransaction()).toList();
+    } catch (e) {
+      _log.error(
+        'TransactionsProvider',
+        'loadAccountTransactions failed with ${e.runtimeType}',
+      );
+      return null;
     }
   }
 

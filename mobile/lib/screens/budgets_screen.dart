@@ -32,12 +32,12 @@ class BudgetsScreen extends StatefulWidget {
   final Future<String?> Function()? accessTokenLoader;
 
   @override
-  State<BudgetsScreen> createState() => _BudgetsScreenState();
+  State<BudgetsScreen> createState() => BudgetsScreenState();
 }
 
 enum _CategoryFilter { all, overBudget }
 
-class _BudgetsScreenState extends State<BudgetsScreen> {
+class BudgetsScreenState extends State<BudgetsScreen> {
   late final BudgetsProvider _provider;
   late final bool _ownsProvider;
   _CategoryFilter _filter = _CategoryFilter.all;
@@ -80,6 +80,18 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
       return;
     }
     await _provider.loadMonth(accessToken: token, forceRefresh: forceRefresh);
+  }
+
+  /// Re-fetches the current month's budget from the server and marks other
+  /// cached months stale. The shell keeps this screen resident, so a
+  /// transaction category edit made elsewhere is not reflected in the
+  /// server-calculated totals until it reloads; marking other months stale
+  /// means switching back to them reloads too (while keeping their data as an
+  /// offline fallback). Preserves the selected month and filter. The shell
+  /// calls this on reactivation.
+  Future<void> refreshOnActivation() {
+    _provider.invalidateMonthsExceptCurrent();
+    return _load(forceRefresh: true);
   }
 
   void _changeMonth(VoidCallback change) {
@@ -134,26 +146,22 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
   }
 
   Widget _buildScaffold(BuildContext context, BudgetsProvider provider) {
-    final l = AppLocalizations.of(context);
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l.budgetsTitle)),
-      body: RefreshIndicator(
-        onRefresh: () => _load(forceRefresh: true),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            SureSpacing.xl,
-            SureSpacing.md,
-            SureSpacing.xl,
-            SureSpacing.huge,
-          ),
-          children: [
-            _buildMonthHeader(context, provider),
-            ..._buildBody(context, provider, hideAmounts),
-          ],
+    return RefreshIndicator(
+      onRefresh: () => _load(forceRefresh: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          SureSpacing.xl,
+          SureSpacing.md,
+          SureSpacing.xl,
+          SureSpacing.huge,
         ),
+        children: [
+          _buildMonthHeader(context, provider),
+          ..._buildBody(context, provider, hideAmounts),
+        ],
       ),
     );
   }

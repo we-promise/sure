@@ -49,9 +49,13 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: BudgetsScreen(
-          provider: provider,
-          accessTokenLoader: loader ?? () async => 'token',
+        // The screen no longer owns a Scaffold; the app shell provides it, so
+        // the harness supplies one to give descendants a Material ancestor.
+        home: Scaffold(
+          body: BudgetsScreen(
+            provider: provider,
+            accessTokenLoader: loader ?? () async => 'token',
+          ),
         ),
       ),
     );

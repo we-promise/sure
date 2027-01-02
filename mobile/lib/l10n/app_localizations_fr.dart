@@ -89,6 +89,18 @@ class AppLocalizationsFr extends AppLocalizations {
   String get navMore => 'Plus';
 
   @override
+  String get navSettings => 'Paramètres';
+
+  @override
+  String get drawerMenuSection => 'Menu';
+
+  @override
+  String get drawerOpenLabel => 'Ouvrir le menu de navigation';
+
+  @override
+  String get drawerAccountFallbackName => 'Votre compte';
+
+  @override
   String get dashboardSyncError => 'Échec de la synchronisation';
 
   @override
@@ -1438,4 +1450,63 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get transactionsListSplitStatusUnknown =>
       'Impossible de vérifier si cette transaction est fractionnée. Réessayez.';
+
+  @override
+  String get accountTypeDepository => 'Compte bancaire';
+
+  @override
+  String get accountTypeCreditCard => 'Carte de crédit';
+
+  @override
+  String get accountTypeInvestment => 'Investissement';
+
+  @override
+  String get accountTypeLoan => 'Prêt';
+
+  @override
+  String get accountTypeProperty => 'Bien immobilier';
+
+  @override
+  String get accountTypeVehicle => 'Véhicule';
+
+  @override
+  String get accountTypeCrypto => 'Crypto';
+
+  @override
+  String get accountTypeOtherAsset => 'Autre actif';
+
+  @override
+  String get accountTypeOtherLiability => 'Autre passif';
+
+  @override
+  String get netWorthTitle => 'Patrimoine net';
+
+  @override
+  String get netWorthOutdated => 'Obsolète';
+
+  @override
+  String get netWorthAssets => 'Actifs';
+
+  @override
+  String get netWorthLiabilities => 'Passifs';
+
+  @override
+  String get syncStatusPending => 'En attente';
+
+  @override
+  String get syncStatusPendingSemantics =>
+      'Transaction en attente de synchronisation';
+
+  @override
+  String get syncStatusDeleting => 'Suppression';
+
+  @override
+  String get syncStatusDeletingSemantics =>
+      'Transaction en attente de suppression';
+
+  @override
+  String get syncStatusFailed => 'Échec';
+
+  @override
+  String get syncStatusFailedSemantics => 'Échec de la synchronisation';
 }

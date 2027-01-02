@@ -88,6 +88,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navMore => 'More';
 
   @override
+  String get navSettings => 'Settings';
+
+  @override
+  String get drawerMenuSection => 'Menu';
+
+  @override
+  String get drawerOpenLabel => 'Open navigation menu';
+
+  @override
+  String get drawerAccountFallbackName => 'Your account';
+
+  @override
   String get dashboardSyncError => 'Sync failed';
 
   @override

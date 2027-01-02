@@ -17,10 +17,10 @@ class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
 
   @override
-  State<CalendarScreen> createState() => _CalendarScreenState();
+  State<CalendarScreen> createState() => CalendarScreenState();
 }
 
-class _CalendarScreenState extends State<CalendarScreen> {
+class CalendarScreenState extends State<CalendarScreen> {
   final LogService _log = LogService.instance;
   Account? _selectedAccount;
   DateTime _currentMonth = DateTime.now();
@@ -29,6 +29,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
   String _accountType = 'asset'; // 'asset' or 'liability'
   DateTime? _selectedDate; // Track selected date for tap interaction
   List<Transaction> _transactions = []; // Store transactions for filtering
+
+  // Bumped by every load so an out-of-order result (a slow earlier account or
+  // type selection finishing after a newer one) can be discarded.
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -72,8 +76,51 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
+  /// Resolves the retained selection against the current account instances.
+  /// Accounts reload as new [Account] objects with no value equality, so the
+  /// previously selected object would match none of the dropdown's items by
+  /// identity and trip its assertion. This screen stays resident across those
+  /// reloads, so match by id to keep the dropdown's value and items aligned.
+  Account? _resolveSelectedAccount(List<Account> filteredAccounts) {
+    final selected = _selectedAccount;
+    if (selected == null) return null;
+    for (final account in filteredAccounts) {
+      if (account.id == selected.id) return account;
+    }
+    return null;
+  }
+
+  /// Reloads the selected account's transactions. The shell keeps this screen
+  /// resident, so writes made elsewhere (e.g. a new expense recorded on Home)
+  /// are not reflected until it reloads. The shell calls this when the
+  /// destination is shown again.
+  Future<void> refreshOnActivation() => _loadTransactionsForAccount();
+
   Future<void> _loadTransactionsForAccount() async {
-    if (_selectedAccount == null) return;
+    // Advance first, even when nothing is selected, so switching to an account
+    // type with no accounts supersedes any load still running for the previous
+    // one (which would otherwise store its rows under the empty selection).
+    final generation = ++_loadGeneration;
+
+    // Resolve the retained selection against the current accounts: if it was
+    // removed by an accounts reload, drop it (and its stale data) rather than
+    // loading a dead account id.
+    final account = _resolveSelectedAccount(
+      _getFilteredAccounts(context.read<AccountsProvider>().accounts),
+    );
+    if (account == null) {
+      setState(() {
+        _selectedAccount = null;
+        _isLoading = false;
+        _dailyChanges = {};
+        _transactions = [];
+        _selectedDate = null;
+      });
+      return;
+    }
+    // Keep the retained field pointing at a live instance.
+    _selectedAccount = account;
+    final requestedAccountId = account.id;
 
     setState(() {
       _isLoading = true;
@@ -85,26 +132,38 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final accessToken = await authProvider.getValidAccessToken();
 
     if (accessToken != null) {
-      await transactionsProvider.fetchTransactions(
+      // Account-scoped read that never touches the shared published list, so
+      // Calendar's per-account view can't narrow the all-account scope other
+      // destinations rely on.
+      final transactions = await transactionsProvider.loadAccountTransactions(
         accessToken: accessToken,
-        accountId: _selectedAccount!.id,
+        accountId: requestedAccountId,
         forceSync: false,
       );
 
-      final transactions = transactionsProvider.transactions;
-      _log.info(
-        'CalendarScreen',
-        'Loaded ${transactions.length} transactions for selected account',
-      );
+      // Drop a result for a superseded selection (the user switched account or
+      // type, or left and returned) so a slow earlier load can't overwrite the
+      // current one.
+      if (!mounted || generation != _loadGeneration) return;
 
-      // Store transactions for date filtering
-      _transactions = List.from(transactions);
+      // A null result is a read failure, not an empty account: keep the
+      // snapshot already shown rather than blanking every daily change.
+      if (transactions != null) {
+        _log.info(
+          'CalendarScreen',
+          'Loaded ${transactions.length} transactions for selected account',
+        );
 
-      _calculateDailyChanges(transactions);
-      _log.info('CalendarScreen',
-          'Calculated ${_dailyChanges.length} days with changes');
+        // Store transactions for date filtering
+        _transactions = List.from(transactions);
+
+        _calculateDailyChanges(transactions);
+        _log.info('CalendarScreen',
+            'Calculated ${_dailyChanges.length} days with changes');
+      }
     }
 
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _isLoading = false;
     });
@@ -331,191 +390,188 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final accountsProvider = context.watch<AccountsProvider>();
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
+    final filteredAccounts = _getFilteredAccounts(accountsProvider.accounts);
+    final selectedAccount = _resolveSelectedAccount(filteredAccounts);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l.calendarTitle),
-      ),
-      body: Column(
-        children: [
-          // Account type selector
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
+    return Column(
+      children: [
+        // Account type selector
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant,
+                width: 1,
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l.calendarAccountTypeSection,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                SegmentedButton<String>(
-                  segments: [
-                    ButtonSegment<String>(
-                      value: 'asset',
-                      label: Text(l.calendarSegmentAssets),
-                      icon: const Icon(Icons.account_balance_wallet),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l.calendarAccountTypeSection,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
-                    ButtonSegment<String>(
-                      value: 'liability',
-                      label: Text(l.calendarSegmentLiabilities),
-                      icon: const Icon(Icons.credit_card),
-                    ),
-                  ],
-                  selected: {_accountType},
-                  onSelectionChanged: (Set<String> newSelection) {
-                    setState(() {
-                      _accountType = newSelection.first;
-                      // Switch to first account of new type
-                      final filteredAccounts =
-                          _getFilteredAccounts(accountsProvider.accounts);
-                      _selectedAccount = filteredAccounts.isNotEmpty
-                          ? filteredAccounts.first
-                          : null;
-                      _dailyChanges = {};
-                      _transactions = [];
-                      _selectedDate =
-                          null; // Clear selection when changing account type
-                    });
-                    if (_selectedAccount != null) {
-                      _loadTransactionsForAccount();
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-
-          // Account selector
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
               ),
-            ),
-            child: DropdownButtonFormField<Account>(
-              value: _selectedAccount,
-              decoration: InputDecoration(
-                labelText: l.calendarSelectAccount,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-              ),
-              items: _getFilteredAccounts(accountsProvider.accounts)
-                  .map((account) {
-                return DropdownMenuItem(
-                  value: account,
-                  child: Text('${account.name} (${account.currency})'),
-                );
-              }).toList(),
-              onChanged: (Account? newAccount) {
-                setState(() {
-                  _selectedAccount = newAccount;
-                  _dailyChanges = {};
-                  _transactions = [];
-                  _selectedDate = null; // Clear selection when changing account
-                });
-                _loadTransactionsForAccount();
-              },
-            ),
-          ),
-
-          // Month selector
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: _previousMonth,
-                ),
-                Text(
-                  DateFormat.yMMM(
-                    Localizations.localeOf(context).toString(),
-                  ).format(_currentMonth),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.chevron_right),
-                  onPressed: _nextMonth,
-                ),
-              ],
-            ),
-          ),
-
-          // Monthly total
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  l.calendarMonthlyChange,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  MoneyMasker.mask(
-                    _formatCurrency(_getTotalForMonth()),
-                    hidden: hideAmounts,
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment<String>(
+                    value: 'asset',
+                    label: Text(l.calendarSegmentAssets),
+                    icon: const Icon(Icons.account_balance_wallet),
                   ),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: _getTotalForMonth() >= 0
-                            ? Colors.green
-                            : Colors.red,
-                        fontWeight: FontWeight.bold,
-                      ),
-                ),
-              ],
+                  ButtonSegment<String>(
+                    value: 'liability',
+                    label: Text(l.calendarSegmentLiabilities),
+                    icon: const Icon(Icons.credit_card),
+                  ),
+                ],
+                selected: {_accountType},
+                onSelectionChanged: (Set<String> newSelection) {
+                  setState(() {
+                    _accountType = newSelection.first;
+                    // Switch to first account of new type
+                    final filteredAccounts =
+                        _getFilteredAccounts(accountsProvider.accounts);
+                    _selectedAccount = filteredAccounts.isNotEmpty
+                        ? filteredAccounts.first
+                        : null;
+                    _dailyChanges = {};
+                    _transactions = [];
+                    _selectedDate =
+                        null; // Clear selection when changing account type
+                  });
+                  // Always reload, even with no account of the new type, so the
+                  // load generation advances and supersedes any in-flight load
+                  // for the previous account.
+                  _loadTransactionsForAccount();
+                },
+              ),
+            ],
+          ),
+        ),
+
+        // Account selector
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant,
+                width: 1,
+              ),
             ),
           ),
-
-          // Calendar
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _buildCalendar(colorScheme, hideAmounts),
+          child: DropdownButtonFormField<Account>(
+            value: selectedAccount,
+            decoration: InputDecoration(
+              labelText: l.calendarSelectAccount,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+            ),
+            items: filteredAccounts.map((account) {
+              return DropdownMenuItem(
+                value: account,
+                child: Text('${account.name} (${account.currency})'),
+              );
+            }).toList(),
+            onChanged: (Account? newAccount) {
+              setState(() {
+                _selectedAccount = newAccount;
+                _dailyChanges = {};
+                _transactions = [];
+                _selectedDate = null; // Clear selection when changing account
+              });
+              _loadTransactionsForAccount();
+            },
           ),
-        ],
-      ),
+        ),
+
+        // Month selector
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest,
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant,
+                width: 1,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.chevron_left),
+                onPressed: _previousMonth,
+              ),
+              Text(
+                DateFormat.yMMM(
+                  Localizations.localeOf(context).toString(),
+                ).format(_currentMonth),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_right),
+                onPressed: _nextMonth,
+              ),
+            ],
+          ),
+        ),
+
+        // Monthly total
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest,
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant,
+                width: 1,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                l.calendarMonthlyChange,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Text(
+                MoneyMasker.mask(
+                  _formatCurrency(_getTotalForMonth()),
+                  hidden: hideAmounts,
+                ),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: _getTotalForMonth() >= 0
+                          ? Colors.green
+                          : Colors.red,
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+            ],
+          ),
+        ),
+
+        // Calendar
+        Expanded(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _buildCalendar(colorScheme, hideAmounts),
+        ),
+      ],
     );
   }
 

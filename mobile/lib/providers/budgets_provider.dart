@@ -40,6 +40,11 @@ class BudgetsProvider with ChangeNotifier {
 
   late DateTime _month;
   final Map<String, _MonthData> _cache = {};
+
+  /// Months whose cached figures may be out of date (e.g. a transaction was
+  /// edited elsewhere while this screen stayed resident). Their data is kept
+  /// as an offline fallback but reloaded on the next online view.
+  final Set<String> _staleMonths = {};
   final Map<String, String> _selectedBudgetByMonth = {};
   bool _isLoading = false;
   BudgetsLoadError? _error;
@@ -171,6 +176,17 @@ class BudgetsProvider with ChangeNotifier {
     );
   }
 
+  /// Marks cached months other than the one shown as stale, so returning to
+  /// them reloads instead of showing spending from before an edit made
+  /// elsewhere. Their data is kept as an offline fallback rather than dropped.
+  /// The current month is refreshed separately by the caller.
+  void invalidateMonthsExceptCurrent() {
+    final current = _monthKey(_month);
+    for (final key in _cache.keys) {
+      if (key != current) _staleMonths.add(key);
+    }
+  }
+
   /// Shows the session-expired state, e.g. when no access token is available.
   void markUnauthorized() {
     _generation++;
@@ -216,7 +232,7 @@ class BudgetsProvider with ChangeNotifier {
       return;
     }
 
-    if (!forceRefresh && _cache.containsKey(key)) {
+    if (!forceRefresh && _cache.containsKey(key) && !_staleMonths.contains(key)) {
       // A superseded request for another month can't clear this any more.
       _isLoading = false;
       _showingCachedWhileOffline = false;
@@ -245,6 +261,7 @@ class BudgetsProvider with ChangeNotifier {
         return;
       }
       _cache[key] = data;
+      _staleMonths.remove(key);
       _log.info(
         'BudgetsProvider',
         'Loaded ${data.budgets.length} budget(s), '

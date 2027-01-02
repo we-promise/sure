@@ -11,7 +11,6 @@ import 'package:sure_mobile/models/cash_flow.dart';
 import 'package:sure_mobile/providers/privacy_provider.dart';
 import 'package:sure_mobile/screens/cash_flow_category_transactions_screen.dart';
 import 'package:sure_mobile/screens/cash_flow_screen.dart';
-import 'package:sure_mobile/screens/more_screen.dart';
 import 'package:sure_mobile/services/cash_flow_service.dart';
 import 'package:sure_mobile/services/preferences_service.dart';
 import 'package:sure_mobile/services/transactions_service.dart';
@@ -78,27 +77,31 @@ void main() {
         theme: SureTheme.light,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: CashFlowScreen(
-          service: cashFlowService,
-          transactionsService: TransactionsService(
-            client: MockClient((request) async {
-              requests.add(request.url);
-              return http.Response(
-                '{"transactions":[{"id":"t1","account":{"id":"a1"},'
-                '"name":"Corner Market","date":"2026-10-03",'
-                '"amount":"\$42.10","currency":"USD",'
-                '"classification":"expense",'
-                '"category":{"id":"cat_groceries","name":"Groceries"}}],'
-                '"pagination":{"page":1,"per_page":50,"total_count":1,'
-                '"total_pages":1}}',
-                200,
-              );
-            }),
+        // The screen no longer owns a Scaffold; the app shell provides it, so
+        // the harness supplies one to give descendants a Material ancestor.
+        home: Scaffold(
+          body: CashFlowScreen(
+            service: cashFlowService,
+            transactionsService: TransactionsService(
+              client: MockClient((request) async {
+                requests.add(request.url);
+                return http.Response(
+                  '{"transactions":[{"id":"t1","account":{"id":"a1"},'
+                  '"name":"Corner Market","date":"2026-10-03",'
+                  '"amount":"\$42.10","currency":"USD",'
+                  '"classification":"expense",'
+                  '"category":{"id":"cat_groceries","name":"Groceries"}}],'
+                  '"pagination":{"page":1,"per_page":50,"total_count":1,'
+                  '"total_pages":1}}',
+                  200,
+                );
+              }),
+            ),
+            categoriesService: FakeCategoriesService(),
+            accessTokenLoader: accessTokenLoader ?? (_) async => 'token',
+            clock: clock ?? () => DateTime(2026, 10, 19),
+            onUnauthorized: onUnauthorized,
           ),
-          categoriesService: FakeCategoriesService(),
-          accessTokenLoader: accessTokenLoader ?? (_) async => 'token',
-          clock: clock ?? () => DateTime(2026, 10, 19),
-          onUnauthorized: onUnauthorized,
         ),
       ),
     );
@@ -314,28 +317,6 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
-  testWidgets('More screen links to Cash Flow', (tester) async {
-    usePhoneSurface(tester);
-    await tester.pumpWidget(ChangeNotifierProvider<PrivacyProvider>.value(
-      value: PrivacyProvider(initialHidden: false),
-      child: MaterialApp(
-        theme: SureTheme.light,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: const MoreScreen(),
-      ),
-    ));
-    expect(find.text('Cash Flow'), findsOneWidget);
-    expect(
-        find.text('Income, spending and savings by category'), findsOneWidget);
-
-    await tester.tap(find.text('Cash Flow'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CashFlowScreen), findsOneWidget);
-    expect(find.byType(MoreScreen), findsNothing);
-  });
-
   testWidgets('This month and Last month follow the family month start day',
       (tester) async {
     usePhoneSurface(tester);
@@ -430,6 +411,65 @@ void main() {
     expect(find.text(r'$3,500.00'), findsOneWidget);
 
     pending['2026-09-01']!.complete(http.Response('{}', 500));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$3,500.00'), findsOneWidget);
+  });
+
+  testWidgets('activation drops a pre-activation request for another period',
+      (tester) async {
+    usePhoneSurface(tester);
+    final pending = <Completer<http.Response>>[];
+    final slow = CashFlowService(
+      client: MockClient((request) {
+        final settings = familySettings(request);
+        if (settings != null) return Future.value(settings);
+        requests.add(request.url);
+        final completer = Completer<http.Response>();
+        pending.add(completer);
+        return completer.future;
+      }),
+    );
+    await tester.pumpWidget(harness(cashFlowService: slow));
+    await tester.pump();
+    await tester.pump();
+    // This month loads and is cached.
+    pending[0].complete(http.Response(cashFlowSankeyFixture, 200));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+
+    // Start a Last month request, then return to This month while it runs.
+    await tester.tap(find.byKey(const ValueKey('cashFlowPeriod_lastMonth')));
+    await tester.pump();
+    await tester.pump();
+    expect(requests, hasLength(2));
+    await tester.tap(find.byKey(const ValueKey('cashFlowPeriod_currentMonth')));
+    await tester.pump();
+    await tester.pump();
+    expect(requests, hasLength(2)); // This month is still cached.
+
+    // Returning to the screen: activation refreshes This month and must
+    // invalidate the still-running Last month request.
+    final state =
+        tester.state<CashFlowScreenState>(find.byType(CashFlowScreen));
+    state.refreshOnActivation();
+    await tester.pump();
+    await tester.pump();
+    expect(requests, hasLength(3)); // This month refetch.
+    pending[2].complete(http.Response(cashFlowSankeyFixture, 200));
+    await tester.pumpAndSettle();
+
+    // The superseded Last month response lands after activation; it must be
+    // dropped rather than cached as fresh.
+    pending[1].complete(http.Response(cashFlowSankeyFixture, 200));
+    await tester.pumpAndSettle();
+
+    // Selecting Last month therefore refetches instead of reusing the dropped
+    // response.
+    await tester.tap(find.byKey(const ValueKey('cashFlowPeriod_lastMonth')));
+    await tester.pump();
+    await tester.pump();
+    expect(requests, hasLength(4));
+    pending[3].complete(http.Response(cashFlowSankeyFixture, 200));
     await tester.pumpAndSettle();
     expect(find.text(r'$3,500.00'), findsOneWidget);
   });
