@@ -2618,6 +2618,34 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 1, Security.where(ticker: "VTI").count
   end
 
+  # An export made before Yahoo's code was mapped says GER; the row here is
+  # stored under the MIC. The second row's currency misses the importer's cache.
+  test "imports a legacy exchange code onto the security stored under its MIC" do
+    existing_security = Security.create!(ticker: "SAP.DE", name: "SAP", exchange_operating_mic: "XETR")
+    holdings = %w[EUR USD].map do |currency|
+      {
+        type: "Holding",
+        data: {
+          id: "holding-#{currency}", account_id: "inv-acct-1", ticker: "SAP.DE", exchange_operating_mic: "GER",
+          date: "2024-01-15", qty: "1", price: "100", amount: "100", currency: currency
+        }
+      }
+    end
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "inv-acct-1", name: "Investment Account", balance: "100", currency: "EUR", accountable_type: "Investment" } },
+      *holdings
+    ])
+
+    assert_no_difference -> { Security.count } do
+      Family::DataImporter.new(@family, ndjson).import!
+    end
+
+    imported = @family.accounts.find_by!(name: "Investment Account").holdings
+    assert_equal %w[EUR USD], imported.order(:currency).pluck(:currency)
+    assert_equal [ existing_security.id ], imported.distinct.pluck(:security_id)
+    assert_equal "XETR", existing_security.reload.exchange_operating_mic
+  end
+
   test "updates cached security with safe holding metadata" do
     ndjson = build_ndjson([
       {

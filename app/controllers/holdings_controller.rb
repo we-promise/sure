@@ -78,23 +78,7 @@ class HoldingsController < ApplicationController
       return
     end
 
-    # The user explicitly selected this security from provider search results,
-    # so we use the combobox data directly — no need to re-resolve via provider APIs.
-    new_security = Security.find_or_initialize_by(
-      ticker: parsed[:ticker],
-      exchange_operating_mic: parsed[:exchange_operating_mic]
-    )
-
-    # Honor the user's provider choice (validated by model inclusion check on save)
-    new_security.price_provider = parsed[:price_provider] if parsed[:price_provider].present?
-
-    # Bring it online — user explicitly selected it from provider search results,
-    # so we know the provider can handle it.
-    new_security.offline = false
-    new_security.failed_fetch_count = 0
-    new_security.failed_fetch_at = nil
-
-    # Saving the security, the remap and the re-materialization with the new
+    # Finding and saving the security, the remap and the re-materialization with the new
     # security's prices commit together under the account row lock, taken
     # first as a sync and a lot edit take it, so a failure at any step leaves
     # nothing changed and the alert below is true. The materializer's own
@@ -105,6 +89,22 @@ class HoldingsController < ApplicationController
     account = Account.find(@holding.account_id)
     begin
       account.with_lock do
+        # The user explicitly selected this security from provider search results,
+        # so we use the combobox data directly — no need to re-resolve via provider APIs.
+        new_security = Security.find_or_initialize_by_ticker_and_exchange(
+          ticker: parsed[:ticker],
+          exchange_operating_mic: parsed[:exchange_operating_mic]
+        )
+
+        # Honor the user's provider choice (validated by model inclusion check on save)
+        new_security.price_provider = parsed[:price_provider] if parsed[:price_provider].present?
+
+        # Bring it online — user explicitly selected it from provider search results,
+        # so we know the provider can handle it.
+        new_security.offline = false
+        new_security.failed_fetch_count = 0
+        new_security.failed_fetch_at = nil
+
         new_security.save!
         @holding.remap_security!(new_security)
         strategy = account.linked? ? :reverse : :forward
