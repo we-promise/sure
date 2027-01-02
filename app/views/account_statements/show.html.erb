@@ -162,6 +162,12 @@
                       <dt><%= t(".ledger_amount") %></dt>
                       <dd class="privacy-sensitive"><%= Money.new(check[:ledger_amount], @statement.statement_currency).format %></dd>
                     </div>
+                    <% if check[:ledger_date] %>
+                      <div class="flex justify-between gap-3">
+                        <dt><%= check[:ledger_at] == "start" ? t(".ledger_date_start") : t(".ledger_date") %></dt>
+                        <dd><%= l(check[:ledger_date], format: :long) %></dd>
+                      </div>
+                    <% end %>
                     <div class="flex justify-between gap-3">
                       <dt><%= t(".difference") %></dt>
                       <dd class="privacy-sensitive"><%= Money.new(check[:difference], @statement.statement_currency).format %></dd>

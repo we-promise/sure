@@ -20,6 +20,11 @@ class AccountStatement < ApplicationRecord
   PreparedUpload = Data.define(:content, :filename, :content_type, :byte_size, :checksum, :content_sha256)
 
   BALANCE_FIELDS = %w[opening_balance closing_balance].freeze
+  # Banks date "as at" balances a day either side of Sure's boundaries, so each
+  # balance may match the ledger's end-of-day balance on any day in its window,
+  # given in days from period_start_on and period_end_on.
+  OPENING_BALANCE_WINDOW = (-2..0)
+  CLOSING_BALANCE_WINDOW = (-1..1)
   MAX_FILE_SIZE = 25.megabytes
   READ_CHUNK_SIZE = 1.megabyte
   ALLOWED_EXTENSION_CONTENT_TYPES = {
@@ -222,7 +227,7 @@ class AccountStatement < ApplicationRecord
 
     def balance_lookup_for(account, statements)
       currencies = statements.map(&:statement_currency).compact.uniq
-      dates = statements.flat_map { |statement| [ statement.period_start_on, statement.period_end_on ] }.compact.uniq
+      dates = statements.flat_map(&:balance_window_dates).uniq
       balances = if currencies.any? && dates.any?
         account.balances.where(currency: currencies, date: dates).to_a
       else
@@ -354,35 +359,47 @@ class AccountStatement < ApplicationRecord
   def reconciliation_checks(balance_lookup: nil)
     return [] unless account.present? && period_start_on.present? && period_end_on.present?
 
+    balance_lookup ||= self.class.balance_lookup_for(account, [ self ])
     checks = []
-    opening_balance_record = balance_record_for(period_start_on, statement_currency, balance_lookup)
-    closing_balance_record = balance_record_for(period_end_on, statement_currency, balance_lookup)
+    opening_ledger = opening_balance.present? && boundary_ledger_balance(opening_balance, opening_boundary_balance(balance_lookup), opening_window_balances(balance_lookup))
+    closing_ledger = closing_balance.present? && boundary_ledger_balance(closing_balance, closing_boundary_balance(balance_lookup), closing_window_balances(balance_lookup))
 
-    if opening_balance.present? && opening_balance_record.present?
+    if opening_ledger
       checks << reconciliation_check(
         key: "opening_balance",
         statement_amount: opening_balance,
-        ledger_amount: opening_balance_record.start_balance
+        ledger_amount: opening_ledger[:amount],
+        ledger_date: opening_ledger[:date],
+        ledger_at: opening_ledger[:at]
       )
     end
 
-    if closing_balance.present? && closing_balance_record.present?
+    if closing_ledger
       checks << reconciliation_check(
         key: "closing_balance",
         statement_amount: closing_balance,
-        ledger_amount: closing_balance_record.end_balance
+        ledger_amount: closing_ledger[:amount],
+        ledger_date: closing_ledger[:date],
+        ledger_at: closing_ledger[:at]
       )
     end
 
-    if opening_balance.present? && closing_balance.present? && opening_balance_record.present? && closing_balance_record.present?
+    if opening_ledger && closing_ledger
       checks << reconciliation_check(
         key: "period_movement",
         statement_amount: closing_balance - opening_balance,
-        ledger_amount: closing_balance_record.end_balance - opening_balance_record.start_balance
+        ledger_amount: closing_ledger[:amount] - opening_ledger[:amount]
       )
     end
 
     checks
+  end
+
+  def balance_window_dates
+    return [] unless period_start_on.present? && period_end_on.present?
+
+    (OPENING_BALANCE_WINDOW.map { |offset| period_start_on + offset } +
+      CLOSING_BALANCE_WINDOW.map { |offset| period_end_on + offset }).uniq
   end
 
   def statement_currency
@@ -481,21 +498,60 @@ class AccountStatement < ApplicationRecord
       )
     end
 
-    def reconciliation_check(key:, statement_amount:, ledger_amount:)
+    # `ledger_at` says whether `ledger_amount` is the balance at the "start"
+    # or the "end" of `ledger_date`.
+    def reconciliation_check(key:, statement_amount:, ledger_amount:, ledger_date: nil, ledger_at: nil)
       difference = statement_amount.to_d - ledger_amount.to_d
       {
         key: key,
         statement_amount: statement_amount.to_d,
         ledger_amount: ledger_amount.to_d,
+        ledger_date: ledger_date,
+        ledger_at: ledger_at,
         difference: difference,
-        status: difference.abs <= 0.01.to_d ? "matched" : "mismatched"
-      }
+        status: balance_matches?(statement_amount, ledger_amount) ? "matched" : "mismatched"
+      }.compact
     end
 
-    def balance_record_for(date, currency, balance_lookup)
-      return balance_lookup.call(date, currency) if balance_lookup
+    def balance_matches?(statement_amount, ledger_amount)
+      (statement_amount.to_d - ledger_amount.to_d).abs <= 0.01.to_d
+    end
 
-      account.balances.find_by(date: date, currency: currency)
+    # The first candidate the statement amount matches, or the boundary day
+    # when none does. Nil when nothing matches and the ledger has no balance on
+    # the boundary day.
+    def boundary_ledger_balance(statement_amount, exact, window)
+      [ exact, *window ].compact.find { |candidate| balance_matches?(statement_amount, candidate[:amount]) } || exact
+    end
+
+    # The ledger balance at the start of period_start_on. A balance update
+    # can make it differ from the day before's end balance, so it is dated to
+    # that day's start. Nil when that day has no balance.
+    def opening_boundary_balance(balance_lookup)
+      exact = balance_lookup.call(period_start_on, statement_currency)
+      { date: period_start_on, amount: exact.start_balance, at: "start" } if exact
+    end
+
+    def opening_window_balances(balance_lookup)
+      end_of_day_balances(OPENING_BALANCE_WINDOW.map { |offset| period_start_on + offset }, balance_lookup)
+    end
+
+    # The ledger balance at the end of period_end_on. Nil when that day has
+    # no balance.
+    def closing_boundary_balance(balance_lookup)
+      exact = balance_lookup.call(period_end_on, statement_currency)
+      { date: period_end_on, amount: exact.end_balance, at: "end" } if exact
+    end
+
+    def closing_window_balances(balance_lookup)
+      end_of_day_balances(CLOSING_BALANCE_WINDOW.map { |offset| period_end_on + offset } - [ period_end_on ], balance_lookup)
+    end
+
+    def end_of_day_balances(dates, balance_lookup)
+      dates.filter_map do |date|
+        balance = balance_lookup.call(date, statement_currency)
+        { date: date, amount: balance.end_balance, at: "end" } if balance
+      end
     end
 
     def sync_file_metadata

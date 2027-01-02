@@ -28,6 +28,7 @@ class Assistant::Function::GetAccountStatement < Assistant::Function
 
         - `opening_balance` / `closing_balance` — the statement's figure vs the ledger's
         - `period_movement` — the change across the period, both sides
+        - An opening balance also matches the ledger's end-of-day balance on any day from two days before the period start to the period start itself; a closing balance matches it a day either side of the period end.
 
         Each reports `matched` or `mismatched` (tolerance: 0.01). A mismatch means
         the ledger and the document disagree — report it, and do not paper over it

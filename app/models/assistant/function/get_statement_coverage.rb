@@ -23,13 +23,16 @@ class Assistant::Function::GetStatementCoverage < Assistant::Function
         - `mismatched` — a statement covers it, but its balances disagree with the ledger
         - `missing` — no statement on record; the month's figures have no document behind them
         - `ambiguous` — a statement was suggested for this account but nobody has confirmed the link
-        - `duplicate` — two or more linked statements overlap the same month
+        - `duplicate` — two or more linked statements overlap the same month; consecutive statements that share only their boundary day (one ends the day the other starts, and neither covers a single day) don't count
         - `not_expected` — outside the account's expected statement range
 
         Each covered month also carries `reconciliation_status`: `matched` when
         every statement in it reconciles against the ledger, `mismatched` when one
         disagrees, and `unavailable` when nobody has entered the balances — which
-        is the common case.
+        is the common case. An opening balance also matches the ledger's
+        end-of-day balance on any day from two days before the period start to
+        the period start itself; a closing balance matches it a day either side
+        of the period end.
 
         Use it before asserting anything about a period: "no statement on record"
         is a legitimate and necessary answer, and is very different from "the
