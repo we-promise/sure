@@ -219,6 +219,9 @@ permissions enforced in the web UI.
 | `skip_bill_occurrence` | Mark one open occurrence skipped (a duplicate or phantom date), as Skip does on the Bills page |
 | `prepare_trade_import` | Map a broker's trade CSV to a pending trade import with the manual import's own steps, and report the mapping, detected date format, invalid rows and a sample. Nothing is imported: the import stays pending until it is published from the Imports page |
 | `suggest_security_classification` | Propose an asset class, sub-class, sector and region for held securities. Records a proposal for a person to approve and changes no security; securities classified by hand or locked are skipped. The app cannot list or approve proposals yet |
+| `get_retirement_plan` | The user's own retirement plan (financial independence / FIRE planner): settings, FI number and progress, the outlook on expected returns, its spending and income lines and funding accounts, and a `setup` checklist of what is missing or still on a default, with the question to ask for each. `include_monte_carlo: true` adds the chance of success |
+| `update_retirement_plan` | Change the plan's settings (mode, birth year, retirement date, end age, rates in percent) and the accounts that fund it, by name. The first save creates the plan and adds its Living costs and loan repayment lines |
+| `create_retirement_plan_stream` / `update_retirement_plan_stream` / `delete_retirement_plan_stream` | Manage the plan's spending, income (e.g. a pension) and one-off lines, in today's money |
 
 Because tool calls never pass through the Bills pages' controllers, the bills
 tools re-check the family's recurring-transactions feature gate (Settings →
@@ -226,6 +229,12 @@ Recurring transactions) and the MCP user's per-account access on every call.
 With the feature disabled they return an error result instead of data, bills
 tied to accounts the user cannot see are never returned, and the write tools
 refuse series on accounts shared with the user read-only.
+
+The retirement plan tools always act on the MCP user's own plan, as the
+Retirement planner page does: a plan is per user, no tool takes a plan id, and
+funding accounts are limited to the cash, investment and crypto accounts the
+user counts in their finances. Together they let an assistant walk a user
+through setting up the plan, asking for each step `get_retirement_plan` lists.
 
 They exist for agents that maintain a document-backed record of a family's
 wealth over time. See

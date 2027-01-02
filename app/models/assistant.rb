@@ -40,7 +40,14 @@ module Assistant
     Function::PrepareTradeImport,
     # Writes proposals that change nothing until a person approves them, and
     # nothing in the app lists or approves them yet. Preview until it does.
-    Function::SuggestSecurityClassification
+    Function::SuggestSecurityClassification,
+    # The retirement planner is preview-gated on the web. Always the caller's
+    # own plan: a plan is per user, and these tools take no plan id.
+    Function::GetRetirementPlan,
+    Function::UpdateRetirementPlan,
+    Function::CreateRetirementPlanStream,
+    Function::UpdateRetirementPlanStream,
+    Function::DeleteRetirementPlanStream
   ].freeze
 
   # Guests may view family configuration (tags, categories, rules) but not
