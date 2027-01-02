@@ -1,7 +1,11 @@
-<div id="sync-toast"
+<%# Turbo broadcasts pass the streamed record as a local too, hence `**`.
+    The resume prompt renders it with no id, inside the #sync-toast slot. %>
+<%# locals: (message: t("shared.sync_toast.message"), auto_refresh: true, id: "sync-toast", **) %>
+<div <%= tag.attributes(id: id) %>
      role="status"
      aria-live="polite"
      data-controller="sync-toast element-removal"
+     data-sync-toast-auto-refresh-value="<%= auto_refresh %>"
      class="relative flex gap-3 rounded-lg bg-container p-4 w-full md:max-w-80 shadow-border-xs">
   <div class="h-5 w-5 shrink-0 p-px text-primary">
     <div class="flex h-full items-center justify-center rounded-full bg-info">
@@ -10,7 +14,7 @@
   </div>
 
   <div class="space-y-2 flex-1 min-w-0">
-    <p class="text-primary text-sm font-medium"><%= t("shared.sync_toast.message") %></p>
+    <p class="text-primary text-sm font-medium"><%= message %></p>
     <%= render DS::Button.new(
       text: t("shared.sync_toast.refresh"),
       variant: "secondary",
