@@ -124,6 +124,7 @@ class EnableBankingItem::Importer
       return { success: false, error: I18n.t("enable_banking_items.errors.session_invalid"), accounts_updated: 0, transactions_imported: 0 }
     end
 
+    @request_before_lookup = enable_banking_item.reload.full_history_fetch_requested_at
     session_data = fetch_session_data
     unless session_data
       error_msg = @session_error || I18n.t("enable_banking_items.errors.unexpected")
@@ -137,10 +138,19 @@ class EnableBankingItem::Importer
       Rails.logger.error "EnableBankingItem::Importer - Failed to store session snapshot: #{e.message}"
     end
 
-    sync_uids_from_accounts_data(session_data[:accounts])
+    # GET /sessions returns sparse identifiers separately from its UID list.
+    # Only legacy full snapshots may replace account metadata.
+    sparse = session_data.key?(:accounts_data)
+    rows = Array(sparse ? session_data[:accounts_data] : session_data[:accounts])
+    matches = sync_uids_from_accounts_data(rows)
+    @bound_ids = if sparse || rows.any? { |row| row.is_a?(Hash) }
+      matches.filter_map { |data, account, _| account&.id if data["uid"].present? }
+    end
+    @unresolved_consent = @bound_ids && @bound_ids.size != rows.size
 
     # Before the linked accounts, so the early fetch runs as soon after the
     # authorization as possible. The syncer purges stale early rows first.
+    @setup_skipped = 0
     @early_fetch_truncated = 0
     handle_full_history_request
 
@@ -148,37 +158,14 @@ class EnableBankingItem::Importer
     accounts_updated = 0
     accounts_failed = 0
 
-    if session_data[:accounts].present?
-      existing_uids = enable_banking_item.enable_banking_accounts
-                                         .joins(:account_provider)
-                                         .pluck(:uid)
-                                         .map(&:to_s)
-
-      # Enable Banking API returns accounts as an array of UIDs (strings) in the session response
-      # We need to handle both array of strings and array of hashes
-      session_data[:accounts].each do |account_data|
-        # Handle both string UIDs and hash objects
-        # Use identification_hash as the stable identifier across sessions
-        uid = if account_data.is_a?(String)
-          account_data
-        elsif account_data.is_a?(Hash)
-          (account_data[:identification_hash] || account_data[:uid] || account_data["identification_hash"] || account_data["uid"])&.to_s
-        else
-          nil
-        end
-
-        next unless uid.present?
-
-        # Only update if this account was previously linked
-        next unless existing_uids.include?(uid)
+    if !sparse && rows.present?
+      linked_ids = enable_banking_item.enable_banking_accounts.joins(:account_provider).pluck(:id)
+      matches.each do |account_data, account, uid|
+        next unless account && account_data["uid"].present? && linked_ids.include?(account.id)
 
         begin
-          # For string UIDs, we don't have account data to update - skip the import_account call
-          # The account data will be fetched via balances/transactions endpoints
-          if account_data.is_a?(Hash)
-            import_account(account_data)
-            accounts_updated += 1
-          end
+          import_account(account_data, account)
+          accounts_updated += 1
         rescue => e
           accounts_failed += 1
           @sync_error = promote_session_invalid(@sync_error, handle_sync_error(e))
@@ -197,6 +184,11 @@ class EnableBankingItem::Importer
 
     linked_accounts_query = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible)
 
+    unmatched = 0
+    if @bound_ids
+      unmatched = linked_accounts_query.where.not(id: @bound_ids).distinct.count(:id)
+      linked_accounts_query = linked_accounts_query.where(id: @bound_ids)
+    end
     linked_accounts_query.each do |enable_banking_account|
       begin
         result = fetch_and_store_transactions(enable_banking_account)
@@ -232,6 +224,9 @@ class EnableBankingItem::Importer
     result = {
       success: accounts_failed == 0 && transactions_failed == 0,
       accounts_updated: accounts_updated,
+      accounts_unmatched: unmatched,
+      bound_account_ids: @bound_ids,
+      setup_skipped: @setup_skipped,
       accounts_failed: accounts_failed,
       transactions_imported: transactions_imported,
       transactions_failed: transactions_failed,
@@ -329,15 +324,10 @@ class EnableBankingItem::Importer
       nil
     end
 
-    def import_account(account_data)
-      # Use identification_hash as the stable identifier across sessions
-      uid = account_data[:identification_hash] || account_data[:uid]
-
-      enable_banking_account = find_enable_banking_account_by_hash(uid)
-      return unless enable_banking_account
-
-      enable_banking_account.upsert_enable_banking_snapshot!(account_data)
-      enable_banking_account.save!
+    def import_account(account_data, account)
+      unless account.upsert_enable_banking_snapshot!(account_data)
+        account.refresh_session_identifiers!(account_data)
+      end
     end
 
     def fetch_and_update_balance(enable_banking_account)
@@ -1582,34 +1572,15 @@ class EnableBankingItem::Importer
       transactions.map { |tx| tx.merge(_pending: true) }
     end
 
-    def find_enable_banking_account_by_hash(hash_value)
-      return nil if hash_value.blank?
-
-      # First: exact uid match (primary identification_hash)
-      account = enable_banking_item.enable_banking_accounts.find_by(uid: hash_value.to_s)
-      return account if account
-
-      # Second: search in identification_hashes array (PostgreSQL JSONB contains operator)
-      enable_banking_item.enable_banking_accounts
-        .where("identification_hashes @> ?", [ hash_value.to_s ].to_json)
-        .first
-    end
-
     def sync_uids_from_accounts_data(accounts_data)
-      return if accounts_data.blank?
+      matches = EnableBankingItem::AccountMatcher.new(enable_banking_item.enable_banking_accounts, accounts_data).each.to_a
+      matches.each do |data, account, _|
+        current_uid = data["uid"]
+        next unless account && current_uid.present?
 
-      accounts_data.each do |ad|
-        next unless ad.is_a?(Hash)
-        ad = ad.with_indifferent_access
-        identification_hash = ad[:identification_hash]
-        current_uid = ad[:uid]
-        next if identification_hash.blank? || current_uid.blank?
-
-        eb_acc = find_enable_banking_account_by_hash(identification_hash)
-        next unless eb_acc
-        # Update the API account_id (UUID) if it has changed (UIDs are session-scoped)
-        eb_acc.update!(account_id: current_uid) if eb_acc.account_id != current_uid
+        account.update!(account_id: current_uid) if account.account_id != current_uid
       end
+      matches
     end
 
     # nil means this account's transactions were never fetched. A completed
@@ -1626,6 +1597,11 @@ class EnableBankingItem::Importer
       capture_full_history_request
       return unless full_history_fetch?
 
+      # A later authorization can include products absent from this session.
+      # Leave its request for a sync with fresh bindings.
+      return if @bound_ids && @full_history_requested_at != @request_before_lookup
+
+      @full_history_incomplete = true if @unresolved_consent
       fetch_unlinked_accounts_after_authorization
       finish_full_history_request
     end
@@ -1679,7 +1655,13 @@ class EnableBankingItem::Importer
     # the request is fresh, never fail the sync, and are captured as debug log
     # entries. Accounts the user ignored are not fetched.
     def fetch_unlinked_accounts_after_authorization
-      enable_banking_item.enable_banking_accounts.needs_setup.where(raw_transactions_payload: nil).each do |enable_banking_account|
+      candidates = enable_banking_item.enable_banking_accounts.needs_setup.where(raw_transactions_payload: nil)
+      if @bound_ids
+        @setup_skipped = candidates.where.not(id: @bound_ids).count
+        @full_history_incomplete = true if @setup_skipped.positive?
+        candidates = candidates.where(id: @bound_ids)
+      end
+      candidates.each do |enable_banking_account|
         # Makes the rows purgeable while the account stays unlinked (see
         # purge_stale_unlinked_transactions). Set before the fetch, so stored
         # rows are never left without it.

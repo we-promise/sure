@@ -115,15 +115,15 @@ class EnableBankingAccount < ApplicationRecord
       # this is parity/safety rather than an observed failure.
       currency: parse_currency(snapshot[:currency]) || parse_currency(currency) || "EUR",
       name: build_account_name(snapshot),
-      account_id: snapshot[:uid],
-      uid: snapshot[:identification_hash] || snapshot[:uid],
+      account_id: snapshot[:uid].presence || account_id,
+      uid: self.uid.presence || snapshot[:identification_hash],
       iban: account_id_data[:iban] || snapshot[:iban],
       account_type: snapshot[:cash_account_type] || snapshot[:account_type],
       account_status: "active",
       provider: "enable_banking",
       product: snapshot[:product],
       credit_limit: parse_decimal_safe(credit_limit_amount),
-      identification_hashes: snapshot[:identification_hashes] || [],
+      identification_hashes: snapshot[:identification_hashes].presence || identification_hashes || [],
       institution_metadata: {
         name: enable_banking_item&.aspsp_name,
         aspsp_name: enable_banking_item&.aspsp_name,
@@ -138,7 +138,7 @@ class EnableBankingAccount < ApplicationRecord
   # so an ignored account can still sync once the user links it.
   def refresh_session_identifiers!(account_snapshot)
     snapshot = account_snapshot.with_indifferent_access
-    update!(account_id: snapshot[:uid], identification_hashes: snapshot[:identification_hashes] || identification_hashes)
+    update!(account_id: snapshot[:uid].presence || account_id, identification_hashes: snapshot[:identification_hashes] || identification_hashes)
   end
 
   def upsert_enable_banking_transactions_snapshot!(transactions_snapshot)

@@ -134,14 +134,16 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
 
   # --- identification_hashes matching ---
 
-  test "find_enable_banking_account_by_hash uses identification_hashes for matching" do
+  test "session refresh matches a secondary hash without changing the persistent uid" do
     # Account already exists with uid = identification_hash
     @enable_banking_account.update!(identification_hashes: [ "hash_abc123", "hash_old_xyz" ])
 
     # Lookup by a secondary hash that is in identification_hashes
-    found = @importer.send(:find_enable_banking_account_by_hash, "hash_old_xyz")
+    original_uid = @enable_banking_account.uid
+    @importer.send(:sync_uids_from_accounts_data, [ { identification_hash: "hash_old_xyz", uid: "new_session" } ])
 
-    assert_equal @enable_banking_account.id, found.id
+    assert_equal "new_session", @enable_banking_account.reload.account_id
+    assert_equal original_uid, @enable_banking_account.uid
   end
 
   # --- fetch_and_store_transactions behavior ---

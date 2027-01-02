@@ -320,6 +320,25 @@ class EnableBankingItemTest < ActiveSupport::TestCase
     assert_equal "0 accounts synced", @item.sync_status_summary
   end
 
+  test "reauthorizing a shared IBAN preserves the original record through narrower consent" do
+    @item.save!
+    bank = @item.enable_banking_accounts.create!(name: "Bank", uid: "shared", currency: "EUR",
+      identification_hashes: %w[shared bank])
+    common = { identification_hash: "shared", currency: "EUR" }
+    card_data = common.merge(name: "Card", uid: "session1", identification_hashes: %w[shared card])
+    bank_data = common.merge(name: "Bank", uid: "session2", identification_hashes: %w[shared bank])
+
+    @item.send(:import_accounts_from_session, [ card_data, bank_data ])
+    assert_equal "session2", bank.reload.account_id
+    assert_equal "shared", bank.uid
+    card = @item.enable_banking_accounts.find_by!(uid: "card")
+
+    @item.send(:import_accounts_from_session, [ card_data.merge(uid: "session3") ])
+    assert_equal 2, @item.enable_banking_accounts.count
+    assert_equal "session3", card.reload.account_id
+    assert_equal "session2", bank.reload.account_id
+  end
+
   test "re-authorizing refreshes only the session identifiers of an ignored account" do
     @item.save!
     ignored = @item.enable_banking_accounts.create!(name: "Theirs", uid: "hash_theirs", account_id: "uid_old", currency: "EUR")
