@@ -9,6 +9,8 @@
 # from both the /mcp endpoint and the in-app assistant — the same surface that
 # already carries the equally-mutating UpdateTransaction.
 class Assistant::Function::CreateTransaction < Assistant::Function
+  AMOUNT_TYPES = %w[income expense inflow outflow].freeze
+
   class << self
     # The tool's stable name; this is the MCP function identifier callers use.
     def name
@@ -88,7 +90,7 @@ class Assistant::Function::CreateTransaction < Assistant::Function
         },
         type: {
           type: "string",
-          enum: %w[income expense inflow outflow],
+          enum: AMOUNT_TYPES,
           description: "Optional. Derives the amount sign: income/inflow -> negative, expense/outflow -> positive. Omit to store `amount` as given."
         },
         currency: {
@@ -144,6 +146,10 @@ class Assistant::Function::CreateTransaction < Assistant::Function
 
     amount = parse_decimal(params["amount"])
     return error("invalid_amount", "amount must be a number.") if amount.nil?
+
+    if params.key?("type") && !params["type"].to_s.downcase.in?(AMOUNT_TYPES)
+      return error("invalid_type", "type must be one of: #{AMOUNT_TYPES.join(", ")}.")
+    end
 
     name = params["name"].to_s.strip
     return error("invalid_name", "name is required.") if name.empty?

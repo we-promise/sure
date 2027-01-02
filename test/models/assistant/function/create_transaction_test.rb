@@ -9,6 +9,16 @@ class Assistant::Function::CreateTransactionTest < ActiveSupport::TestCase
     @function = Assistant::Function::CreateTransaction.new(@user)
   end
 
+  test "rejects a misspelled type without writing a transaction" do
+    assert_no_difference [ "Entry.count", "Transaction.count" ] do
+      result = @function.call(
+        "account_id" => @account.id, "date" => "2026-09-11",
+        "amount" => 25, "type" => "incom", "name" => "Deposit"
+      )
+      assert_equal "invalid_type", result[:error]
+    end
+  end
+
   test "creates an expense transaction" do
     result = @function.call(
       "account_id" => @account.id,
