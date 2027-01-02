@@ -13,6 +13,12 @@ class SimplefinItem < ApplicationRecord
   # upstream, rather than trusting a name match alone. Never persisted.
   attr_accessor :upstream_account_ids
 
+  # Transient, in-memory only. Set by SimplefinItem::Importer when a
+  # regular sync imported every window; SimplefinItem::Syncer then clears
+  # the resume marker together with last_synced_at, after
+  # process_accounts has run. Never persisted.
+  attr_accessor :regular_sync_windows_complete
+
   # Encrypt sensitive credentials and raw payloads if ActiveRecord encryption is configured
   if encryption_ready?
     encrypts :access_url, deterministic: true

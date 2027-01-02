@@ -484,6 +484,360 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a regular sync resumes from the last fully imported window after a failure" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      simplefin_account = link_simplefin_account("sf_resume_1")
+      provider, ranges = failing_provider(fail_on_request: 2, account_id: "sf_resume_1")
+
+      assert_raises(Provider::Simplefin::SimplefinError) do
+        SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+      end
+
+      # Only the first window was fetched and imported; its end is remembered.
+      assert_equal 2, ranges.size
+      assert_equal 85.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal [ "tx_#{(130.days.ago).to_i}" ],
+        simplefin_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+
+      # The retry resumes from the remembered window end instead of the start.
+      # Capture the first run's log id first: the frozen clock stamps every
+      # log row with the same created_at, and the ids are random UUIDs, so
+      # neither created_at nor id order can pick out the retry's row.
+      first_log_ids = DebugLogEntry.where(provider_key: "simplefin", source: "SimplefinItem::Importer").pluck(:id)
+      healthy_provider, healthy_ranges = recording_provider(account_id: "sf_resume_1")
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 2, healthy_ranges.size
+      assert_equal 85.days.ago, healthy_ranges.first.first
+      assert_equal Time.current, healthy_ranges.last.last
+      assert @item.regular_sync_windows_complete
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+
+      log = DebugLogEntry.where(provider_key: "simplefin", source: "SimplefinItem::Importer")
+        .where.not(id: first_log_ids).sole
+      assert_equal 2, log.metadata["requests"]
+      assert_equal 85.days.ago.to_date.to_s, log.metadata["resumed_from"]
+
+      imported = simplefin_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+      assert_equal 3, imported.size
+    end
+  end
+
+  test "a regular sync does not resume past a window with a skipped account" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      simplefin_account = link_simplefin_account("sf_partial_1")
+      provider, ranges = partial_then_failing_provider(fail_on_request: 2, account_id: "sf_partial_1")
+
+      assert_raises(Provider::Simplefin::SimplefinError) do
+        SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+      end
+
+      # The first window imported one account but skipped another, so it was
+      # not fully imported: the resume point stays at the start of the gap.
+      assert_equal 2, ranges.size
+      assert_equal 130.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal [ "tx_#{(130.days.ago).to_i}" ],
+        simplefin_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+
+      # The retry re-requests the partial window instead of resuming past it.
+      healthy_provider, healthy_ranges = recording_provider(account_id: "sf_partial_1")
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 3, healthy_ranges.size
+      assert_equal 130.days.ago, healthy_ranges.first.first
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+
+      imported = simplefin_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+      assert_equal 3, imported.size
+    end
+  end
+
+  test "a regular sync does not resume past a window with a partial provider response" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      simplefin_account = link_simplefin_account("sf_partial_1")
+      provider, ranges = partial_response_then_failing_provider(fail_on_request: 2, account_id: "sf_partial_1")
+
+      assert_raises(Provider::Simplefin::SimplefinError) do
+        SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+      end
+
+      # The first window came back with a provider error alongside its
+      # accounts, so it was not fully imported: the resume point stays at
+      # the start of that window.
+      assert_equal 2, ranges.size
+      assert_equal 130.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal [ "tx_#{(130.days.ago).to_i}" ],
+        simplefin_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+
+      # The retry re-requests the partial window instead of resuming past it.
+      healthy_provider, healthy_ranges = recording_provider(account_id: "sf_partial_1")
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 3, healthy_ranges.size
+      assert_equal 130.days.ago, healthy_ranges.first.first
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+    end
+  end
+
+  test "a regular sync retries an incomplete window after the sync succeeds" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      link_simplefin_account("sf_partial_1")
+      provider, ranges = partial_then_failing_provider(fail_on_request: 99, account_id: "sf_partial_1")
+
+      # The first window skips an account, the rest import cleanly, and the
+      # sync itself succeeds. The marker must stay at the incomplete
+      # window's start instead of being cleared.
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 3, ranges.size
+      assert_equal 130.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+
+      # Freshness has now advanced, so the buffer start alone would skip
+      # the incomplete window. The next sync still starts from the marker.
+      @item.stubs(:last_synced_at).returns(Time.current)
+      healthy_provider, healthy_ranges = recording_provider(account_id: "sf_partial_1")
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 3, healthy_ranges.size
+      assert_equal 130.days.ago, healthy_ranges.first.first
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+    end
+  end
+
+  test "a regular sync re-requests the gap when an account was linked after the marker" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      link_simplefin_account("sf_resume_1")
+      provider, = failing_provider(fail_on_request: 2, account_id: "sf_resume_1")
+
+      assert_raises(Provider::Simplefin::SimplefinError) do
+        SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+      end
+      assert_equal 85.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+
+      # A second account is linked before the retry. It was absent from the
+      # window the marker skips, so the retry re-requests the whole gap.
+      second = create_simplefin_account("sf_resume_2", "Savings", "checking", 50)
+      accounts(:investment).update!(simplefin_account_id: second.id)
+
+      healthy_provider, healthy_ranges = recording_provider(account_id: "sf_resume_1")
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 3, healthy_ranges.size
+      assert_equal 130.days.ago, healthy_ranges.first.first
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+    end
+  end
+
+  test "a regular sync re-requests the gap when discovery finds a new unlinked account" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      link_simplefin_account("sf_resume_1")
+      provider, = failing_provider(fail_on_request: 2, account_id: "sf_resume_1")
+
+      assert_raises(Provider::Simplefin::SimplefinError) do
+        SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+      end
+      assert_equal 85.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+
+      # Discovery on the retry finds a second account that is not linked
+      # yet. It was absent from the window the marker skips, and linking it
+      # later must not lose that history, so the retry re-requests the gap.
+      healthy_provider, healthy_ranges = recording_provider(
+        account_id: "sf_resume_1", discovered_account_id: "sf_resume_2"
+      )
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 3, healthy_ranges.size
+      assert_equal 130.days.ago, healthy_ranges.first.first
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert @item.simplefin_accounts.exists?(account_id: "sf_resume_2")
+    end
+  end
+
+  test "a regular sync starts from a resume point older than the buffer start" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      @item.update!(regular_sync_resume_at: 200.days.ago)
+      provider, ranges = recording_provider
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      # The marker is an incomplete window waiting for a retry, so the
+      # 30-day buffer start (130 days ago) must not skip past it.
+      assert_equal 5, ranges.size
+      assert_equal 200.days.ago, ranges.first.first
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+    end
+  end
+
+  test "a regular sync bounds the resume point by the one-year lookback" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      @item.update!(regular_sync_resume_at: 500.days.ago)
+      provider, ranges = recording_provider
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 1.year.ago.beginning_of_day, ranges.first.first
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+    end
+  end
+
+  test "a regular sync gives up on a resume point after too many retries without progress" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      simplefin_account = link_simplefin_account("sf_resume_1")
+      @item.update!(
+        regular_sync_resume_at: 85.days.ago,
+        regular_sync_resume_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_discovered_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_attempts: SimplefinItem::Importer::MAX_REGULAR_SYNC_RESUME_ATTEMPTS
+      )
+      provider, ranges = recording_provider(account_id: "sf_resume_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      # The pinned marker is dropped, so the sync falls back to the normal
+      # buffer window instead of resuming from 85 days ago again.
+      assert_equal 130.days.ago, ranges.first.first
+      assert_equal 0, @item.reload.regular_sync_resume_attempts
+    end
+  end
+
+  test "a regular sync counts a retry that makes no progress past the marker" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      simplefin_account = link_simplefin_account("sf_partial_1")
+      @item.update!(
+        regular_sync_resume_at: 130.days.ago,
+        regular_sync_resume_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_discovered_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_attempts: 2
+      )
+      provider, = partial_then_failing_provider(fail_on_request: 99, account_id: "sf_partial_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      # The first window is incomplete again, so the marker stays pinned
+      # and the spent retry is recorded.
+      assert_equal 130.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 3, @item.regular_sync_resume_attempts
+      assert_not @item.regular_sync_windows_complete
+    end
+  end
+
+  test "a regular sync at the one-year cap keeps counting retries as the clock moves forward" do
+    simplefin_account = link_simplefin_account("sf_partial_1")
+
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(400.days.ago)
+      @item.update!(
+        regular_sync_resume_at: 1.year.ago.beginning_of_day,
+        regular_sync_resume_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_discovered_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_attempts: 2
+      )
+      provider, = partial_response_then_failing_provider(fail_on_request: 99, account_id: "sf_partial_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 1.year.ago.beginning_of_day.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 3, @item.regular_sync_resume_attempts
+    end
+
+    # A day later the one-year cap has moved forward a day, so the pinned
+    # marker advances even though the first window failed again. That date
+    # movement is not progress and must not reset the retry budget.
+    travel_to Time.zone.parse("2026-11-08 12:00") do
+      @item.stubs(:last_synced_at).returns(400.days.ago)
+      provider, ranges = partial_response_then_failing_provider(fail_on_request: 99, account_id: "sf_partial_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 1.year.ago.beginning_of_day, ranges.first.first
+      assert_equal 1.year.ago.beginning_of_day.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 4, @item.regular_sync_resume_attempts
+      assert_not @item.regular_sync_windows_complete
+    end
+
+    # Once a window is fully imported the budget does reset.
+    travel_to Time.zone.parse("2026-11-09 12:00") do
+      @item.stubs(:last_synced_at).returns(400.days.ago)
+      provider, = recording_provider(account_id: "sf_partial_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 0, @item.regular_sync_resume_attempts
+      assert @item.regular_sync_windows_complete
+    end
+  end
+
+  test "a regular sync keeps an older pinned window when an account appears mid-run" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(Time.current)
+      simplefin_account = link_simplefin_account("sf_partial_1")
+      @item.update!(
+        regular_sync_resume_at: 200.days.ago,
+        regular_sync_resume_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_discovered_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_attempts: 2
+      )
+
+      # The first window is incomplete, pinning the marker 200 days ago,
+      # and a second account is discovered while the run is in flight.
+      # The marker must stay at the older pinned window instead of
+      # jumping to the 30-day buffer start.
+      item = @item
+      count = 0
+      provider = Object.new
+      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil|
+        account = { id: "sf_partial_1", name: "Checking", currency: "USD", balance: "100.00",
+                    "balance-date": Time.current.to_i, transactions: [] }
+        next { accounts: [ account ] } unless start_date
+
+        count += 1
+        if count == 1
+          item.simplefin_accounts.create!(
+            name: "Savings", account_id: "sf_partial_2", account_type: "checking",
+            currency: "USD", current_balance: 50
+          )
+          next { accounts: [ account ],
+                 errlist: [ { code: "act.expired", account_id: "sf_other", message: "Account needs attention" } ] }
+        end
+
+        { accounts: [ account ] }
+      end
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 200.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 3, @item.regular_sync_resume_attempts
+      assert_not @item.regular_sync_windows_complete
+    end
+  end
+
   test "the chunked history import keeps every request within the Bridge limit" do
     travel_to Time.zone.parse("2026-11-07 12:00") do
       @item.stubs(:sync_start_date).returns(100.days.ago.to_date)
@@ -561,12 +915,22 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     # A provider that records each dated request's range. Without an account_id
     # it returns no accounts; with one, it returns that account with one new
     # transaction inside each dated request.
-    def recording_provider(account_id: nil)
+    def recording_provider(account_id: nil, discovered_account_id: nil)
       ranges = []
       provider = Object.new
       provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil|
         ranges << [ start_date, end_date ] if start_date
         next { accounts: [] } unless account_id
+
+        unless start_date
+          accounts = [ { id: account_id, name: "Checking", currency: "USD", balance: "100.00",
+                         "balance-date": Time.current.to_i, transactions: [] } ]
+          if discovered_account_id
+            accounts << { id: discovered_account_id, name: "Savings", currency: "USD", balance: "50.00",
+                          "balance-date": Time.current.to_i, transactions: [] }
+          end
+          next { accounts: accounts }
+        end
 
         transactions = []
         if start_date
@@ -575,6 +939,85 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
         end
         { accounts: [ { id: account_id, name: "Checking", currency: "USD", balance: "100.00",
                         "balance-date": Time.current.to_i, transactions: transactions } ] }
+      end
+      [ provider, ranges ]
+    end
+
+    # Like recording_provider, but the Nth dated request raises a Bridge error
+    # instead of returning data, so the run fails partway through the windows.
+    def failing_provider(fail_on_request:, account_id: nil)
+      ranges = []
+      count = 0
+      provider = Object.new
+      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil|
+        next { accounts: [] } unless start_date
+
+        count += 1
+        ranges << [ start_date, end_date ]
+        if count == fail_on_request
+          raise Provider::Simplefin::SimplefinError.new("SimpleFIN Bridge unavailable", :api_error)
+        end
+        next { accounts: [] } unless account_id
+
+        transactions = [ { id: "tx_#{start_date.to_i}", posted: (start_date + 1.day).to_i,
+                           amount: "-5.00", description: "Coffee", payee: "Coffee" } ]
+        { accounts: [ { id: account_id, name: "Checking", currency: "USD", balance: "100.00",
+                        "balance-date": Time.current.to_i, transactions: transactions } ] }
+      end
+      [ provider, ranges ]
+    end
+
+    # Like failing_provider, but the first window also returns an account
+    # without a name, whose import fails validation and is skipped, so the
+    # window is only partially imported.
+    def partial_then_failing_provider(fail_on_request:, account_id: nil)
+      ranges = []
+      count = 0
+      provider = Object.new
+      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil|
+        next { accounts: [] } unless start_date
+
+        count += 1
+        ranges << [ start_date, end_date ]
+        if count == fail_on_request
+          raise Provider::Simplefin::SimplefinError.new("SimpleFIN Bridge unavailable", :api_error)
+        end
+        next { accounts: [] } unless account_id
+
+        transactions = [ { id: "tx_#{start_date.to_i}", posted: (start_date + 1.day).to_i,
+                           amount: "-5.00", description: "Coffee", payee: "Coffee" } ]
+        accounts = [ { id: account_id, name: "Checking", currency: "USD", balance: "100.00",
+                       "balance-date": Time.current.to_i, transactions: transactions } ]
+        if count == 1
+          accounts << { id: "sf_partial_bad", currency: "USD", balance: "0.00",
+                        "balance-date": Time.current.to_i }
+        end
+        { accounts: accounts }
+      end
+      [ provider, ranges ]
+    end
+
+    # Like failing_provider, but the first window's response also carries a
+    # per-account provider error, so the window is only partially imported.
+    def partial_response_then_failing_provider(fail_on_request:, account_id: nil)
+      ranges = []
+      count = 0
+      provider = Object.new
+      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil|
+        next { accounts: [] } unless start_date
+
+        count += 1
+        ranges << [ start_date, end_date ]
+        if count == fail_on_request
+          raise Provider::Simplefin::SimplefinError.new("SimpleFIN Bridge unavailable", :api_error)
+        end
+        next { accounts: [] } unless account_id
+
+        transactions = [ { id: "tx_#{start_date.to_i}", posted: (start_date + 1.day).to_i,
+                           amount: "-5.00", description: "Coffee", payee: "Coffee" } ]
+        { accounts: [ { id: account_id, name: "Checking", currency: "USD", balance: "100.00",
+                        "balance-date": Time.current.to_i, transactions: transactions } ],
+          errlist: [ { code: "act.expired", account_id: "sf_other", message: "Account needs attention" } ] }
       end
       [ provider, ranges ]
     end

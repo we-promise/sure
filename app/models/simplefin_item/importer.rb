@@ -9,6 +9,12 @@ class SimplefinItem::Importer
   # The Bridge measures the limit in elapsed time. `n.days` keeps the wall-clock
   # time across a DST change, which makes a window 45 days plus an hour long.
   MAX_REQUEST_SECONDS = MAX_REQUEST_DAYS * 86_400
+  # A window that keeps failing (a permanently broken account, say) pins
+  # the resume marker, and every retry re-requests the whole gap. After
+  # this many retries that make no progress past the marker, give up on
+  # it and fall back to the normal buffer window instead of spending
+  # Bridge requests on the same gap forever.
+  MAX_REGULAR_SYNC_RESUME_ATTEMPTS = 5
 
   attr_reader :simplefin_item, :simplefin_provider, :sync
 
@@ -547,6 +553,7 @@ class SimplefinItem::Importer
     end
 
     def import_regular_sync
+      simplefin_item.regular_sync_windows_complete = false
       perform_account_discovery
 
       # Step 2: Fetch transactions/holdings using the regular window.
@@ -557,16 +564,61 @@ class SimplefinItem::Importer
       # Failed syncs do not move last_synced_at, so the window grows while a
       # connection keeps failing. Split it into ranges the Bridge accepts, and
       # stop at the same one-year lookback as the chunked history import.
-      start_date = [ determine_sync_start_date, 1.year.ago.beginning_of_day ].max
+      gap_start_date = [ determine_sync_start_date, 1.year.ago.beginning_of_day ].max
+      start_date = gap_start_date
+      # A previous attempt may have imported the oldest windows before failing,
+      # or finished with an incomplete window. The marker is the earliest date
+      # that still needs a dated request, so it wins over the buffer start:
+      # after a partial sync last_synced_at moves, and the buffer alone would
+      # skip past the incomplete window. It is still bounded by the one-year
+      # lookback. If the account inventory changed since the marker was
+      # earned -- an account linked, or a new one discovered but not yet
+      # linked -- that account was absent from the skipped windows, so start
+      # from the earlier of the two instead and re-request the whole gap.
+      # Capture the inventory now, after discovery: progress saved during
+      # this run must not adopt an account that appears while it runs.
+      checkpoint_account_ids = regular_sync_checkpoint_account_ids
+      resume_at = simplefin_item.regular_sync_resume_at
+      if resume_at && simplefin_item.regular_sync_resume_attempts >= MAX_REGULAR_SYNC_RESUME_ATTEMPTS
+        log_sync_event("warn", "SimpleFIN regular sync giving up on resume point #{resume_at.to_date} after #{simplefin_item.regular_sync_resume_attempts} retries without progress",
+          resumed_from: resume_at.to_date, resume_attempts: simplefin_item.regular_sync_resume_attempts)
+        clear_regular_sync_resume_at
+        resume_at = nil
+      elsif resume_at
+        # Count this retry up front, so a run that fails before importing
+        # any window still spends one. persist_regular_sync_resume_at
+        # resets the count only when a window is fully imported.
+        simplefin_item.update_columns(
+          regular_sync_resume_attempts: simplefin_item.regular_sync_resume_attempts + 1
+        )
+      end
+      if resume_at
+        start_date = if regular_sync_resume_accounts_match?(checkpoint_account_ids)
+          [ resume_at, 1.year.ago.beginning_of_day ].max
+        else
+          [ [ start_date, resume_at ].min, 1.year.ago.beginning_of_day ].max
+        end
+      end
       windows = request_windows(start_date, Time.current)
       log_sync_event("info", "SimpleFIN regular sync from #{start_date.to_date} in #{windows.size} request(s)",
-        last_synced_at: simplefin_item.last_synced_at, start_date: start_date.to_date, requests: windows.size)
+        last_synced_at: simplefin_item.last_synced_at, start_date: start_date.to_date, requests: windows.size,
+        resumed_from: resume_at&.to_date)
 
+      # The resume point only moves past windows that were fully imported:
+      # a complete provider response with every account imported. A window
+      # that skipped an account, or came back with provider errors, leaves
+      # data behind, so the marker stays at that window's start and a later
+      # sync retries it instead of resuming past it.
+      complete = true
       windows.each do |window_start, window_end|
         accounts_data = fetch_accounts_data(start_date: window_start, end_date: window_end)
         return if accounts_data.nil? # Error already handled
 
-        # Store raw payload (windows run oldest first, so the newest one is kept)
+        # Store raw payload (windows run oldest first, so the newest one is kept).
+        # Reset the association first: a skipped account can leave an invalid
+        # unsaved SimplefinAccount in it, and the snapshot save would then
+        # fail validation and abort the remaining windows.
+        simplefin_item.simplefin_accounts.reset
         simplefin_item.upsert_simplefin_snapshot!(accounts_data)
 
         # Tally accounts for stats
@@ -575,6 +627,7 @@ class SimplefinItem::Importer
         stats["total_accounts"] = [ stats["total_accounts"].to_i, count ].max
 
         # Import accounts (merges transactions/holdings into existing rows), skipping failures per-account
+        skipped_before = stats.fetch("accounts_skipped", 0)
         accounts_data[:accounts]&.each do |account_data|
           begin
             import_account(account_data)
@@ -592,6 +645,39 @@ class SimplefinItem::Importer
             persist_stats!
           end
         end
+
+        window_complete = !partial_provider_response?(accounts_data) &&
+          stats.fetch("accounts_skipped", 0) == skipped_before
+        if complete
+          # A fully imported window moves the resume point past it. The first
+          # incomplete window pins it to that window's start; later windows
+          # do not move it, even when they import cleanly.
+          persist_regular_sync_resume_at(window_complete ? window_end : window_start, checkpoint_account_ids,
+            fully_imported_window: window_complete)
+        end
+        complete &&= window_complete
+      end
+
+      if regular_sync_checkpoint_account_ids != checkpoint_account_ids
+        # An account was linked or discovered while this run was in flight,
+        # after the skipped windows were already passed. Pin the marker to
+        # the start of the gap with the inventory this run covered, so the
+        # next sync sees the mismatch and re-requests the whole gap. Keep
+        # an older unfinished window pinned instead of jumping past it.
+        persist_regular_sync_resume_at(
+          [ gap_start_date, simplefin_item.regular_sync_resume_at ].compact.min,
+          checkpoint_account_ids
+        )
+      elsif complete
+        # Every window is in, so the marker now sits at the end of the gap.
+        # Do not clear it here: process_accounts still has to run, and if
+        # that fails the next sync must resume from here instead of
+        # re-requesting windows that already imported. The syncer clears
+        # the marker together with last_synced_at once processing is done.
+        # After an incomplete window the marker stays at that window's
+        # start, so the next sync retries it even though last_synced_at
+        # moves when this sync completes.
+        simplefin_item.regular_sync_windows_complete = true
       end
     end
 
@@ -861,6 +947,53 @@ class SimplefinItem::Importer
       # For subsequent syncs, fetch from last sync date with a buffer
       # Use buffer to ensure we don't miss any late-posting transactions
       simplefin_item.last_synced_at - sync_buffer_period.days
+    end
+
+    # Records the earliest date a later regular sync still has to request,
+    # together with the account inventory that date was earned for: every
+    # discovered account, linked or not, plus which of them were linked.
+    # The marker survives a failed sync: last_synced_at is derived from the
+    # latest completed sync, so it does not move when a run fails partway.
+    def persist_regular_sync_resume_at(resume_at, checkpoint_account_ids, fully_imported_window: false)
+      # Only a fully imported window is progress, so only that resets the
+      # retry budget. A later date alone is not: at the one-year cap the
+      # first window's start moves forward every day even when that window
+      # keeps failing, and treating that as progress would reset the
+      # budget daily and retry the whole gap forever.
+      attempts = fully_imported_window ? 0 : simplefin_item.regular_sync_resume_attempts
+      # update_columns, not update!: a skipped account can leave an invalid
+      # SimplefinAccount in the association, and writing the marker must not
+      # fail validation because of the very window it is recording.
+      simplefin_item.update_columns(
+        regular_sync_resume_at: resume_at,
+        regular_sync_resume_account_ids: checkpoint_account_ids[:linked],
+        regular_sync_resume_discovered_account_ids: checkpoint_account_ids[:discovered],
+        regular_sync_resume_attempts: attempts
+      )
+    end
+
+    def clear_regular_sync_resume_at
+      return unless simplefin_item.regular_sync_resume_at
+
+      simplefin_item.update_columns(
+        regular_sync_resume_at: nil,
+        regular_sync_resume_account_ids: [],
+        regular_sync_resume_discovered_account_ids: [],
+        regular_sync_resume_attempts: 0
+      )
+    end
+
+    def regular_sync_resume_accounts_match?(checkpoint_account_ids)
+      Array(simplefin_item.regular_sync_resume_account_ids).map(&:to_s).sort == checkpoint_account_ids[:linked] &&
+        Array(simplefin_item.regular_sync_resume_discovered_account_ids).map(&:to_s).sort == checkpoint_account_ids[:discovered]
+    end
+
+    def regular_sync_checkpoint_account_ids
+      accounts = simplefin_item.simplefin_accounts.includes(:account, :linked_account).to_a
+      {
+        linked: accounts.select { |sfa| sfa.current_account.present? }.map { |sfa| sfa.id.to_s }.sort,
+        discovered: accounts.map { |sfa| sfa.id.to_s }.sort
+      }
     end
 
     def normalize_balance_date(value)

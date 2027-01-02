@@ -174,9 +174,24 @@ class SimplefinItem::Syncer
         Rails.logger.warn("SimplefinItem::Syncer duplicate-only error normalization failed: #{e.class} - #{e.message}")
       end
 
-      # Bump item freshness timestamp (guard column existence and skip for balances-only)
-      if simplefin_item.has_attribute?(:last_synced_at) && !(sync.sync_stats || {})["balances_only"].present?
-        simplefin_item.update!(last_synced_at: Time.current)
+      # Clear the resume marker now that the sync has completed. Freshness
+      # (last_synced_at) is derived from the latest completed sync, so the
+      # completion above is what advances it; there is no column to bump.
+      # The importer leaves the marker at the end of the gap when every
+      # window imported, so a process_accounts failure, which never reaches
+      # here, resumes from there instead of re-requesting imported windows.
+      # An incomplete window keeps its marker for the next sync to retry.
+      # update_columns, matching the importer's marker writes: a skipped
+      # account can leave an invalid record in the association.
+      if simplefin_item.regular_sync_windows_complete &&
+          simplefin_item.has_attribute?(:regular_sync_resume_at) &&
+          !(sync.sync_stats || {})["balances_only"].present?
+        simplefin_item.update_columns(
+          regular_sync_resume_at: nil,
+          regular_sync_resume_account_ids: [],
+          regular_sync_resume_discovered_account_ids: [],
+          regular_sync_resume_attempts: 0
+        )
       end
 
       # Broadcast UI updates so Providers/Accounts pages refresh without manual reload
