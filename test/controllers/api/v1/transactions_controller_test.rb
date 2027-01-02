@@ -1648,7 +1648,40 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  [ [ "an empty array", [] ], [ "a null", nil ], [ "a blank entry", [ "" ] ] ].each do |shape, value|
+  # A client may send null for a field it is not changing, so null must not
+  # clear the tags. An empty array does that.
+  test "update with a null as tag_ids is refused and changes nothing" do
+    own_tag = @family.tags.first
+    @transaction.update!(tag_ids: [ own_tag.id ])
+    @transaction.unlock_attr!(:tag_ids)
+    name_before = @transaction.entry.reload.name
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Renamed", tag_ids: nil } },
+        headers: api_headers(@api_key),
+        as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal [ own_tag.id ], @transaction.reload.tag_ids
+    assert_equal name_before, @transaction.entry.reload.name
+    assert_not @transaction.locked?(:tag_ids)
+  end
+
+  test "create with a null as tag_ids creates a transaction without tags" do
+    assert_difference -> { @account.entries.count }, 1 do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Untagged", amount: 10, date: Date.current,
+                                    currency: "USD", nature: "expense", tag_ids: nil } },
+           headers: api_headers(@api_key),
+           as: :json
+    end
+
+    assert_response :created
+    assert_empty Transaction.find(JSON.parse(response.body)["id"]).tag_ids
+  end
+
+  [ [ "an empty array", [] ], [ "a blank entry", [ "" ] ] ].each do |shape, value|
     test "update with #{shape} as tag_ids still clears the tags" do
       @transaction.update!(tag_ids: [ @family.tags.first.id ])
 

@@ -156,7 +156,11 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     if @entry.transaction.transfer && transfer_amount_changed?
       return render_validation_error("A transfer's amount and nature cannot be changed through one of its transactions")
     end
-    return render_validation_error("tag_ids must be an array of tag ids") if malformed_tag_ids?
+    # Only update refuses null: here it would clear existing tags, while on
+    # create there are none to lose.
+    if malformed_tag_ids? || (tags_provided? && params[:transaction][:tag_ids].nil?)
+      return render_validation_error("tag_ids must be an array of tag ids")
+    end
     return render_validation_error("Unknown tag id") if tags_provided? && unknown_tag_ids?
     return render_validation_error("Unknown category id") if unknown_category_id?
     return render_validation_error("Unknown merchant id") if unknown_merchant_id?
