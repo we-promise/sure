@@ -32,8 +32,13 @@ class Assistant::Function::SplitTransaction < Assistant::Function
         Passing the id of a part works on the whole split. A transaction that is
         already split is only re-split when replace_existing is true; the parts
         are then replaced, so send the complete set you want. Transfers,
-        pending and excluded transactions can't be split. Undo with
-        unsplit_transaction.
+        linked refunds, and pending or excluded transactions can't be split.
+        Undo with unsplit_transaction.
+
+        A purchase with linked refunds can be split once every refund is placed:
+        put its id in `refund_transaction_ids` of the part it was for, which must
+        be at least as large as its refunds, or in `unlink_refund_ids`. Ask the
+        user when it isn't clear which part was refunded.
       INSTRUCTIONS
     end
   end
@@ -66,9 +71,15 @@ class Assistant::Function::SplitTransaction < Assistant::Function
               category_id: { type: [ "string", "null" ], description: "Category ID from get_categories." },
               merchant_id: { type: [ "string", "null" ], description: "Merchant ID from get_merchants. Defaults to the transaction's merchant." },
               tag_ids: { type: "array", items: { type: "string" }, description: "Tag IDs from get_tags." },
-              excluded: { type: "boolean", description: "Exclude this part from budgets and reports. Defaults to false." }
+              excluded: { type: "boolean", description: "Exclude this part from budgets and reports. Defaults to false." },
+              refund_transaction_ids: { type: "array", items: { type: "string" }, description: "Linked refunds of the purchase that belong to this part." }
             }
           }
+        },
+        unlink_refund_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Linked refunds of the purchase to unlink instead of placing on a part."
         },
         replace_existing: {
           type: "boolean",
@@ -79,34 +90,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
   end
 
   def call(params = {})
-    found = find_split_transaction(params["id"])
-    return error("not_found", "Transaction with id '#{params["id"]}' not found.") unless found
-
-    transaction, entry = resolve_split_parent(found)
-    return error("not_authorized", "You do not have permission to split this transaction.") unless permitted_to_split?(entry.account)
-
-    replacing = entry.split_parent?
-    if replacing && params["replace_existing"] != true
-      return error("already_split", "Transaction is already split. Pass replace_existing: true with the full set of parts to replace them.")
-    end
-    if !replacing && !transaction.splittable?
-      return error("not_splittable", transaction.not_splittable_reason)
-    end
-
-    splits = build_splits(params["splits"], entry)
-    return splits if splits.is_a?(Hash)
-
-    done = replacing ? entry.resplit!(splits) : entry.split_once!(splits)
-    unless done
-      entry.reload
-      transaction.reload
-      return error("not_splittable", transaction.not_splittable_reason)
-    end
-
-    split_response(
-      entry,
-      "Transaction '#{entry.name}' #{replacing ? "re-split" : "split"} into #{splits.size} parts."
-    )
+    as_user { split(params) }
   rescue Entry::SplitPartTransferredError => e
     error("split_part_transferred", e.message)
   rescue ActiveRecord::RecordInvalid => e
@@ -114,6 +98,84 @@ class Assistant::Function::SplitTransaction < Assistant::Function
   end
 
   private
+    def split(params)
+      found = find_split_transaction(params["id"])
+      return error("not_found", "Transaction with id '#{params["id"]}' not found.") unless found
+
+      transaction, entry = resolve_split_parent(found)
+      return error("not_authorized", "You do not have permission to split this transaction.") unless permitted_to_split?(entry.account)
+
+      replacing = entry.split_parent?
+      if replacing && params["replace_existing"] != true
+        return error("already_split", "Transaction is already split. Pass replace_existing: true with the full set of parts to replace them.")
+      end
+      if !replacing && !transaction.splittable_by_hand?
+        return error("not_splittable", transaction.not_splittable_reason)
+      end
+
+      splits = build_splits(params["splits"], entry)
+      return splits if splits.is_a?(Hash)
+
+      refund_parts = build_refund_parts(params, entry)
+      return refund_parts if refund_parts.key?(:error)
+
+      unless split_entry(entry, splits, refund_parts, replacing:)
+        entry.reload
+        transaction.reload
+        return error("not_splittable", transaction.not_splittable_reason)
+      end
+
+      split_response(
+        entry,
+        "Transaction '#{entry.name}' #{replacing ? "re-split" : "split"} into #{splits.size} parts."
+      )
+    end
+
+    def split_entry(entry, splits, refund_parts, replacing:)
+      return replacing ? entry.resplit!(splits) : entry.split_once!(splits) if refund_parts.empty?
+
+      replacing ? entry.resplit_refunded!(splits, refund_parts:) : entry.split_refunded_once!(splits, refund_parts:)
+    end
+
+    # Which part each confirmed refund of the purchase moves to, or "unlink", as
+    # Entry#split_refunded_once! takes it. Empty without refunds. Every refund
+    # must be placed exactly once: moving or dropping one the caller didn't
+    # mention would change the user's reports unasked. Refunds in accounts the
+    # user can't write to aren't named; the split refuses them itself.
+    def build_refund_parts(params, entry)
+      placed = params["splits"].each_with_index.flat_map do |part, index|
+        Array(part["refund_transaction_ids"]).map { |id| [ id.to_s, index ] }
+      end
+      placed += Array(params["unlink_refund_ids"]).map { |id| [ id.to_s, "unlink" ] }
+
+      # Read once, so the refunds named below are the ones whose accounts were checked.
+      refunds = Transaction.where(id: split_refunds(entry).select(:inflow_transaction_id)).includes(:entry).to_a
+      return {} if placed.empty? && refunds.empty?
+      unless entry.split_refunds_writable? && Refund.accounts_writable?(refunds.map { |refund| refund.entry.account_id })
+        return error("not_authorized", "A refund of this purchase is in an account you can't change, so it can't be split.")
+      end
+
+      ids = placed.map(&:first)
+      return placed.to_h if ids.sort == refunds.map(&:id).sort
+
+      unknown = ids.uniq - refunds.map(&:id)
+      if unknown.any?
+        return error("unknown_refunds", "These are not linked refunds of this purchase; they may have been unlinked. Leave them out and try again.", refund_ids: unknown)
+      end
+
+      error(
+        "refunds_not_placed",
+        "Place each linked refund of this purchase exactly once: in refund_transaction_ids of a part, or in unlink_refund_ids.",
+        refunds: refunds.map { |refund| { id: refund.id, name: refund.entry.name, date: refund.entry.date, amount: refund.entry.amount.abs.to_s("F"), currency: refund.entry.currency } }
+      )
+    end
+
+    # The confirmed refunds of the purchase, or of its parts when it is split.
+    def split_refunds(entry)
+      parts = entry.child_entries.where(entryable_type: "Transaction").pluck(:entryable_id)
+      Refund.confirmed.where(outflow_transaction_id: [ entry.entryable_id, *parts ])
+    end
+
     def build_splits(raw, entry)
       unless raw.is_a?(Array) && raw.size.between?(MIN_SPLITS, MAX_SPLITS)
         return error("invalid_splits", "splits must be an array of #{MIN_SPLITS} to #{MAX_SPLITS} parts.")

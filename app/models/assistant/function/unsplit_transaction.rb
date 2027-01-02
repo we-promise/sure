@@ -12,7 +12,8 @@ class Assistant::Function::UnsplitTransaction < Assistant::Function
       <<~INSTRUCTIONS
         Undoes a split made with split_transaction or the app's split editor:
         deletes the parts and restores the original transaction so it counts
-        in budgets and reports again.
+        in budgets and reports again. Refunds linked to the parts move back to
+        the original purchase.
 
         Pass the id of the original or of any of its parts.
       INSTRUCTIONS
@@ -37,7 +38,7 @@ class Assistant::Function::UnsplitTransaction < Assistant::Function
 
     _transaction, entry = resolve_split_parent(found)
     return error("not_authorized", "You do not have permission to unsplit this transaction.") unless permitted_to_split?(entry.account)
-    return error("not_split", "Transaction is not split.") unless entry.unsplit_once!
+    return error("not_split", "Transaction is not split.") unless as_user { entry.unsplit_once!(keep_refunds: true) }
 
     split_response(entry, "Transaction '#{entry.name}' is no longer split.")
   rescue Entry::SplitPartTransferredError => e
