@@ -127,6 +127,7 @@ class Api::V1::SplitsController < Api::V1::BaseController
         .order("entries.created_at")
       # A split child is never splittable, so none of them can be a split parent.
       @split_parent_entry_ids = Set.new
+      @refund_links = Refund::VisibleLinks.new(@children.map(&:id), user: current_resource_owner)
 
       render :show, status: status
     end

@@ -161,8 +161,9 @@ RSpec.describe 'API V1 Transactions', type: :request do
       parameter name: :max_amount, in: :query, type: :number, required: false,
                 description: 'Maximum signed amount, inclusive; at most 20 digits written out, or 422'
       parameter name: :type, in: :query, required: false,
-                description: 'income lists negative amounts and expense positive ones, transfers included; case is ignored',
-                schema: { type: :string, enum: %w[income expense] }
+                description: 'income lists negative amounts and expense positive ones, transfers included; ' \
+                             'refund lists transactions of kind refund, linked to a purchase or not; case is ignored',
+                schema: { type: :string, enum: %w[income expense refund] }
       parameter name: :search, in: :query, type: :string, required: false,
                 description: 'Search by name, notes, or merchant name; surrounding spaces are ignored'
       parameter name: :account_ids, in: :query, required: false,
@@ -484,7 +485,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
                 description: 'Array of tag IDs to assign. Omit to preserve existing tags; use [] to clear all tags. Setting tags, or clearing existing ones, locks them so rules leave them alone; [] on a transaction without tags does not.'
               },
               user_modified: user_modified_schema,
-              refund: API_STRICT_FLAG_SCHEMA.merge(description: 'true marks incoming money as a refund with no purchase (kind refund), so it lowers expenses and is not income; it needs Preview features and returns 422 for money going out or a transfer. false takes the mark off, and returns 422 while the refund is linked to a purchase. To link a refund to its purchase, use POST /api/v1/transactions/{id}/refund.')
+              refund: API_STRICT_FLAG_SCHEMA.merge(description: 'true marks incoming money as a refund with no purchase (kind refund), so it lowers expenses and is not income; it needs Preview features and returns 422 for money going out, a transfer or a split transaction. false takes the mark off, and returns 422 while the refund is linked to a purchase. To link a refund to its purchase, use POST /api/v1/transactions/{id}/refund.')
             }
           }
         }
@@ -521,7 +522,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
-      response '422', 'validation error - unknown nature, an amount or nature change on a transfer, malformed tag_ids, or a tag, category or merchant id the family cannot use' do
+      response '422', 'validation error - unknown nature, an amount or nature change on a transfer, malformed tag_ids, a tag, category or merchant id the family cannot use, or a refund mark the transaction cannot take (money going out, a transfer, a split transaction, or taking it off a linked refund)' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:body) { { transaction: { tag_ids: [ SecureRandom.uuid ] } } }
