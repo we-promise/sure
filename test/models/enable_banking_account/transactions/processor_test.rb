@@ -207,6 +207,46 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     end
   end
 
+  # The second sync runs either before or after the pending row's estimated date.
+  [ Date.new(2026, 12, 8), Date.new(2026, 12, 15) ].each do |second_sync|
+    test "a booking synced on #{second_sync} claims the pending entry of a bank that dates pending rows in the future" do
+      # As ING Germany sends a card payment made on 2026-12-03 (#7056).
+      pending = raw_pending_transaction(transaction_id: nil)
+        .merge(entry_reference: "pending-1", booking_date: "2026-12-14", value_date: "2026-12-03", transaction_date: "2026-12-14")
+      booked = pending.except(:_pending)
+        .merge(entry_reference: "booked-1", booking_date: "2026-12-07", value_date: "2026-12-07", transaction_date: "2026-12-07")
+      entries = @account.entries.where(source: "enable_banking")
+
+      travel_to Date.new(2026, 12, 5) do
+        @enable_banking_account.update!(raw_transactions_payload: [ pending ])
+        EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process
+        assert_equal Date.new(2026, 12, 3), entries.sole.date
+      end
+
+      travel_to second_sync do
+        @enable_banking_account.update!(raw_transactions_payload: [ pending, booked ])
+        2.times { EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process }
+
+        assert_equal "enable_banking_booked-1", entries.sole.external_id
+        assert_not entries.sole.transaction.pending?
+      end
+    end
+  end
+
+  test "a charge the bank dated in the future still imports under its own id after another charge claimed its pending entry" do
+    cafe = raw_pending_transaction(transaction_id: "CAFE").merge(booking_date: "2026-12-14", value_date: "2026-12-03")
+    bakery = raw_booked_transaction(transaction_id: "BAKERY").merge(booking_date: "2026-12-07", value_date: "2026-12-07")
+    cafe_booked = raw_booked_transaction(transaction_id: "CAFE").merge(booking_date: "2026-12-09", value_date: "2026-12-09")
+
+    travel_to(Date.new(2026, 12, 5)) { process_payload([ cafe ]) }
+    travel_to(Date.new(2026, 12, 7)) { process_payload([ cafe, bakery ]) }
+    assert_equal [ "enable_banking_BAKERY" ], enable_banking_external_ids
+
+    travel_to(Date.new(2026, 12, 9)) { 2.times { process_payload([ bakery, cafe_booked ]) } }
+
+    assert_equal [ "enable_banking_BAKERY", "enable_banking_CAFE" ], enable_banking_external_ids
+  end
+
   test "excludes all external_ids when multiple pending entries were merged into the same posted entry" do
     pending_ext_id_1 = "enable_banking_PDNG_MULTI_1"
     pending_ext_id_2 = "enable_banking_PDNG_MULTI_2"

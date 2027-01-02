@@ -1599,6 +1599,47 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal "POS Café Wien", name
   end
 
+  test "a pending row dated in the future uses an earlier value_date" do
+    row = { booking_date: "2026-12-14", value_date: "2026-12-03", _pending: true }
+    dated = ->(data) { EnableBankingEntry::Processor.transaction_date(data, "UTC") }
+
+    travel_to Time.utc(2026, 12, 5, 12) do
+      assert_equal Date.new(2026, 12, 3), dated.call(row)
+      # Booked rows keep the bank's date, as do pending rows without an earlier value_date.
+      assert_equal Date.new(2026, 12, 14), dated.call(row.except(:_pending))
+      assert_equal Date.new(2026, 12, 14), dated.call(row.except(:value_date))
+      assert_equal Date.new(2026, 12, 14), dated.call(row.merge(value_date: "2026-12-20"))
+      # A booking_date that has come is not an estimate.
+      assert_equal Date.new(2026, 12, 5), dated.call(row.merge(booking_date: "2026-12-05"))
+    end
+  end
+
+  test "imports a row on its booking_date when the family timezone is unknown or value_date is unreadable" do
+    row = { booking_date: "2026-12-03", value_date: "2026-12-03", transaction_amount: { amount: "5.00", currency: "EUR" }, credit_debit_indicator: "DBIT" }
+
+    travel_to Time.utc(2026, 12, 5, 12) do
+      # A booked row, then pending rows with a current and a future estimate.
+      [ {}, { _pending: true }, { _pending: true, booking_date: "2026-12-14", value_date: "2026-12-14" } ].each_with_index do |changes, index|
+        expected = Date.parse(row.merge(changes)[:booking_date])
+
+        EnableBankingEntry::Processor.new(row.merge(changes, transaction_id: "bad_date_#{index}", value_date: "0000-00-00"), enable_banking_account: @enable_banking_account).process
+        assert_equal expected, @account.entries.find_by!(external_id: "enable_banking_bad_date_#{index}").date
+
+        @family.update_column(:timezone, "Europe/Nowhere")
+        EnableBankingEntry::Processor.new(row.merge(changes, transaction_id: "bad_zone_#{index}"), enable_banking_account: EnableBankingAccount.find(@enable_banking_account.id)).process
+        assert_equal expected, @account.entries.find_by!(external_id: "enable_banking_bad_zone_#{index}").date
+        @family.update_column(:timezone, nil)
+      end
+    end
+  end
+
+  test "a timestamp keeps its own day when the family has no timezone" do
+    booked = { booking_date: "2026-12-04T00:30:00+01:00" }
+
+    assert_equal Date.new(2026, 12, 4), EnableBankingEntry::Processor.transaction_date(booked, nil)
+    assert_equal Date.new(2026, 12, 3), EnableBankingEntry::Processor.transaction_date(booked, "UTC")
+  end
+
   test "converts unix timestamp date using family timezone not UTC" do
     # 2025-07-14 23:30:00 UTC == 2025-07-15 01:30:00 CEST
     @family.update!(timezone: "Europe/Berlin")

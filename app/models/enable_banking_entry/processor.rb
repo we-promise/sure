@@ -188,21 +188,44 @@ class EnableBankingEntry::Processor
 
   # Prefer booking_date, fall back to value_date, then transaction_date.
   # Timestamps are read in the family's timezone.
+  #
+  # A pending row's booking_date that is still to come is the bank's estimate, and the
+  # charge can book before it. ING Germany sends one about a week late (#7056), so the
+  # booking, dated earlier, would never match it. An earlier value_date is used instead.
   def self.transaction_date(raw_transaction_data, timezone)
     data = raw_transaction_data.with_indifferent_access
-    date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
+    date = parse_date(data[:booking_date] || data[:value_date] || data[:transaction_date], timezone)
+    return date unless pending_payload?(data) && date > Time.current.in_time_zone(time_zone(timezone)).to_date
 
+    [ date, value_date(data, timezone) ].compact.min
+  end
+
+  # nil when the bank sends none, or one that can't be read: booking_date is enough then.
+  def self.value_date(data, timezone)
+    parse_date(data[:value_date], timezone) if data[:value_date].present?
+  rescue ArgumentError, TypeError
+    nil
+  end
+
+  # A saved timezone can be one Rails doesn't know (see Family#resolved_time_zone).
+  # nil when none is saved: a timestamp then keeps the day of its own offset.
+  def self.time_zone(timezone)
+    Time.find_zone(timezone) || Time.zone if timezone.present?
+  end
+  private_class_method :time_zone
+
+  def self.parse_date(date_value, timezone)
     case date_value
     when String
       if date_value.include?("T") || date_value.include?(":")
-        Time.parse(date_value).in_time_zone(timezone).to_date
+        Time.parse(date_value).in_time_zone(time_zone(timezone)).to_date
       else
         Date.parse(date_value)
       end
     when Integer, Float
-      Time.at(date_value).in_time_zone(timezone).to_date
+      Time.at(date_value).in_time_zone(time_zone(timezone)).to_date
     when Time, DateTime
-      date_value.in_time_zone(timezone).to_date
+      date_value.in_time_zone(time_zone(timezone)).to_date
     when Date
       date_value
     else
@@ -210,6 +233,7 @@ class EnableBankingEntry::Processor
       raise ArgumentError, "Invalid date format: #{date_value.inspect}"
     end
   end
+  private_class_method :parse_date
 
   # True when the transaction represents an unfinalized card authorization hold
   # (missing provider identifiers, no legitimate counterparty name, and a masked
@@ -880,7 +904,18 @@ class EnableBankingEntry::Processor
     end
 
     def date
-      self.class.transaction_date(data, account&.family&.timezone)
+      timezone = account&.family&.timezone
+      date = self.class.transaction_date(data, timezone)
+      return date unless pending_payload?
+
+      # Once the estimated booking_date has come, a pending entry stored under its
+      # value_date stays there. Moved later, a booking dated before the estimate would
+      # not match it.
+      value_date = self.class.value_date(data, timezone)
+      return date unless value_date && value_date < date
+
+      stored_date = account.entries.where(source: "enable_banking", external_id: external_id).pick(:date)
+      stored_date == value_date ? value_date : date
     rescue ArgumentError, TypeError => e
       date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
       Rails.logger.error("Failed to parse Enable Banking transaction date '#{date_value}': #{e.message}")
