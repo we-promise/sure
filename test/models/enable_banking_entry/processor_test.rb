@@ -1016,25 +1016,6 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
-  test "a hold the user merged into its booking isn't reported as a new hold" do
-    hold = {
-      booking_date: Date.current.to_s,
-      transaction_amount: { amount: "14.97", currency: "EUR" },
-      credit_debit_indicator: "CRDT",
-      remittance_information: [ "474836xxxxxx6879 003015315475" ],
-      status: "PDNG",
-      _pending: true
-    }
-    entry = EnableBankingEntry::Processor.new(hold, enable_banking_account: @enable_banking_account).process
-    merge = { "merged_from_external_id" => entry.external_id, "source" => "enable_banking" }
-    entry.transaction.update!(extra: { "manual_merge" => [ merge ] })
-    entry.update!(external_id: "enable_banking_booked")
-
-    assert_no_difference -> { DebugLogEntry.count } do
-      assert_equal entry, EnableBankingEntry::Processor.new(hold, enable_banking_account: @enable_banking_account).process
-    end
-  end
-
   test "captures warning DebugLogEntry with sign_inverted false for DBIT unidentified hold" do
     tx = {
       entry_reference: nil,

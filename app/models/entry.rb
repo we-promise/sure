@@ -15,10 +15,6 @@ class Entry < ApplicationRecord
   # stale or as the duplicate of a booking.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
-  # Set beside AUTO_EXCLUDED_PENDING_KEY: true while a booking can still match the entry
-  # (see #beside_booking?), false once it is stale or a cleanup settled it.
-  BESIDE_BOOKING_KEY = "pending_beside_booking".freeze
-
   # Key in transactions.extra marking an exclusion the user made by hand.
   USER_EXCLUDED_KEY = "user_excluded".freeze
 
@@ -160,12 +156,6 @@ class Entry < ApplicationRecord
       .where(Transaction.pending_sql)
   }
 
-  # The pending entries a booking can still belong to. A row listed beside a booking
-  # (see #beside_booking?) is excluded, but it can be a charge of its own, so it counts here.
-  scope :matchable_pending, -> {
-    pending.where("NOT entries.excluded OR transactions.extra @> ?", { BESIDE_BOOKING_KEY => true }.to_json)
-  }
-
   scope :excluding_pending, -> {
     # For non-Transaction entries (Trade, Valuation), always include
     # For Transaction entries, exclude if any provider marks it pending
@@ -280,13 +270,7 @@ class Entry < ApplicationRecord
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
   # @return [Integer] Number of entries excluded
   def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
-    stale = account.entries.stale_pending(days: days)
-    # Already excluded, but still open to a match until now.
-    Transaction.where(id: stale.where(excluded: true).select(:entryable_id))
-      .where("transactions.extra @> ?", { BESIDE_BOOKING_KEY => true }.to_json)
-      .update_all([ "extra = extra || ?::jsonb", { BESIDE_BOOKING_KEY => false }.to_json ])
-
-    stale_entries = stale.where(excluded: false)
+    stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
     count = stale_entries.count
 
     if count > 0
@@ -323,17 +307,6 @@ class Entry < ApplicationRecord
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
   end
 
-  # True for a pending entry the import excluded because its booking, matched by amount
-  # and date, is already here and the provider lists both.
-  def beside_booking?
-    auto_excluded_pending? && entryable.extra[BESIDE_BOOKING_KEY] == true
-  end
-
-  # The same, whether or not a booking can still match the entry.
-  def left_beside_booking?
-    auto_excluded_pending? && entryable.extra.key?(BESIDE_BOOKING_KEY)
-  end
-
   # Excluded by hand, not by a cleanup or a rule. The `excluded` lock cannot tell:
   # un-excluding leaves the same lock, and Sure may exclude the entry again later.
   # Exclusions older than the mark count as not the user's.
@@ -358,15 +331,13 @@ class Entry < ApplicationRecord
   # which then books under its own id and must be re-activated by the import.
   # Returns false, changing nothing, when the entry was excluded or booked since
   # it was loaded.
-  def exclude_reconciled_pending!(beside_booking: false)
+  def exclude_reconciled_pending!
     with_split_lock do |txn|
-      next false if (excluded? && !beside_booking?) || !txn&.pending?
+      next false if excluded? || !txn&.pending?
 
-      beside = beside_booking if beside_booking || left_beside_booking?
       # Mark last: writing `excluded` clears the mark.
       update!(excluded: true)
-      marks = { AUTO_EXCLUDED_PENDING_KEY => true, BESIDE_BOOKING_KEY => beside }.compact
-      txn.update!(extra: txn.extra.except(BESIDE_BOOKING_KEY).merge(marks))
+      txn.update!(extra: txn.extra.merge(AUTO_EXCLUDED_PENDING_KEY => true))
     end
   end
 
@@ -393,7 +364,7 @@ class Entry < ApplicationRecord
     not_pending_sql = Transaction.not_pending_sql
 
     # Get pending entries to check
-    scope = Entry.matchable_pending
+    scope = Entry.pending.where(excluded: false)
     scope = scope.where(account: account) if account
 
     scope.includes(:account, :entryable).find_each do |pending_entry|
@@ -526,7 +497,8 @@ class Entry < ApplicationRecord
   # amount/currency lookup Account::ProviderImportAdapter#find_pending_transaction
   # runs at import time, seen from the posted side.
   def self.sole_pending_for?(posted_entry, date_window:)
-    posted_entry.account.entries.matchable_pending
+    posted_entry.account.entries.pending
+      .where(excluded: false)
       .where(currency: posted_entry.currency)
       .where(amount: posted_entry.amount)
       .where(source: posted_entry.source)
@@ -1196,7 +1168,7 @@ class Entry < ApplicationRecord
     def clear_exclusion_marks
       return unless entryable_type == "Transaction" && entryable_id
 
-      keys = [ AUTO_EXCLUDED_PENDING_KEY, BESIDE_BOOKING_KEY ]
+      keys = [ AUTO_EXCLUDED_PENDING_KEY ]
       keys << USER_EXCLUDED_KEY if will_save_change_to_excluded?
 
       Transaction.where(id: entryable_id).where("transactions.extra ?| ARRAY[:keys]", keys: keys)

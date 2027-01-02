@@ -133,7 +133,6 @@ class RedbarkAccount::Transactions::Processor
         category_id: matched_category_id(data),
         merchant: merchant_for(data),
         notes: data[:description].presence,
-        description: data[:description],
         extra: extra,
         replace_extra_namespaces: [ "redbark" ]
       )

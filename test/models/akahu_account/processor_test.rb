@@ -51,101 +51,6 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
     assert Entry.exists?(current.id)
   end
 
-  test "keeps one entry when a pending charge stays listed beside its booked copy" do
-    charge = { "date" => Date.current.iso8601, "amount" => -5, "description" => "Coffee" }
-
-    [ { "_id" => "hold" }, {} ].each do |pending_id|
-      pending = charge.merge("_pending" => true).merge(pending_id)
-      booked = charge.merge("_id" => "booked")
-
-      [ [ pending, booked ], [ booked, pending ] ].each do |rows|
-        @account.entries.reload.destroy_all
-        process_transactions([ pending ])
-        3.times do
-          process_transactions(rows)
-          assert_equal [ "akahu_booked" ], external_ids
-        end
-      end
-    end
-  end
-
-  test "keeps one entry when only the booked copy names the merchant" do
-    pending = { "date" => Date.current.iso8601, "amount" => -5, "description" => "COFFEE PONSONBY", "_pending" => true }
-    booked = pending.merge("_id" => "booked", "_pending" => false, "merchant" => { "_id" => "m1", "name" => "Coffee Shop" })
-
-    process_transactions([ pending ])
-    3.times do
-      process_transactions([ booked, pending ])
-      assert_equal [ "akahu_booked" ], external_ids
-    end
-  end
-
-  test "a booking that takes another charge's pending row leaves the others alone" do
-    category = @family.categories.create!(name: "Eating out")
-
-    # A pending row for the same store as the booking is listed too, but not counted.
-    [ [ "Fuel", "Cafe", %w[akahu_a akahu_b akahu_c] ], [ "Store", "Cafe", %w[akahu_b akahu_c] ], [ "Store", "Store", %w[akahu_b akahu_c] ] ].each do |first, third, counted|
-      @account.entries.reload.destroy_all
-      store, booked, pending = charge("a", "Store", true), charge("b", first, false), charge("c", third, true)
-
-      process_transactions([ store ])
-      2.times { process_transactions([ booked, store, pending ]) }
-      assert_equal counted, external_ids
-      entry = @account.entries.find_by!(external_id: "akahu_c")
-      entry.transaction.update!(category: category)
-
-      3.times do
-        process_transactions([ booked, charge("a2", "Store", false), pending ])
-        assert_equal %w[akahu_a2 akahu_b akahu_c], external_ids
-        assert_equal [ "akahu_c", third, category ], [ entry.reload.external_id, entry.name, entry.transaction.category ]
-        assert entry.transaction.pending?
-      end
-
-      process_transactions([ booked, charge("a2", "Store", false), charge("c2", third, false) ])
-      assert_equal %w[akahu_a2 akahu_b akahu_c2], external_ids
-      assert_equal [ "akahu_c2", category ], [ entry.reload.external_id, entry.transaction.category ]
-    end
-  end
-
-  test "a pending row whose amount changes counts as its own charge and leaves another charge's entry alone" do
-    category = @family.categories.create!(name: "Eating out")
-    store, booked, cafe = charge("a", "Store", true), charge("b", "Store", false), charge("c", "Cafe", true)
-    revised = store.merge("amount" => -7)
-
-    # Changed the first time it is listed again, or later.
-    [ 0, 2 ].each do |syncs|
-      @account.entries.reload.destroy_all
-      process_transactions([ store ])
-      process_transactions([ booked ])
-      syncs.times { process_transactions([ booked, store ]) }
-      process_transactions([ booked, revised, cafe ])
-      entry = @account.entries.find_by!(external_id: "akahu_c")
-      entry.transaction.update!(category: category)
-
-      3.times do
-        process_transactions([ booked, revised, charge("c2", "Cafe Ltd", false) ])
-        assert_equal({ "akahu_a" => 7, "akahu_b" => 5, "akahu_c2" => 5 }, @account.entries.where(excluded: false).pluck(:external_id, :amount).to_h)
-        assert_equal [ "akahu_c2", category ], [ entry.reload.external_id, entry.transaction.category ]
-      end
-    end
-  end
-
-  test "a settled pending row stops counting once Akahu no longer lists it" do
-    booked = charge("b", "Store", false)
-    process_transactions([ charge("a", "Store", true) ])
-    2.times { process_transactions([ booked, charge("a", "Store", true) ]) }
-    assert @account.entries.find_by!(external_id: "akahu_a").excluded?
-
-    process_transactions([ booked ])
-    assert_not @account.entries.exists?(external_id: "akahu_a")
-
-    process_transactions([ booked, charge("c", "Cafe", true) ])
-    entry = @account.entries.find_by!(external_id: "akahu_c")
-    process_transactions([ booked, charge("c2", "Cafe Ltd", false) ])
-    assert_equal %w[akahu_b akahu_c2], external_ids
-    assert_equal "akahu_c2", entry.reload.external_id
-  end
-
   test "logs account processing failures without raw exception message" do
     sensitive_message = "provider returned account holder details"
     error = RuntimeError.new(sensitive_message)
@@ -246,18 +151,6 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
   end
 
   private
-    def process_transactions(rows)
-      @akahu_account.update!(raw_transactions_payload: rows)
-      AkahuAccount::Transactions::Processor.new(AkahuAccount.find(@akahu_account.id)).process
-    end
-
-    # What reports count.
-    def external_ids = @account.entries.where(excluded: false).pluck(:external_id).sort
-
-    def charge(id, name, pending)
-      { "_id" => id, "date" => Date.current.iso8601, "amount" => -5, "description" => name, "_pending" => pending }
-    end
-
     def create_pending_entry(external_id, pending)
       @account.entries.create!(
         name: external_id, date: 10.days.ago.to_date, amount: 10, currency: "NZD",

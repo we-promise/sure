@@ -59,24 +59,6 @@ class LunchflowAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert lunchflow_entries.all? { |entry| entry.entryable.pending? }
   end
 
-  test "keeps one entry when a pending charge stays listed beside its booked copy" do
-    [ { "id" => "hold" }, {} ].each do |pending_id|
-      pending = coffee("isPending" => true).merge(pending_id)
-      booked = coffee("isPending" => false).merge("id" => "booked")
-
-      [ [ pending, booked ], [ booked, pending ] ].each do |rows|
-        lunchflow_entries.destroy_all
-        store [ pending ]
-        process
-        store rows
-        3.times do
-          process
-          assert_equal [ "lunchflow_booked" ], lunchflow_entries.where(excluded: false).pluck(:external_id)
-        end
-      end
-    end
-  end
-
   test "settles a pending transaction without an id once and keeps it settled" do
     store [ coffee("isPending" => true) ]
     process

@@ -42,7 +42,6 @@ class SimplefinEntry::Processor
       source: "simplefin",
       merchant: merchant,
       notes: notes,
-      description: data[:description].presence || data[:memo],
       extra: extra_metadata
     )
   end

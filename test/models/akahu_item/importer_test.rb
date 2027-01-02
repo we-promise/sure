@@ -203,29 +203,6 @@ class AkahuItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 1, @akahu_account.reload.raw_transactions_payload.count { |tx| tx["_pending"] }
   end
 
-  test "a pending row beside its booking stays through a failed pending fetch and goes once it is no longer listed" do
-    pending = [ pending_transaction(description: "Store", amount: -8.00, date: "2026-01-15") ]
-    posted = [ { _id: "posted_1", _account: "acc_123", date: "2026-01-15", description: "Store", amount: -8.00 } ]
-    import_with(pending_transactions: pending)
-    process_transactions
-    2.times do
-      import_with(pending_transactions: pending, posted_transactions: posted)
-      process_transactions
-    end
-    row = pending_entries.sole
-    assert row.beside_booking?
-
-    import_with(posted_transactions: posted, pending_error: "Akahu pending unavailable")
-    process_transactions
-    assert_equal row, pending_entries.sole
-    assert row.reload.beside_booking?
-
-    import_with(posted_transactions: posted)
-    process_transactions
-    assert_empty pending_entries
-    assert_equal [ "akahu_posted_1" ], @account.entries.where(source: "akahu").pluck(:external_id)
-  end
-
   test "posted transaction can claim matching pending before stale pending pruning" do
     pending = [ pending_transaction(description: "Pending card auth", amount: -8.00, date: "2026-01-15") ]
     import_with(pending_transactions: pending, posted_transactions: [])

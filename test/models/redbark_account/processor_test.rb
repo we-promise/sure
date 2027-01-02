@@ -26,19 +26,6 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_not_nil processor
   end
 
-  test "a pending row without a name isn't hidden by another charge's booking" do
-    account, redbark_account = link(Depository, provider: "fiskil", balance: "0")
-    row = ->(id, status) { { "id" => id, "status" => status, "date" => Date.current.iso8601, "amount" => "-5.00" } }
-    hold, other = row.("hold", "pending"), row.("other", "posted")
-
-    [ [ hold ], [ other, hold ], [ other, hold ] ].each do |rows|
-      redbark_account.update!(raw_transactions_payload: rows)
-      RedbarkAccount::Transactions::Processor.new(RedbarkAccount.find(redbark_account.id)).process
-    end
-
-    assert_equal %w[redbark_hold redbark_other], account.entries.where(source: "redbark").pluck(:external_id).sort
-  end
-
   # [Control] Depository — non-liability type passes through regardless of provider.
   test "processor passes through Depository balance regardless of provider" do
     account, ra = link(Depository, provider: "plaid", balance: "15000")

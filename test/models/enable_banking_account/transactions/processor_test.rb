@@ -24,11 +24,6 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     AccountProvider.create!(account: @account, provider: @enable_banking_account)
   end
 
-  def process_rows(rows)
-    @enable_banking_account.update!(raw_transactions_payload: rows)
-    EnableBankingAccount::Transactions::Processor.new(EnableBankingAccount.find(@enable_banking_account.id)).process
-  end
-
   # Minimal raw transaction payload hash matching the shape EnableBankingEntry::Processor expects
   def raw_pending_transaction(transaction_id:)
     {
@@ -361,25 +356,6 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
 
     assert_no_difference "@account.entries.count" do
       EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process
-    end
-  end
-
-  test "a pending row isn't added again in the batch that books it under another name" do
-    linked = raw_pending_transaction(transaction_id: nil).merge(entry_reference: "REF1", creditor: { name: "STORE PENDING" })
-    unidentified = raw_pending_transaction(transaction_id: nil).merge(remittance_information: [ "474836xxxxxx6879 003015315475" ])
-    entries = @account.entries.where(source: "enable_banking")
-
-    [ linked, unidentified ].each do |pending|
-      entries.reload.destroy_all
-      booked = pending.merge(transaction_id: "TX1", creditor: { name: "Store" }, _pending: false)
-
-      process_rows([ pending ])
-      assert_no_difference -> { DebugLogEntry.count } do
-        2.times do
-          process_rows([ booked, pending ])
-          assert_equal [ "enable_banking_TX1" ], entries.reload.where(excluded: false).pluck(:external_id)
-        end
-      end
     end
   end
 

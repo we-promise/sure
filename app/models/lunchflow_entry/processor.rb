@@ -64,7 +64,6 @@ class LunchflowEntry::Processor
         source: "lunchflow",
         merchant: merchant,
         notes: notes,
-        description: data[:description],
         extra: extra_metadata
       )
     rescue ArgumentError => e
@@ -82,7 +81,7 @@ class LunchflowEntry::Processor
       raise StandardError.new("Unexpected error importing transaction: #{e.message}")
     end
 
-    capture_unidentified_hold_diagnostic(entry) if first_hold_import && entry&.external_id == external_id && !entry.excluded?
+    capture_unidentified_hold_diagnostic(entry) if first_hold_import && entry
 
     entry
   end

@@ -370,10 +370,12 @@ class LunchflowItem::Importer
               end
             end
 
-            # Keep any stored rows the current response no longer returned — a normal
-            # sync never prunes the snapshot (unchanged prior behaviour).
-            leftover = existing_pool.values.flatten(1)
-            leftover = leftover.reject(&pending_or_hold) unless include_pending
+            # Keep the stored rows the current response no longer returned, except a pending
+            # one from the days it covers. That one has booked, maybe under a new id, or was
+            # canceled; processing it again would add it as a second transaction.
+            leftover = existing_pool.values.flatten(1).reject do |tx|
+              pending_or_hold.call(tx) && (!include_pending || fetched_day?(tx, start_date))
+            end
             merged_snapshot = merged + leftover
 
             if new_count > 0 || updated_count > 0 || merged_snapshot.size != existing_transactions.size
@@ -415,6 +417,14 @@ class LunchflowItem::Importer
         Rails.logger.error e.backtrace.join("\n")
         { success: false, transactions_count: 0, error: "Unexpected error: #{e.message}" }
       end
+    end
+
+    # A start date of nil fetches the full history.
+    def fetched_day?(transaction, start_date)
+      day = transaction.with_indifferent_access[:date].to_s.to_date
+      day.present? && (start_date.nil? || day >= start_date)
+    rescue Date::Error
+      false
     end
 
     def fetch_and_update_balance(lunchflow_account)

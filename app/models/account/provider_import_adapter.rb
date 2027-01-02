@@ -1,15 +1,6 @@
 class Account::ProviderImportAdapter
   SCHEDULED_MATCH_WINDOW_DAYS = 7
 
-  # Providers that can book a charge under a new id and still list its pending row.
-  # The others keep the id (Mercury, Up) or link the two (Plaid), so a row that is
-  # still pending there is a charge of its own.
-  NEW_ID_ON_BOOKING_SOURCES = %w[akahu enable_banking lunchflow monobank redbark simplefin].freeze
-
-  # Holds, in a booking's extra, what the provider last sent for it, if it took over a
-  # pending entry. The entry's own values can be the user's edits.
-  CLAIMED_BY_KEY = "auto_claimed_by".freeze
-
   attr_reader :account, :skipped_entries
 
   # @param account [Account] the account every import through this adapter lands on
@@ -44,14 +35,10 @@ class Account::ProviderImportAdapter
   # @param name_extra_keys [Hash{String=>Array<String>}] Keys, per namespace, that `name`
   #   was built from. When a protected entry keeps its name, these keep their stored values
   #   too, so the name and the data it came from cannot drift apart.
-  # @param description [String, nil] The bank's own text for the charge, blank if it sent none.
-  #   Unlike `name`, never a placeholder, so it can show that two rows are the same charge.
   # @return [Entry] The created or updated entry
-  def import_transaction(external_id:, amount:, currency:, date:, name:, source:, category_id: nil, kind: nil, merchant: nil, notes: nil, pending_transaction_id: nil, extra: nil, investment_activity_label: nil, allow_heuristic_matching: true, replace_extra_namespaces: [], name_extra_keys: {}, description: nil)
+  def import_transaction(external_id:, amount:, currency:, date:, name:, source:, category_id: nil, kind: nil, merchant: nil, notes: nil, pending_transaction_id: nil, extra: nil, investment_activity_label: nil, allow_heuristic_matching: true, replace_extra_namespaces: [], name_extra_keys: {})
     raise ArgumentError, "external_id is required" if external_id.blank?
     raise ArgumentError, "source is required" if source.blank?
-
-    charge = { "merchant" => merchant&.name, "description" => description, "amount" => amount.to_d.to_s, "currency" => currency }
 
     Account.transaction do
       # Find or initialize by both external_id AND source
@@ -71,16 +58,6 @@ class Account::ProviderImportAdapter
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
 
-      # A later match is checked against what the provider says now, so keep up with its
-      # corrections, also on an entry that is protected below.
-      if entry.persisted? && !incoming_pending && entry.transaction.extra&.key?(CLAIMED_BY_KEY)
-        entry.transaction.update!(extra: entry.transaction.extra.merge(CLAIMED_BY_KEY => entry.transaction.extra[CLAIMED_BY_KEY].merge(charge)))
-      end
-
-      # A row the import itself excluded, as its booking was already here (see
-      # Entry#beside_booking?). The user has no say in it yet, so it is compared again below.
-      leftover = entry.persisted? && entry.left_beside_booking? && !entry.user_modified? && !entry.import_locked?
-
       # An automatically excluded pending (see Entry#auto_excluded_pending?) that
       # the provider now delivers as booked under the same id becomes a normal
       # entry again. Entries the user excluded are never touched. An import_locked
@@ -91,14 +68,10 @@ class Account::ProviderImportAdapter
         entry.reactivate_auto_excluded_pending!
       end
 
-      # Still listed, so it is updated like any pending entry.
-      relisted = leftover && incoming_pending && entry.beside_booking?
-      beside_booking = relisted
-
       # === PROTECTION CHECK: Skip entries that should not be overwritten ===
       # Check persisted Transaction entries for protection flags before making changes.
       # This prevents sync from overwriting user edits, CSV imports, or excluded entries.
-      if entry.persisted? && !relisted
+      if entry.persisted?
         skip_reason = determine_skip_reason(entry)
         if skip_reason
           # Pending→booked bypass for user_modified entries: clear the stale pending flag
@@ -144,43 +117,13 @@ class Account::ProviderImportAdapter
         end
       end
 
-      # A row whose pending entry already became another one: matched below, or merged by
-      # the user. Still pending, it isn't added again if the user or the provider said the
-      # two are one charge. If only amount, date and payee say so, it is added but excluded:
-      # it isn't counted twice, and later matches still see it. It counts again once the bank
-      # changes it. Booked after all, it is a charge of its own, which must not take a third
-      # charge's pending entry by amount and date.
-      if (entry.new_record? || relisted) && allow_heuristic_matching
-        ids = [ external_id, pending_transaction_id ].compact_blank
-        settled_as = entry_merged_from(ids, source: source)
-        if settled_as.nil? && !incoming_pending
-          settled_as = entries_matched_to(ids, source: source).first
-        elsif settled_as.nil? && NEW_ID_ON_BOOKING_SOURCES.include?(source)
-          matches = entries_matched_to(ids, source: source).to_a
-          settled_as = matches.find { |match| match.transaction.extra.dig(CLAIMED_BY_KEY, "linked") }
-          beside_booking = settled_as.nil? && matches.any? { |match| booking_of?(match, name: name, charge: charge) }
-        end
-        if settled_as && incoming_pending
-          # Drops the unsaved entry built above, or saving the account would save it too.
-          account.entries.reset
-          return settled_as
-        end
-      end
-
       # If this is a new entry, check for potential duplicates from manual/CSV imports
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
       # Note: We don't pass name here to allow matching even when provider formats names differently
-      #
-      # A leftover row that turns out to be a charge of its own is looked up like a new one,
-      # and its excluded entry makes way for the user's.
-      if (entry.new_record? || (leftover && !beside_booking)) && allow_heuristic_matching
-        # A row beside its booking can be a leftover, which must not use up the next bill.
-        scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency) unless beside_booking
+      if entry.new_record? && allow_heuristic_matching
+        scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
         duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency) unless scheduled
-        # The user typed this charge in besides the booked one, so it is a second charge.
-        beside_booking = false if duplicate
-        entry.destroy! if entry.persisted? && (scheduled || duplicate)
 
         if scheduled
           # A bill or paycheck the user entered ahead of time has now been
@@ -220,7 +163,7 @@ class Account::ProviderImportAdapter
 
         # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
         # Only searches backward in time - pending date must be <= posted date
-        if pending_match.nil? && allow_heuristic_matching && settled_as.nil?
+        if pending_match.nil? && allow_heuristic_matching
           pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
           if pending_match
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
@@ -228,7 +171,6 @@ class Account::ProviderImportAdapter
         end
 
         if pending_match
-          pending_match.reactivate_auto_excluded_pending! if pending_match.beside_booking?
           old_pending_external_id = pending_match.external_id
           pending_entry_date      = pending_match.date
           entry = pending_match
@@ -243,7 +185,6 @@ class Account::ProviderImportAdapter
             if old_pending_external_id.present?
               existing_claims = Array.wrap(ex["auto_claimed_pending_ids"])
               ex["auto_claimed_pending_ids"] = (existing_claims + [ old_pending_external_id ]).uniq
-              ex[CLAIMED_BY_KEY] = charge.merge("linked" => old_pending_external_id == pending_transaction_id)
             end
             entry.transaction.extra = ex
           end
@@ -366,11 +307,6 @@ class Account::ProviderImportAdapter
 
       entry.save!
       entry.transaction.save! if entry.transaction.changed?
-      if beside_booking
-        entry.exclude_reconciled_pending!(beside_booking: true) unless relisted
-      elsif relisted
-        entry.reactivate_auto_excluded_pending!
-      end
 
       # Auto-resolve any open Goal pledges on this account whose tolerance
       # window matches the posted transaction. Idempotent via the partial-unique
@@ -387,7 +323,7 @@ class Account::ProviderImportAdapter
 
       # AFTER save: For NEW posted transactions, check for fuzzy matches to SUGGEST (not auto-claim)
       # This handles tip adjustments where auto-matching is too risky
-      if is_new_posted && allow_heuristic_matching && settled_as.nil?
+      if is_new_posted && allow_heuristic_matching
         # PRIORITY 1: Try medium-confidence fuzzy match (≤30% amount difference)
         fuzzy_suggestion = find_pending_transaction_fuzzy(
           date: date,
@@ -987,11 +923,14 @@ class Account::ProviderImportAdapter
     # 6. Is a Transaction (not Trade or Valuation)
     # 7. Has pending=true in transaction.extra[<provider>]["pending"] for any provider
     #    in Transaction::PENDING_PROVIDERS
-    candidates = account.entries.matchable_pending
+    candidates = account.entries
+      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
       .where(source: source)
       .where(amount: amount)
       .where(currency: currency)
       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
+      .where(Transaction.pending_sql("transactions"))
+      .where(excluded: false)
       .limit(2)
       .to_a
 
@@ -1348,43 +1287,6 @@ class Account::ProviderImportAdapter
       return @account_linked_to_any_goal if defined?(@account_linked_to_any_goal)
 
       @account_linked_to_any_goal = account.linked_to_goal?
-    end
-
-    # The entry the user merged this source's pending row into.
-    def entry_merged_from(external_ids, source:)
-      entries_with_extra(external_ids.flat_map do |id|
-        merge = { merged_from_external_id: id, source: source }
-        # Older merges are stored as one Hash instead of an Array of them.
-        [ { manual_merge: [ merge ] }, { manual_merge: merge } ]
-      end).first
-    end
-
-    # The entries that took over this source's pending row by amount and date.
-    def entries_matched_to(external_ids, source:)
-      entries_with_extra(external_ids.map { |id| { auto_claimed_pending_ids: [ id ] } }).where(source: source)
-    end
-
-    def entries_with_extra(records)
-      account.entries
-        .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-        .where("transactions.extra @> ANY (ARRAY[?]::jsonb[])", records.map(&:to_json))
-    end
-
-    # Amount and date alone can match a booking to another charge's pending row, so it
-    # takes the same payee. Both are compared as the provider sends them now: if it has
-    # changed either one, they are two charges. Matches made before this was recorded
-    # don't count.
-    def booking_of?(entry, name:, charge:)
-      booking = entry.transaction.extra[CLAIMED_BY_KEY]
-      return false if booking.blank? || booking.values_at("amount", "currency") != charge.values_at("amount", "currency")
-      # An unidentified hold never has a payee to compare, so its match stands.
-      return true if name == CardAuthorizationHold::HOLD_TRANSACTION_NAME
-
-      # Some providers only add the merchant once a charge books. Then the bank's
-      # description is all the two rows share.
-      field = booking["merchant"].present? && charge["merchant"].present? ? "merchant" : "description"
-      text = charge[field].to_s.squish
-      text.present? && text.casecmp?(booking[field].to_s.squish)
     end
 
     # Writes provider-owned metadata onto the transaction.
