@@ -53,7 +53,9 @@ class Assistant::Function::CreateRule < Assistant::Function
     problems = validate_rule(rule) if problems.empty?
     return error("invalid_rule", "The rule was not saved.", problems: problems) if problems.any?
 
-    rule.save!
+    # A pattern whose check timed out above is checked again here, and Postgres
+    # may reject it this time.
+    return error("invalid_rule", "The rule was not saved.", problems: rule.errors.full_messages) unless rule.save
 
     {
       success: true,
@@ -63,5 +65,9 @@ class Assistant::Function::CreateRule < Assistant::Function
     }
   rescue Rule::SafeRegex::TimeoutError
     regex_timeout_error(rule, "The rule was saved inactive.")
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+    regex_invalid_error(rule, "The rule was saved inactive.")
   end
 end

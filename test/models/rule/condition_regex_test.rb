@@ -57,6 +57,15 @@ class Rule::ConditionRegexTest < ActiveSupport::TestCase
     end
   end
 
+  test "a busy database timing out the probe does not block saving a valid rule" do
+    Rule::SafeRegex.stubs(:with_timeout).raises(Rule::SafeRegex::TimeoutError)
+    rule = build_rule(value: '^amzn\s')
+
+    assert_difference -> { @family.rules.count }, 1 do
+      assert rule.save, rule.errors.full_messages.to_sentence
+    end
+  end
+
   test "the same pattern is accepted under the contains operator" do
     rule = build_rule(value: "(", operator: "like")
 

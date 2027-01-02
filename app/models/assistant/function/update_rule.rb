@@ -79,7 +79,9 @@ class Assistant::Function::UpdateRule < Assistant::Function
     problems = validate_rule(rule) if problems.empty?
     return error("invalid_rule", "The rule was not updated.", problems: problems) if problems.any?
 
-    rule.save!
+    # A pattern whose check timed out above is checked again here, and Postgres
+    # may reject it this time.
+    return error("invalid_rule", "The rule was not updated.", problems: rule.errors.full_messages) unless rule.save
     rule = find_rule(rule.id)
 
     message =
@@ -97,5 +99,9 @@ class Assistant::Function::UpdateRule < Assistant::Function
     }
   rescue Rule::SafeRegex::TimeoutError
     regex_timeout_error(rule, was_active && !rule.active ? "The rule was updated and deactivated." : "The rule was updated.")
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+    regex_invalid_error(rule, was_active && !rule.active ? "The rule was updated and deactivated." : "The rule was updated.")
   end
 end
