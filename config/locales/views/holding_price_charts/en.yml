@@ -1,0 +1,7 @@
+---
+en:
+  holding_price_charts:
+    show:
+      no_data: No price history available for this period.
+      split: "Split on %{date}: prices before and after may not compare, so no change is shown."
+      vs_available_history: vs. available history

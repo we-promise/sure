@@ -30,6 +30,7 @@
       <% end %>
     </div>
   <% end %>
+  <%= turbo_stream.action :reload_frame, dom_id(@holding, :price_chart) %>
 <% end %>
 <%= turbo_stream.replace dom_id(@holding, :market_data_section) do %>
   <div id="<%= dom_id(@holding, :market_data_section) %>" class="flex items-center justify-between gap-2 p-3 border-b border-tertiary">

@@ -489,4 +489,120 @@ class SecurityTest < ActiveSupport::TestCase
 
     assert_equal Money.new(200, "USD"), security.current_price_in("USD")
   end
+
+  test "price_series plots the period's closes in the latest close's currency" do
+    security = Security.create!(ticker: "PSER", name: "Price series")
+    security.prices.create!(date: 40.days.ago.to_date, price: 5, currency: "EUR")
+    security.prices.create!(date: 3.days.ago.to_date, price: 8, currency: "USD")
+    security.prices.create!(date: 2.days.ago.to_date, price: 9, currency: "EUR")
+    security.prices.create!(date: 1.day.ago.to_date, price: 10, currency: "EUR")
+
+    series = security.price_series(period: Period.last_30_days)
+
+    assert_equal [ 2.days.ago.to_date, 1.day.ago.to_date ], series.values.map(&:date)
+    assert_equal [ Money.new(9, "EUR"), Money.new(10, "EUR") ], series.values.map(&:value)
+  end
+
+  test "price_series follows the most recently stored currency when the latest date has several" do
+    security = Security.create!(ticker: "PSTIE", name: "Price series tie")
+    security.prices.create!(date: 2.days.ago.to_date, price: 8, currency: "USD")
+    security.prices.create!(date: 2.days.ago.to_date, price: 7, currency: "EUR")
+    security.prices.create!(date: 1.day.ago.to_date, price: 9, currency: "USD", created_at: 1.minute.ago)
+    security.prices.create!(date: 1.day.ago.to_date, price: 8, currency: "EUR", created_at: 1.hour.ago)
+
+    assert_equal [ Money.new(8, "USD"), Money.new(9, "USD") ], security.price_series.values.map(&:value)
+  end
+
+  test "price_series for All Time covers every close, not just the family's activity window" do
+    security = Security.create!(ticker: "PSALL", name: "Price series all time")
+    security.prices.create!(date: 10.years.ago.to_date, price: 5, currency: "USD")
+    security.prices.create!(date: 1.day.ago.to_date, price: 9, currency: "USD")
+    period = Period.custom(start_date: 1.month.ago.to_date, end_date: Date.current)
+    period.stubs(:key).returns("all_time")
+
+    assert_equal [ 10.years.ago.to_date, 1.day.ago.to_date ], security.price_series(period: period).values.map(&:date)
+  end
+
+  test "price_series skips a newer currency with a single close in the period" do
+    security = Security.create!(ticker: "PSONE", name: "Price series one new close")
+    security.prices.create!(date: 3.days.ago.to_date, price: 8, currency: "USD")
+    security.prices.create!(date: 2.days.ago.to_date, price: 9, currency: "USD")
+    security.prices.create!(date: 1.day.ago.to_date, price: 7, currency: "EUR")
+
+    assert_equal [ Money.new(8, "USD"), Money.new(9, "USD") ], security.price_series.values.map(&:value)
+  end
+
+  test "price_series is nil when the period holds fewer than two closes" do
+    security = Security.create!(ticker: "PSNO", name: "Price series none")
+    assert_nil security.price_series
+
+    security.prices.create!(date: 1.day.ago.to_date, price: 10, currency: "USD")
+    assert_nil security.price_series
+  end
+
+  # The account charts thin long periods the same way: ten years of daily
+  # closes is a page of several megabytes for a line a few hundred pixels wide.
+  test "price_series thins a period over a year to the last close of each week, keeping both ends" do
+    security = Security.create!(ticker: "PSWK", name: "Price series weekly")
+    from = Date.current - 2.years
+    store_daily_closes(security, from..Date.current)
+
+    series = security.price_series(period: Period.custom(start_date: from, end_date: Date.current))
+    dates = series.values.map(&:date)
+
+    assert_equal "1 week", series.interval
+    assert_equal [ from, Date.current ], [ dates.first, dates.last ]
+    assert dates[1...-1].all?(&:sunday?), "expected each week's last close"
+    assert_operator dates.size, :<=, 107
+  end
+
+  test "price_series thins a period over five years to the last close of each month" do
+    security = Security.create!(ticker: "PSMO", name: "Price series monthly")
+    from = Date.current - 6.years
+    store_daily_closes(security, from..Date.current)
+
+    series = security.price_series(period: Period.custom(start_date: from, end_date: Date.current))
+    dates = series.values.map(&:date)
+
+    assert_equal "1 month", series.interval
+    assert_equal [ from, Date.current ], [ dates.first, dates.last ]
+    assert dates[1...-1].all? { |date| date == date.end_of_month }, "expected each month's last close"
+  end
+
+  test "price_series keeps every close of a year" do
+    security = Security.create!(ticker: "PSYR", name: "Price series year")
+    from = Date.current - 1.year
+    store_daily_closes(security, from..Date.current)
+
+    series = security.price_series(period: Period.custom(start_date: from, end_date: Date.current))
+
+    assert_equal "1 day", series.interval
+    assert_equal (from..Date.current).count, series.values.size
+  end
+
+  test "price_series passes over a zero price, which is not a close" do
+    security = Security.create!(ticker: "PSZER", name: "Price series zero")
+    security.prices.create!(date: 4.days.ago.to_date, price: 0, currency: "USD")
+    security.prices.create!(date: 3.days.ago.to_date, price: 8, currency: "USD")
+    security.prices.create!(date: 2.days.ago.to_date, price: 9, currency: "USD")
+    security.prices.create!(date: 1.day.ago.to_date, price: 0, currency: "USD")
+
+    assert_equal [ Money.new(8, "USD"), Money.new(9, "USD") ], security.price_series.values.map(&:value)
+  end
+
+  # One insert stamps every row with the same time, so the time cannot decide.
+  test "price_series picks the same currency each time when two were stored together" do
+    security = Security.create!(ticker: "PSSAME", name: "Price series same time")
+    stored_at = 1.hour.ago
+    %w[USD EUR].each do |currency|
+      [ 2, 1 ].each { |days| security.prices.create!(date: days.days.ago.to_date, price: days, currency: currency, created_at: stored_at) }
+    end
+
+    assert_equal "EUR", security.price_series.values.first.value.currency.iso_code
+  end
+
+  private
+    def store_daily_closes(security, dates)
+      Security::Price.insert_all!(dates.map.with_index { |date, i| { security_id: security.id, date: date, price: 100 + i, currency: "USD" } })
+    end
 end

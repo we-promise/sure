@@ -69,6 +69,12 @@ Turbo.StreamActions.redirect = function () {
   Turbo.visit(this.target, { action: "replace" });
 };
 
+// Loads a frame again from the address it is showing, which a link inside it
+// may have changed since the page rendered it.
+Turbo.StreamActions.reload_frame = function () {
+  document.getElementById(this.target)?.reload();
+};
+
 // Register service worker for PWA offline support
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
