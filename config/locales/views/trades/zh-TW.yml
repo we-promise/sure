@@ -64,6 +64,7 @@ zh-TW:
       lot_label: 賣出的是哪一筆
       lot_oldest_first: 從最早的一筆開始
       lot_option: '%{date} · %{qty} 股 @ %{price}'
+      lot_option_left: '%{date} · 剩餘 %{left} / %{size} 股 @ %{price}'
       delete_subtitle: 此操作無法復原
       delete_title: 刪除交易紀錄
       details: 詳情

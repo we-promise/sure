@@ -68,6 +68,7 @@ nb:
       lot_label: "Solgt fra parti"
       lot_oldest_first: "Eldste først"
       lot_option: "%{date} · %{qty} til %{price}"
+      lot_option_left: "%{date} · %{left} av %{size} igjen til %{price}"
     api_errors:
       activity_label_must_match_type: investment_activity_label må være %{label} når type er %{type}
       invalid_activity_label: Ugyldig etikett for investeringsaktivitet

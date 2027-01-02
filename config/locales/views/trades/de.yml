@@ -68,6 +68,7 @@ de:
       lot_label: "Verkauft aus Tranche"
       lot_oldest_first: "Älteste zuerst"
       lot_option: "%{date} · %{qty} zu %{price}"
+      lot_option_left: "%{date} · %{left} von %{size} übrig zu %{price}"
     api_errors:
       activity_label_must_match_type: "investment_activity_label muss %{label} sein, wenn type %{type} ist"
       invalid_activity_label: "Ungültiges investment_activity_label"
