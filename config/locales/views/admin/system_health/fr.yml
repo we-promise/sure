@@ -128,7 +128,7 @@ fr:
           hosted_usage: "Usage hébergé"
           background_jobs: Tâches en arrière-plan
           configuration: Config
-          ai: IA
+          ai: Statut de l'IA
         title: Santé du système
         values:
           healthy: Sain
