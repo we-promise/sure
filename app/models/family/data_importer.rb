@@ -1137,6 +1137,11 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
+        # A vest's income or tax can't be split, on screen or here.
+        if entry&.vest_entry_id? && importable_split_rows(data).any?
+          invalid_record!("Transaction", "split_lines", old_id)
+          next
+        end
         # A replayed split keeps its own lines, total, date and currency, as a
         # replayed label does, so a split the user made or changed since
         # survives, its lines still match it, and no second set is added.
@@ -1173,6 +1178,8 @@ class Family::DataImporter
         end
 
         entry ||= Entry.new(entryable: transaction)
+        # The file holds the vest and its parts together, as Trade::VestForm does.
+        entry.vest_write = true
         entry.assign_attributes(
           account: account,
           date: replayed_split ? entry.date : Date.parse(data["date"].to_s),
@@ -1409,6 +1416,7 @@ class Family::DataImporter
         )
 
         entry = session_imported_entry(account, "Trade", old_id)
+        lock_vest_and_parts!(entry, account, data["vest_part_transaction_ids"]) if data.key?("vest_part_transaction_ids")
         trade = entry&.entryable if entry&.entryable.is_a?(Trade)
         created = trade.blank?
 
@@ -1421,15 +1429,18 @@ class Family::DataImporter
         )
         # As for a transaction, the label is restored on a new trade only.
         trade.investment_activity_label = data["investment_activity_label"].presence_in(Trade::ACTIVITY_LABELS) if created
+        trade.units_withheld = (data["units_withheld"].presence&.to_d if trade.vest?)
+        trade.taxes_generated = data["vest_taxes_generated"] == true if trade.vest? && data.key?("vest_taxes_generated")
         import_trade_fee(trade, data)
         import_exchange_rate(trade, data, "Trade")
 
         entry ||= Entry.new(entryable: trade)
+        entry.vest_write = true
         entry.assign_attributes(
           account: account,
           date: Date.parse(data["date"].to_s),
           amount: data["amount"].to_d,
-          name: "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
+          name: trade.vest? ? Trade.build_name("vest", trade.qty, ticker) : "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
           # The cash moves in the entry's currency, which can differ from the
           # trade's; the export writes it as amount_currency.
           currency: data["amount_currency"].presence || data["currency"] || account.currency
@@ -1442,11 +1453,58 @@ class Family::DataImporter
         entry.save!
         imported[old_id] = entry
         import_lot_total_cost(entry, data["lot_total_cost"], data["lot_total_cost_currency"])
+        import_vest_parts(entry, data["vest_part_transaction_ids"]) if data.key?("vest_part_transaction_ids")
         @created_entry_ids << entry.id if created
         increment_summary("Trade", created ? :created : :updated)
       end
 
       import_lot_sources(records, imported)
+    end
+
+    # Locks the vest, the parts it has, and the transactions the file lists for
+    # it, in the order deleting the vest takes them. A delete or transfer match
+    # at the same time waits, and import_vest_parts reads the parts as committed.
+    def lock_vest_and_parts!(entry, account, transaction_ids)
+      listed = Array(transaction_ids).filter_map { |old_id| mapped_id(:transactions, old_id, record_type: "Trade", required: false) }
+      part_ids = account.entries.where(entryable_type: "Transaction", entryable_id: listed).ids
+      Entry.lock_with_transfers!([ entry&.id, *entry&.vest_parts&.ids, *part_ids ])
+      entry&.reload
+    end
+
+    # A vest's income and taxes are Transactions the export writes ahead of
+    # it, in this file or an earlier chunk of the same session. Each must be
+    # in the vest's account. The list is the vest's whole set of parts, so a
+    # replay that lists fewer unlinks the rest, leaving them as transactions.
+    def import_vest_parts(vest, transaction_ids)
+      unless vest.trade.vest?
+        return if transaction_ids.blank?
+        return invalid_record!("Trade", "vest_part_transaction_ids", Array(transaction_ids).first)
+      end
+
+      income_linked = false
+      parts = Array(transaction_ids).filter_map do |old_id|
+        new_id = mapped_id(:transactions, old_id, record_type: "Trade", required: false)
+        part = vest.account.entries.find_by(entryable_type: "Transaction", entryable_id: new_id) if new_id
+        # A transaction is the part of one vest, from this file or an earlier chunk.
+        part = nil if part&.vest_entry_id? && part.vest_entry_id != vest.id
+        # A transfer leg can't also be a vest part, as Transfer refuses the reverse,
+        # and a split's entries can't be either, as splitting refuses a vest part.
+        part = nil if part&.transaction&.transfer || part&.split_child? || part&.split_parent?
+        # The vest's screen shows only its income and taxes, so another label would hide the part.
+        label = part&.transaction&.investment_activity_label
+        part = nil unless label.in?([ Trade::VestForm::INCOME_LABEL, Trade::VestForm::TAX_LABEL ])
+        # The vest's screen adds its parts up in the vest's currency.
+        part = nil if part && part.currency != vest.currency
+        # A vest has one income, the one its screen shows; a second would be hidden.
+        if part && label == Trade::VestForm::INCOME_LABEL
+          part = nil if income_linked
+          income_linked = true
+        end
+        part || invalid_record!("Trade", "vest_part_transaction_ids", old_id)
+      end
+
+      vest.vest_parts.where.not(id: parts.map(&:id)).update_all(vest_entry_id: nil)
+      parts.each { |part| part.update!(vest_entry: vest) }
     end
 
     # The fee and exchange rate feed the cost basis and cash balance along with
