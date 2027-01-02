@@ -49,17 +49,28 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_not_includes html, "Brex Card"
   end
 
-  # The accounts page passes counts, institutions and sync stats precomputed per
-  # connection. Values that differ from the model's own show which one the card read.
+  # Provider partials generated before the card read stats from its connection
+  # still pass sync_stats_map:; the card accepts it and renders as without it.
+  test "a partial that still passes sync_stats_map renders the same card" do
+    stale_map = { @item.id => { "total_accounts" => 9, "linked_accounts" => 2, "unlinked_accounts" => 7 } }
+    without_map = render_card(user: :family_admin, visible: :all) { |visible| ProviderItem::CardComponent.new(item: @item, visible_accounts: visible) }
+    with_map = render_card(user: :family_admin, visible: :all) do |visible|
+      ProviderItem::CardComponent.new(item: @item, visible_accounts: visible, sync_stats_map: stale_map)
+    end
+
+    assert_equal normalise_provider_item_html(without_map), normalise_provider_item_html(with_map)
+  end
+
+  # The accounts page passes counts and institutions precomputed per connection.
+  # Values that differ from the model's own show which one the card read.
   test "the card reads the accounts page's precomputed counts over the model's" do
-    stats = { "total_accounts" => 9, "linked_accounts" => 2, "unlinked_accounts" => 7 }
+    @item.syncs.create!(status: "completed", completed_at: 1.hour.ago, sync_stats: { "total_accounts" => 9, "linked_accounts" => 2, "unlinked_accounts" => 7 })
     model_unlinked = @item.unlinked_accounts_count
     assert_operator model_unlinked, :>, 0
 
     all_linked = render_card(user: :family_admin, visible: :all) do |visible|
       ProviderItem::CardComponent.new(
         item: @item, visible_accounts: visible,
-        sync_stats_map: { @item.id => stats },
         account_counts_map: { @item.id => { linked: 3, unlinked: 0, total: 3 } },
         institutions_count_map: { @item.id => 5 }
       )
@@ -71,7 +82,6 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     some_unlinked = render_card(user: :family_admin, visible: :all) do |visible|
       ProviderItem::CardComponent.new(
         item: @item, visible_accounts: visible,
-        sync_stats_map: { @item.id => stats },
         account_counts_map: { @item.id => { linked: 2, unlinked: 5, total: 7 } },
         institutions_count_map: { @item.id => 5 }
       )
@@ -207,9 +217,10 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
   # The sync summary's figures are totals over every account on the connection.
   test "only a viewer of every account gets the sync summary's reconciled count" do
     reconciled = I18n.t("provider_sync_summary.health.pending_reconciled", count: 3)
+    @item.syncs.create!(status: "completed", completed_at: 1.hour.ago, sync_stats: CONNECTION_STATS.merge("pending_reconciled" => 3))
     render_with = ->(**options) do
       render_card(**options) do |visible|
-        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible, sync_stats_map: { @item.id => CONNECTION_STATS.merge("pending_reconciled" => 3) })
+        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible)
       end
     end
 
@@ -246,8 +257,9 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     end
 
     def render_card_with_stats(options)
+      @item.syncs.create!(status: "completed", completed_at: 1.hour.ago, sync_stats: CONNECTION_STATS)
       render_card(options) do |visible|
-        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible, sync_stats_map: { @item.id => CONNECTION_STATS })
+        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible)
       end
     end
 

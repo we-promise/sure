@@ -2,11 +2,7 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(coinstats_item, visible_accounts) %>
 <%# The latest sync's stats, read by the header warning and the sync summary. %>
-<% stats = if defined?(@coinstats_sync_stats_map) && @coinstats_sync_stats_map
-     @coinstats_sync_stats_map[coinstats_item.id] || {}
-   else
-     coinstats_item.syncs.ordered.first&.sync_stats || {}
-   end %>
+<% stats = coinstats_item.latest_sync_stats %>
 
 <%= tag.div id: dom_id(coinstats_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
