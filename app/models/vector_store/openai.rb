@@ -25,7 +25,7 @@ class VectorStore::Openai < VectorStore::Base
 
     # Two endpoints can share an address: the one the family holds a key on is the store's.
     credential = family.ai_endpoint_credentials.includes(:ai_endpoint).find { |held| matching.any? { _1.name == held.ai_endpoint.name } && held.api_key.present? }
-    new(endpoint: matching.find { _1.name == credential.ai_endpoint.name }.with(api_key: credential.api_key)) if credential
+    new(endpoint: credential.apply_to(matching.find { _1.name == credential.ai_endpoint.name })) if credential
   end
 
   # The URL the client calls, default included, so an endpoint configured without one is still

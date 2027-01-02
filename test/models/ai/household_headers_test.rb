@@ -62,14 +62,16 @@ class Ai::HouseholdHeadersTest < ActiveSupport::TestCase
 
     def endpoint_for(family) = family.ai_routes_for(:categorize, config: Ai::Config.from_tables).sole.endpoint
 
-    # Yields the headers of a model list, a generation and a chat turn.
+    # Yields the headers of a model list, a generation, a chat turn, an embedding and a file store.
     def each_request(endpoint)
       transport = Ai::Transport.for(endpoint)
       model = ai_model(endpoint:, capabilities: %i[tools streaming structured_output])
       requests = {
         "model list" => -> { stub_models && transport.list_models },
         "generation" => -> { stub_chat && transport.generate(generation(model)) },
-        "chat" => -> { stub_chat && transport.converse(Ai::Transport::Base::ConverseRequest.new(feature: :chat, model:, prompt: "Hello", instructions: "Help.", rounds: 1)) }
+        "chat" => -> { stub_chat && transport.converse(Ai::Transport::Base::ConverseRequest.new(feature: :chat, model:, prompt: "Hello", instructions: "Help.", rounds: 1)) },
+        "embedding" => -> { stub_embedding && transport.embed(Ai::Transport::Base::EmbedRequest.new(feature: :embed, family: @family, model: embedder(endpoint), texts: %w[rent])) },
+        "file store" => -> { answer(:post, "#{URL}/vector_stores", { id: "vs_1" }) && file_store(endpoint).create_store(name: "Documents") }
       }
       requests.each do |kind, request|
         @sent.clear
@@ -86,6 +88,17 @@ class Ai::HouseholdHeadersTest < ActiveSupport::TestCase
       message = { role: "assistant", content: '{"items":["a"]}' }
       answer(:post, "#{URL}/chat/completions", { id: "c1", model: "test-model", choices: [ { index: 0, message:, finish_reason: "stop" } ],
                                                  usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 } })
+    end
+
+    def stub_embedding
+      answer(:post, "#{URL}/embeddings", { model: "embedder", data: [ { index: 0, embedding: [ 0.1, 0.2, 0.3 ] } ], usage: { prompt_tokens: 1, total_tokens: 1 } })
+    end
+
+    def embedder(endpoint) = ai_model(name: "embedder", endpoint:, capabilities: %i[embedding], embedding_dimensions: 3)
+
+    # As a saved store is found again: on the household's key when it was made on that.
+    def file_store(endpoint)
+      VectorStore::Openai.for_store(URL, family: (@family if endpoint.api_key == "household-key"))
     end
 
     def answer(verb, url, body)
