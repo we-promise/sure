@@ -665,7 +665,9 @@ class Budget < ApplicationRecord
       return if @income_statement_accounts || user_id.present? || global_rollover?
       return @mixed_transactions if defined?(@mixed_transactions)
 
-      enabled = budget_categories.select(&:rollover_enabled?).map(&:category_id)
+      enabled = budget_categories.filter_map do |line|
+        line.category_id if line.rollover_enabled? && !line.inherits_parent_budget?
+      end
       return @mixed_transactions = nil if enabled.empty?
 
       @shared_category_ids = enabled | family.categories.where(parent_id: enabled).pluck(:id)

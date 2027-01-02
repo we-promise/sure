@@ -1133,6 +1133,32 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_no_recompute
   end
 
+  test "an inheriting subcategory follows the parent rollover scope despite its saved switch" do
+    owner = users(:josh)
+    private_account = create_account(owner: owner)
+    child = @family.categories.create!(name: "Flights", parent: @category)
+    first = initialized_budget(3.months.ago)
+    parent = allocate(first, 100, rollover: false)
+    line = first.budget_categories.find_by!(category: child)
+    line.update!(budgeted_spending: 0, rollover_enabled: true)
+    assert line.inherits_parent_budget?
+    create_transaction(account: private_account, date: first.start_date, amount: 30, category: child)
+
+    read = ->(viewer) { Budget.find_or_bootstrap(@family, start_date: first.start_date, user: viewer) }
+    budget = read.call(owner)
+    assert_equal 30, budget.actual_spending
+    assert_equal 30, budget.budget_categories.find_by!(category: child).actual_spending
+    assert_equal 30, budget.budget_categories.find_by!(category: @category).actual_spending
+    assert_equal 1, budget.reportable_transactions.count
+    assert_equal 1, budget.transactions.count
+    assert_empty read.call(users(:ann)).reportable_transactions
+
+    parent.update!(rollover_enabled: true)
+    shared = read.call(owner)
+    assert_equal 0, shared.actual_spending
+    assert_empty shared.reportable_transactions
+  end
+
   test "one rollover category leaves unrelated private spending visible only to its owner" do
     owner = users(:josh)
     private_account = create_account(owner: owner)
