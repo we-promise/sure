@@ -1,0 +1,6 @@
+<%= render ProviderItem::AccountSelectionComponent.new(
+      item: @openfeed_item,
+      options: openfeed_account_options(@available_accounts),
+      return_to: @return_to,
+      account: @account
+    ) %>

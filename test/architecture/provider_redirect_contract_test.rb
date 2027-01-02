@@ -18,6 +18,7 @@ class ProviderRedirectContractTest < ActiveSupport::TestCase
     "app/models/provider/ibkr_flex.rb" => LOGIN_IN_URL,
     "app/models/provider/jupiter_tokens.rb" => NO_LOGIN,
     "app/models/provider/mempool_space.rb" => NO_LOGIN,
+    "app/models/provider/openfeed/connection.rb" => "sets follow_redirects: false on every request",
     "app/models/provider/polkadot_sidecar.rb" => NO_LOGIN,
     "app/models/provider/simplefin.rb" => "sets follow_redirects: false on each request",
     "app/models/provider/solana_rpc.rb" => NO_LOGIN

@@ -1,0 +1,59 @@
+<% item = Current.family.openfeed_items.active.ordered.first_or_initialize(name: t("openfeed_items.default_connection_name")) %>
+<%= render ProviderItem::PanelComponent.new(
+      item: item,
+      error_message: local_assigns[:error_message] || @error_message,
+      i18n_scope: "openfeed_items.panel"
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("openfeed_items.panel.step_1"),
+                 t("openfeed_items.panel.step_2_html", link: link_to("openfeed", "https://app.openfeed.au/registered-apps/new", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                 t("openfeed_items.panel.step_3"),
+                 t("openfeed_items.panel.step_4")
+               ] %>
+
+    <% if item.requires_update? %>
+      <%= render DS::Alert.new(message: t("openfeed_items.panel.sign_in_ended"), variant: :warning) %>
+    <% end %>
+
+    <% can_share = item.connected? && !item.requires_update? %>
+    <% if item.registered? %>
+      <div class="flex flex-wrap gap-2">
+        <% if can_share %>
+          <%= render DS::Button.new(
+            text: t("openfeed_items.panel.share"),
+            variant: :outline,
+            href: share_openfeed_item_path(item),
+            method: :post,
+            data: { turbo: false }
+          ) %>
+        <% end %>
+        <%= render DS::Button.new(
+          text: t(item.refresh_token.present? ? "openfeed_items.panel.reconnect" : "openfeed_items.panel.connect"),
+          variant: can_share ? :outline : :primary,
+          href: connect_openfeed_item_path(item),
+          method: :post,
+          data: { turbo: false }
+        ) %>
+      </div>
+    <% end %>
+
+    <% if item.app_private_key.present? %>
+      <%= render DS::Disclosure.new(title: t("openfeed_items.panel.public_keys.title"), open: !item.registered?) do %>
+        <div class="bg-container rounded-lg p-3 border border-primary" data-controller="clipboard" data-clipboard-copied-text-value="<%= t("openfeed_items.panel.public_keys.copied") %>">
+          <div class="flex flex-col items-start gap-2">
+            <code class="font-mono text-xs text-primary break-all whitespace-pre-wrap" data-clipboard-target="source"><%= item.public_jwks %></code>
+            <%= render DS::Button.new(
+              text: t("openfeed_items.panel.public_keys.copy"),
+              variant: :ghost,
+              size: :sm,
+              icon: "copy",
+              data: { action: "clipboard#copy" }
+            ) %>
+          </div>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
