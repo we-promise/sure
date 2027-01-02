@@ -149,6 +149,42 @@ module ImportInterfaceTest
     assert_equal "1234.56", import.reload.rows.first.amount
   end
 
+  test "parses amounts without a digit before the decimal separator" do
+    [
+      [ "1,234.56", ".50", "0.50" ],
+      [ "1,234.56", "-.50", "-0.50" ],
+      [ "1,234.56", "$.50", "0.50" ],
+      [ "1,234.56", "-$.50", "-0.50" ],
+      [ "1,234.56", "USD .50", "0.50" ],
+      [ "1,234.56", "($.50)", "-0.50" ],
+      [ "1.234,56", "-,50", "-0.50" ],
+      [ "1 234,56", ",50 kr", "0.50" ]
+    ].each do |number_format, value, expected|
+      assert_equal expected, imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
+    end
+  end
+
+  test "does not read the period of a currency abbreviation as a decimal separator" do
+    assert_equal "", imported_amount("Rs.500", number_format: "1,234.56")
+  end
+
+  test "does not add a leading zero to a number with unsupported digits" do
+    [ [ "1,234.56", "\uFF11\uFF12.50" ], [ "1,234.56", ".5\uFF12" ], [ "1,234.56", ".5E2" ], [ "1,234.56", "$.5e-2" ], [ "1.234,56", ",5E2" ], [ "1 234,56", "\uFF11\uFF12,50" ] ].each do |number_format, value|
+      assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
+    end
+  end
+
+  test "does not turn a Unicode minus without a leading zero into a positive amount" do
+    [ [ "1,234.56", "\u2212.50" ], [ "1,234.56", "$\u2212.50" ], [ "1,234.56", "\uFE63.50" ], [ "1,234.56", "\uFF0D.50" ], [ "1.234,56", "\u2212,50" ], [ "1 234,56", "\u2212,50" ] ].each do |number_format, value|
+      assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
+      assert_equal "-0.50", imported_amount(value.tr("\u2212\uFE63\uFF0D", "-"), number_format: number_format)
+    end
+
+    [ [ "1,234.56", ".50\u2212" ], [ "1,234.56", ".50\uFE63" ], [ "1,234.56", ".50\uFF0D" ], [ "1.234,56", ",50\u2212" ], [ "1 234,56", ",50\u2212" ] ].each do |number_format, value|
+      assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
+    end
+  end
+
   test "parses French/Scandinavian number format correctly" do
     import = imports(:transaction)
     import.update!(
@@ -455,4 +491,19 @@ module ImportInterfaceTest
     assert_equal "AAPL", row.ticker
     assert_equal "123.456", row.price
   end
+
+  private
+    def imported_amount(value, number_format:)
+      import = Import.find(imports(:transaction).id)
+      import.update!(
+        number_format: number_format,
+        amount_col_label: "amount",
+        date_col_label: "date",
+        name_col_label: "name",
+        date_format: "%m/%d/%Y",
+        raw_file_str: "date,amount,name\n01/01/2024,\"#{value}\",Test"
+      )
+      import.generate_rows_from_csv
+      import.reload.rows.first.amount
+    end
 end

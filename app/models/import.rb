@@ -985,6 +985,14 @@ class Import < ApplicationRecord
         sanitized = wrapped[1].strip
       end
 
+      # Write ".50" as "0.50". Values that the cleanup below would change into another
+      # amount stay invalid: a separator right after a letter ("Rs.500"), a Unicode minus,
+      # a parenthesis that is not read as a minus, and other digits (".5E2", "１２.50").
+      if format[:separator].present? && !sanitized.match?(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/)
+        separator = Regexp.escape(format[:separator])
+        sanitized = sanitized.sub(/\A(?:[^\p{N}(#{separator}]*[^\p{L}\p{N}(#{separator}])?\K#{separator}(?=\d+\P{N}*\z)/) { |match| "0#{match}" }
+      end
+
       # Handle French/Scandinavian format specially
       if format[:delimiter] == " "
         # The thousands "space" can be an ASCII space, a non-breaking space

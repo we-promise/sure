@@ -44,6 +44,17 @@ class YnabImportTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-1000"), rows.second.signed_amount
   end
 
+  test "reads outflow and inflow without a leading zero" do
+    import = ynab_import(<<~CSV)
+      Account,Date,Payee,Category Group/Category,Memo,Outflow,Inflow
+      Checking,02/01/2024,Fee,Bills: Fees,,$.75,
+      Checking,02/02/2024,Interest,Income: Interest,,,.40
+    CSV
+    import.generate_rows_from_csv
+
+    assert_equal [ BigDecimal("0.75"), BigDecimal("-0.40") ], import.rows.order(:source_row_number).map(&:signed_amount)
+  end
+
   test "combines the category group and category from the single YNAB column" do
     import = ynab_import(file_fixture("imports/ynab.csv").read)
     import.generate_rows_from_csv
