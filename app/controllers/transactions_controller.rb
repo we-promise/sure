@@ -63,7 +63,7 @@ class TransactionsController < ApplicationController
       stored_params["per_page"]
     end
 
-    @pagy, @transactions = pagy(base_scope, limit: safe_per_page(effective_per_page))
+    @pagy, @transactions = pagy(base_scope, page: safe_page, limit: safe_per_page(effective_per_page))
 
     @compact_view = Current.user.preview_features_enabled? && Current.user.transactions_compact?
     @group_by_date = Current.user.transactions_group_by_date?
@@ -940,7 +940,7 @@ class TransactionsController < ApplicationController
         params_to_restore = {}
 
         params_to_restore[:q] = stored_params["q"].presence || {}
-        params_to_restore[:page] = stored_params["page"].presence || 1
+        params_to_restore[:page] = [ stored_params["page"].to_i, 1 ].max
         preview_per_page = Current.user.transactions_per_page if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
         params_to_restore[:per_page] = preview_per_page.presence || stored_params["per_page"].presence || 50
 
@@ -962,7 +962,7 @@ class TransactionsController < ApplicationController
         Current.session.update!(
           prev_transaction_page_params: {
             q: search_params,
-            page: params[:page],
+            page: params[:page].presence && safe_page,
             per_page: params[:per_page].presence || stored_params["per_page"]
           }
         )

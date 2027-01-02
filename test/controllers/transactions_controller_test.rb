@@ -1545,6 +1545,27 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
   assert_operator overflow_count, :>, 0, "Overflow should show some transactions"
 end
 
+  test "index treats invalid page numbers as the first page" do
+    [ 0, -1, "abc" ].each do |page|
+      get transactions_url(page: page)
+      assert_response :success
+    end
+  end
+
+  test "restoring a stored invalid page redirects to the first page" do
+    get transactions_url(page: 0)
+    assert_response :success
+    assert_equal 1, @user.sessions.order(:updated_at).last.prev_transaction_page_params["page"]
+
+    @user.sessions.order(:updated_at).last.update!(prev_transaction_page_params: { "q" => {}, "page" => "0" })
+
+    get transactions_url
+    assert_response :redirect
+    assert_equal "1", Rack::Utils.parse_nested_query(URI(response.location).query)["page"]
+    follow_redirect!
+    assert_response :success
+  end
+
   test "filtered requests without per_page keep the stored page size" do
     family = families(:empty)
     sign_in users(:empty)
