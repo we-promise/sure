@@ -42,6 +42,38 @@ uk:
     default_connection_name: "Підключення Akahu"
     syncer:
       failed: "Не вдалося синхронізувати підключення Akahu"
+      account_processing_failed:
+        one: "Не вдалося обробити %{count} рахунок Akahu."
+        few: "Не вдалося обробити %{count} рахунки Akahu."
+        many: "Не вдалося обробити %{count} рахунків Akahu."
+        other: "Не вдалося обробити %{count} рахунків Akahu."
+      account_sync_failed:
+        one: "Не вдалося запланувати синхронізацію %{count} рахунку Akahu."
+        few: "Не вдалося запланувати синхронізацію %{count} рахунків Akahu."
+        many: "Не вдалося запланувати синхронізацію %{count} рахунків Akahu."
+        other: "Не вдалося запланувати синхронізацію %{count} рахунків Akahu."
+      accounts_failed:
+        one: "Імпорт Akahu: не вдалося оновити %{count} рахунок"
+        few: "Імпорт Akahu: не вдалося оновити %{count} рахунки"
+        many: "Імпорт Akahu: не вдалося оновити %{count} рахунків"
+        other: "Імпорт Akahu: не вдалося оновити %{count} рахунків"
+      accounts_need_setup:
+        one: "%{count} рахунок потребує налаштування..."
+        few: "%{count} рахунки потребують налаштування..."
+        many: "%{count} рахунків потребують налаштування..."
+        other: "%{count} рахунків потребують налаштування..."
+      balances_failed: "Кількість рахунків, баланс яких не вдалося оновити: %{count}"
+      calculating_balances: "Розрахунок балансів..."
+      checking_account_configuration: "Перевірка конфігурації рахунку..."
+      import_failed: "Не вдалося імпортувати з Akahu."
+      import_failed_with_error: "Імпорт Akahu: %{error}"
+      importing_accounts: "Імпорт рахунків з Akahu..."
+      processing_transactions: "Обробка транзакцій..."
+      transactions_failed:
+        one: "Імпорт Akahu: не вдалося отримати транзакції для %{count} рахунку"
+        few: "Імпорт Akahu: не вдалося отримати транзакції для %{count} рахунків"
+        many: "Імпорт Akahu: не вдалося отримати транзакції для %{count} рахунків"
+        other: "Імпорт Akahu: не вдалося отримати транзакції для %{count} рахунків"
     provider_panel:
       add_connection: "Додати підключення Akahu"
       update_connection: "Оновити підключення"
@@ -58,6 +90,7 @@ uk:
       sync: "Синхронізувати"
       disconnect: "Від'єднати"
       disconnect_confirm: "Ви впевнені, що хочете від'єднати %{name}?"
+      disconnect_label: "Відключити %{name}"
     create:
       success: "Підключення Akahu збережено."
     update:
@@ -71,6 +104,11 @@ uk:
       no_credentials_configured: "Спочатку налаштуйте Akahu в налаштуваннях постачальника."
       cancel: "Скасувати"
       link_accounts: "Прив'язати рахунки"
+      no_api_token: "Токени Akahu не налаштовано. Налаштуйте їх у налаштуваннях."
+      select_connection: "Виберіть підключення Akahu в налаштуваннях постачальника."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
+      no_name_placeholder: "(Без назви)"
+      configure_name_in_akahu: "Неможливо імпортувати: дайте назву цьому рахунку в Akahu"
     link_accounts:
       success:
         one: "Прив'язано %{count} рахунок Akahu."
@@ -81,6 +119,20 @@ uk:
       no_api_token: "Спочатку налаштуйте Akahu в налаштуваннях постачальника."
       invalid_account_type: "Akahu не підтримує цей тип рахунку."
       link_failed: "Жоден рахунок не було прив'язано."
+      all_already_linked:
+        one: "%{count} вибраний рахунок уже прив'язано: %{names}"
+        few: "%{count} вибрані рахунки вже прив'язано: %{names}"
+        many: "%{count} вибраних рахунків уже прив'язано: %{names}"
+        other: "%{count} вибраних рахунків уже прив'язано: %{names}"
+      api_error: "Помилка API: %{message}"
+      invalid_account_names:
+        one: "Неможливо прив'язати %{count} рахунок без назви"
+        few: "Неможливо прив'язати %{count} рахунки без назв"
+        many: "Неможливо прив'язати %{count} рахунків без назв"
+        other: "Неможливо прив'язати %{count} рахунків без назв"
+      partial_invalid: "Прив'язано рахунків: %{created_count}; уже були прив'язані: %{already_linked_count}; з недійсними назвами: %{invalid_count}"
+      partial_success: "Прив'язано рахунків: %{created_count}. Уже були прив'язані (%{already_linked_count}): %{already_linked_names}"
+      select_connection: "Виберіть підключення Akahu, перш ніж прив'язувати рахунки."
     select_existing_account:
       title: "Прив'язати рахунок Akahu до %{account_name}"
       description: "Виберіть неприв'язаний рахунок Akahu для підключення до цього рахунку."
@@ -89,10 +141,23 @@ uk:
       account_already_linked: "Цей рахунок уже прив'язано до постачальника."
       cancel: "Скасувати"
       link_account: "Прив'язати рахунок"
+      no_api_token: "Токени Akahu не налаштовано. Налаштуйте їх у налаштуваннях."
+      select_connection: "Виберіть підключення Akahu в налаштуваннях постачальника."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
+      no_account_specified: "Рахунок не вказано"
+      no_name_placeholder: "(Без назви)"
+      configure_name_in_akahu: "Неможливо імпортувати: дайте назву цьому рахунку в Akahu"
     link_existing_account:
       success: "Прив'язано рахунок Akahu до %{account_name}."
       account_already_linked: "Цей рахунок уже прив'язано до постачальника."
       provider_account_already_linked: "Цей рахунок Akahu вже прив'язано."
+      api_error: "Помилка API: %{message}"
+      invalid_account_name: "Неможливо прив'язати рахунок Akahu без назви."
+      no_account_specified: "Рахунок не вказано"
+      missing_parameters: "Виберіть рахунок Akahu, щоб прив'язати його."
+      no_api_token: "Токени Akahu не знайдено. Налаштуйте їх у налаштуваннях постачальника."
+      provider_account_not_found: "Рахунок Akahu не знайдено"
+      select_connection: "Виберіть підключення Akahu, перш ніж прив'язувати рахунки."
     setup_accounts:
       title: "Налаштувати рахунки Akahu"
       subtitle: "Виберіть, як кожен рахунок Akahu має відображатися в Sure."
@@ -111,6 +176,13 @@ uk:
         loan: "Позика"
       create_accounts: "Створити рахунки"
       cancel: "Скасувати"
+      creating_accounts: "Створення рахунків..."
+      subtype_labels:
+        depository: "Підтип рахунку:"
+        investment: "Тип інвестицій:"
+        loan: "Тип позики:"
+      subtype_messages:
+        credit_card: "Кредитні картки будуть автоматично налаштовані як рахунки кредитних карток."
     complete_account_setup:
       success:
         one: "Створено %{count} рахунок Akahu."
@@ -120,6 +192,10 @@ uk:
       all_skipped: "Жоден рахунок Akahu не було створено."
       no_accounts: "Не вибрано жодного рахунку Akahu."
       creation_failed: "Не вдалося створити рахунки Akahu."
+      creation_failed_count: "Не вдалося створити рахунків: %{count}."
+      partial_skipped: "Створено рахунків: %{created_count}; пропущено: %{skipped_count}."
+      partial_success: "Створено рахунків: %{created_count}; не вдалося створити: %{failed_count}."
+      unexpected_error: "Сталася несподівана помилка"
     akahu_item:
       deletion_in_progress: "Видалення в процесі"
       syncing: "Синхронізація"
@@ -133,3 +209,37 @@ uk:
       setup_action: "Налаштувати рахунки"
       no_accounts_title: "Ще не імпортовано жодного рахунку"
       no_accounts_description: "Отримайте рахунки Akahu та виберіть, які з них прив'язати."
+      requires_update: "З'єднання потребує оновлення"
+      update_credentials: "Оновити токени"
+    api_error:
+      common_issues: "Поширені проблеми:"
+      expired_credentials: "Створіть новий токен користувача в Akahu."
+      expired_credentials_label: "Відкликаний токен:"
+      heading: "Не вдалося підключитися до Akahu"
+      invalid_token: "Перевірте токени застосунку й користувача Akahu в налаштуваннях постачальника."
+      invalid_token_label: "Недійсний токен:"
+      network: "Перевірте підключення до Інтернету."
+      network_label: "Проблема з мережею:"
+      permissions: "Переконайтеся, що токен користувача належить обліковому запису Akahu, який ви хочете прив'язати."
+      permissions_label: "Не той обліковий запис:"
+      service: "API Akahu може бути тимчасово недоступним."
+      service_label: "Сервіс не працює:"
+      settings_link: "Перевірити налаштування постачальника"
+      title: "Помилка підключення до Akahu"
+    setup_required:
+      description: "Перш ніж прив'язувати рахунки Akahu, додайте токени застосунку й користувача Akahu."
+      heading: "Токени Akahu не налаштовано"
+      settings_link: "Перейти до налаштувань постачальника"
+      setup_steps: "Кроки налаштування:"
+      steps:
+        enter_token: "Введіть токен застосунку та токен користувача Akahu"
+        find_section_html: "Знайдіть розділ <strong>Akahu</strong>"
+        open_settings_html: "Перейдіть до <strong>Налаштування > Постачальники</strong>"
+        return_to_link: "Поверніться сюди, щоб пов'язати свої рахунки"
+      title: "Потрібно налаштувати Akahu"
+    subtype_select:
+      placeholder:
+        subtype: "Вибрати підтип"
+        type: "Вибрати тип"
+    errors:
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."

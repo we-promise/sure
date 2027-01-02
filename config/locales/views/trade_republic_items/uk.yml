@@ -76,6 +76,7 @@ uk:
         title: Доступний рахунок
         account_summary: '%{account_type} • Баланс: %{balance}'
         account_id: 'ID рахунку: %{account_id}'
+        account_type_crypto: "Криптовалютний рахунок"
       buttons:
         refresh: "Оновити"
         cancel: "Скасувати"

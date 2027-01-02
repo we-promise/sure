@@ -155,6 +155,9 @@ uk:
       access_denied: Авторизацію SnapTrade скасовано.
       state_mismatch: Авторизація SnapTrade не пройшла перевірку безпеки. Спробуйте ще раз.
       failed: Не вдалося завершити авторизацію SnapTrade. Спробуйте ще раз.
+    personal_key:
+      success: "Особистий ключ API SnapTrade збережено. Синхронізація ваших рахунків..."
+      missing_fields: "Введіть і ідентифікатор клієнта SnapTrade, і ключ споживача."
 
   providers:
     snaptrade:
@@ -229,6 +232,13 @@ uk:
       oauth_status_ready_device: Авторизуйте Sure за допомогою коду пристрою, щоб отримувати дані ваших рахунків SnapTrade.
       oauth_device_button: Використати код пристрою
       manage_at_snaptrade: Керувати з'єднаннями в SnapTrade
+      personal_key_title: "Особистий ключ API SnapTrade"
+      personal_key_description_html: "Використовуйте безкоштовний особистий ключ для власних брокерських рахунків. Створіть його на <a href=\"https://dashboard.snaptrade.com\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"underline\">dashboard.snaptrade.com</a> і вставте сюди ідентифікатор клієнта та ключ споживача."
+      personal_key_client_id_label: "Ідентифікатор клієнта"
+      personal_key_consumer_key_label: "Ключ споживача"
+      personal_key_save_button: "Зберегти ключ"
+      oauth_alternative: "Тримаєте Sure для інших людей? Натомість зареєструйте застосунок SnapTrade OAuth:"
+      oauth_status_personal_key: "Синхронізується з вашим особистим ключем API SnapTrade. Авторизація через OAuth перемкне це підключення на OAuth."
 
   snaptrade_item:
     sync_status:

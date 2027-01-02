@@ -1,0 +1,15 @@
+---
+uk:
+  demo_family_refresh_mailer:
+    completed:
+      subject: "Оновлення демосім'ї завершено"
+      activity_heading: "Активність за цей період"
+      sessions_label: "Унікальні сеанси входу попередньої демосім'ї"
+      families_label: "Нові створені сімейні облікові записи"
+      period_heading: "Звітний період (UTC)"
+      from_label: "Від:"
+      to_label: "До:"
+      time_format: "%d.%m.%Y, %H:%M:%S UTC"
+      family_heading: "Попередня демосім'я"
+      family_not_found: "Не знайдено"
+      id_label: "ID:"

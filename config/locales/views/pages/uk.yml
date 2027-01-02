@@ -42,6 +42,7 @@ uk:
           cash_flow: "Грошовий потік"
           surplus: "Профіцит"
           deficit: "Дефіцит"
+          invested: "Інвестовано"
         title: Нова діаграма Санкі
         preview: Бета
         preview_tooltip: Ця діаграма замінить наведену вище візуалізацію, оскільки використовує новий спільний API з мобільним клієнтом Swift.
@@ -54,6 +55,15 @@ uk:
         feedback_thanks: Дякуємо, що допомагаєте покращити діаграму!
         feedback_privacy: Вашу відповідь буде надіслано до PostHog. Опишіть проблему без номерів рахунків, балансів чи інших конфіденційних фінансових даних.
         feedback_submit: Надіслати відгук
+        opt_in_title: "Показати новий графік"
+        opt_in_description: "Порівняйте експериментальну діаграму Санкі з графіком вище. Її можна будь-коли вимкнути."
+        group_by_label: "Показувати потоки за"
+        group_by_category: "Категорія"
+        group_by_account: "Рахунок"
+        sort_label: "Сортувати потоки"
+        sort_auto: "Авто"
+        sort_ascending: "Спершу найменші"
+        sort_descending: "Спершу найбільші"
       welcome: "З поверненням, %{name}"
       subtitle: "Ось що відбувається з вашими фінансами"
       new: "Нове"
@@ -91,6 +101,15 @@ uk:
           liability: "Зобов'язання"
         expand_all: Розгорнути все
         collapse_all: Згорнути все
+        net_cash: "Чисті грошові кошти"
+        net_cash_hint: "Гроші на вибраних рахунках мінус борги за ними"
+        net_cash_accounts:
+          one: "%{count} рахунок"
+          few: "%{count} рахунки"
+          many: "%{count} рахунків"
+          other: "%{count} рахунків"
+        search_accounts: "Пошук рахунків"
+        apply: "Застосувати"
       insights_feed:
         title: "Аналітика"
       cashflow_sankey:
@@ -102,10 +121,16 @@ uk:
         loading: Завантаження грошового потоку…
         load_error: Не вдалося завантажити грошовий потік. Спробуйте ще раз.
         retry: Спробувати ще раз
+        show_all_labels: "Підписати кожну категорію"
+        compact_labels: "Компактний вигляд"
       no_accounts:
         title: "Рахунків ще немає"
         description: "Додайте рахунки для відображення даних про чистий капітал"
         add_account: "Додати рахунок"
+        import: "Імпортувати з іншого застосунку"
+        connect_bank: "Підключити банк"
+        sample_data: "Спробувати на зразках даних"
+        guide: "Прочитати посібник для початківців"
       outflows_donut:
         title: "Витрати"
         total_outflows: "Загальні витрати"
@@ -125,6 +150,7 @@ uk:
         trades: "Угоди"
         no_investments: "Немає інвестиційних рахунків"
         add_investment: "Додайте інвестиційний рахунок, щоб відстежувати свій портфель"
+        top_holdings_label: "Основні активи"
       money_flow:
         title: Надходження / витрати
         date_range: '%{start_date} – %{end_date}'
@@ -151,3 +177,42 @@ uk:
         period_scope_hint: Показує місяць, який ви вибрали тут, — незалежно від періоду дашборду вгорі.
         no_data: Немає даних про витрати за цей місяць
         previous_comparison_days: (1–%{end_day})
+        compare_picker_aria_label: "Виберіть місяці для порівняння"
+        compare_months:
+          one: "порівняно з %{count} минулим місяцем"
+          few: "порівняно з %{count} минулими місяцями"
+          many: "порівняно з %{count} минулими місяцями"
+          other: "порівняно з %{count} минулими місяцями"
+        filter_categories: "Фільтр категорій (%{count})"
+        filter_categories_all: "Усі категорії"
+        search_categories: "Пошук категорій"
+        apply: "Застосувати"
+      welcome_no_name: "З поверненням"
+      customize:
+        start: "Налаштувати вигляд"
+        done: "Готово"
+        hide: "Приховати %{title}"
+        hidden_title: "Приховані віджети"
+        hidden_description: "Поверніть віджет на дашборд."
+        none_hidden: "Усі віджети показано. Приховайте віджет кнопкою з оком."
+        all_hidden_title: "Усі віджети приховано"
+        all_hidden_description: "Налаштуйте вигляд дашборду, щоб повернути віджети."
+      cashflow_donut:
+        title: "Кільця грошового потоку"
+        date_range: "%{start_date} – %{end_date}"
+        month_picker_aria_label: "Виберіть місяць"
+        filter_accounts: "Фільтр рахунків (%{count})"
+        filter_accounts_all: "Усі рахунки"
+        period_scope_hint: "Показує місяць, який ви вибрали тут, — незалежно від періоду дашборду вгорі."
+        search_accounts: "Пошук рахунків"
+        apply: "Застосувати"
+        no_data: "За цей місяць грошового потоку немає"
+        spent: "Витрачено"
+        of_income: "з %{amount} доходу"
+        left_amount: "%{amount} залишилось"
+        over_amount: "%{amount} понад"
+        left: "Залишилося витратити"
+        over: "Понад дохід"
+        inflows: "Надходження"
+        outflows: "Витрати"
+        weight: "Вага"

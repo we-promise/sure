@@ -92,3 +92,7 @@ uk:
     plan: План
     redbark_items: Redbark
     system_health: Стан системи
+    bills: "Платежі"
+    classifier: "Класифікатор"
+    retirement_plan: "Пенсійний планувальник"
+    portfolio: "Портфель"

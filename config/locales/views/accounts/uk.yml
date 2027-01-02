@@ -4,6 +4,7 @@ uk:
     entries:
       destroy:
         success: "Запис успішно видалено."
+        part_transferred: "Частину цього розділення пов'язано як переказ. Видаліть переказ, перш ніж видаляти транзакцію."
   accounts:
     not_authorized: "У вас немає дозволу на керування цим рахунком"
     account:
@@ -53,6 +54,17 @@ uk:
       exclude_from_reports: "Виключити з усіх звітів"
       enable_category_matcher_label: "Увімкнути зіставлення категорій"
       enable_category_matcher_hint: "Якщо ввімкнено, запропонована постачальником категорія застосовується до імпортованих транзакцій. Вимкніть, щоб нові транзакції залишалися без категорії."
+      opening_balance_date_hint: "Введіть баланс на кінець цього дня. Його змінюють лише пізніші транзакції: виберіть сьогодні для поточного балансу або день перед першою транзакцією, яку додасте."
+      institution_domain_hint: "Використовується для пошуку іконки установи."
+      institution_domain_missing_logo_key_hint: "Використовується для пошуку іконки установи. Логотипи Brandfetch недоступні, бо не налаштовано ідентифікатор клієнта Brandfetch."
+      institution_domain_settings_link: "Додайте його в налаштуваннях самостійного хостингу"
+      logo_label: "Іконка"
+      logo_hint: "Або завантажте власне зображення PNG, JPEG, GIF, WebP чи ICO до 1 МБ. Воно замінить логотип Brandfetch."
+      cost_basis_method_label: "Метод базової вартості"
+      cost_basis_method_hint: "Як продаж зіставляється з акціями, що були куплені раніше. Зміна методу перераховує минулий реалізований прибуток і середню вартість наявних активів. Для продажу акцій із невідомою вартістю прибуток показується як невідомий."
+      cost_basis_methods:
+        average: "Середня вартість"
+        fifo: "Першим прийшов — першим пішов (FIFO)"
     index:
       accounts: "Рахунки"
       cancel_sync: "Скасувати синхронізацію"
@@ -60,6 +72,9 @@ uk:
         other_accounts: "Інші рахунки"
       new_account: "Новий рахунок"
       sync: "Синхронізувати все"
+      financekit_accounts:
+        title: "Apple Wallet"
+        description: "Керуйте підключеннями та синхронізацією Apple Wallet у застосунку Sure для iOS."
     sync_all:
       syncing: "Синхронізація рахунків..."
     new:
@@ -78,6 +93,7 @@ uk:
         manual_entry: "Ввести баланс рахунку"
         title: "Як би ви хотіли його додати?"
       title: "Що б ви хотіли додати?"
+      bank_account_hint: "Поточний, ощадний або готівковий"
     health_status:
       negative_positions:
         detail: "%{name} (%{ticker}): нижче нуля з %{date}, мінімум %{qty}"
@@ -97,6 +113,8 @@ uk:
         overview: "Огляд"
         statements: "Виписки"
         schedule: Графік
+        extra_repayments: "Додаткові виплати"
+        grants: "Гранти акцій"
       activity:
         amount: "Сума"
         balance: "Баланс"
@@ -137,8 +155,16 @@ uk:
         statements: "Виписки"
         exclude_from_reports: "Виключити з усіх звітів"
         include_in_reports: "Включити у звіти"
+        reconcile_all:
+          cleared: "Позначити все як проведене"
+          confirm_accept: "Позначити все як «%{status}»"
+          confirm_body: "Це змінить статус звірки кожної транзакції на цьому рахунку. Завантажені виписки не зміняться."
+          confirm_title: "Позначити кожну транзакцію як «%{status}»?"
+          reconciled: "Позначити все як звірене"
+          unreconciled: "Позначити все як незвірене"
     update:
       success: "Рахунок %{type} оновлено"
+      logo_not_applied: "Рахунок збережено, але вибрану іконку не вдалося завантажити. Спробуйте ще раз або завантажте власну."
     sidebar:
       missing_data: "Відсутні історичні дані"
       missing_data_description: "%{product} використовує сторонніх постачальників для отримання історичних курсів обміну, цін на цінні папери тощо. Ці дані необхідні для розрахунку точних історичних балансів рахунків."
@@ -153,6 +179,12 @@ uk:
       new_account_group: "Новий %{account_group}"
       expand_all: Розгорнути все
       collapse_all: Згорнути все
+      reorder_account: "Перемістити %{account}"
+      reorder_hint: "Перетягніть, щоб змінити порядок. На клавіатурі натисніть Enter, а потім клавіші зі стрілками."
+      sort_mode:
+        start: "Упорядкувати рахунки"
+        hint: "Перетягуйте рахунки за маркер, щоб змінити їхній порядок."
+        done: "Готово"
     types:
       depository: "Грошові кошти"
       investment: "Інвестиції"
@@ -200,6 +232,7 @@ uk:
       warning_transactions_kept: "Усі існуючі транзакції та баланси будуть збережені"
       warning_can_delete: "Після від'єднання ви зможете видалити рахунок, якщо це буде потрібно"
       confirm_button: "Підтвердити та від'єднати"
+      warning_wallet_connection: "Усі рахунки цього підключення Apple Wallet буде від'єднано. Їхні транзакції та баланси збережуться. Підключитися знову можна в застосунку Sure для iOS, налаштувавши Wallet заново."
     unlink:
       success: "Рахунок успішно від'єднано. Тепер це ручний рахунок."
       not_linked: "Рахунок не пов'язаний з постачальником"
@@ -210,6 +243,52 @@ uk:
       description: "Виберіть, якого постачальника ви хочете використовувати для підключення %{account_name}"
       already_linked: "Рахунок уже пов'язаний з постачальником"
       no_providers: "Наразі постачальники не налаштовані"
+    reconciliation_indicator:
+      matched: "Усі транзакції звірено"
+      needs_attention: "Транзакції потребують звірки"
+    reconcile_all:
+      success:
+        one: "%{count} транзакцію позначено як «%{status}»."
+        few: "%{count} транзакції позначено як «%{status}»."
+        many: "%{count} транзакцій позначено як «%{status}»."
+        other: "%{count} транзакцій позначено як «%{status}»."
+      invalid_status: "Виберіть дійсний статус звірки."
+      not_manual_account: "Масова звірка доступна лише для рахунків, які ведуться вручну."
+    scheduled_balance_tooltip:
+      description: "Ваш баланс після проведення всіх запланованих транзакцій"
+      current: "Поточний баланс"
+      scheduled: "За розкладом"
+      projected: "Прогнозований баланс"
+    logo_caption:
+      appstore: "З App Store"
+      brandfetch: "З Brandfetch"
+      duckduckgo: "З DuckDuckGo"
+      google: "З Google"
+      googleplay: "З Google Play"
+      none: "Іконки ще немає"
+      rustore: "З RuStore"
+      uploaded: "Завантажено вами"
+      yandex: "З Yandex"
+    logo_field:
+      current: "поточний"
+      domain_needed: "Введіть домен установи, наприклад tbank.ru, щоб вибрати іконку."
+      empty: "Для цього домену іконок не знайдено. Завантажте власну нижче."
+      pick: "Вибрати іконку"
+      pending: "Буде застосовано після збереження"
+      remove: "Видалити"
+      removal: "Буде видалено після збереження; повернеться автоматична іконка"
+      searching: "Пошук…"
+    logo_options:
+      size: "%{size} пікс."
+      sources:
+        appstore: "App Store"
+        brandfetch: "Brandfetch"
+        duckduckgo: "DuckDuckGo"
+        google: "Google"
+        googleplay: "Google Play"
+        rustore: "RuStore"
+        yandex: "Yandex"
+      stored: "Збережена іконка"
 
   email_confirmations:
     new:

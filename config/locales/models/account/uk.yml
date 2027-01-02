@@ -13,6 +13,9 @@ uk:
     name_desc:
       label: "Назва (Я-А)"
       label_short: "Назва ↓"
+    manual:
+      label: "Вручну (перетягніть, щоб змінити порядок)"
+      label_short: "Вручну"
   activerecord:
     attributes:
       account:
@@ -22,6 +25,13 @@ uk:
         family_id: "%{moniker}"
         name: "Назва"
         subtype: "Підтип"
+        logo: "Логотип"
+      depository:
+        subtype: "Тип рахунку"
+      investment:
+        subtype: "Тип інвестицій"
+      loan:
+        subtype: "Тип позики"
     models:
       account: "Рахунок"
       account/credit: "Кредитна картка"
@@ -32,3 +42,12 @@ uk:
       account/other_liability: "Інше зобов'язання"
       account/property: "Нерухомість"
       account/vehicle: "Транспортний засіб"
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: "має бути зображенням PNG, JPEG, GIF, WebP або ICO"
+              too_large: "має бути меншим за %{max_size} МБ"
+            base:
+              cost_tag_other_family: "Тег витрат має бути одним із ваших власних тегів"

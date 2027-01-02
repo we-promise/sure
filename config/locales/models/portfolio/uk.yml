@@ -1,0 +1,19 @@
+---
+uk:
+  activemodel:
+    attributes:
+      portfolio/rebalance_plan:
+        cash: "Нові кошти"
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: "для «%{class_name}» має бути числом від 0 до 100"
+              total: "у сумі мають давати 100, а не %{total}"
+              unknown_class: "містять невідомий клас активів: %{class_name}"
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              missing_rates: "Немає обмінного курсу для %{currencies}, тому план не врахував би частину активів"
+              no_targets: "Спершу задайте цільовий розподіл, що в сумі дає 100%"

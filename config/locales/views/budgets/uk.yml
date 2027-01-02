@@ -54,6 +54,8 @@ uk:
       tabs:
         actual: "Фактичний"
         budgeted: "Запланований"
+      goals_hint_html: "Також можна ставити цілі заощаджень. Це бета-функція: щоб користуватися нею, увімкніть бета-функції в розділі %{link}."
+      goals_hint_link: "ваших уподобань"
     copy_previous_prompt:
       title: "Налаштуйте свій бюджет"
       description: "Ви можете скопіювати свій бюджет з %{source_name} або почати з нуля."
@@ -73,6 +75,7 @@ uk:
       earmarked: Уже виділено на цілі
       free: Справді вільні
       goals_link: Переглянути цілі
+      currency_warning: "Баланси в %{currencies} не враховано, бо обмінного курсу до %{currency} ще немає."
   budget_categories:
     allocation_progress:
       budget_exceeded_html: 'Бюджет перевищено на <span class="text-red-500 privacy-sensitive">%{amount}</span>'

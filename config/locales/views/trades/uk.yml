@@ -20,6 +20,7 @@ uk:
       type_interest: Відсотки
       dividend_requires_security: Для дивідендів потрібен цінний папір
       trade_requires_security: Для угод купівлі-продажу потрібен цінний папір (тикер)
+      security_required: "Потрібен цінний папір (тикер)"
     header:
       buy: Купівля
       sell: Продаж
@@ -64,8 +65,14 @@ uk:
       sell: Продаж
       settings: Налаштування
       type_label: Тип
+      lot_label: "Продано з лота"
+      lot_oldest_first: "Спершу найстаріші"
+      lot_option: "%{date} · %{qty} по %{price}"
     api_errors:
       activity_label_must_match_type: investment_activity_label має бути %{label}, коли type — %{type}
       invalid_activity_label: Недійсна мітка інвестиційної операції
       invalid_type: Недійсний тип
       supported_types: 'type має бути одним із: %{types}'
+    trade:
+      scheduled: "За розкладом"
+      scheduled_tooltip: "Має майбутню дату — до того часу не вплине на ваш баланс"

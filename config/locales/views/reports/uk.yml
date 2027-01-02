@@ -11,6 +11,8 @@ uk:
         ytd: З початку року
         last_6_months: Останні 6 місяців
         custom: Користувацький діапазон
+        last_12_months: "Останні 12 місяців"
+        all_time: "Весь час"
       date_range:
         from: З
         to: По
@@ -23,6 +25,8 @@ uk:
         ytd: "З початку року %{year}"
         past_year: "%{year}"
         last_6_months: "%{start} – %{end}"
+        last_12_months: "%{start} – %{end}"
+        all_time: "%{start} – %{end}"
       period_picker:
         quarter: "Q%{quarter} %{year}"
         ytd: "З початку року %{year}"
@@ -30,6 +34,21 @@ uk:
       next_year: "Наступний рік"
       previous_decade: "Попереднє десятиліття"
       next_decade: "Наступне десятиліття"
+      tag_filter:
+        all: "Усі теги"
+        selected:
+          one: "%{count} тег"
+          few: "%{count} теги"
+          many: "%{count} тегів"
+          other: "%{count} тегів"
+        search: "Пошук тегів"
+        apply: "Застосувати"
+      section_aria: "Розділ «%{title}». Натисніть Enter або пробіл, щоб узяти його, а потім перемістіть клавішами зі стрілками."
+      sections_aria: "Розділи звітів"
+      built_at: "Оновлено %{time} тому"
+      updating: "оновлюється у фоновому режимі"
+      refresh: "Оновити"
+      shortcut_hint: "%{action} (%{key})"
     invalid_date_range: "Дата закінчення не може бути раніше дати початку. Дати було поміняно місцями."
     summary:
       total_income: Загальний дохід
@@ -77,6 +96,27 @@ uk:
       insight_higher_weekday: "Ви витрачаєте на %{percent}% більше за транзакцію в будні, ніж у вихідні"
       insight_similar: "Ваші витрати за транзакцію схожі в будні та у вихідні"
       no_spending_data: Немає даних про витрати за цей період
+      category_trend:
+        title: "Тренди категорій"
+        subtitle: "Місячні або річні підсумки вибраних категорій за вирахуванням повернень."
+        filtered_by_tags: "Відфільтровано за тегами"
+        select: "Вибрати категорії"
+        selected:
+          one: "%{count} категорія"
+          few: "%{count} категорії"
+          many: "%{count} категорій"
+          other: "%{count} категорій"
+        search: "Пошук категорій"
+        apply: "Застосувати"
+        clear: "Очистити"
+        month: "Місяць"
+        year: "Рік"
+        granularity_aria: "Деталізація тренду"
+        data_table: "Показати таблицю даних"
+        data_table_caption: "Значення тренду за періодами"
+        data_table_period: "Період"
+        no_data: "Виберіть довший період, щоб побачити тренд."
+        prompt: "Виберіть категорії, щоб побачити їхній тренд."
     empty_state:
       title: Немає доступних даних
       description: Почніть відстежувати свої фінанси, додаючи транзакції або підключаючи свої рахунки, щоб бачити комплексні звіти
@@ -172,6 +212,11 @@ uk:
       holdings: Активи
       sell_trades: Продажі
       and_more: "+%{count} ще"
+      unconverted_note:
+        one: "%{count} прибуток не враховано: немає обмінного курсу до %{currency}"
+        few: "%{count} прибутки не враховано: немає обмінного курсу до %{currency}"
+        many: "%{count} прибутків не враховано: немає обмінного курсу до %{currency}"
+        other: "%{count} прибутків не враховано: немає обмінного курсу до %{currency}"
     investment_flows:
       title: Інвестиційні потоки
       description: Відстежуйте грошові потоки, що надходять та виходять з ваших інвестиційних рахунків через внески та зняття.
@@ -247,3 +292,47 @@ uk:
         amount: Сума
         percent: "%"
         more_categories: "+ %{count} ще категорій"
+      biggest_expenses:
+        title: "Найбільші витрати"
+        date: "Дата"
+        name: "Назва"
+        category: "Категорія"
+        account: "Рахунок"
+        amount: "Сума"
+        one_time: "Одноразова"
+    biggest_expenses:
+      title: "Найбільші витрати"
+      one_time: "Одноразова"
+      limit_aria: "Скільки витрат показувати"
+      table:
+        name: "Назва"
+        category: "Категорія"
+        amount: "Сума"
+    spending_vs_normal:
+      title: "Витрати порівняно зі звичними"
+      summary_html: "За цей період витрачено %{total}. Звично за період такої тривалості — %{normal}, за даними від %{baseline_start} до %{baseline_end}."
+      summary_so_far_html: "Наразі витрачено %{total}. Звично за стільки днів — %{normal}, за даними від %{baseline_start} до %{baseline_end}."
+      no_history_html: "За цей період витрачено %{total}. Поки замало попередньої історії, щоб визначити звичний рівень."
+      no_history_short: "Поки замало попередньої історії для порівняння."
+      no_spending: "За цей період витрат немає."
+      no_changes: "В усіх категоріях витрати на звичному рівні."
+      treemap_title: "Куди пішли гроші"
+      changes_title: "Що змінилося"
+      direct: "%{category} (без підкатегорії)"
+      tooltip:
+        path: "%{parent} › %{category}"
+        total: "%{category}: %{amount}"
+        normal: "Звично: %{amount}"
+        more: "На %{amount} більше, ніж звично (%{percent})"
+        less: "На %{amount} менше, ніж звично (%{percent})"
+        more_no_percent: "На %{amount} більше, ніж звично"
+        less_no_percent: "На %{amount} менше, ніж звично"
+        no_normal: "Немає попередньої історії для порівняння"
+        open: "Виберіть, щоб побачити ці транзакції"
+      legend:
+        less: "На 50–100% менше"
+        slightly_less: "На 15–50% менше"
+        normal: "Приблизно як звично"
+        slightly_more: "На 15–50% більше"
+        more: "На 50–100% більше"
+        much_more: "Більш ніж на 100% більше"

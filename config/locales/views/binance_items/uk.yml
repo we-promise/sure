@@ -22,6 +22,7 @@ uk:
       import_selected: "Імпортувати вибране"
       cancel: "Скасувати"
       creating: "Імпортування..."
+      historical_import: "Імпорт історії"
     complete_account_setup:
       success:
         one: "Імпортовано %{count} рахунок"
@@ -69,6 +70,10 @@ uk:
       errors:
         only_manual: "Лише ручні рахунки можна прив'язати до Binance"
         invalid_binance_account: "Недійсний рахунок Binance"
+    select_accounts:
+      connection_unavailable: "Це підключення Binance недоступне. Виберіть інше в налаштуваннях постачальника."
+      no_credentials_configured: "Підключіть Binance у налаштуваннях постачальника, перш ніж додавати рахунки."
+      select_connection: "Виберіть підключення Binance в налаштуваннях постачальника."
   binance_item:
     syncer:
       checking_credentials: "Перевірка облікових даних..."

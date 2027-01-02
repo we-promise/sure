@@ -59,6 +59,7 @@ uk:
       configure: "Налаштувати"
       update_configuration: "Переналаштувати"
       default_name: "Підключення CoinStats"
+      api_key_placeholder_update: "Введіть новий ключ API, щоб оновити"
     coinstats_item:
       deletion_in_progress: "Дані криптогаманця видаляються…"
       provider_name: "CoinStats"
@@ -79,3 +80,4 @@ uk:
       delete: "Видалити"
       no_wallets_title: "Немає підключених криптогаманців"
       no_wallets_message: "Наразі до CoinStats не підключено жодного криптогаманця."
+      partial_sync_warning: "Остання синхронізація завершилася з помилками: деякі баланси або позиції DeFi не оновлено (див. підсумок синхронізації)"

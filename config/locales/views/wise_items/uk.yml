@@ -165,6 +165,7 @@ uk:
       no_accounts_found: Не знайдено непов'язаних балансів Wise.
       link_account: Пов'язати баланс
       cancel: Скасувати
+      not_found: "Рахунок або баланс Wise не знайдено."
     link_accounts:
       not_found: Баланс Wise не знайдено.
       success: Успішно пов'язано баланс Wise з рахунком.

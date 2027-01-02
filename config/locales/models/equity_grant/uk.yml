@@ -1,0 +1,13 @@
+---
+uk:
+  activerecord:
+    errors:
+      models:
+        equity_grant:
+          attributes:
+            account:
+              not_an_investment: "має бути інвестиційним рахунком"
+        equity_vest:
+          attributes:
+            units_withheld:
+              exceeds_units: "не може перевищувати кількість одиниць вестингу"

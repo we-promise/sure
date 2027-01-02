@@ -1,0 +1,12 @@
+---
+uk:
+  activerecord:
+    models:
+      rule_group:
+        one: "Група"
+        few: "Групи"
+        many: "Груп"
+        other: "Груп"
+    attributes:
+      rule_group:
+        name: "Назва"

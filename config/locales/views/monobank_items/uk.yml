@@ -54,6 +54,29 @@ uk:
         other: "%{count} рахунків потребують налаштування..."
       processing_transactions: Обробляємо транзакції...
       calculating_balances: Обчислюємо баланси...
+      account_sync_failed:
+        one: "Не вдалося запланувати синхронізацію %{count} рахунку Monobank."
+        few: "Не вдалося запланувати синхронізацію %{count} рахунків Monobank."
+        many: "Не вдалося запланувати синхронізацію %{count} рахунків Monobank."
+        other: "Не вдалося запланувати синхронізацію %{count} рахунків Monobank."
+      accounts_failed:
+        one: "Імпорт Monobank: не вдалося оновити %{count} рахунок"
+        few: "Імпорт Monobank: не вдалося оновити %{count} рахунки"
+        many: "Імпорт Monobank: не вдалося оновити %{count} рахунків"
+        other: "Імпорт Monobank: не вдалося оновити %{count} рахунків"
+      balances_failed: "Кількість рахунків, баланс яких не вдалося оновити: %{count}"
+      import_failed: "Не вдалося імпортувати з Monobank."
+      import_failed_with_error: "Імпорт Monobank: %{error}"
+      account_processing_failed:
+        one: "Не вдалося обробити %{count} рахунок Monobank."
+        few: "Не вдалося обробити %{count} рахунки Monobank."
+        many: "Не вдалося обробити %{count} рахунків Monobank."
+        other: "Не вдалося обробити %{count} рахунків Monobank."
+      transactions_failed:
+        one: "Імпорт Monobank: не вдалося отримати транзакції для %{count} рахунку"
+        few: "Імпорт Monobank: не вдалося отримати транзакції для %{count} рахунків"
+        many: "Імпорт Monobank: не вдалося отримати транзакції для %{count} рахунків"
+        other: "Імпорт Monobank: не вдалося отримати транзакції для %{count} рахунків"
     provider_panel:
       add_connection: Додати підключення Monobank
       update_connection: Оновити підключення
@@ -68,6 +91,7 @@ uk:
       disconnect: Відключити
       disconnect_confirm: "Ви впевнені, що хочете відключити %{name}?"
       rate_limit_notice: Monobank дозволяє один запит на хвилину, тому одна синхронізація опрацьовує кілька рахунків, а давніша історія завантажується за кілька синхронізацій.
+      disconnect_label: "Відключити %{name}"
     create:
       success: Підключення Monobank збережено.
     update:
@@ -81,6 +105,11 @@ uk:
       no_credentials_configured: Спершу налаштуйте Monobank у налаштуваннях постачальників.
       cancel: Скасувати
       link_accounts: Підключити рахунки
+      no_name_placeholder: "(Без назви)"
+      configure_name_in_monobank: "Неможливо імпортувати: дайте назву цьому рахунку в Monobank"
+      no_api_token: "Токен Monobank не налаштовано. Додайте його в налаштуваннях."
+      select_connection: "Виберіть підключення Monobank у налаштуваннях постачальника."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
     link_accounts:
       success:
         one: "Підключено %{count} рахунок Monobank."
@@ -91,6 +120,20 @@ uk:
       no_api_token: Спершу налаштуйте Monobank у налаштуваннях постачальників.
       invalid_account_type: Monobank не підтримує цей тип рахунку.
       link_failed: Жодного рахунку не підключено.
+      all_already_linked:
+        one: "%{count} вибраний рахунок уже прив'язано: %{names}"
+        few: "%{count} вибрані рахунки вже прив'язано: %{names}"
+        many: "%{count} вибраних рахунків уже прив'язано: %{names}"
+        other: "%{count} вибраних рахунків уже прив'язано: %{names}"
+      api_error: "Помилка API: %{message}"
+      invalid_account_names:
+        one: "Неможливо прив'язати %{count} рахунок без назви"
+        few: "Неможливо прив'язати %{count} рахунки без назв"
+        many: "Неможливо прив'язати %{count} рахунків без назв"
+        other: "Неможливо прив'язати %{count} рахунків без назв"
+      partial_invalid: "Прив'язано рахунків: %{created_count}; уже були прив'язані: %{already_linked_count}; з недійсними назвами: %{invalid_count}"
+      partial_success: "Прив'язано рахунків: %{created_count}. Уже були прив'язані (%{already_linked_count}): %{already_linked_names}"
+      select_connection: "Виберіть підключення Monobank, перш ніж прив'язувати рахунки."
     select_existing_account:
       title: "Підключити рахунок Monobank до %{account_name}"
       description: Виберіть непідключений рахунок Monobank для цього рахунку.
@@ -99,11 +142,23 @@ uk:
       account_already_linked: Цей рахунок уже підключено до постачальника.
       cancel: Скасувати
       link_account: Підключити рахунок
+      no_account_specified: "Рахунок не вказано"
+      no_name_placeholder: "(Без назви)"
+      configure_name_in_monobank: "Неможливо імпортувати: дайте назву цьому рахунку в Monobank"
+      no_api_token: "Токен Monobank не налаштовано. Додайте його в налаштуваннях."
+      select_connection: "Виберіть підключення Monobank у налаштуваннях постачальника."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
     link_existing_account:
       success: "Рахунок Monobank підключено до %{account_name}."
       account_already_linked: Цей рахунок уже підключено до постачальника.
       provider_account_already_linked: Цей рахунок Monobank уже підключено.
       missing_parameters: Виберіть рахунок Monobank для підключення.
+      no_account_specified: "Рахунок не вказано"
+      api_error: "Помилка API: %{message}"
+      invalid_account_name: "Неможливо прив'язати рахунок Monobank без назви."
+      no_api_token: "Токен Monobank не знайдено. Додайте його в налаштуваннях постачальника."
+      provider_account_not_found: "Рахунок Monobank не знайдено"
+      select_connection: "Виберіть підключення Monobank, перш ніж прив'язувати рахунки."
     setup_accounts:
       title: Підключення рахунків Monobank
       subtitle: Виберіть, як кожна картка або банка Monobank має відображатися у Sure.
@@ -118,6 +173,10 @@ uk:
         depository: Грошові кошти
       create_accounts: Створити рахунки
       cancel: Скасувати
+      creating_accounts: "Створення рахунків..."
+      fetch_failed: "Не вдалося оновити рахунки"
+      subtype_labels:
+        depository: "Підтип рахунку:"
     complete_account_setup:
       success:
         one: "Створено %{count} рахунок Monobank."
@@ -127,6 +186,10 @@ uk:
       all_skipped: Рахунків Monobank не створено.
       no_accounts: Рахунки Monobank не вибрано.
       creation_failed: Не вдалося створити рахунки Monobank.
+      creation_failed_count: "Не вдалося створити рахунків: %{count}."
+      partial_skipped: "Створено рахунків: %{created_count}; пропущено: %{skipped_count}."
+      partial_success: "Створено рахунків: %{created_count}; не вдалося створити: %{failed_count}."
+      unexpected_error: "Сталася несподівана помилка"
     monobank_item:
       deletion_in_progress: Видалення виконується
       syncing: Синхронізація
@@ -140,3 +203,37 @@ uk:
       setup_action: Налаштувати рахунки
       no_accounts_title: Рахунки ще не імпортовано
       no_accounts_description: Отримайте рахунки Monobank і виберіть, які підключити.
+      requires_update: "З'єднання потребує оновлення"
+      update_credentials: "Оновити токен"
+    api_error:
+      common_issues: "Поширені проблеми:"
+      expired_credentials: "Створіть новий особистий токен на api.monobank.ua."
+      expired_credentials_label: "Відкликаний токен:"
+      heading: "Не вдалося підключитися до Monobank"
+      invalid_token: "Перевірте особистий токен Monobank у налаштуваннях постачальника."
+      invalid_token_label: "Недійсний токен:"
+      network: "Перевірте підключення до Інтернету."
+      network_label: "Проблема з мережею:"
+      permissions: "Переконайтеся, що токен належить обліковому запису Monobank, який ви хочете прив'язати."
+      permissions_label: "Не той обліковий запис:"
+      service: "Monobank дозволяє один запит на хвилину; зачекайте хвилину й спробуйте ще раз."
+      service_label: "Зайнято або не працює:"
+      settings_link: "Перевірити налаштування постачальника"
+      title: "Помилка підключення до Monobank"
+    setup_required:
+      description: "Перш ніж прив'язувати рахунки Monobank, додайте свій особистий токен Monobank."
+      heading: "Особистий токен не налаштовано"
+      settings_link: "Перейти до налаштувань постачальника"
+      setup_steps: "Кроки налаштування:"
+      steps:
+        enter_token: "Введіть свій особистий токен Monobank"
+        find_section_html: "Знайдіть розділ <strong>Monobank</strong>"
+        open_settings_html: "Перейдіть до <strong>Налаштування > Постачальники</strong>"
+        return_to_link: "Поверніться сюди, щоб пов'язати свої рахунки"
+      title: "Потрібно налаштувати Monobank"
+    subtype_select:
+      placeholder:
+        subtype: "Вибрати підтип"
+        type: "Вибрати тип"
+    errors:
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."

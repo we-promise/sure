@@ -55,6 +55,7 @@ uk:
       title: Давайте налаштуємо ваш обліковий запис
       welcome: Ласкаво просимо до Sure!
       add_account_manually: Додати рахунок вручну
+      skip: "Пропустити й залишити стандартні"
     tools:
       title: Почувайтеся як удома.
       subtitle: Кілька налаштувань — і %{product_name} стане вашим.
@@ -68,6 +69,20 @@ uk:
         tools:
           nothing_yet: Поки нічим
           other: Інше
+          actual_budget: "Actual Budget"
+          banktivity: "Banktivity"
+          copilot_money: "Copilot Money"
+          firefly_iii: "Firefly III"
+          gnucash: "GnuCash"
+          lunch_money: "Lunch Money"
+          maybe: "Maybe"
+          monarch_money: "Monarch Money"
+          money_manager_ex: "Money Manager Ex"
+          moneywiz: "MoneyWiz"
+          pocketsmith: "PocketSmith"
+          quicken_classic: "Quicken Classic"
+          quicken_simplifi: "Quicken Simplifi"
+          ynab: "YNAB"
       ai:
         eyebrow: Ваші уподобання щодо ШІ
         title: Як ви хочете використовувати %{product_name}?
@@ -116,3 +131,5 @@ uk:
         AWS.
       try_button: Спробувати Sure протягом 45 днів
       upgrade: Оновити
+    skip:
+      success: "Налаштування пропущено. Ваша основна валюта — %{currency}."

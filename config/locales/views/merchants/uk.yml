@@ -12,6 +12,9 @@ uk:
       name_placeholder: Назва продавця
       website_placeholder: Веб-сайт (наприклад, starbucks.com)
       website_hint: Введіть веб-сайт продавця, щоб автоматично відображати його логотип
+      logo_label: "Логотип"
+      logo_hint: "Замінює логотип вебсайту. JPEG, PNG або WebP, до %{max_megabytes} МБ."
+      remove_logo_label: "Видалити завантажений логотип"
     index:
       empty: Продавців ще немає
       new: Новий продавець
@@ -83,3 +86,12 @@ uk:
     update:
       success: Продавця успішно оновлено
       converted_success: Продавця перетворено та успішно оновлено
+  merchants:
+    show:
+      average_transaction: "Середня транзакція"
+      edit: "Редагувати продавця"
+      first_transaction: "Перша транзакція"
+      last_transaction: "Остання транзакція"
+      summary: "Підсумок"
+      total_spending: "Загальні витрати"
+      total_transactions: "Усього транзакцій"
