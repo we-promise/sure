@@ -13,6 +13,16 @@ class ChatTest < ActiveSupport::TestCase
     assert_equal [ messages(:chat1_user), messages(:chat1_assistant_response) ], chats(:one).messages.visible.to_a
   end
 
+  test "a chat's status is broadcast in the person's language, whatever thread sends it" do
+    chat = chats(:one)
+    chat.user.update!(locale: "de")
+    chat.update!(reply_error: "Fehler.")
+
+    html = capture_turbo_stream_broadcasts(chat) { I18n.with_locale(:en) { chat.broadcast_status } }.sole.to_html
+
+    assert_includes html, I18n.t("chats.status.retry", locale: :de)
+  end
+
   test "each chat streams to targets of its own" do
     assert_not_equal chats(:one).messages_target, chats(:two).messages_target
     assert_not_equal chats(:one).status_target, chats(:two).status_target
@@ -170,6 +180,21 @@ class ChatTest < ActiveSupport::TestCase
 
     assert chat.retry!
     assert_not Message.exists?(broken.id)
+  end
+
+  test "a stopped turn shows Stopping until its run lets go of the chat, then why it ended" do
+    chat = chats(:one)
+    chat.update!(reply_error: I18n.t("chat.errors.stopped"), cancelled: true)
+    chat.update_columns(claim_token: "running", claimed_until: 1.minute.from_now)
+
+    assert chat.stopping?
+    status = ApplicationController.render(partial: "chats/status", locals: { chat: })
+    assert_includes status, I18n.t("chats.status.stopping")
+    assert_not_includes status, I18n.t("chat.errors.stopped")
+
+    chat.update_columns(claim_token: nil, claimed_until: nil)
+    assert_not chat.stopping?
+    assert_includes ApplicationController.render(partial: "chats/status", locals: { chat: }), I18n.t("chat.errors.stopped")
   end
 
   test "retry keeps a finished answer" do

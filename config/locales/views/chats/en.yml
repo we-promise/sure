@@ -27,6 +27,7 @@ en:
     status:
       retry: "Retry"
       stop: "Stop"
+      stopping: "Stopping ..."
       queued: "Waiting to send"
       withdraw: "Take back"
     destroy:
