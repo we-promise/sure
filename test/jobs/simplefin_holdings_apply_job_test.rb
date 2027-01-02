@@ -1,6 +1,6 @@
 require "test_helper"
 
-class SimplefinHoldingsApplyJobTest < ActiveSupport::TestCase
+class SimplefinHoldingsApplyJobTest < ActiveJob::TestCase
   setup do
     @family = families(:dylan_family)
     @item = SimplefinItem.create!(family: @family, name: "SF", access_url: "https://example.com/x")
@@ -16,6 +16,62 @@ class SimplefinHoldingsApplyJobTest < ActiveSupport::TestCase
       current_balance: 10_000
     )
     @account.update!(simplefin_account_id: @sfa.id)
+  end
+
+  test "refreshing SimpleFIN lots preserves another provider's older opening lot" do
+    item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    other = item.coinstats_accounts.create!(name: "Other", currency: "USD")
+    link = AccountProvider.create!(account: @account, provider: other)
+    security = Security.create!(ticker: "CUSTOM:OTHER", name: "Other")
+    @account.holdings.create!(security: security, date: Date.yesterday, qty: 2, price: 30, amount: 60,
+      currency: "USD", cost_basis: 45, cost_basis_source: "provider", account_provider: link)
+    Balance::Materializer.new(@account, strategy: :reverse).materialize_balances
+    lot = @account.holding_lots.opening.find_by!(security: security)
+
+    @sfa.ensure_account_provider!
+    @sfa.update!(cost_basis_override: "total", raw_holdings_payload: [
+      { "id" => "new", "symbol" => "CUSTOM:NEW", "quantity" => 10, "market_value" => 1000, "cost_basis" => 800 }
+    ])
+    SimplefinHoldingsApplyJob.perform_now(@sfa.id, refresh_lots: true)
+
+    holding = @account.holdings.find_by!(external_id: "simplefin_new_#{Date.current}")
+    assert_equal 80, @account.holding_lots.opening.find_by!(security_id: holding.security_id).unit_cost
+    assert_equal [ 2, 45 ], [ lot.reload.qty, lot.unit_cost ]
+  end
+
+  test "a deadlock importing a position retries the cached holdings with the saved basis" do
+    @sfa.update!(cost_basis_override: "total", raw_holdings_payload: [
+      { "id" => "retry", "symbol" => "CUSTOM:RETRY", "quantity" => 10, "market_value" => 1000, "cost_basis" => 800 }
+    ])
+    Account::ProviderImportAdapter.any_instance.stubs(:import_holding).raises(ActiveRecord::Deadlocked)
+
+    assert_no_changes -> { @family.reload.latest_sync_activity_at } do
+      assert_enqueued_with(job: SimplefinHoldingsApplyJob, args: [ @sfa.id ]) do
+        SimplefinHoldingsApplyJob.perform_now(@sfa.id)
+      end
+    end
+
+    Account::ProviderImportAdapter.any_instance.unstub(:import_holding)
+    perform_enqueued_jobs only: SimplefinHoldingsApplyJob
+    assert_equal 80, @account.holdings.find_by!(external_id: "simplefin_retry_#{Date.current}").cost_basis
+  end
+
+  test "a statement timeout writing a position reaches the job runner" do
+    @sfa.update!(raw_holdings_payload: [
+      { "id" => "cancelled", "symbol" => "CUSTOM:TIMEOUT", "quantity" => 1, "market_value" => 100 }
+    ])
+    Account::ProviderImportAdapter.any_instance.stubs(:import_holding).raises(ActiveRecord::QueryCanceled)
+
+    assert_raises(ActiveRecord::QueryCanceled) { SimplefinHoldingsApplyJob.perform_now(@sfa.id) }
+  end
+
+  test "a database timeout resolving a symbol escapes instead of creating an offline security" do
+    @sfa.update!(raw_holdings_payload: [
+      { "id" => "timeout", "symbol" => "NEWCO", "quantity" => 1, "market_value" => 100 }
+    ])
+    Security::Resolver.any_instance.stubs(:resolve).raises(ActiveRecord::LockWaitTimeout)
+
+    assert_raises(ActiveRecord::LockWaitTimeout) { SimplefinHoldingsApplyJob.perform_now(@sfa.id) }
   end
 
   test "materializes holdings from raw_holdings_payload and is idempotent" do

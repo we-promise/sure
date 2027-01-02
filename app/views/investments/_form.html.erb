@@ -7,6 +7,8 @@
                        { label: true, prompt: t("investments.form.subtype_prompt"), include_blank: t("investments.form.none") } %>
   <% end %>
 
+  <%= render "simplefin_accounts/settings_fields", form: form, account: account %>
+
   <% sharesight_account = account.provider_account_for("SharesightAccount") if account.persisted? %>
   <% if sharesight_account %>
     <%= render "sharesight_accounts/settings_fields", form: form, sharesight_account: sharesight_account, account: account %>

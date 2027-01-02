@@ -1,8 +1,15 @@
 class SimplefinAccount::Investments::HoldingsProcessor
+  # Retry the whole transaction on transient database failures, including PostgreSQL query timeouts.
+  RETRYABLE_DATABASE_ERRORS = [
+    ActiveRecord::TransactionRollbackError, ActiveRecord::LockWaitTimeout,
+    ActiveRecord::ConnectionNotEstablished, ActiveRecord::QueryAborted
+  ].freeze
+
   def initialize(simplefin_account)
     @simplefin_account = simplefin_account
   end
 
+  # Return the securities actually saved, including any user remappings.
   def process
     simplefin_account.with_lock { process_holdings }
   end
@@ -10,9 +17,9 @@ class SimplefinAccount::Investments::HoldingsProcessor
   def process_holdings
     if holdings_data.empty?
       close_positions if simplefin_account.raw_holdings_payload == []
-      return
+      return []
     end
-    return unless [ "Investment", "Crypto" ].include?(account&.accountable_type)
+    return [] unless [ "Investment", "Crypto" ].include?(account&.accountable_type)
 
     # SimpleFIN reports one record per LOT, so a single position can arrive as
     # several records sharing a security -- a 401k that splits employee deferral
@@ -130,13 +137,15 @@ class SimplefinAccount::Investments::HoldingsProcessor
             position[:basis_complete] = false
           end
         end
+      rescue *RETRYABLE_DATABASE_ERRORS
+        raise
       rescue => e
         ctx = (defined?(symbol) && symbol.present?) ? " #{symbol}" : ""
         Rails.logger.error "Error processing SimpleFin holding#{ctx}: #{e.message}"
       end
     end
 
-    positions.each_value do |position|
+    positions.each_value.filter_map do |position|
       qty = position[:qty]
       amount = position[:amount]
 
@@ -170,9 +179,13 @@ class SimplefinAccount::Investments::HoldingsProcessor
       )
 
       Rails.logger.debug({ event: "simplefin.holding.saved", account_id: account&.id, holding_id: saved.id, security_id: saved.security_id, qty: saved.qty.to_s, amount: saved.amount.to_s, currency: saved.currency, date: saved.date, external_id: saved.external_id, lots: position[:external_ids].size }.to_json)
+      saved.security_id
+    rescue *RETRYABLE_DATABASE_ERRORS
+      raise
     rescue => e
       Rails.logger.error "Error importing SimpleFin position #{position[:security]&.ticker}: #{e.message}"
-    end
+      nil
+    end.uniq
   end
 
   private :process_holdings
@@ -253,7 +266,7 @@ class SimplefinAccount::Investments::HoldingsProcessor
     # Exception: a small allowlist of brokerages (Vanguard, Fidelity, Schwab)
     # is known to populate cost_basis with the total position cost in
     # violation of the spec (#1718, #1182, #2626). For those connections
-    # only, divide by qty.
+    # only, divide by qty unless the account specifies how it reports basis.
     #
     # An earlier revision of this fix used a magnitude heuristic
     # (share_price × √qty midpoint). It was withdrawn because a legitimate
@@ -280,6 +293,12 @@ class SimplefinAccount::Investments::HoldingsProcessor
     TOTAL_BASIS_INSTITUTIONS = %w[vanguard fidelity schwab etrade e*trade].freeze
 
     def institution_reports_total_basis?
+      # Two connections to the same brokerage can report different units.
+      case simplefin_account.cost_basis_override
+      when "per_share" then return false
+      when "total" then return true
+      end
+
       org = simplefin_account.respond_to?(:org_data) ? simplefin_account.org_data : nil
       return false if org.blank?
 
@@ -310,6 +329,8 @@ class SimplefinAccount::Investments::HoldingsProcessor
           raise "Custom ticker - skipping resolver"
         end
         Security::Resolver.new(sym).resolve
+      rescue *RETRYABLE_DATABASE_ERRORS
+        raise
       rescue => e
         # If provider search fails or any unexpected error occurs, fall back to an offline security
         Rails.logger.warn "SimpleFin: resolver failed for symbol=#{sym}: #{e.class} - #{e.message}; falling back to offline security" unless is_custom
