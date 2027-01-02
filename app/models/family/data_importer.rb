@@ -182,6 +182,25 @@ class Family::DataImporter
   end
 
   private
+    # Older or hand-built files omit the identification; that keeps the
+    # account's own. One that fails validation (a mistyped IBAN in a
+    # hand-edited file) is dropped rather than failing the whole import.
+    # Types without a bank account drop it on save
+    # (Account#clear_unsupported_account_identification).
+    def assign_bank_account_identification(account, data)
+      attributes = BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.map(&:to_s)
+      return unless data.key?("account_identifier")
+
+      previous = attributes.index_with { |attribute| account[attribute] }
+      # The identification is one unit: fields the file leaves out are
+      # cleared, so a new number never keeps the old scheme or issuer.
+      account.assign_attributes(attributes.index_with { |attribute| data[attribute] })
+      account.valid?
+      return if (account.errors.attribute_names.map(&:to_s) & attributes).empty?
+
+      account.assign_attributes(previous)
+    end
+
 
     def parse_ndjson
       records = Hash.new { |h, k| h[k] = [] }
@@ -505,6 +524,7 @@ class Family::DataImporter
         # Anything but true or false keeps the account's own too: Rails casts a
         # string it doesn't recognise to true, which would hide the account.
         account.exclude_from_reports = data["exclude_from_reports"] if data["exclude_from_reports"].in?([ true, false ])
+        assign_bank_account_identification(account, data)
         # Older exports predate the choice and keep the account's own.
         account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
 

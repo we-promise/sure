@@ -10,6 +10,9 @@ class EnableBankingAccount < ApplicationRecord
     encrypts :iban
   end
 
+  # The same IBAN from the bank and from the account form compares equal.
+  before_validation { self.iban = BankAccountIdentifiable.normalize(iban) }
+
   belongs_to :enable_banking_item
 
   # New association through account_providers
@@ -132,6 +135,8 @@ class EnableBankingAccount < ApplicationRecord
       }.compact,
       raw_payload: account_snapshot
     )
+
+    propagate_account_identifier_to_account!
   end
 
   # Keeps the session-scoped identifiers current without storing anything else,
@@ -149,9 +154,136 @@ class EnableBankingAccount < ApplicationRecord
     save!
   end
 
+  # The account's identification as ISO 20022 sends it: the IBAN, or else
+  # the "other" identifier with its scheme code and issuer as sent and the
+  # servicer's clearing code. Nil when the bank sent neither, or only a
+  # masked identifier (a masked IBAN fails its check digits once the mask is
+  # stripped).
+  def bank_account_identification
+    servicer = raw_snapshot_value(:account_servicer)
+    bic = BankAccountIdentifiable.normalize(servicer.is_a?(Hash) ? servicer["bic_fi"] : nil) ||
+      BankAccountIdentifiable.normalize(institution_metadata.to_h.with_indifferent_access[:bic])
+
+    if BankAccountIdentifiable.valid_iban?(iban)
+      return { account_identifier: iban, account_identifier_scheme: "IBAN", bank_bic: bic }.compact
+    end
+
+    other = raw_account_id_hash["other"]
+    return unless other.is_a?(Hash)
+
+    raw_identifier = other["identification"]
+    raw_scheme = other["scheme_name"] if other["scheme_name"].is_a?(String)
+    return unless raw_identifier.is_a?(String)
+    return if BankAccountIdentifiable.masked?(raw_identifier, scheme: raw_scheme)
+
+    identifier = BankAccountIdentifiable.normalize(raw_identifier)
+    return if identifier.nil?
+
+    scheme = BankAccountIdentifiable.normalize_scheme(raw_scheme)
+    scheme = "OTHER" unless scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
+    issuer = other["issuer"].strip.presence if other["issuer"].is_a?(String) && scheme != "IBAN"
+
+    clearing = servicer.is_a?(Hash) ? servicer["clearing_system_member_id"] : nil
+    clearing_system = clearing.is_a?(Hash) ? clearing["clearing_system_id"].to_s.upcase.presence : nil
+    clearing_system = nil unless BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)
+    member_id = clearing["member_id"] if clearing_system && clearing["member_id"].is_a?(String)
+    member_id = BankAccountIdentifiable.normalize(member_id)
+    {
+      account_identifier: identifier,
+      account_identifier_scheme: scheme,
+      account_identifier_issuer: issuer,
+      bank_bic: bic,
+      bank_clearing_system: (clearing_system if member_id),
+      bank_clearing_member_id: member_id
+    }.compact
+  end
+
+  # Only fills a blank account identifier with the provider's, and never a
+  # blank the user set deliberately (see Enrichable): a plain blank check
+  # can't tell "never touched" from "cleared on purpose".
+  #
+  # Public: account discovery runs before the linking AccountProvider exists,
+  # so this is a no-op then (current_account is nil). The controller calls it
+  # again right after linking, and the importer on every sync.
+  def propagate_account_identifier_to_account!
+    identification = bank_account_identification
+    return if identification.nil?
+
+    target = current_account
+    return if target.nil? || !target.supports_account_identifier?
+    # Runs on every sync, so skip the row lock when there is nothing to fill.
+    return if target.account_identifier.present? || target.locked?(:account_identifier)
+
+    # Relinking holds this row's lock while it moves the mapping and releases
+    # the identifier from the former account, so the mapping read under the
+    # same lock is the current one and the former account can't be refilled.
+    # #with_lock then reloads target under SELECT FOR UPDATE, so a manual edit
+    # that lands after the check above is not overwritten.
+    transaction do
+      self.class.lock.find(id)
+      target = AccountProvider.find_by(provider: self)&.account
+      next if target.nil? || !target.supports_account_identifier?
+
+      target.with_lock do
+        next if target.account_identifier.present? || target.locked?(:account_identifier)
+
+        # A plain update, not enrich_attribute: that logs the value to
+        # data_enrichments, which is not encrypted. An identifier that fails
+        # validation never fails the sync: when the bank code doesn't check out,
+        # the identifier is kept under its own scheme without it, and anything
+        # still invalid is left out.
+        next if target.update(identification)
+
+        target.restore_attributes
+        if identification.key?(:bank_clearing_member_id)
+          target.update(identification.except(:bank_clearing_system, :bank_clearing_member_id))
+        end
+      end
+    end
+  end
+
+  # On relink the identifier follows the provider to the chosen account. The
+  # previously linked account (deleted only after the relink commits, if at
+  # all) would otherwise keep it, and two accounts with one identifier leave
+  # counterparty matching ambiguous.
+  def release_account_identifier_from!(previous_account)
+    identification = bank_account_identification
+    return if identification.nil? || !releasable_identifier?(previous_account, identification)
+
+    # Re-checked under the row lock, so an identifier the user typed in the
+    # meantime is left alone.
+    previous_account.with_lock do
+      next unless releasable_identifier?(previous_account, identification)
+
+      previous_account.update_columns(BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.index_with(nil))
+    end
+  end
+
   writes_unless_ignored :upsert_enable_banking_snapshot!, :upsert_enable_banking_transactions_snapshot!
 
   private
+
+    def releasable_identifier?(account, identification)
+      account.same_bank_account_as?(
+        scheme: identification[:account_identifier_scheme],
+        identifier: identification[:account_identifier],
+        issuer: identification[:account_identifier_issuer],
+        clearing_system: identification[:bank_clearing_system],
+        clearing_member_id: identification[:bank_clearing_member_id]
+      )
+    end
+
+    def raw_snapshot_value(key)
+      payload = raw_payload
+      payload = payload.with_indifferent_access if payload.is_a?(Hash)
+      payload.is_a?(Hash) ? payload[key] : nil
+    end
+
+    def raw_account_id_hash
+      raw = raw_snapshot_value(:account_id)
+      raw = raw.find { |item| item.is_a?(Hash) && item["other"].present? } || raw.first if raw.is_a?(Array)
+      raw.is_a?(Hash) ? raw.with_indifferent_access : {}
+    end
 
     def ignored_snapshot_reset
       { current_balance: nil, raw_payload: nil, raw_transactions_payload: nil }

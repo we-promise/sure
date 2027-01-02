@@ -68,6 +68,68 @@ class AccountTest < ActiveSupport::TestCase
     end
   end
 
+  test "only bank-held account types support an iban" do
+    assert Account.new(accountable_type: "Depository").supports_account_identifier?
+    assert Account.new(accountable_type: "Loan").supports_account_identifier?
+    assert Account.new(accountable_type: "CreditCard").supports_account_identifier?
+    assert Account.new(accountable_type: "Investment").supports_account_identifier?
+    assert_not Account.new(accountable_type: "Vehicle").supports_account_identifier?
+    assert_not Account.new(accountable_type: "Property").supports_account_identifier?
+    assert_not Account.new.supports_account_identifier?
+  end
+
+  test "an account type without an iban drops one on save" do
+    vehicle = accounts(:vehicle)
+
+    vehicle.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+
+    assert_nil vehicle.reload.account_identifier
+  end
+
+  test "normalizes iban by stripping spaces and upcasing" do
+    @account.account_identifier = "de89 3704 0044 0532 0130 00"
+    @account.valid?
+
+    assert_equal "DE89370400440532013000", @account.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "normalizes iban by stripping tabs, newlines, and non-breaking spaces" do
+    @account.account_identifier = "de89\t3704\n0044 0532 0130 00"
+    @account.valid?
+
+    assert_equal "DE89370400440532013000", @account.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "normalizes iban by stripping dots, dashes, and other punctuation" do
+    @account.account_identifier = "de89.3704-0044/0532:0130'00"
+    @account.valid?
+
+    assert_equal "DE89370400440532013000", @account.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "leaves a blank iban as nil" do
+    @account.account_identifier = ""
+    @account.valid?
+
+    assert_nil @account.account_identifier
+  end
+
+  # One IBAN can cover two products of the same bank, so it is not unique.
+  test "allows the same iban on two accounts of one family" do
+    @account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    second = @account.family.accounts.build(name: "Sub-account", balance: 0, currency: @account.currency, accountable: Depository.new, account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    assert second.valid?
+  end
+
+  test "allows the same iban across different families" do
+    @account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    other_family = families(:empty)
+    other_family_account = other_family.accounts.build(name: "Other family account", balance: 0, currency: "USD", accountable: Depository.new, account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    assert other_family_account.valid?
+  end
+
   test "a destroy that raises leaves a pending_deletion account disabled" do
     @account.mark_for_deletion!
     @account.stubs(:cleanup_transfers).raises(StandardError, "destroy failed")

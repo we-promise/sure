@@ -1,0 +1,33 @@
+---
+uk:
+  bank_account_identification:
+    fields:
+      heading: "Номер рахунку / IBAN"
+      scheme_label: "Тип"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Номер рахунку з кодом банку"
+        OTHER: "Інший ідентифікатор"
+      identifier_label: "Номер рахунку / IBAN"
+      identifier_placeholder_iban: "напр., DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "напр., 12345678"
+      identifier_set_placeholder: "%{masked} — збережено, введіть нове значення, щоб замінити його"
+      bic_label: "BIC / SWIFT (необов'язково)"
+      clearing_system_label: "Система банківських кодів"
+      clearing_systems:
+        USABA: "Routing-номер (ABA, US)"
+        CACPA: "Транзитний номер і номер установи (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Банк і відділення (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Код відділення (ZA)"
+        HKNCC: "Код банку (HK)"
+        JPZGN: "Код банку й відділення (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Інше"
+      clearing_member_id_label: "Код банку"
+      remove_label: "Видалити номер рахунку"
+      bank_details_need_identifier: "BIC і код банку зберігаються лише разом із новим номером рахунку."
