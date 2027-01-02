@@ -16,6 +16,7 @@ tr:
       requires_update: API anahtarı ilgilenmenizi gerektiriyor
       error: Hata
       synced: '%{time} önce senkronize edildi. %{summary}.'
+      synced_without_summary: '%{time} önce senkronize edildi.'
       never_synced: Hiç senkronize edilmedi.
       setup_accounts: Hesapları kur
       delete: Sil

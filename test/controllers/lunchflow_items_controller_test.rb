@@ -213,7 +213,7 @@ class LunchflowItemsControllerTest < ActionDispatch::IntegrationTest
     refute_includes response.body, "An unexpected error occurred. Please try again later."
   end
 
-  test "account selection preserves provider error details" do
+  test "account selection tells a provider error from an unexpected one in German" do
     @user.update!(locale: "de")
     LunchflowItem.any_instance.stubs(:lunchflow_provider).raises(
       Provider::Lunchflow::LunchflowError,
@@ -223,7 +223,8 @@ class LunchflowItemsControllerTest < ActionDispatch::IntegrationTest
     get select_accounts_lunchflow_items_url
 
     assert_response :success
-    assert_includes response.body, "Provider-specific failure"
+    assert_includes response.body, I18n.t("provider_items.provider_errors.unavailable", locale: :de)
+    refute_includes response.body, "Provider-specific failure"
     refute_includes response.body, "Ein unerwarteter Fehler ist aufgetreten. Versuch es später noch einmal."
   end
 

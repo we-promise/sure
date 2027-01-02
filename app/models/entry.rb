@@ -11,8 +11,12 @@ class Entry < ApplicationRecord
   DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
-  # Key in transactions.extra marking a stale pending the sync excluded on its own.
+  # Key in transactions.extra marking a pending the sync excluded on its own, as
+  # stale or as the duplicate of a booking.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
+
+  # Key in transactions.extra marking an exclusion the user made by hand.
+  USER_EXCLUDED_KEY = "user_excluded".freeze
 
   # Raised when a split would be replaced or removed while one of its parts is
   # a leg of a confirmed transfer. Destroying that part destroys the transfer
@@ -98,11 +102,12 @@ class Entry < ApplicationRecord
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
-  # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
+  # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
   # also covers a write of the same value, e.g. a user excluding the entry from a
-  # page loaded before the sync excluded it.
-  before_save :clear_auto_excluded_pending_mark, if: -> { @excluded_assigned }
+  # page loaded before the sync excluded it. A change of `excluded` also ends the
+  # user's own exclusion.
+  before_save :clear_exclusion_marks, if: -> { @excluded_assigned }
   after_save -> { @excluded_assigned = false }
 
   # Split rows in the order they were entered. Without an ORDER BY PostgreSQL
@@ -296,9 +301,53 @@ class Entry < ApplicationRecord
     super
   end
 
-  # True for a pending entry that auto_exclude_stale_pending(mark: true) excluded.
+  # True for a pending entry that auto_exclude_stale_pending(mark: true) or
+  # reconcile_pending_duplicates excluded.
   def auto_excluded_pending?
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
+  end
+
+  # Excluded by hand, not by a cleanup or a rule. The `excluded` lock cannot tell:
+  # un-excluding leaves the same lock, and Sure may exclude the entry again later.
+  # Exclusions older than the mark count as not the user's.
+  def user_excluded?
+    excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(USER_EXCLUDED_KEY) == true
+  end
+
+  # Does nothing if the entry was included again since it was loaded.
+  def mark_user_excluded!
+    return unless entryable.is_a?(Transaction)
+
+    marked = Transaction.where(id: Entry.where(id: id, excluded: true).select(:entryable_id))
+      .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", USER_EXCLUDED_KEY ])
+    return if marked.zero?
+
+    entryable.extra = (entryable.extra || {}).merge(USER_EXCLUDED_KEY => true)
+    entryable.clear_attribute_changes([ :extra ])
+  end
+
+  # Excludes a pending that looks like the duplicate of a booking, and marks the
+  # exclusion as automatic: amount and date can also match a different purchase,
+  # which then books under its own id and must be re-activated by the import.
+  # Returns false, changing nothing, when the entry was excluded or booked since
+  # it was loaded.
+  def exclude_reconciled_pending!
+    with_split_lock do |txn|
+      next false if excluded? || !txn&.pending?
+
+      # Mark last: writing `excluded` clears the mark.
+      update!(excluded: true)
+      txn.update!(extra: txn.extra.merge(AUTO_EXCLUDED_PENDING_KEY => true))
+    end
+  end
+
+  # Makes an automatically excluded pending a normal entry again. Re-checks the
+  # mark under the row locks: a user who excluded the entry since it was loaded
+  # has cleared it, and their exclusion must stand.
+  def reactivate_auto_excluded_pending!
+    with_split_lock do
+      update!(excluded: false) if auto_excluded_pending? # also drops the mark
+    end
   end
 
   # Retroactively reconcile pending transactions that have a matching posted version
@@ -357,11 +406,12 @@ class Entry < ApplicationRecord
           account: acct.name,
           match_type: "exact"
         }
+        next unless dry_run || pending_entry.exclude_reconciled_pending!
+
         stats[:details] << detail
         stats[:reconciled] += 1
 
         unless dry_run
-          pending_entry.update!(excluded: true)
           Rails.logger.info("Reconciled pending→posted duplicate: excluded entry #{pending_entry.id} (#{pending_entry.name}) matched to #{posted_match.id}")
         end
         next
@@ -462,9 +512,12 @@ class Entry < ApplicationRecord
     amount.negative? ? "income" : "expense"
   end
 
+  # Called after a user's own edit, never by a sync or a rule.
   def lock_saved_attributes!
+    excluded_by_user = saved_change_to_excluded? && excluded? # super saves again, which resets saved changes
     super
     entryable.lock_saved_attributes!
+    mark_user_excluded! if excluded_by_user
   end
 
   # Columns no rule condition or action reads: how an entry was edited, and
@@ -513,7 +566,7 @@ class Entry < ApplicationRecord
   def sync_account_later
     sync_start_date = [ @earliest_saved_date, date_previously_was, date ].compact.min unless destroyed?
     @earliest_saved_date = nil
-    account.sync_later(window_start_date: sync_start_date)
+    self.class.sync_account_from(account, sync_start_date)
 
     # No scheduled? gate here: schedule_for judges "future" in the family's
     # time zone, and the app-zone check would skip entries that are still
@@ -914,6 +967,9 @@ class Entry < ApplicationRecord
     # - category_id: nil means "no category" (column value)
     # - tag_ids: [] means "delete all taggings" (join table operation)
     #
+    # merchant_id behaves like a column: an explicitly provided nil/blank value
+    # clears the merchant, while omitting the key leaves it unchanged.
+    #
     # To avoid accidentally clearing tags when only updating other fields,
     # tags are only modified when explicitly requested via update_tags: true.
     #
@@ -923,15 +979,18 @@ class Entry < ApplicationRecord
     # @param bulk_update_params [Hash] The parameters to update
     # @param update_tags [Boolean] Whether to update tags (default: false)
     def bulk_update!(bulk_update_params, update_tags: false)
+      entryable_attributes = { category_id: bulk_update_params[:category_id] }.compact_blank
+
+      if bulk_update_params.key?(:merchant_id)
+        entryable_attributes[:merchant_id] = bulk_update_params[:merchant_id].presence
+      end
+
       bulk_attributes = {
         date: bulk_update_params[:date],
         notes: bulk_update_params[:notes],
         name: bulk_update_params[:name],
         reconciled_status: bulk_update_params[:reconciled_status],
-        entryable_attributes: {
-          category_id: bulk_update_params[:category_id],
-          merchant_id: bulk_update_params[:merchant_id]
-        }.compact_blank
+        entryable_attributes: entryable_attributes
       }.compact_blank
 
       tag_ids = Array.wrap(bulk_update_params[:tag_ids]).reject(&:blank?)
@@ -1046,7 +1105,7 @@ class Entry < ApplicationRecord
           if update_tags && entry.transaction?
             entry.transaction.tag_ids = tag_ids
             entry.transaction.save!
-            entry.entryable.lock_attr!(:tag_ids) if entry.transaction.tags.any?
+            entry.entryable.lock_attr!(:tag_ids)
             changed = true
             lockable_change = true
           end
@@ -1067,24 +1126,56 @@ class Entry < ApplicationRecord
 
       # Moving a date changes balances (and may make an entry scheduled), so
       # mirror Entry#sync_account_later -- once per account, not per entry.
-      sync_windows.each { |account, window_start| account.sync_later(window_start_date: window_start) }
+      sync_windows.each { |account, window_start| sync_account_from(account, window_start) }
       EntryScheduledSyncJob.schedule_for_entries(Entry.unscoped.where(id: rescheduled_ids)) if rescheduled_ids.any?
 
       updated_count
+    end
+
+    # Queues a sync of `account` from `window_start_date`. A running sync has
+    # already read its window, and sync_later would reuse it without widening
+    # it (Sync#expand_window_if_needed only widens a pending one), so it is
+    # asked for a full resync once it finishes, as Sync#queue_full_resync
+    # does -- checked under its lock, so a sync that finished meanwhile is not
+    # flagged after it read the flag. That lock is taken once every open
+    # transaction has committed: held inside one, with a bulk update's entry
+    # rows or a finalizing sync's own row, it would be taken in no fixed order
+    # against other syncs' locks. Run after a commit, the caller's changes
+    # have committed, so a failure to queue is reported rather than raised
+    # into it; run straight away, with no transaction open, it raises as before.
+    def sync_account_from(account, window_start_date)
+      deferred = false
+      ActiveRecord.after_all_transactions_commit do
+        running = account.syncs.visible.where(status: "syncing").first
+        flagged = running&.with_lock do
+          running.syncing? && running.update!(full_resync_requested: true)
+        end
+
+        account.sync_later(window_start_date: window_start_date) unless flagged
+      rescue => e
+        raise unless deferred
+
+        Rails.logger.error("Error queueing a sync for Account (#{account.id}): #{e.message}")
+        Sentry.capture_exception(e)
+      end
+      deferred = true
     end
   end
 
   private
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
-    def clear_auto_excluded_pending_mark
+    def clear_exclusion_marks
       return unless entryable_type == "Transaction" && entryable_id
 
-      Transaction.where(id: entryable_id).where("transactions.extra ->> ? IS NOT NULL", AUTO_EXCLUDED_PENDING_KEY)
-        .update_all([ "extra = extra - ?::text", AUTO_EXCLUDED_PENDING_KEY ])
+      keys = [ AUTO_EXCLUDED_PENDING_KEY ]
+      keys << USER_EXCLUDED_KEY if will_save_change_to_excluded?
 
-      if association(:entryable).loaded? && entryable.extra&.key?(AUTO_EXCLUDED_PENDING_KEY)
-        entryable.extra = entryable.extra.except(AUTO_EXCLUDED_PENDING_KEY)
+      Transaction.where(id: entryable_id).where("transactions.extra ?| ARRAY[:keys]", keys: keys)
+        .update_all([ "extra = extra - ARRAY[?]", keys ])
+
+      if association(:entryable).loaded? && entryable.extra&.keys&.intersect?(keys)
+        entryable.extra = entryable.extra.except(*keys)
       end
     end
 
