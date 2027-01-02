@@ -1,6 +1,6 @@
 <div data-controller="chat hotkey">
   <%= turbo_frame_tag chat_frame do %>
-    <%= turbo_stream_from @chat %>
+    <%= turbo_stream_from @chat, data: { controller: "stream-catch-up", stream_catch_up_url_value: chat_response_path(@chat) } %>
 
     <h1 class="sr-only"><%= @chat.title %></h1>
 

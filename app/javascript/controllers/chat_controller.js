@@ -69,8 +69,12 @@ export default class extends Controller {
   }
 
   #configureAutoScroll() {
-    this.messagesObserver = new MutationObserver((_mutations) => {
-      if (this.hasMessagesTarget) {
+    this.messagesObserver = new MutationObserver((mutations) => {
+      // A catch-up that finds nothing new can still move whitespace about.
+      const added = mutations.some(({ addedNodes }) =>
+        [...addedNodes].some((node) => node.nodeType === Node.ELEMENT_NODE),
+      );
+      if (added && this.hasMessagesTarget) {
         this.#scrollToBottom();
       }
     });

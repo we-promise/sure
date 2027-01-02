@@ -18,6 +18,24 @@ class Chats::ResponsesControllerTest < ActionDispatch::IntegrationTest
     assert_nil @chat.reload.reply_error
   end
 
+  test "shows the chat's messages and status as they are now" do
+    @chat.update!(reply_error: "It broke.")
+    reply = @chat.messages.create!(role: "assistant", content: "You spent $42.")
+
+    get chat_response_url(@chat), as: :turbo_stream
+
+    assert_turbo_stream action: "update", target: @chat.messages_target do
+      assert_select "##{dom_id(reply)}", text: /You spent \$42\./
+    end
+    assert_turbo_stream(action: "replace", target: @chat.status_target) { assert_select "*", text: /It broke\./ }
+  end
+
+  test "another user's reply can't be shown" do
+    get chat_response_url(users(:family_member).chats.create!(title: "Theirs")), as: :turbo_stream
+
+    assert_response :not_found
+  end
+
   test "retry is refused while AI is off" do
     @user.update!(ai_enabled: false)
 

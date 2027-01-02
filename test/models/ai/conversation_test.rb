@@ -133,6 +133,14 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal I18n.t("chat.errors.default"), @chat.reload.reply_error, "Sure's message, not RubyLLM's"
   end
 
+  test "a request the model refuses, such as one with tools, is a setup problem: trying again won't help" do
+    stub_replies RubyLLM::Error.new("No endpoints found that support tool use", response: stub(status: 404, body: "{}"))
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal I18n.t("chat.errors.misconfigured"), @chat.reload.reply_error
+  end
+
   test "a failure leaves the person a message to act on, and no empty bubble" do
     stub_replies RubyLLM::RateLimitError.new("Too many requests")
 

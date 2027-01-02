@@ -50,6 +50,24 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
+  test "a reply written while the page wasn't listening shows once it listens again" do
+    chat = @user.chats.first
+    @user.update!(ai_enabled: true, last_viewed_chat: chat)
+    chat.messages.create!(role: "user", content: "How much did I spend?")
+    visit root_url
+
+    within "#chat-container" do
+      source = find("turbo-cable-stream-source[connected]", visible: :all)
+      execute_script("[window.chatSource, window.chatFrame] = [arguments[0], arguments[0].parentElement]; window.chatSource.remove()", source)
+      chat.messages.create!(role: "assistant", content: "You spent $42.")
+      assert_no_text "You spent $42."
+
+      execute_script("window.chatFrame.prepend(window.chatSource)")
+      assert_text "You spent $42."
+      assert_text "How much did I spend?", count: 1
+    end
+  end
+
   test "the message box shows three lines before it scrolls" do
     with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
       chat = @user.chats.first

@@ -6,6 +6,11 @@ class Chats::ResponsesController < ApplicationController
   before_action :set_chat
   before_action -> { redirect_unless_ai_enabled(chat_path(@chat)) }
 
+  # Where the reply is now, for a page that may have missed broadcasts (stream_catch_up_controller.js).
+  def show
+    respond_to { |format| format.turbo_stream }
+  end
+
   def create
     @chat.retry!
     redirect_to chat_path(@chat)

@@ -331,8 +331,8 @@ Rails.application.routes.draw do
 
   resources :chats do
     resources :messages, only: :create
-    # Retry: answers again after a failed turn.
-    resource :response, only: :create, module: :chats
+    # Retry (create) answers again after a failed turn; show is where the reply is now.
+    resource :response, only: %i[show create], module: :chats
   end
 
   resources :family_exports, only: %i[new create index destroy] do

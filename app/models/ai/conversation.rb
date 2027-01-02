@@ -19,6 +19,7 @@ class Ai::Conversation
     Ai::Error::NoCredit => :no_credit,
     Ai::Error::Unauthorized => :misconfigured,
     Ai::Error::ModelMissing => :misconfigured,
+    Ai::Error::Refused => :misconfigured,   # such as a model that can't use tools
     Ai::Error::ContextTooLong => :too_long,
     Ai::Error::Timeout => :temporarily_unavailable,
     Ai::Error::Upstream => :temporarily_unavailable,
