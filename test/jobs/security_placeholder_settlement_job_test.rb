@@ -20,6 +20,17 @@ class SecurityPlaceholderSettlementJobTest < ActiveJob::TestCase
     assert Security.exists?(@placeholder.id)
   end
 
+  test "merges a placeholder left for an exchange only into a listing on that exchange" do
+    @placeholder.update!(exchange_operating_mic: "XSWX")
+    listed = Security.create!(ticker: "STLX.SW", exchange_operating_mic: "XSWX")
+
+    SecurityPlaceholderSettlementJob.perform_now(@placeholder.id, @listed.id)
+    assert Security.exists?(@placeholder.id)
+
+    SecurityPlaceholderSettlementJob.perform_now(@placeholder.id, listed.id)
+    assert_not Security.exists?(@placeholder.id)
+  end
+
   test "does nothing when either security is gone" do
     @placeholder.destroy!
 

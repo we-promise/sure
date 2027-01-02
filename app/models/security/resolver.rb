@@ -164,10 +164,15 @@ class Security::Resolver
           exchange_operating_mic
         )
 
-        ticker_matches && exchange_matches && !yahoo_symbol_for_other_pick?(s)
+        ticker_matches && exchange_matches && !yahoo_ticker_for_other_pick?(s)
       end
 
       return nil unless match
+
+      # Found under its other form, the listing may be online as looked up already,
+      # stored under another country. A second row would split it.
+      stored = Security.online.find_by_ticker_and_exchange(ticker: symbol, exchange_operating_mic: exchange_operating_mic) unless match.ticker.upcase == symbol
+      return use_db_match(stored) if stored
 
       find_or_create_provider_match!(match)
     end
@@ -202,9 +207,8 @@ class Security::Resolver
       # The row held back from the DB fast path is an exact ticker match;
       # a search that only offers other tickers does not replace it.
       return nil if @db_match_held_for_retry && match.ticker&.upcase.to_s != symbol
-      # The listing the user picked, in a form the picked provider can't price.
       # A lower-ranked candidate would be another listing, so none is taken.
-      return nil if yahoo_symbol_for_other_pick?(match)
+      return nil if yahoo_ticker_for_other_pick?(match)
 
       find_or_create_provider_match!(match)
     end
@@ -255,14 +259,16 @@ class Security::Resolver
     # into it after commit when one already exists. Left alone, it would keep
     # receiving holdings whenever a later search failed, splitting one
     # position across two securities. A lookup for an explicit exchange says nothing about
-    # which listing the placeholder stood for.
+    # which listing that placeholder stood for; it settles only one left for the same exchange.
     def settle_pending_placeholder(security, match)
-      return security if exchange_operating_mic.present? || security.exchange_operating_mic.blank?
+      return security if security.exchange_operating_mic.blank?
+      return security if exchange_operating_mic.present? && !exchange_operating_mics_equivalent?(match.exchange_operating_mic, exchange_operating_mic)
 
       placeholder = pending_placeholder_for(yahoo_symbol_for?(match) ? symbol : match.ticker)
-      return security unless placeholder
+      return security if placeholder.nil? || placeholder == security
 
       if security.new_record?
+        placeholder.price_provider = nil if placeholder.ticker != security.ticker
         placeholder.ticker = security.ticker
         placeholder.exchange_operating_mic = security.exchange_operating_mic
         placeholder
@@ -277,7 +283,7 @@ class Security::Resolver
     # substitute it reports NESN. NESN.SW names both, NESN only together with XSWX.
     def yahoo_symbol_for?(match)
       ticker = match.ticker.to_s.upcase
-      suffix = yahoo_suffix_for(ticker, Security.canonical_exchange_operating_mic(match.exchange_operating_mic))
+      suffix = Provider::YahooFinance::EXCHANGE_CONFIG.dig(Security.canonical_exchange_operating_mic(match.exchange_operating_mic), :yahoo_suffix)
       return false if suffix.blank?
 
       bare_ticker = ticker.delete_suffix(suffix)
@@ -285,28 +291,16 @@ class Security::Resolver
         (symbol == bare_ticker && exchange_operating_mics_equivalent?(match.exchange_operating_mic, exchange_operating_mic))
     end
 
-    # Whether the match is the bare symbol with Yahoo's suffix although the user
-    # picked another provider, e.g. NESN.SW for a NESN picked from Twelve Data while
-    # its search fails. The pick is saved with the ticker, and only Yahoo knows this one.
-    def yahoo_symbol_for_other_pick?(match)
-      return false if [ nil, "yahoo_finance", match.price_provider ].include?(price_provider)
+    # A dot in a ticker from Yahoo is its exchange suffix (NESN.SW), share classes
+    # have a dash. Another provider picked by the user can't price that ticker.
+    def yahoo_ticker_for_other_pick?(match)
+      return false if [ nil, "yahoo_finance" ].include?(price_provider)
 
-      ticker = match.ticker.to_s.upcase
-      suffix = yahoo_suffix_for(ticker, Security.canonical_exchange_operating_mic(match.exchange_operating_mic))
-      suffix.present? && ticker == "#{symbol}#{suffix}"
-    end
-
-    # EXCHANGE_CONFIG doesn't list every exchange. On the others the suffix is
-    # read off the ticker (NPN.JO on XJSE), except in the US, where Yahoo adds
-    # none and a dot marks a share class (BRK.B).
-    def yahoo_suffix_for(ticker, mic)
-      suffix = Provider::YahooFinance::EXCHANGE_CONFIG.dig(mic, :yahoo_suffix)
-      country = Security::EXCHANGES.dig(mic, "country")
-      suffix || (ticker[/\.[A-Z]{1,3}\z/] if country.present? && country != "US")
+      match.price_provider == "yahoo_finance" && match.ticker.to_s.include?(".")
     end
 
     def pending_placeholder_for(ticker)
-      placeholder = Security.find_by_ticker_and_exchange(ticker: ticker, match_blank_mic: true)
+      placeholder = Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: exchange_operating_mic, match_blank_mic: true)
       placeholder if placeholder && resolution_pending?(placeholder)
     end
 

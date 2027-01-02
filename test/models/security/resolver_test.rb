@@ -355,19 +355,16 @@ class Security::ResolverTest < ActiveSupport::TestCase
   end
 
   test "Yahoo's suffix or the exchange names a foreign listing for a family in another country" do
-    # XJSE and XTAI are not in EXCHANGE_CONFIG
-    [ %w[NESN .SW XSWX CH], %w[NPN .JO XJSE ZA], %w[2330 .TW XTAI TW] ].each do |bare_ticker, suffix, mic, country|
-      ticker = "#{bare_ticker}#{suffix}"
+    # XJSE is not in EXCHANGE_CONFIG, so there only the exchange names the listing
+    [ [ "NESN.SW", nil, "NESN.SW", "XSWX", "CH" ], [ "NESN.SW", "XSWX", "NESN.SW", "XSWX", "CH" ],
+      [ "NESN", "XSWX", "NESN.SW", "XSWX", "CH" ], [ "NPN.JO", "XJSE", "NPN.JO", "XJSE", "ZA" ] ].each do |symbol, exchange, ticker, mic, country|
+      Security.where(ticker: ticker).delete_all
+      Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) ])
 
-      [ [ ticker, nil ], [ ticker, mic ], [ bare_ticker, mic ] ].each do |symbol, exchange|
-        Security.where(ticker: [ ticker, bare_ticker ]).delete_all
-        Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) ])
+      resolved = Security::Resolver.new(symbol, exchange_operating_mic: exchange, country_code: "US").resolve
 
-        resolved = Security::Resolver.new(symbol, exchange_operating_mic: exchange, country_code: "US").resolve
-
-        refute resolved.reload.offline?, "#{symbol} on #{exchange.inspect}"
-        assert_equal [ ticker, mic, country ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
-      end
+      refute resolved.reload.offline?, "#{symbol} on #{exchange.inspect}"
+      assert_equal [ ticker, mic, country ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
     end
   end
 
@@ -420,6 +417,66 @@ class Security::ResolverTest < ActiveSupport::TestCase
     end
   end
 
+  test "Yahoo's ticker is not saved for another provider's pick, however the symbol was typed" do
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data", "yahoo_finance" ])
+
+    # XHKG is not in EXCHANGE_CONFIG; Yahoo writes the share class of BBD.B with a dash
+    [ %w[NESN.SW NESN.SW XSWX CH], %w[0005 0005.HK XHKG HK], %w[BBD.B BBD-B.TO XTSE CA] ].each do |symbol, ticker, mic, country|
+      Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country, price_provider: "yahoo_finance") ])
+
+      [ "US", country, nil ].each do |family_country|
+        resolved = Security::Resolver.new(symbol, exchange_operating_mic: mic, country_code: family_country, price_provider: "twelve_data").resolve
+
+        assert resolved.reload.offline?, "#{symbol} for #{family_country.inspect}"
+        assert_equal [ symbol, mic ], [ resolved.ticker, resolved.exchange_operating_mic ]
+        resolved.destroy!
+      end
+    end
+  end
+
+  test "a retry without the pick settles the row that waited for the picked provider" do
+    stub_twelve_data_beside_yahoo.stubs(:search_securities).returns(provider_error_response(StandardError.new("timed out")))
+    lookup = ->(pick) { Security::Resolver.new("NESN", exchange_operating_mic: "XSWX", price_provider: pick).resolve }
+
+    waiting = lookup.call("twelve_data")
+    assert_equal "resolution_pending", waiting.offline_reason
+
+    assert_no_difference "Security.count" do
+      assert_equal waiting, lookup.call(nil)
+    end
+    assert_equal [ "NESN.SW", "XSWX", "yahoo_finance", false ], waiting.reload.values_at(:ticker, :exchange_operating_mic, :price_provider, :offline)
+
+    # With the listing stored already, the waiting row is merged into it
+    waiting_again = lookup.call("twelve_data")
+    assert_not_equal waiting, waiting_again
+    holding = accounts(:investment).holdings.create!(security: waiting_again, date: Date.current, qty: 1, price: 80, amount: 80, currency: "CHF")
+    perform_enqueued_jobs(only: SecurityPlaceholderSettlementJob) { assert_equal waiting, lookup.call(nil) }
+
+    assert_not Security.exists?(waiting_again.id)
+    assert_equal waiting.id, holding.reload.security_id
+  end
+
+  test "a listing stored under another country is used while a search offers it only from another provider" do
+    stored = Security.create!(ticker: "NESN", exchange_operating_mic: "XSWX", country_code: "CH", price_provider: "twelve_data")
+    stub_twelve_data_beside_yahoo.stubs(:search_securities).returns(provider_error_response(StandardError.new("timed out")))
+
+    assert_no_difference "Security.count" do
+      assert_equal stored, Security::Resolver.new("NESN", exchange_operating_mic: "XSWX", country_code: "US").resolve
+    end
+    assert_equal "twelve_data", stored.reload.price_provider
+  end
+
+  test "a match on another exchange leaves the row that waits for its own" do
+    waiting = Security.create!(ticker: "NESN", exchange_operating_mic: "XSWX", offline: true, offline_reason: "resolution_pending")
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "NESN", exchange_operating_mic: "XNYS", country_code: "US") ])
+
+    resolved = Security::Resolver.new("NESN", exchange_operating_mic: "XSWX").resolve
+
+    perform_enqueued_jobs(only: SecurityPlaceholderSettlementJob)
+    assert_equal [ "NESN", "XNYS", false ], resolved.values_at(:ticker, :exchange_operating_mic, :offline)
+    assert_equal [ "NESN", "XSWX", "resolution_pending" ], waiting.reload.values_at(:ticker, :exchange_operating_mic, :offline_reason)
+  end
+
   test "Yahoo's suffixed ticker is still taken without a pick and for a pick of Yahoo" do
     stub_twelve_data_beside_yahoo.stubs(:search_securities).returns(provider_error_response(StandardError.new("timed out")))
 
@@ -432,7 +489,7 @@ class Security::ResolverTest < ActiveSupport::TestCase
   end
 
   test "the dot of a share class does not name a foreign listing" do
-    [ [ "BRK.B", "XNYS", "US" ], [ "BBD.B", nil, "CA" ] ].each do |ticker, mic, country|
+    [ [ "BRK.B", "XNYS", "US" ], [ "BBD.B", nil, "CA" ], [ "GMEXICO.B", "XMEX", "MX" ] ].each do |ticker, mic, country|
       Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) ])
 
       assert Security::Resolver.new(ticker, country_code: "GB").resolve.offline?, ticker
