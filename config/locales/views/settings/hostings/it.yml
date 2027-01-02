@@ -2,6 +2,7 @@
 it:
   settings:
     hostings:
+      save_credentials: "Salva"
       invite_code_settings:
         description: Controlla come le nuove persone si registrano alla tua istanza di %{product}.
         email_confirmation_description: Quando abilitato, gli utenti devono confermare il loro indirizzo email quando lo cambiano.

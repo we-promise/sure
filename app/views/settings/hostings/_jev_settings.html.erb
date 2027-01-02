@@ -6,24 +6,16 @@
     <p class="text-sm text-secondary"><%= t(".env_configured_message") %></p>
   <% end %>
 
-  <%= styled_form_with model: Setting.new,
-                       url: settings_hosting_path,
-                       method: :patch,
-                       class: "space-y-4",
-                       data: {
-                         controller: "auto-submit-form",
-                         "auto-submit-form-trigger-event-value": "blur"
-                       } do |form| %>
+  <%= hosting_credentials_form do |form| %>
     <%= form.password_field :jev_api_key,
                             label: t(".api_key_label"),
                             placeholder: t(".api_key_placeholder"),
                             value: (Setting.jev_api_key.present? ? "********" : nil),
-                            autocomplete: "off",
+                            autocomplete: "new-password",
                             autocapitalize: "none",
                             spellcheck: "false",
                             inputmode: "text",
-                            disabled: ENV["JEV_API_KEY"].present?,
-                            data: { "auto-submit-form-target": "auto" } %>
+                            disabled: ENV["JEV_API_KEY"].present? %>
 
     <%= form.text_field :jev_endpoint,
                         label: t(".endpoint_label"),
@@ -33,8 +25,7 @@
                         autocapitalize: "none",
                         spellcheck: "false",
                         inputmode: "url",
-                        disabled: ENV["JEV_ENDPOINT"].present?,
-                        data: { "auto-submit-form-target": "auto" } %>
+                        disabled: ENV["JEV_ENDPOINT"].present? %>
 
     <%= form.text_field :jev_model,
                         label: t(".model_label"),
@@ -44,8 +35,7 @@
                         autocapitalize: "none",
                         spellcheck: "false",
                         inputmode: "text",
-                        disabled: ENV["JEV_MODEL"].present?,
-                        data: { "auto-submit-form-target": "auto" } %>
+                        disabled: ENV["JEV_MODEL"].present? %>
     <p class="text-xs text-secondary mt-1"><%= t(".model_help") %></p>
   <% end %>
 </div>

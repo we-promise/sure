@@ -2,6 +2,7 @@
 vi:
   settings:
     hostings:
+      save_credentials: "Lưu"
       invite_code_settings:
         description: Kiểm soát cách người mới đăng ký cho phiên bản %{product} của bạn.
         email_confirmation_description: Khi bật, người dùng phải xác nhận địa chỉ email khi thay đổi.

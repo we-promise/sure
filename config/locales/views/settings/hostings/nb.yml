@@ -2,6 +2,7 @@
 nb:
   settings:
     hostings:
+      save_credentials: "Lagre"
       invite_code_settings:
         description: Styr hvordan nye personer registrerer seg for din instans av %{product}.
         email_confirmation_description: Når aktivert, må brukere bekrefte e-postadressen sin når de endrer den.

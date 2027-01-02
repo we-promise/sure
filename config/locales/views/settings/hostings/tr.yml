@@ -2,6 +2,7 @@
 tr:
   settings:
     hostings:
+      save_credentials: "Kaydet"
       alpha_vantage_settings:
         description: Alpha Vantage'dan aldığınız API anahtarını girin. Londra Menkul
           Kıymetler Borsası, XETRA ve diğer borsalardaki AB ETF'lerini destekler.

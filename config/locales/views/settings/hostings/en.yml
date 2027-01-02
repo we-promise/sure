@@ -2,6 +2,7 @@
 en:
   settings:
     hostings:
+      save_credentials: "Save"
       invite_code_settings:
         description: Control how new people sign up for your instance of %{product}.
         email_confirmation_description: When enabled, users must confirm their email

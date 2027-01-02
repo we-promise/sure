@@ -81,14 +81,7 @@
         </div>
       <% end %>
 
-      <%= styled_form_with model: Setting.new,
-                           url: settings_hosting_path,
-                           method: :patch,
-                           class: "space-y-4",
-                           data: {
-                             controller: "auto-submit-form",
-                             "auto-submit-form-trigger-event-value": "blur"
-                           } do |form| %>
+      <%= hosting_credentials_form do |form| %>
         <%= form.text_field :external_assistant_url,
                             label: t(".url_label"),
                             placeholder: t(".url_placeholder"),
@@ -97,20 +90,18 @@
                             autocapitalize: "none",
                             spellcheck: "false",
                             inputmode: "url",
-                            disabled: ENV["EXTERNAL_ASSISTANT_URL"].present?,
-                            data: { "auto-submit-form-target": "auto" } %>
+                            disabled: ENV["EXTERNAL_ASSISTANT_URL"].present? %>
         <p class="text-xs text-secondary mt-1"><%= t(".url_help") %></p>
 
         <%= form.password_field :external_assistant_token,
                                 label: t(".token_label"),
                                 placeholder: t(".token_placeholder"),
                                 value: (Assistant::External.config.token.present? ? "********" : nil),
-                                autocomplete: "off",
+                                autocomplete: "new-password",
                                 autocapitalize: "none",
                                 spellcheck: "false",
                                 inputmode: "text",
-                                disabled: ENV["EXTERNAL_ASSISTANT_TOKEN"].present?,
-                                data: { "auto-submit-form-target": "auto" } %>
+                                disabled: ENV["EXTERNAL_ASSISTANT_TOKEN"].present? %>
         <p class="text-xs text-secondary mt-1"><%= t(".token_help") %></p>
 
         <% model_options = Array(@external_assistant_models).map { |agent| [agent[:label], agent[:id]] } %>
@@ -118,8 +109,7 @@
         <%= form.select :external_assistant_model,
                         options_for_select(model_options, selected_model),
                         { label: t(".agent_id_label"), include_blank: false },
-                        { aria: { required: true }, disabled: ENV["EXTERNAL_ASSISTANT_MODEL"].present? || model_options.empty?,
-                          data: { "auto-submit-form-target": "auto" } } %>
+                        { aria: { required: true }, disabled: ENV["EXTERNAL_ASSISTANT_MODEL"].present? || model_options.empty? } %>
         <p class="text-xs text-secondary mt-1"><%= t(".agent_id_help") %></p>
         <% if @external_assistant_catalog_error.present? %>
           <p class="text-xs text-destructive mt-1"><%= t(".agent_discovery_error", error: @external_assistant_catalog_error) %></p>

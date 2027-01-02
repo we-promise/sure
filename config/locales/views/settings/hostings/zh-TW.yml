@@ -2,6 +2,7 @@
 zh-TW:
   settings:
     hostings:
+      save_credentials: "儲存"
       invite_code_settings:
         description: 設定新使用者可以用哪些方式註冊您的 %{product} 執行個體。
         email_confirmation_description: 啟用後，使用者在變更電子郵件地址時必須驗證。

@@ -2,6 +2,7 @@
 fr:
   settings:
     hostings:
+      save_credentials: "Enregistrer"
       web_push_settings:
         title: "Notifications du navigateur"
         subject_placeholder: "mailto:vous@exemple.com ou https://sure.exemple.com"

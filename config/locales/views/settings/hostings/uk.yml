@@ -1,6 +1,7 @@
 uk:
   settings:
     hostings:
+      save_credentials: "Зберегти"
       invite_code_settings:
         description: Керуйте тим, як нові люди реєструються у вашому екземплярі %{product}.
         email_confirmation_description: Коли ввімкнено, користувачі повинні підтверджувати свою адресу електронної пошти під час її зміни.

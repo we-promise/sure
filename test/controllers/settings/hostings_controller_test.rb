@@ -210,7 +210,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
 
       assert_response :success
-      assert_not_includes twelve_data_key_field_classes, "border-red-500"
+      assert_not_includes twelve_data_key_field_classes, "border-destructive"
       assert_includes response.body, I18n.t("settings.hostings.twelve_data_settings.plan", plan: "grow")
       assert_includes response.body, "SYNTH"
       assert_empty css_select("div.w-52.bg-surface-inset")
@@ -224,7 +224,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
 
       assert_response :success
-      assert_includes twelve_data_key_field_classes, "border-red-500"
+      assert_includes twelve_data_key_field_classes, "border-destructive"
       assert_not_includes response.body, "SYNTH"
     end
   end

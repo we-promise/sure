@@ -24,21 +24,14 @@
     <% end %>
   </div>
 
-  <%= styled_form_with model: Setting.new,
-                       url: settings_hosting_path,
-                       method: :patch,
-                       data: {
-                         controller: "auto-submit-form",
-                         "auto-submit-form-trigger-event-value": "blur"
-                       } do |form| %>
+  <%= hosting_credentials_form(locked: ENV["BRAND_FETCH_CLIENT_ID"].present?) do |form| %>
     <%= form.text_field :brand_fetch_client_id,
                         label: t(".label"),
                         type: "password",
                         autocomplete: "new-password",
                         placeholder: t(".placeholder"),
                         value: ENV.fetch("BRAND_FETCH_CLIENT_ID", Setting.brand_fetch_client_id),
-                        disabled: ENV["BRAND_FETCH_CLIENT_ID"].present?,
-                        data: { "auto-submit-form-target": "auto" } %>
+                        disabled: ENV["BRAND_FETCH_CLIENT_ID"].present? %>
   <% end %>
 
   <div class="flex items-center justify-between mt-4">

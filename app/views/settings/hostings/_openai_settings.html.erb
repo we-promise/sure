@@ -8,24 +8,16 @@
     <% end %>
   </div>
 
-  <%= styled_form_with model: Setting.new,
-                       url: settings_hosting_path,
-                       method: :patch,
-                       class: "space-y-4",
-                       data: {
-                         controller: "auto-submit-form",
-                         "auto-submit-form-trigger-event-value": "blur"
-                       } do |form| %>
+  <%= hosting_credentials_form do |form| %>
   <%= form.password_field :openai_access_token,
                           label: t(".access_token_label"),
                           placeholder: t(".access_token_placeholder"),
                           value: (Setting.openai_access_token.present? ? "********" : nil),
-                          autocomplete: "off",
+                          autocomplete: "new-password",
                           autocapitalize: "none",
                           spellcheck: "false",
                           inputmode: "text",
-                          disabled: ENV["OPENAI_ACCESS_TOKEN"].present?,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          disabled: ENV["OPENAI_ACCESS_TOKEN"].present? %>
 
   <%= form.text_field :openai_uri_base,
                       label: t(".uri_base_label"),
@@ -35,8 +27,7 @@
                       autocapitalize: "none",
                       spellcheck: "false",
                       inputmode: "url",
-                      disabled: ENV["OPENAI_URI_BASE"].present?,
-                      data: { "auto-submit-form-target": "auto" } %>
+                      disabled: ENV["OPENAI_URI_BASE"].present? %>
   <p class="text-xs text-secondary mt-1"><%= t(".uri_base_local_help") %></p>
 
   <%= form.text_field :openai_model,
@@ -47,8 +38,7 @@
                       autocapitalize: "none",
                       spellcheck: "false",
                       inputmode: "text",
-                      disabled: ENV["OPENAI_MODEL"].present?,
-                      data: { "auto-submit-form-target": "auto" } %>
+                      disabled: ENV["OPENAI_MODEL"].present? %>
   <p class="text-xs text-secondary mt-1">
     <%= t(".model_required_help") %>
     <%= t(".model_function_calling_help") %>
@@ -68,8 +58,7 @@
                     ENV["LLM_JSON_MODE"].present? ? Ai::LegacyEnvConfig.openai_json_mode : Setting.openai_json_mode
                   ),
                   { label: t(".json_mode_label") },
-                  { disabled: ENV["LLM_JSON_MODE"].present?,
-                    data: { "auto-submit-form-target": "auto" } } %>
+                  { disabled: ENV["LLM_JSON_MODE"].present? } %>
   <p class="text-xs text-secondary mt-1"><%= t(".json_mode_help") %></p>
 
   <div class="pt-4 border-t border-secondary">
@@ -81,8 +70,7 @@
                           placeholder: "2048",
                           value: ENV["LLM_CONTEXT_WINDOW"].present? ? Assistant::TokenBudget.context_window : Setting.llm_context_window,
                           min: 256,
-                          disabled: ENV["LLM_CONTEXT_WINDOW"].present?,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          disabled: ENV["LLM_CONTEXT_WINDOW"].present? %>
     <p class="text-xs text-secondary mt-1 mb-3"><%= t(".context_window_help") %></p>
 
     <%= form.number_field :llm_max_response_tokens,
@@ -90,8 +78,7 @@
                           placeholder: "512",
                           value: ENV["LLM_MAX_RESPONSE_TOKENS"].present? ? Provider::Openai.explicit_max_response_tokens : Setting.llm_max_response_tokens,
                           min: 64,
-                          disabled: ENV["LLM_MAX_RESPONSE_TOKENS"].present?,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          disabled: ENV["LLM_MAX_RESPONSE_TOKENS"].present? %>
     <p class="text-xs text-secondary mt-1"><%= t(".max_response_tokens_help") %></p>
   </div>
 
@@ -104,8 +91,7 @@
                           placeholder: Provider::Openai::DEFAULT_REQUEST_TIMEOUT.to_s,
                           value: ENV["OPENAI_REQUEST_TIMEOUT"].present? ? Provider::Openai.request_timeout : Setting.openai_request_timeout,
                           min: Provider::Openai::MIN_REQUEST_TIMEOUT,
-                          disabled: ENV["OPENAI_REQUEST_TIMEOUT"].present?,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          disabled: ENV["OPENAI_REQUEST_TIMEOUT"].present? %>
     <p class="text-xs text-secondary mt-1 mb-3"><%= t(".openai_request_timeout_help") %></p>
 
     <%= form.number_field :ai_response_timeout,
@@ -113,8 +99,7 @@
                           placeholder: Chat::DEFAULT_RESPONSE_TIMEOUT.to_i.to_s,
                           value: ENV["AI_RESPONSE_TIMEOUT"].present? ? Chat.response_timeout.to_i : Setting.ai_response_timeout,
                           min: Chat::MIN_RESPONSE_TIMEOUT.to_i,
-                          disabled: ENV["AI_RESPONSE_TIMEOUT"].present?,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          disabled: ENV["AI_RESPONSE_TIMEOUT"].present? %>
     <p class="text-xs text-secondary mt-1 mb-3"><%= t(".ai_response_timeout_help") %></p>
 
     <%# Probe.timeout ignores a non-positive env value, so only a positive one locks the field. %>
@@ -124,8 +109,7 @@
                           placeholder: AiHealth::Probe::DEFAULT_TIMEOUT.to_s,
                           value: probe_timeout_from_env ? AiHealth::Probe.timeout : Setting.ai_health_probe_timeout,
                           min: 1,
-                          disabled: probe_timeout_from_env,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          disabled: probe_timeout_from_env %>
     <p class="text-xs text-secondary mt-1"><%= t(".ai_health_probe_timeout_help") %></p>
   </div>
   <% end %>

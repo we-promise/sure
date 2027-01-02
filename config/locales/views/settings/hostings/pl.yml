@@ -2,6 +2,7 @@
 pl:
   settings:
     hostings:
+      save_credentials: "Zapisz"
       alpha_vantage_settings:
         description: Wprowadź klucz API z Alpha Vantage. Obsługuje europejskie ETF-y
           na London Stock Exchange, XETRA i innych giełdach.

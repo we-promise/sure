@@ -2,6 +2,7 @@
 id:
   settings:
     hostings:
+      save_credentials: "Simpan"
       invite_code_settings:
         description: Atur cara pengguna baru mendaftar ke instans %{product} Anda.
         email_confirmation_description: Jika diaktifkan, pengguna harus mengonfirmasi

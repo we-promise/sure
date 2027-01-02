@@ -2,6 +2,7 @@
 ru:
   settings:
     hostings:
+      save_credentials: "Сохранить"
       alpha_vantage_settings:
         description: Введите API-ключ от Alpha Vantage. Поддерживает ETF ЕС на Лондонской фондовой бирже, XETRA и других биржах.
         env_configured_message: Успешно настроено через переменную окружения ALPHA_VANTAGE_API_KEY.
