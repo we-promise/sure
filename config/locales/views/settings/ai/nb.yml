@@ -408,6 +408,8 @@ nb:
           unindexed:
             one: 1 lagret kontoutskrift er ikke indeksert ennå.
             other: "%{count} lagrede kontoutskrifter er ikke indeksert ennå."
+          unfinished: "Indekseringen ble ikke fullført sist."
+          unfinished_because: "Indekseringen ble ikke fullført sist: %{name} %{problem}."
           reindex: Indekser på nytt her
           reindex_title: Indeksere dokumentene på nytt?
           reindex_body: Hvert beholdt dokument sendes på nytt til %{where}, og den eldre kopien slettes når den nye er laget. Dokumenter der filen ikke ble beholdt, blir som de er.

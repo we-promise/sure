@@ -408,6 +408,8 @@ hu:
           unindexed:
             one: 1 tárolt kimutatás még nincs indexelve.
             other: "%{count} tárolt kimutatás még nincs indexelve."
+          unfinished: "Az indexelés legutóbb nem fejeződött be."
+          unfinished_because: "Az indexelés legutóbb nem fejeződött be: %{name} %{problem}."
           reindex: Újraindexelés itt
           reindex_title: Újraindexeled a dokumentumokat?
           reindex_body: "Minden megtartott dokumentum újra elküldődik ide: %{where}, és a régi másolatát az új elkészülte után töröljük. Azokat a dokumentumokat, amelyek fájlját nem tartottuk meg, nem változtatjuk."

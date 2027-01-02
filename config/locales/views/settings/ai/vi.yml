@@ -408,6 +408,8 @@ vi:
           unindexed:
             one: 1 bản sao kê đã lưu chưa được lập chỉ mục.
             other: "%{count} bản sao kê đã lưu chưa được lập chỉ mục."
+          unfinished: "Lần lập chỉ mục gần nhất chưa hoàn tất."
+          unfinished_because: "Lần lập chỉ mục gần nhất chưa hoàn tất: %{name} %{problem}."
           reindex: Lập chỉ mục lại tại đây
           reindex_title: Lập chỉ mục lại tài liệu?
           reindex_body: Mỗi tài liệu được giữ sẽ được gửi lại đến %{where}, và bản sao cũ của nó sẽ bị xóa khi bản mới được tạo. Các tài liệu có tệp không được giữ sẽ không đổi.

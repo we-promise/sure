@@ -415,6 +415,8 @@ ro:
             one: 1 extras stocat nu este încă indexat.
             few: "%{count} extrase stocate nu sunt încă indexate."
             other: "%{count} de extrase stocate nu sunt încă indexate."
+          unfinished: "Ultima indexare nu s-a finalizat."
+          unfinished_because: "Ultima indexare nu s-a finalizat: %{name} %{problem}."
           reindex: Reindexează aici
           reindex_title: Reindexezi documentele?
           reindex_body: Fiecare document păstrat este trimis din nou către %{where}, iar copia lui veche este ștearsă după ce cea nouă este creată. Documentele al căror fișier nu a fost păstrat rămân cum sunt.

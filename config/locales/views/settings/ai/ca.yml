@@ -408,6 +408,8 @@ ca:
           unindexed:
             one: 1 extracte guardat encara no està indexat.
             other: "%{count} extractes guardats encara no estan indexats."
+          unfinished: "La indexació no es va completar l'última vegada."
+          unfinished_because: "La indexació no es va completar l'última vegada: %{name} %{problem}."
           reindex: Torna a indexar aquí
           reindex_title: Tornar a indexar els documents?
           reindex_body: Cada document guardat s'envia de nou a %{where}, i la seva còpia antiga s'elimina quan se'n fa la nova. Els documents el fitxer dels quals no s'ha guardat es queden tal com estan.

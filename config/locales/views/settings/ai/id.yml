@@ -408,6 +408,8 @@ id:
           unindexed:
             one: 1 rekening koran tersimpan belum diindeks.
             other: "%{count} rekening koran tersimpan belum diindeks."
+          unfinished: "Pengindeksan terakhir tidak selesai."
+          unfinished_because: "Pengindeksan terakhir tidak selesai: %{name} %{problem}."
           reindex: Indeks ulang di sini
           reindex_title: Indeks ulang dokumen?
           reindex_body: Setiap dokumen yang disimpan dikirim ulang ke %{where}, dan salinan lamanya dihapus setelah yang baru dibuat. Dokumen yang berkasnya tidak disimpan tetap seperti sebelumnya.
