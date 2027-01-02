@@ -1426,12 +1426,18 @@ class Family::DataImporter
         trade.investment_activity_label = data["investment_activity_label"].presence_in(Trade::ACTIVITY_LABELS) if created
         import_trade_fee(trade, data)
         import_exchange_rate(trade, data, "Trade")
+        amount = data["amount"].to_d
+        cashless_transfer = amount.zero? ? data["cashless_transfer"] : false
+        if cashless_transfer == true || (cashless_transfer == false && trade.provider_cashless_transfer?)
+          extra = trade.extra.is_a?(Hash) ? trade.extra : {}
+          trade.extra = extra.merge("cashless_transfer" => cashless_transfer)
+        end
 
         entry ||= Entry.new(entryable: trade)
         entry.assign_attributes(
           account: account,
           date: Date.parse(data["date"].to_s),
-          amount: data["amount"].to_d,
+          amount: amount,
           name: "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
           # The cash moves in the entry's currency, which can differ from the
           # trade's; the export writes it as amount_currency.

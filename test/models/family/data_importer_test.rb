@@ -4646,6 +4646,47 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Contribution", imported.entries.find_by!(name: "Deposit").transaction.investment_activity_label
   end
 
+  test "a round trip preserves confirmed cashless classification independently of the trade label" do
+    source = Family.create!(name: "Transfer Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Transfer Brokerage", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    account.entries.create!(
+      date: Date.current, amount: 0, currency: "USD", name: "Transferred shares", source: "trading212",
+      entryable: Trade.new(security: securities(:aapl), qty: -2, price: 100, currency: "USD",
+                           investment_activity_label: "Sell", extra: { "trading212" => { "fop" => true } })
+    )
+    target = Family.create!(name: "Transfer Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    session = target.import_sessions.create!(expected_chunks: 1)
+    backup = full_export_ndjson(source)
+
+    Family::DataImporter.new(target, backup, import_session: session).import!
+
+    restored = target.accounts.find_by!(name: "Transfer Brokerage").trades.sole
+    assert_equal "Sell", restored.investment_activity_label
+    assert_equal 0, restored.entry.amount
+    assert restored.cashless_transfer?
+    assert_not restored.disposal?
+
+    older_backup = edit_trades(backup) { |data| data.delete("cashless_transfer") }
+    Family::DataImporter.new(target, older_backup, import_session: session).import!
+    assert restored.reload.provider_cashless_transfer?
+
+    cash_settled_backup = edit_trades(backup) { |data| data["amount"] = "-200" }
+    Family::DataImporter.new(target, cash_settled_backup, import_session: session).import!
+    assert_equal(-200, restored.reload.entry.amount)
+    assert restored.disposal?
+
+    fresh_target = Family.create!(name: "Fresh Transfer Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    fresh_session = fresh_target.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(fresh_target, cash_settled_backup, import_session: fresh_session).import!
+    fresh = fresh_target.accounts.find_by!(name: "Transfer Brokerage").trades.sole
+
+    [ restored, fresh ].each do |trade|
+      assert_equal(-220, trade.amount_after_valuation(qty: -2, price: 110, fee: 0, submitted_amount: -205))
+      assert_equal [ BigDecimal("-2"), BigDecimal("100"), BigDecimal("-200"), "USD" ],
+                   [ trade.qty, trade.price, trade.entry.amount, trade.currency ]
+    end
+  end
+
   test "an unknown activity label imports as none" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },

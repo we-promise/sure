@@ -139,11 +139,15 @@ class Balance::SyncCache
           # to_a materializes independent instances; no AR identity map is active during sync,
           # so callers holding a reference to the same association will never see these mutations.
           begin
-            new_amount = e.amount_money.exchange_to(
-              account.currency,
-              date: e.date,
-              custom_rate: custom_rate
-            ).amount
+            new_amount = if e.trade? && e.amount.zero?
+              0
+            else
+              e.amount_money.exchange_to(
+                account.currency,
+                date: e.date,
+                custom_rate: custom_rate
+              ).amount
+            end
           rescue Money::ConversionError => error
             # Drop the entry instead of converting it at a made-up rate. A 1:1 fallback here
             # would silently misstate the balance by the size of the FX gap (see #1143), and

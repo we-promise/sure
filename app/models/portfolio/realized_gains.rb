@@ -186,6 +186,7 @@ class Portfolio::RealizedGains
         .joins(:entry)
         .where(entries: { account_id: account_ids, date: period.date_range, excluded: false })
         .where("trades.qty < 0")
+        .where.not(Trade.provider_cashless_transfer_condition(entry: Entry.arel_table, trade: Trade.arel_table))
         # Rule 1, in SQL so these are never loaded. Trade#realized_gain_loss
         # independently returns nil for them; neither check is load-bearing
         # alone.

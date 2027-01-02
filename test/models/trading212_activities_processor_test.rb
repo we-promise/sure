@@ -163,6 +163,130 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_in_delta(-3900, entry.amount * entry.entryable.exchange_rate, 0.001)
   end
 
+  test "reimports a misclassified outbound FOP fill as a single cashless transfer" do
+    transfer_date = 2.days.ago.to_date
+    before_transfer = transfer_date.prev_day
+    @account.update!(balance: 225, cash_balance: 100, currency: "GBP")
+    @trading212_account.update!(currency: "GBP")
+    order = {
+      "order" => {
+        "status" => "FILLED", "side" => "SELL",
+        "instrument" => { "ticker" => "EXAMPLE_GB_EQ", "currency" => "GBP" }
+      },
+      "fill" => {
+        "id" => "fop_out", "quantity" => "-10", "price" => "25",
+        "filledAt" => transfer_date.iso8601,
+        "walletImpact" => { "currency" => "GBP", "netValue" => "250" }
+      }
+    }
+    @trading212_account.update!(raw_orders_payload: [ order ])
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+    entry = @account.trades.sole.entry
+    entry.update!(notes: "Moved to another broker")
+    entry.lock_saved_attributes!
+    entry.mark_user_modified!
+    entry.trade.update_column(:extra, { "exchange_rate" => 1.2 })
+
+    order["fill"]["type"] = " fop "
+    @trading212_account.update!(raw_orders_payload: [ order ])
+    assert_no_difference -> { @account.entries.count } do
+      2.times do
+        assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+      end
+      [ nil, "unknown" ].each do |unknown_type|
+        order["fill"]["type"] = unknown_type
+        @trading212_account.update!(raw_orders_payload: [ order ])
+        assert_equal 0, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+      end
+    end
+
+    entry.reload
+    assert_equal 0, entry.amount
+    assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_match(/\ATransfer out /, entry.name)
+    assert_nil entry.trade.exchange_rate
+    assert entry.trade.provider_cashless_transfer?
+
+    security = entry.trade.security
+    @account.holdings.create!(account_provider: @trading212_account.account_provider, security: security,
+                              date: before_transfer, qty: 15, price: 25, amount: 375, currency: "GBP", cost_basis: 10)
+    sale = @account.entries.create!(name: "Sale", date: transfer_date, amount: -250, currency: "GBP",
+                                    entryable: Trade.new(security: security, qty: -10, price: 25, currency: "GBP",
+                                                         investment_activity_label: "Sell"))
+    assert_not_nil sale.trade.realized_gain_loss
+    assert_nil entry.trade.realized_gain_loss
+    sale.destroy!
+    @account.holdings.create!(account_provider: @trading212_account.account_provider, security: security,
+                              date: Date.current, qty: 5, price: 25, amount: 125, currency: "GBP")
+    @account.entries.create!(name: "Current balance", date: Date.current, amount: 225, currency: "GBP",
+                             entryable: Valuation.new(kind: "current_anchor"))
+    @account.entries.create!(name: "Opening balance", date: before_transfer, amount: 475, currency: "GBP",
+                             entryable: Valuation.new(kind: "opening_anchor"))
+    security.prices.create!(date: before_transfer, price: 25, currency: "GBP")
+    security.prices.create!(date: transfer_date, price: 25, currency: "GBP")
+
+    Balance::Materializer.new(@account, strategy: :reverse).materialize_balances
+
+    dates = [ before_transfer, transfer_date ]
+    assert_equal [ 15, 5 ], @account.holdings.where(security: security, date: dates).order(:date).pluck(:qty)
+    assert_equal [ 100, 100 ], @account.balances.where(date: dates).order(:date).pluck(:end_cash_balance)
+  end
+
+  test "a corrected Trading 212 fill remains a sale on repeated syncs" do
+    order = {
+      "order" => { "status" => "FILLED", "side" => "SELL",
+                   "instrument" => { "ticker" => "AAPL_US_EQ", "currency" => "USD" } },
+      "fill" => { "id" => "corrected_fop", "type" => "FOP", "quantity" => "-2", "price" => "100" }
+    }
+    @trading212_account.update!(raw_orders_payload: [ order ])
+    assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+    entry = @account.entries.find_by!(external_id: "trading212_order_corrected_fop")
+    entry.update!(notes: "Reviewed", name: "My sale")
+    entry.lock_saved_attributes!
+    entry.mark_user_modified!
+
+    order["fill"]["type"] = " TRADE "
+    @trading212_account.update!(raw_orders_payload: [ order ])
+    2.times do
+      assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+      entry.reload
+      assert_equal(-200, entry.amount)
+      assert_equal "Sell", entry.trade.investment_activity_label
+      assert entry.trade.disposal?
+      assert_equal "Reviewed", entry.notes
+      assert_equal "My sale", entry.name
+    end
+  end
+
+  test "uses the signed fill quantity for a new inbound FOP transfer" do
+    @trading212_account.update!(
+      raw_orders_payload: [ {
+        "order" => {
+          "status" => "FILLED",
+          "instrument" => { "ticker" => "AAPL_US_EQ", "currency" => "EUR" },
+          "filledValue" => "250"
+        },
+        "fill" => {
+          "id" => "fop_in", "type" => "FOP", "quantity" => "10", "price" => "25",
+          "filledAt" => Date.current.iso8601
+        }
+      } ]
+    )
+
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+
+    entry = @account.trades.sole.entry
+    assert_equal 0, entry.amount
+    assert_nil entry.trade.exchange_rate
+    assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_equal 10, entry.trade.qty
+    assert_match(/\ATransfer in /, entry.name)
+    cache = Balance::SyncCache.new(@account)
+    assert_equal entry.id, cache.entries.sole.id
+    assert_equal 0, cache.entries.sole.amount
+    assert_equal 0, cache.unconvertible_entry_count
+  end
+
   test "stores a pence-quoted fill in pounds" do
     @account.update!(currency: "CZK")
     @trading212_account.update!(

@@ -207,8 +207,8 @@ module Enrichable
     update_locked_attributes! { |locks| locks.except(attr.to_s) }
   end
 
-  def lock_saved_attributes!
-    saved_changes.keys.reject { |attr| ignored_enrichable_attributes.include?(attr) }.each do |attr|
+  def lock_saved_attributes!(except: [])
+    (saved_changes.keys - ignored_enrichable_attributes - except).each do |attr|
       lock_attr!(attr)
     end
   end

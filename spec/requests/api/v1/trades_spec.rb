@@ -612,14 +612,15 @@ RSpec.describe 'API V1 Trades', type: :request do
             type: :object,
             properties: {
               date: { type: :string, format: :date },
-              qty: { type: :number, description: 'Positive quantity. Sending qty, price, type or nature recomputes the entry amount as signed qty * price + fee, where qty is negative on a sell; what the request leaves out is taken from the trade.' },
+              qty: { type: :number, description: 'Positive quantity. Sending qty, price, type or nature recomputes the entry amount as signed qty * price + fee. Signed qty is negative for a sell. What the request leaves out is taken from the trade. Provider-confirmed cashless transfers remain cashless when edited and retain their name unless a replacement is supplied. Legacy Trading 212 cashless transfers without provider classification retain zero cash unless a nonblank amount is supplied.' },
               price: { type: :number, description: 'Positive price per unit' },
-              type: { type: :string, enum: %w[buy sell sweep_in sweep_out reinvestment], description: 'Side of the trade; takes precedence over nature' },
+              type: { type: :string, enum: %w[buy sell sweep_in sweep_out reinvestment], description: 'Side of the trade. Takes precedence over nature. For cashless transfers an explicit investment_activity_label is required to change the label.' },
               nature: { type: :string, enum: %w[inflow outflow], description: 'inflow is a sell, outflow a buy' },
               name: { type: :string },
               notes: { type: :string },
               currency: { type: :string },
-              investment_activity_label: { type: :string }
+              amount: { type: :number, description: 'Cash amount in the entry currency. Valuation edits ordinarily recalculate cash. Confirmed cashless transfers stay cashless. Trading 212 edits preserve explicit cash corrections; calculated cash remains unlocked.' },
+              investment_activity_label: { type: :string, description: 'A label-only edit preserves the stored cash amount and name. Provider-confirmed cashless transfers remain cashless when edited.' }
             }
           }
         }

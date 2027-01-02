@@ -874,6 +874,24 @@ class EntryTest < ActiveSupport::TestCase
     assert_not entry.reload.user_modified?
   end
 
+  test "unlocking reloads an entry whose protection was changed through another instance" do
+    entry = accounts(:investment).entries.create!(
+      name: "Buy AAPL", date: Date.current, amount: 100, currency: "USD",
+      entryable: Trade.new(security: securities(:aapl), qty: 1, price: 100, currency: "USD")
+    )
+    stale_entry = Entry.find(entry.id)
+    stale_entry.trade
+    entry.update!(user_modified: true, import_locked: true, locked_attributes: { "amount" => true })
+    entry.trade.update!(locked_attributes: { "qty" => true })
+
+    stale_entry.unlock_for_sync!
+
+    assert_not entry.reload.user_modified?
+    assert_not entry.import_locked?
+    assert_empty entry.locked_attributes
+    assert_empty entry.trade.locked_attributes
+  end
+
   private
     # A posted purchase, then a pending one at another merchant for the same
     # amount, which the reconciliation takes for its duplicate.

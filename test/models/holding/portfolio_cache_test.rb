@@ -218,6 +218,17 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
     assert_equal @trade.price, cache.get_price(@security.id, 3.days.ago.to_date).price
   end
 
+  test "a confirmed transfer relabeled Sell can still use the next known price" do
+    Security::Price.destroy_all
+    moved_on = 3.days.ago.to_date
+    entry = create_movement(@security, qty: -10, date: moved_on, label: "Sell")
+    entry.trade.update!(extra: { "cashless_transfer" => true })
+
+    cache = Holding::PortfolioCache.new(@account)
+
+    assert_equal @trade.price, cache.get_price(@security.id, moved_on).price
+  end
+
   test "the price an unpriced movement takes is carried across a split" do
     Security::Price.destroy_all
     Security::Split.create!(security: @security, ex_date: 1.day.ago.to_date, numerator: 2, denominator: 1, source: "manual")

@@ -18,6 +18,34 @@ class Holding::ForwardCalculatorTest < ActiveSupport::TestCase
     assert_equal [], calculated
   end
 
+  test "a relabelled provider cashless transfer retains unknown acquisition cost" do
+    load_prices
+    adapter = Account::ProviderImportAdapter.new(@account)
+    attributes = { external_id: "cashless_lot", source: "plaid", security: @voo, quantity: 10, price: 470,
+                   amount: 0, currency: "USD", date: 2.days.ago.to_date, activity_label: "Transfer", cashless_transfer: true }
+    entry = adapter.import_trade(**attributes)
+    entry.trade.update!(investment_activity_label: "Buy")
+    entry.trade.lock_attr!(:investment_activity_label)
+    adapter.import_trade(**attributes)
+
+    forward = Holding::ForwardCalculator.new(@account).calculate
+    reverse = Holding::ReverseCalculator.new(@account, portfolio_snapshot: OpenStruct.new(to_h: { @voo.id => 10 })).calculate
+    [ forward, reverse ].each do |holdings|
+      current = holdings.find { |holding| holding.security_id == @voo.id && holding.date == Date.current }
+      assert_equal 10, current.qty
+      assert_nil current.cost_basis
+      assert current.cost_basis_unknown
+    end
+    assert_equal "Buy", entry.trade.reload.investment_activity_label
+    assert_nil entry.trade.unrealized_gain_loss
+
+    snapshot = @account.holdings.create!(security: @voo, date: Date.current.yesterday,
+                                        qty: 10, price: 470, amount: 4_700, currency: "USD")
+    assert_nil snapshot.avg_cost
+    sale = create_trade(@voo, account: @account, qty: -2, price: 500, date: Date.current)
+    assert_nil snapshot.avg_cost_before(sale)
+  end
+
   test "holding generation respects user timezone and last generated date is current user date" do
     # Simulate user in EST timezone
     Time.use_zone("America/New_York") do

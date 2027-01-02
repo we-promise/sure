@@ -49,11 +49,7 @@ class TradesController < ApplicationController
   def update
     return unless require_account_permission!(@entry.account)
 
-    if @entry.update(update_entry_params)
-      @entry.lock_saved_attributes!
-      @entry.mark_user_modified!
-      @entry.sync_account_later
-
+    if update_trade_entry
       # Reload to ensure fresh state for turbo stream rendering
       @entry.reload
 
@@ -111,6 +107,24 @@ class TradesController < ApplicationController
   end
 
   private
+    def update_trade_entry
+      Entry.transaction do
+        trade = @entry.trade
+        trade.lock!("FOR NO KEY UPDATE")
+        @entry.lock!("FOR NO KEY UPDATE")
+        @entry.entryable = trade
+        next false unless @entry.update(update_entry_params)
+
+        if @entry.saved_changes.any? || @entry.entryable.saved_changes.any?
+          exclusions = trade.valuation_lock_exclusions(submitted_amount: entry_params[:amount], submitted_name: entry_params[:name])
+          @entry.lock_saved_attributes!(except: exclusions)
+          @entry.mark_user_modified!
+          @entry.sync_account_later
+        end
+        true
+      end
+    end
+
     def set_entry_for_unlock
       trade = Current.family.trades
                 .joins(entry: :account)
@@ -134,6 +148,7 @@ class TradesController < ApplicationController
 
     def update_entry_params
       update_params = entry_params
+      update_params[:amount] = 0 if @entry.trade.provider_cashless_transfer?
 
       # Income trades (Dividend/Interest) store amounts as negative (inflow convention).
       # The form displays the absolute value, so we re-negate before saving.
@@ -161,7 +176,9 @@ class TradesController < ApplicationController
         qty = is_sell ? -qty.to_d.abs : qty.to_d.abs
         fee_val = fee.present? ? fee.to_d : (@entry.trade&.fee || 0)
         update_params[:entryable_attributes][:qty] = qty
-        update_params[:amount] = qty * price.to_d + fee_val
+        cashless_transfer = @entry.trade.cashless_transfer?
+        update_params[:amount] = @entry.trade.amount_after_valuation(qty: qty, price: price.to_d,
+                                                                   fee: fee_val, submitted_amount: update_params[:amount])
 
         # Sync investment_activity_label with Buy/Sell type if not explicitly set to something else
         # Check both the submitted param and the existing record's label
@@ -173,7 +190,8 @@ class TradesController < ApplicationController
 
         # Update entry name to reflect Buy/Sell change
         ticker = @entry.trade&.security&.ticker
-        if ticker.present?
+        explicit_name = @entry.trade.preserves_provider_edits? && (@entry.locked?(:name) || update_params[:name].present?)
+        if ticker.present? && !cashless_transfer && !explicit_name
           update_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty.abs, ticker)
         end
       end

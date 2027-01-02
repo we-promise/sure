@@ -513,7 +513,7 @@ class Entry < ApplicationRecord
   end
 
   # Called after a user's own edit, never by a sync or a rule.
-  def lock_saved_attributes!
+  def lock_saved_attributes!(except: [])
     excluded_by_user = saved_change_to_excluded? && excluded? # super saves again, which resets saved changes
     super
     entryable.lock_saved_attributes!
@@ -747,9 +747,12 @@ class Entry < ApplicationRecord
   # keeps the two from deadlocking on one leg.
   def unlock_for_sync!
     self.class.transaction do
-      entryable&.lock!
+      locked_entryable = entryable
+      locked_entryable&.lock!
+      lock!("FOR NO KEY UPDATE")
+      self.entryable = locked_entryable
       update!(user_modified: false, import_locked: false, locked_attributes: {})
-      entryable&.update!(locked_attributes: {})
+      locked_entryable&.update!(locked_attributes: {})
     end
   end
 

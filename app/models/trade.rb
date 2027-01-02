@@ -36,6 +36,8 @@ class Trade < ApplicationRecord
   # same ownership-preserving rule.
   TRANSFER_LABEL = "Transfer".freeze
 
+  NAME_PREFIXES = { "buy" => "Buy", "sell" => "Sell", "transfer_in" => "Transfer in", "transfer_out" => "Transfer out" }.freeze
+
   # The activity badge's "None" sends an empty string.
   normalizes :investment_activity_label, with: ->(label) { label.presence }
 
@@ -43,8 +45,77 @@ class Trade < ApplicationRecord
   validates :price, :currency, presence: true
   validates :investment_activity_label, inclusion: { in: ACTIVITY_LABELS }, allow_nil: true
 
+  def provider_cashless_transfer?
+    provider_cashless_classification == true
+  end
+
+  def cashless_transfer?
+    reported = provider_cashless_classification
+    return reported == true unless reported.nil?
+
+    investment_activity_label == TRANSFER_LABEL && entry&.source == Trading212Account::ActivitiesProcessor::SOURCE && entry.amount.zero?
+  end
+
+  def preserves_provider_edits?
+    self.class.preserves_provider_edits?(entry&.source)
+  end
+
+  # Retained corrections must keep the asset and currency they describe.
+  def provider_replay_context_conflict?(attributes)
+    if attributes.fetch(:security).id != security_id &&
+        [ :security_id, :qty, :price ].any? { |attribute| locked?(attribute) }
+      return true
+    end
+
+    replay_currency = attributes.fetch(:currency)
+    resulting_currency = locked?(:currency) ? currency : replay_currency
+    [ :price, :fee, :exchange_rate ].any? do |attribute|
+      retained = locked?(attribute) || (attribute == :exchange_rate && locked?(:extra)) || !attributes.key?(attribute)
+      value = retained ? public_send(attribute) : attributes[attribute]
+      value_currency = retained ? currency : replay_currency
+      value.present? && !value.to_d.zero? && value_currency != resulting_currency
+    end
+  end
+
+  # A valuation edit can recalculate fields that the provider may need to repair.
+  # Only lock them if the user supplied them.
+  def valuation_lock_exclusions(submitted_amount:, submitted_name:)
+    return [] unless preserves_provider_edits?
+
+    { "amount" => submitted_amount, "name" => submitted_name }.select { |_, value| value.blank? }.keys
+  end
+
+  def amount_after_valuation(qty:, price:, fee:, submitted_amount:)
+    return 0 if provider_cashless_transfer?
+
+    if preserves_provider_edits?
+      return submitted_amount if submitted_amount.present?
+      return entry.amount if entry&.locked?(:amount)
+      return 0 if cashless_transfer?
+    end
+
+    qty * price + fee
+  end
+
+  def self.provider_cashless_transfer_sql(entry:, trade:)
+    provider_cashless_transfer_condition(entry: Arel::Table.new(entry), trade: Arel::Table.new(trade)).to_sql
+  end
+
+  def self.provider_cashless_transfer_condition(entry:, trade:)
+    reported = Arel::Nodes::NamedFunction.new("jsonb_extract_path", [ trade[:extra], Arel::Nodes.build_quoted("cashless_transfer") ])
+    legacy_source = Trading212Account::ActivitiesProcessor::SOURCE
+    legacy_flag = Arel::Nodes::NamedFunction.new("jsonb_extract_path", [ trade[:extra], Arel::Nodes.build_quoted(legacy_source), Arel::Nodes.build_quoted("fop") ])
+    legacy = Arel::Nodes::Case.new.when(entry[:source].eq(legacy_source)).then(legacy_flag)
+    classification = Arel::Nodes::NamedFunction.new("COALESCE", [
+      Arel::Nodes::NamedFunction.new("NULLIF", [ reported, Arel.sql("'null'::jsonb") ]),
+      legacy,
+      Arel.sql("'false'::jsonb")
+    ])
+    classification.eq(Arel.sql("'true'::jsonb"))
+  end
+
   def exchange_rate
-    extra&.dig("exchange_rate")
+    extra["exchange_rate"] if extra.is_a?(Hash)
   end
 
   # The stored exchange rate as a number, read the way Money#exchange_to reads
@@ -108,10 +179,9 @@ class Trade < ApplicationRecord
     sell? && !internal_movement?
   end
 
-  # A negative quantity that left for another account you own. It looks exactly
-  # like a sale — same sign, same shape — and only the label tells them apart.
+  # Ownership-preserving movements include provider-confirmed cashless transfers.
   def internal_movement?
-    INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
+    provider_cashless_transfer? || INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
   end
 
   # The acquisitions this sale can name as the lot it sold from: buys and
@@ -136,14 +206,20 @@ class Trade < ApplicationRecord
   end
 
   class << self
+    # Provider edit policy is independent of a fill's cash classification.
+    def preserves_provider_edits?(source)
+      source == Trading212Account::ActivitiesProcessor::SOURCE
+    end
+
     def build_name(type, qty, ticker)
-      prefix = type == "buy" ? "Buy" : "Sell"
+      prefix = NAME_PREFIXES.fetch(type, "Sell")
       "#{prefix} #{qty.to_d.abs} shares of #{ticker}"
     end
   end
 
   def unrealized_gain_loss
     return nil unless qty.positive?
+    return nil if provider_cashless_transfer?
     current_price = security.current_price_in(currency)
     return nil if current_price.nil?
 
@@ -351,6 +427,19 @@ class Trade < ApplicationRecord
 
   private
 
+    def provider_cashless_classification
+      return unless extra.is_a?(Hash)
+
+      reported = extra["cashless_transfer"]
+      return reported unless reported.nil?
+
+      legacy = extra[Trading212Account::ActivitiesProcessor::SOURCE]
+      return unless legacy.is_a?(Hash)
+
+      legacy_flag = legacy["fop"]
+      legacy_flag if !legacy_flag.nil? && entry&.source == Trading212Account::ActivitiesProcessor::SOURCE
+    end
+
     # Acquisitions whose lot is now empty and was emptied before this sale:
     # no sale dated on or after it took anything from the lot.
     #
@@ -359,9 +448,12 @@ class Trade < ApplicationRecord
     # emptied. Nothing is excluded then: a lot that turns out to be empty
     # falls back to the account's method when the sale replays.
     def lots_emptied_before_sale
+      internal_label = Trade.arel_table[:investment_activity_label].in(INTERNAL_MOVEMENT_LABELS)
+      cashless = Trade.provider_cashless_transfer_condition(entry: Entry.arel_table, trade: Trade.arel_table)
       later_transfers_out = on_or_after_sale(
         entry.account.entries.where(entryable_type: "Trade",
-          entryable_id: Trade.where(security_id: security_id, investment_activity_label: INTERNAL_MOVEMENT_LABELS)
+          entryable_id: Trade.left_joins(:entry).where(security_id: security_id)
+                             .where(internal_label.or(cashless))
                              .where("qty < 0").select(:id))
       )
       return HoldingLot.none.select(:source_entry_id) if later_transfers_out.exists?
@@ -388,7 +480,7 @@ class Trade < ApplicationRecord
     end
 
     def exchange_rate_must_be_valid
-      if extra&.dig("exchange_rate_invalid")
+      if extra.is_a?(Hash) && extra["exchange_rate_invalid"]
         errors.add(:exchange_rate, "must be a number")
       elsif exchange_rate.present?
         numeric_rate = Float(exchange_rate) rescue nil

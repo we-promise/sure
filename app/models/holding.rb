@@ -344,7 +344,9 @@ class Holding < ApplicationRecord
         WHEN trades.qty > 0 THEN (trades.price + COALESCE(trades.fee, 0) / trades.qty) * #{factor}
       END
     SQL
-    internal_movement = sanitize_sql_array([ "COALESCE(trades.investment_activity_label IN (?), FALSE) AND lots.id IS NULL", Trade::INTERNAL_MOVEMENT_LABELS ])
+    internal_label = sanitize_sql_array([ "COALESCE(trades.investment_activity_label IN (?), FALSE)", Trade::INTERNAL_MOVEMENT_LABELS ])
+    cashless = Trade.provider_cashless_transfer_sql(entry: "entries", trade: "trades")
+    internal_movement = "(#{internal_label} OR (#{cashless})) AND lots.id IS NULL"
 
     [ unit_cost, internal_movement ]
   end

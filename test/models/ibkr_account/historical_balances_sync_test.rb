@@ -280,6 +280,23 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2700.00"), day2.end_non_cash_balance
   end
 
+  test "keeps the equity override for a zero-cash foreign transfer without an FX rate" do
+    date = Date.new(2026, 5, 8)
+    seed_balance(date: Date.new(2026, 5, 7), balance: 3201, cash_balance: 500)
+    seed_balance(date: date, balance: 3100, cash_balance: 500)
+    @account.entries.create!(
+      name: "Transfer AAPL", date: date, amount: 0, currency: "EUR", source: "trading212",
+      entryable: Trade.new(security: securities(:aapl), qty: 1, price: 100, currency: "EUR", investment_activity_label: "Transfer")
+    )
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+    balance = @account.balances.find_by!(date: date, currency: "CHF")
+    assert_equal 3351, balance.balance
+    assert_equal 150, balance.net_market_flows
+  end
+
   test "excludes balance row from upsert when Money::ConversionError prevents FX conversion" do
     # EUR trade with no exchange_rate stored → custom_rate=nil → ConversionError raised.
     # The affected date is excluded from the upsert entirely so net_market_flows is not

@@ -834,6 +834,20 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
     end
   end
 
+  test "provider-classified cashless transfers use the same cash settlement rules in Ruby and SQL" do
+    entry = create_portfolio_trade(account: @brokerage, qty: -5, price: 100, label: "Sell")
+    entry.trade.update!(extra: { "cashless_transfer" => true })
+
+    [ [ -500, :internal, :external_outflow ], [ 0, :external_outflow, :external_outflow ],
+      [ 500, :external_outflow, :external_outflow ] ].each do |amount, strict_result, default_result|
+      entry.update!(amount: amount)
+      [ [ @strict_brokerage_scope, strict_result ], [ @family_scope, default_result ] ].each do |scope, expected|
+        assert_equal expected, scope.classify(entry)
+        assert_equal expected, scope.classify_ids([ entry.id ])[entry.id]
+      end
+    end
+  end
+
   # Each leg of a transfer moves its own account's balance on its own date.
   # Under strict leg pairing a transfer is internal only when both legs land
   # on one day; across days each leg is a flow on its day, or a daily reader

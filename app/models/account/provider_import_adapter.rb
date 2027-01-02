@@ -725,20 +725,14 @@ class Account::ProviderImportAdapter
   # @param activity_label [String, nil] Investment activity label (e.g., "Buy", "Sell", "Reinvestment")
   # @param exchange_rate [BigDecimal, Numeric, nil] Optional provider-supplied FX rate into the account currency
   # @param fee [BigDecimal, Numeric, nil] Optional provider-reported transaction fee, already included in `amount`
+  # @param cashless_transfer [Boolean, nil] Provider classification, nil when the provider omits it
   # @return [Entry] The created entry with trade
-  def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, fee: nil)
+  def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, fee: nil, cashless_transfer: nil)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
+    raise ArgumentError, "Cashless transfers must have zero cash" if cashless_transfer && !amount.to_d.zero?
 
     Account.transaction do
-      # Generate name if not provided
-      trade_name = if name.present?
-        name
-      else
-        trade_type = quantity.negative? ? "sell" : "buy"
-        Trade.build_name(trade_type, quantity, security.ticker)
-      end
-
       # Use find_or_initialize_by with external_id if provided, otherwise create new
       entry = if external_id.present?
         # Find or initialize by both external_id AND source
@@ -753,15 +747,53 @@ class Account::ProviderImportAdapter
         )
       end
 
-      # Validate entryable type matches to prevent external_id collisions
-      if entry.persisted? && !entry.entryable.is_a?(Trade)
+      trade = entry.entryable
+      if entry.persisted? && !trade.is_a?(Trade)
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      # Always update Trade attributes (works for both new and existing records),
-      # except a label the user set by editing the trade.
+      preserve_provider_edits = Trade.preserves_provider_edits?(source)
+      if entry.persisted? && (preserve_provider_edits || !cashless_transfer.nil? || trade.provider_cashless_transfer?)
+        # Match the lock order of nested edits so neither row can change while we check field locks.
+        trade.lock!("FOR NO KEY UPDATE")
+        entry.lock!("FOR NO KEY UPDATE")
+        entry.entryable = trade
+
+        if cashless_transfer.nil? && trade.provider_cashless_transfer?
+          raise ArgumentError, "Missing or unrecognized fill type for a confirmed cashless transfer"
+        end
+      end
+
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
-      label = entry.entryable.investment_activity_label if entry.user_modified? && entry.entryable.investment_activity_label.present?
+      existing_label = trade.investment_activity_label
+      cash_settlement_correction = cashless_transfer == false && trade.provider_cashless_transfer?
+      cash_settled_replay = entry.persisted? && cashless_transfer == false && (preserve_provider_edits || cash_settlement_correction)
+      untyped_replay = entry.persisted? && preserve_provider_edits && cashless_transfer.nil?
+      compatible_cash_replay = cash_settled_replay && !cash_settlement_correction &&
+                               entry.currency == currency && (entry.amount <=> 0) == (amount.to_d <=> 0)
+      compatible_quantity_replay = cash_settled_replay && !cash_settlement_correction &&
+                                   trade.security_id == security.id && trade.currency == currency &&
+                                   (trade.qty <=> 0) == (quantity.to_d <=> 0)
+      protect_fields = entry.persisted? && (cashless_transfer || cash_settled_replay || untyped_replay)
+      side_correction = (cashless_transfer && Trade::SIDE_LABELS.include?(existing_label)) ||
+                        (cash_settlement_correction && existing_label == Trade::TRANSFER_LABEL)
+      if entry.user_modified? && !side_correction
+        label = trade.investment_activity_label.presence || label
+      end
+
+      if cashless_transfer && entry.persisted? && entry.locked?(:amount) && !entry.amount.zero?
+        raise ArgumentError, "Locked amount conflicts with a cashless transfer. Set the amount to zero or unlock it before syncing."
+      end
+
+      if (cash_settled_replay || untyped_replay) &&
+          ((entry.locked?(:amount) && !compatible_cash_replay && (entry.amount != amount.to_d || entry.currency != currency)) ||
+           (entry.locked?(:currency) && entry.currency != currency) ||
+           (trade.locked?(:qty) && trade.qty != quantity && !compatible_quantity_replay) ||
+           (trade.locked?(:currency) && trade.currency != currency) ||
+           (untyped_replay && trade.locked?(:price) && trade.price != price.to_d))
+        raise ArgumentError, "Provider replay conflicts with locked cash, quantity, price, or currency."
+      end
+
       trade_attributes = {
         security: security,
         qty: quantity,
@@ -769,17 +801,42 @@ class Account::ProviderImportAdapter
         currency: currency,
         investment_activity_label: label
       }
-      trade_attributes[:exchange_rate] = exchange_rate unless exchange_rate.nil?
+      trade_attributes[:exchange_rate] = exchange_rate if !exchange_rate.nil? || cashless_transfer || cash_settlement_correction
       trade_attributes[:fee] = fee unless fee.nil?
 
-      entry.entryable.assign_attributes(trade_attributes)
+      if protect_fields && trade.provider_replay_context_conflict?(trade_attributes)
+        raise ArgumentError, "Provider replay conflicts with retained valuation context"
+      end
 
-      entry.assign_attributes(
+      entry_attributes = {
         date: date,
         amount: amount,
-        currency: currency,
-        name: trade_name
-      )
+        currency: currency
+      }
+
+      if protect_fields
+        entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
+        trade_attributes.delete(:security) if trade.locked?(:security_id)
+        trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)
+        trade_attributes.reject! { |attribute, _| trade.locked?(attribute) }
+      end
+
+      if (trade_attributes.key?(:exchange_rate) || !cashless_transfer.nil?) && !trade.extra.is_a?(Hash)
+        trade.extra = {}
+      end
+      trade.assign_attributes(trade_attributes)
+      unless protect_fields && entry.locked?(:name)
+        named_quantity = protect_fields ? trade.qty : quantity
+        trade_type = if cashless_transfer
+          named_quantity.negative? ? "transfer_out" : "transfer_in"
+        else
+          named_quantity.negative? ? "sell" : "buy"
+        end
+        entry_attributes[:name] = name.presence || Trade.build_name(trade_type, named_quantity, trade.security.ticker)
+      end
+      # The FX writer also updates extra. Apply provider classification afterwards.
+      trade.extra = (trade.extra || {}).merge("cashless_transfer" => cashless_transfer) unless cashless_transfer.nil?
+      entry.assign_attributes(entry_attributes)
 
       entry.save!
 
