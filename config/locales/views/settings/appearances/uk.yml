@@ -3,6 +3,9 @@ uk:
   settings:
     appearances:
       show:
+        pin_lock_title: "Блокування PIN-кодом"
+        pin_lock_subtitle: "Додайте запит PIN-коду для цього браузера."
+        pin_lock_browser_session: "PIN-код запитується один раз за сеанс вкладки браузера. У цій вкладці Sure залишатиметься розблокованим під час навігації."
         page_title: Зовнішній вигляд
         theme_title: Тема
         theme_subtitle: Виберіть бажану тему для програми

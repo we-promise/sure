@@ -28,6 +28,21 @@
   </div>
 <% end %>
 
+<%= settings_section title: t(".pin_lock_title"), subtitle: t(".pin_lock_subtitle") do %>
+  <div class="flex flex-col gap-4 p-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="space-y-1 text-sm">
+      <p class="font-medium text-primary" data-pin-lock-target="settingsStatus"><%= t("layouts.application.pin_status_disabled") %></p>
+      <p class="text-secondary"><%= t(".pin_lock_browser_session") %></p>
+    </div>
+    <%= render DS::Button.new(
+      text: t("layouts.application.enable_pin"),
+      icon: "lock-keyhole",
+      class: "sm:w-auto",
+      data: { action: "pin-lock#manage", pin_lock_target: "settingsButton" }
+    ) %>
+  </div>
+<% end %>
+
 <%= settings_section title: t(".dashboard_title"), subtitle: t(".dashboard_subtitle") do %>
   <div>
     <%= styled_form_with model: @user, url: settings_appearance_path, method: :patch,

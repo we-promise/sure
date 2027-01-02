@@ -3,6 +3,9 @@ fr:
   settings:
     appearances:
       show:
+        pin_lock_title: "Verrouillage par code PIN"
+        pin_lock_subtitle: "Ajoutez une demande de code PIN à ce navigateur."
+        pin_lock_browser_session: "Votre code PIN est demandé une fois par session d’onglet. Sure reste déverrouillé lorsque vous naviguez dans cet onglet."
         show_notes_title: "Afficher les notes"
         show_notes_description: "Afficher aussi les notes de chaque transaction dans les listes : sur une ligne supplémentaire dans la liste standard, dans une colonne dans le tableau compact. Si désactivé, les notes n'apparaissent que dans le détail de la transaction."
         per_page_title: "Transactions par page"

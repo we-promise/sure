@@ -3,6 +3,9 @@ nb:
   settings:
     appearances:
       show:
+        pin_lock_title: "PIN-lås"
+        pin_lock_subtitle: "Legg til PIN-forespørsel i denne nettleseren."
+        pin_lock_browser_session: "PIN-koden blir forespurt én gang per nettleserøkt i fanen. Sure forblir ulåst mens du navigerer i den fanen."
         page_title: "Utseende"
         theme_title: "Tema"
         theme_subtitle: "Velg et foretrukket tema for appen"

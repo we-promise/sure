@@ -3,6 +3,9 @@ it:
   settings:
     appearances:
       show:
+        pin_lock_title: "Blocco con PIN"
+        pin_lock_subtitle: "Aggiungi una richiesta del PIN a questo browser."
+        pin_lock_browser_session: "Il PIN viene richiesto una volta per sessione della scheda. Sure resta sbloccato mentre navighi in quella scheda."
         page_title: Aspetto
         theme_title: Tema
         theme_subtitle: Scegli un tema preferito per l'app

@@ -3,6 +3,9 @@ vi:
   settings:
     appearances:
       show:
+        pin_lock_title: "Khóa bằng mã PIN"
+        pin_lock_subtitle: "Thêm yêu cầu nhập mã PIN trong trình duyệt này."
+        pin_lock_browser_session: "Mã PIN được yêu cầu một lần trong mỗi phiên tab trình duyệt. Sure vẫn mở khóa khi bạn điều hướng trong tab đó."
         page_title: Giao diện
         theme_title: Giao diện
         theme_subtitle: Chọn giao diện ưa thích cho ứng dụng

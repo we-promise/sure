@@ -3,6 +3,9 @@ es:
   settings:
     appearances:
       show:
+        pin_lock_title: "Bloqueo con PIN"
+        pin_lock_subtitle: "Añade una solicitud de PIN a este navegador."
+        pin_lock_browser_session: "El PIN se solicita una vez por sesión de pestaña. Sure seguirá desbloqueado mientras navegues en esa pestaña."
         page_title: Apariencia
         theme_title: Tema
         theme_subtitle: Elige el tema que prefieras para la aplicación
