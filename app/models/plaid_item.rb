@@ -109,6 +109,7 @@ class PlaidItem < ApplicationRecord
     end
 
     release_transactions_refresh_cooldown unless enqueued_job
+    enqueued_job
   end
 
   def release_transactions_refresh_cooldown

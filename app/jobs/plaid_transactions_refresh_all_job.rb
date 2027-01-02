@@ -1,10 +1,13 @@
 class PlaidTransactionsRefreshAllJob < ApplicationJob
   queue_as :high_priority
 
+  # Skips items whose own schedule of a day or longer replaces the family
+  # sync: the family sync leaves them out too, and their scheduled sync
+  # decides about its own refresh.
   def perform(family, source:, automatic: false)
     return unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
 
-    family.plaid_items.syncable.find_each do |plaid_item|
+    SyncSchedule.without_own_daily_schedule(family.plaid_items.syncable).find_each do |plaid_item|
       plaid_item.request_transactions_refresh_later(automatic: automatic)
     rescue => error
       capture_warning(family:, source:, error:)
