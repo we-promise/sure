@@ -54,6 +54,7 @@ ro:
         entry: înregistrare
         new: Nou
         new_balance: Sold nou
+        new_crypto_transfer: "Transferă cripto"
         new_transaction: Tranzacție nouă
         no_entries: Nu s-au găsit înregistrări
         search:

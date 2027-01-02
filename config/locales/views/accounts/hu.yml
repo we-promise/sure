@@ -98,6 +98,7 @@ hu:
         new: Új
         new_activity: Új tevékenység
         new_balance: Új egyenleg
+        new_crypto_transfer: "Kripto átutalása"
         new_trade: Új ügylet
         new_transaction: Új tranzakció
         new_transfer: Új átutalás

@@ -1,0 +1,38 @@
+---
+id:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Tanggal"
+        received_qty: "Jumlah diterima"
+        security: "Aset"
+        sent_qty: "Jumlah dikirim"
+        to_account: "Rekening tujuan"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "melebihi %{held} yang dimiliki pada %{date}"
+  crypto_transfers:
+    create:
+      success: "Transfer kripto berhasil dibuat"
+    entry_name:
+      received: "Menerima %{quantity} %{symbol}"
+      sent: "Mengirim %{quantity} %{symbol}"
+    form:
+      asset: "Aset"
+      asset_option: "%{ticker} (%{quantity} dimiliki)"
+      date: "Tanggal"
+      received_qty: "Jumlah diterima"
+      received_qty_hint: "Kosongkan jika semuanya sudah diterima. Isi lebih sedikit jika biaya jaringan dipotong dari jumlah yang dikirim."
+      select_account: "Pilih rekening"
+      select_asset: "Pilih aset"
+      sent_qty: "Jumlah dikirim"
+      submit: "Buat transfer"
+      to: "Ke"
+    new:
+      no_assets: "Rekening ini tidak memiliki aset untuk ditransfer."
+      no_destinations: "Tambahkan rekening kripto manual lain sebagai tujuan."
+      subtitle: "Dari %{account}"
+      title: "Transfer kripto"

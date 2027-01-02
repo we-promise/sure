@@ -1,0 +1,38 @@
+---
+hu:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Dátum"
+        received_qty: "Fogadott mennyiség"
+        security: "Eszköz"
+        sent_qty: "Küldött mennyiség"
+        to_account: "Célszámla"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "több, mint a meglévő %{held} (dátum: %{date})"
+  crypto_transfers:
+    create:
+      success: "Kriptoátutalás létrehozva"
+    entry_name:
+      received: "Fogadva: %{quantity} %{symbol}"
+      sent: "Elküldve: %{quantity} %{symbol}"
+    form:
+      asset: "Eszköz"
+      asset_option: "%{ticker} (elérhető: %{quantity})"
+      date: "Dátum"
+      received_qty: "Fogadott mennyiség"
+      received_qty_hint: "Hagyd üresen, ha minden megérkezett. Adj meg kevesebbet, ha a hálózati díjat a küldött mennyiségből vonták le."
+      select_account: "Válassz számlát"
+      select_asset: "Válassz eszközt"
+      sent_qty: "Küldött mennyiség"
+      submit: "Átutalás létrehozása"
+      to: "Hova"
+    new:
+      no_assets: "Ezen a számlán nincs átutalható eszköz."
+      no_destinations: "Adj hozzá egy másik, kézzel kezelt kriptoszámlát célként."
+      subtitle: "Innen: %{account}"
+      title: "Kripto átutalása"

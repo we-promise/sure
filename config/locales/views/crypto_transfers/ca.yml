@@ -1,0 +1,38 @@
+---
+ca:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Data"
+        received_qty: "Quantitat rebuda"
+        security: "Actiu"
+        sent_qty: "Quantitat enviada"
+        to_account: "Compte de destinació"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "supera les %{held} unitats que hi havia el %{date}"
+  crypto_transfers:
+    create:
+      success: "Transferència de criptomonedes creada"
+    entry_name:
+      received: "Rebut: %{quantity} %{symbol}"
+      sent: "Enviat: %{quantity} %{symbol}"
+    form:
+      asset: "Actiu"
+      asset_option: "%{ticker} (%{quantity} disponibles)"
+      date: "Data"
+      received_qty: "Quantitat rebuda"
+      received_qty_hint: "Deixa-ho en blanc si ha arribat tot. Indica'n menys si s'ha descomptat una comissió de xarxa de la quantitat enviada."
+      select_account: "Selecciona un compte"
+      select_asset: "Selecciona un actiu"
+      sent_qty: "Quantitat enviada"
+      submit: "Crea transferència"
+      to: "A"
+    new:
+      no_assets: "Aquest compte no té cap actiu per transferir."
+      no_destinations: "Afegeix un altre compte de criptomonedes manual com a destinació."
+      subtitle: "Des de %{account}"
+      title: "Transfereix criptomonedes"

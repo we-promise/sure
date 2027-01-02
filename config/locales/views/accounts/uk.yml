@@ -108,6 +108,7 @@ uk:
         new: "Новий"
         new_activity: "Нова активність"
         new_balance: "Новий баланс"
+        new_crypto_transfer: "Переказати криптовалюту"
         new_trade: "Нова угода"
         new_transaction: "Нова транзакція"
         new_transfer: "Новий переказ"

@@ -1,0 +1,12 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle", account: @account.name)) %>
+  <% dialog.with_body do %>
+    <% if @transfer.assets.empty? %>
+      <%= render DS::Alert.new(message: t(".no_assets"), variant: :info) %>
+    <% elsif @transfer.destinations.empty? %>
+      <%= render DS::Alert.new(message: t(".no_destinations"), variant: :info) %>
+    <% else %>
+      <%= render "form", transfer: @transfer, account: @account %>
+    <% end %>
+  <% end %>
+<% end %>

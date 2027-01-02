@@ -105,6 +105,7 @@ pt-PT:
         new: Novo
         new_activity: Nova atividade
         new_balance: Novo saldo
+        new_crypto_transfer: "Transferir cripto"
         new_trade: Nova negociação
         new_transaction: Nova transação
         new_transfer: Nova transferência

@@ -98,6 +98,7 @@ vi:
         new: Mới
         new_activity: Hoạt động mới
         new_balance: Số dư mới
+        new_crypto_transfer: "Chuyển tiền mã hóa"
         new_trade: Giao dịch mới
         new_transaction: Giao dịch mới
         new_transfer: Chuyển khoản mới

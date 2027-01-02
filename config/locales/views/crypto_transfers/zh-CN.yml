@@ -1,0 +1,38 @@
+---
+zh-CN:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "日期"
+        received_qty: "收到数量"
+        security: "资产"
+        sent_qty: "发送数量"
+        to_account: "转入账户"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "超过 %{date} 持有的 %{held}"
+  crypto_transfers:
+    create:
+      success: "加密资产转账已创建"
+    entry_name:
+      received: "收到 %{quantity} %{symbol}"
+      sent: "发送了 %{quantity} %{symbol}"
+    form:
+      asset: "资产"
+      asset_option: "%{ticker}（持有 %{quantity}）"
+      date: "日期"
+      received_qty: "收到数量"
+      received_qty_hint: "如果已全部到账，请留空。如果网络费用从发送数量中扣除，请填写较小的数量。"
+      select_account: "选择账户"
+      select_asset: "选择资产"
+      sent_qty: "发送数量"
+      submit: "创建转账"
+      to: "转入账户"
+    new:
+      no_assets: "此账户没有可转移的资产。"
+      no_destinations: "请添加另一个手动管理的加密资产账户作为转入账户。"
+      subtitle: "从 %{account}"
+      title: "转移加密资产"

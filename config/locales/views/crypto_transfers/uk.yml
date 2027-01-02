@@ -1,0 +1,38 @@
+---
+uk:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Дата"
+        received_qty: "Отримана кількість"
+        security: "Актив"
+        sent_qty: "Надіслана кількість"
+        to_account: "Рахунок отримувача"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "більша за наявний залишок %{held} на дату %{date}"
+  crypto_transfers:
+    create:
+      success: "Переказ криптовалюти створено"
+    entry_name:
+      received: "Отримано %{quantity} %{symbol}"
+      sent: "Надіслано %{quantity} %{symbol}"
+    form:
+      asset: "Актив"
+      asset_option: "%{ticker} (у наявності: %{quantity})"
+      date: "Дата"
+      received_qty: "Отримана кількість"
+      received_qty_hint: "Залиште порожнім, якщо надійшло все. Вкажіть менше, якщо комісію мережі утримано з надісланої кількості."
+      select_account: "Вибрати рахунок"
+      select_asset: "Вибрати актив"
+      sent_qty: "Надіслана кількість"
+      submit: "Створити переказ"
+      to: "До"
+    new:
+      no_assets: "На цьому рахунку немає активів для переказу."
+      no_destinations: "Додайте інший ручний криптовалютний рахунок для переказу."
+      subtitle: "З рахунку %{account}"
+      title: "Переказати криптовалюту"

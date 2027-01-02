@@ -147,6 +147,7 @@ nl:
         new: "Nieuw"
         new_activity: "Nieuwe activiteit"
         new_balance: "Nieuw saldo"
+        new_crypto_transfer: "Crypto overboeken"
         new_trade: "Nieuwe handelstransactie"
         new_transaction: "Nieuwe transactie"
         new_transfer: "Nieuwe overboeking"

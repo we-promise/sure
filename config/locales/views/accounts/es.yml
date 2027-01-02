@@ -155,6 +155,7 @@ es:
         new: Nuevo
         new_activity: Nueva actividad
         new_balance: Nuevo saldo
+        new_crypto_transfer: Transferir criptomonedas
         new_trade: Nueva operación
         new_transaction: Nueva transacción
         new_transfer: Nueva transferencia

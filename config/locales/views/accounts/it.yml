@@ -102,6 +102,7 @@ it:
         new: Nuovo
         new_activity: Nuova attività
         new_balance: Nuovo saldo
+        new_crypto_transfer: "Trasferisci cripto"
         new_trade: Nuova operazione
         new_transaction: Nuova transazione
         new_transfer: Nuovo bonifico
