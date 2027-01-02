@@ -4,7 +4,6 @@
 class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   instance_wide read_only: %i[show]
 
-  MASKED_KEY = "********".freeze
   # The choices beside the presets: any OpenAI-compatible, Anthropic or Jev server, and any agent.
   CUSTOM = %w[custom custom_agent].freeze
   AGENT_TIMEOUT_SECONDS = 900
@@ -65,7 +64,9 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   end
 
   def destroy
-    Ai::ConfigEdit.call { @endpoint.destroy! }
+    Ai::ConfigEdit.call do
+      Ai::FamilyData.removing(endpoints: AiEndpoint.where(id: @endpoint), source: "Settings::Ai::EndpointsController") { @endpoint.destroy! }
+    end
     redirect_to settings_ai_server_path, notice: t(".deleted", name: @endpoint.name)
   end
 
@@ -74,7 +75,7 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   def use_for_chat
     model = @endpoint.ai_models.find(params[:ai_model_id])
     used = Ai::ConfigEdit.call { Ai::ChatFollowers.chat_models.empty? && AiRoute.replace_chat_list!([ { ai_model_id: model.id } ]) }
-    redirect_to return_path || settings_ai_server_path(anchor: "chat"), notice: (t(".done", name: model.name) if used)
+    redirect_to return_path || helpers.server_models_path(:chat), notice: (t(".done", name: model.name) if used)
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     redirect_to settings_ai_endpoint_path(@endpoint), alert: error_message(e)
   end
@@ -104,13 +105,13 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
       ai_breadcrumbs([ t("breadcrumbs.ai_server"), settings_ai_server_path ], [ t("settings.ai.endpoints.presets.title"), nil ])
     end
 
-    # A blank or masked key keeps the stored one; "Remove the key" clears it. Extra headers are
-    # replaced only when new ones are given, since their values can be credentials.
+    # A blank or masked key keeps the stored one; "Remove the key" clears it.
     def endpoint_params
       permitted = params.require(:ai_endpoint).permit(
         :name, :protocol, :base_url, :api_key, :remove_api_key, :own_network, :timeout_seconds, :json_mode,
         :monthly_cost_cap, :responses_api, :vector_store, :streaming, :exact_base_url, :max_retries,
         :parallel_requests, :probe_check, :extra_headers_json, :remove_extra_headers,
+        :server_key_headers_json, :remove_server_key_headers,
         agent_settings: %i[agent_id allowed_emails]
       )
       own_network = permitted.delete(:own_network)
@@ -120,9 +121,8 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
       permitted[:api_key] = nil if remove_key
       permitted[:api_key] = key if !remove_key && key.present? && key != MASKED_KEY
 
-      remove_headers = permitted.delete(:remove_extra_headers) == "1"
-      permitted.delete(:extra_headers_json) if remove_headers || permitted[:extra_headers_json].blank?
-      permitted[:extra_headers] = nil if remove_headers
+      settle_headers(permitted, :extra_headers)
+      settle_headers(permitted, :server_key_headers)
 
       if (settings = permitted.delete(:agent_settings))
         emails = settings[:allowed_emails].to_s.split(/[\s,]+/).map(&:downcase).compact_blank

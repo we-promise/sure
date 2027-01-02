@@ -20,6 +20,8 @@ Rails.application.config.filter_parameters += [
   # transit; verification_uri_complete embeds the user code, hence all three.
   :device_code, :user_code, :verification_uri_complete,
   :bank_username, :bank_password, :security_answers, :captcha_input,
+  # An AI provider's extra headers, which can carry a credential.
+  :headers_json,
   # FinanceKit publisher bodies. Anchored: an unanchored :credential also hides
   # credential_id and has_*_credentials, and :events any key containing "events".
   /\A(publisher_)?credential\z/i, /\Aevents\z/i, /\Aconsent\z/i, /\Abooked_balance\z/i

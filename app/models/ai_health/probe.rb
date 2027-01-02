@@ -340,7 +340,7 @@ class AiHealth
       # The configured endpoint's static headers count too, so a changed gateway credential
       # header isn't answered from the cache.
       def cache_key(component:, provider_key:, endpoint:, model:, credential:, dimensions:, verification:, configured: nil)
-        headers = (configured || configured_endpoint(provider_key.to_s.to_sym, endpoint))&.extra_headers.to_h.sort.to_json
+        headers = (configured || configured_endpoint(provider_key.to_s.to_sym, endpoint))&.headers.to_h.sort.to_json
         fingerprint = Digest::SHA256.hexdigest(
           [ component, provider_key, endpoint, model, credential, dimensions, verification, headers ].join("\0")
         )

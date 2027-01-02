@@ -1,12 +1,20 @@
 # A server the AI features talk to, with its key and tuning. The settings pages and Ai::ConfigLoader
 # write it; transports read it as an Ai::Config::Endpoint.
 class AiEndpoint < ApplicationRecord
-  has_many :ai_models, dependent: :destroy
+  include JsonHeaders
 
-  encrypts :api_key, :extra_headers, :agent_settings
+  has_many :ai_models, dependent: :destroy
+  has_many :ai_endpoint_credentials, dependent: :destroy
+
+  encrypts :api_key, :extra_headers, :server_key_headers, :agent_settings
+  # extra_headers go with every request, server_key_headers only with the server's own key.
+  json_headers :extra_headers, :server_key_headers
 
   enum :location, { local: "local", cloud: "cloud" }, validate: true
   enum :json_mode, { auto: "auto", strict: "strict", json_object: "json_object", none: "none" }, prefix: true, validate: true
+
+  # The ones a family may add a key for: a local server or an agent is the operator's alone.
+  scope :for_family_keys, -> { cloud.where(agent: false) }
 
   validates :name, presence: true, uniqueness: true
   validates :protocol, inclusion: { in: Ai::Config::Endpoint::PROTOCOLS.map(&:to_s) }
@@ -24,11 +32,7 @@ class AiEndpoint < ApplicationRecord
   before_validation(on: :page) { self.base_url = preset_config&.fields&.dig("base_url") if base_url.blank? }
   # RubyLLM adds Jev's path itself, and the address people are given ends in it.
   before_validation { self.base_url = base_url.strip.chomp("/").delete_suffix(Ai::Transport::Jev::PATH) if protocol == "jev" && base_url.present? }
-  validate { errors.add(:extra_headers, :invalid_json) if invalid_headers_json }
   after_commit { Ai::Config.expire }
-
-  # What a person typed as headers, when it isn't a JSON object.
-  attr_reader :invalid_headers_json
 
   # A new endpoint filled from a preset (config/ai/presets): its fields and models, named after
   # it. `attributes` (the form's) win over the preset's.
@@ -47,15 +51,6 @@ class AiEndpoint < ApplicationRecord
   end
 
   def preset_config = Ai::Preset.find(preset)
-
-  def extra_headers_json=(text)
-    headers = JSON.parse(text)
-    return @invalid_headers_json = text unless headers.is_a?(Hash)
-
-    self.extra_headers = headers.transform_values(&:to_s)
-  rescue JSON::ParserError
-    @invalid_headers_json = text
-  end
 
   # Nil when the endpoint uses its provider's own URL.
   def url_host
@@ -89,11 +84,12 @@ class AiEndpoint < ApplicationRecord
   # The preset's models for `feature`, for a list that starts from its suggestion.
   def suggested_models(feature) = default_models(preset_config&.default_routes.to_h[feature.to_s])
 
-  # The value Ai::Config hands to transports.
+  def takes_family_keys? = cloud? && !agent?
+
   def to_config
     Ai::Config::Endpoint.new(
-      name:, protocol:, preset:, base_url:, api_key:, extra_headers: extra_headers || {}, location:, timeout_seconds:,
-      max_retries:, responses_api:, probe_check:, vector_store:, agent:, agent_settings: agent_settings || {},
+      name:, protocol:, preset:, base_url:, api_key:, extra_headers: extra_headers || {},
+      server_key_headers: server_key_headers || {}, location:, timeout_seconds:, max_retries:, responses_api:, probe_check:, vector_store:, agent:, agent_settings: agent_settings || {},
       json_mode:, parallel_requests:, exact_base_url:, streaming:, monthly_cost_cap: monthly_cost_cap&.to_f
     )
   end

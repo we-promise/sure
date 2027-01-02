@@ -52,8 +52,8 @@ class Settings::Ai::ServerControllerTest < ActionDispatch::IntegrationTest
 
     get settings_ai_server_url
 
-    assert_includes css_select("#bill_setup").text, I18n.t("settings.ai.routes.feature.chat_cannot")
-    assert_includes css_select("#extract_pdf").text, I18n.t("settings.ai.routes.feature.chat_cannot_read_pdf")
+    assert_includes css_select("#bill_setup").text, I18n.t("settings.ai.routes.models.chat_cannot")
+    assert_includes css_select("#extract_pdf").text, I18n.t("settings.ai.routes.models.chat_cannot_read_pdf")
   end
 
   test "Thinking shows only for a model that can think, with the levels it takes" do
@@ -86,7 +86,7 @@ class Settings::Ai::ServerControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_includes response.body, I18n.t("settings.ai.read_only_banner.#{source}_title")
-      assert_select "main form[action*='/settings/ai/']", count: 0
+      assert_select "main form[action*='/settings/ai/']:not([action*='/settings/ai/families/'])", count: 0
       assert_includes css_select("#bill_setup").text, I18n.t("settings.ai.routes.feature.same_as_chat")
     ensure
       Setting.ai_config_source = "ui"
@@ -120,4 +120,34 @@ class Settings::Ai::ServerControllerTest < ActionDispatch::IntegrationTest
     assert rows.any? { _1.include?("embed") && _1.include?("Used by Documents") }
     assert rows.any? { _1.include?("gpu") && _1.include?("Not used by any feature yet") }
   end
+
+  test "with one household, AI features is where models are chosen, and there are no household limits" do
+    alone!
+
+    get settings_ai_server_url
+
+    assert_select "#categorize", count: 0
+    assert_select "#households", count: 0
+    assert_select "a[href=?]", settings_ai_features_path
+
+    families(:dylan_family).update!(ai_operator_cost_cap: 5)
+    get settings_ai_server_url
+    assert_select "#households", count: 1
+  end
+
+  test "a super admin sees each household's spend on the server's keys, never its own keys or spend on them" do
+    family = families(:dylan_family)
+    LlmUsage.create!(family:, provider: "openai", model: "gpt-4.1-mini", operation: "chat", estimated_cost: 3.10)
+    LlmUsage.create!(family:, family_key: true, provider: "openai", model: "gpt-4.1-mini", operation: "chat", estimated_cost: 8.40)
+    family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "family-key")
+
+    get settings_ai_server_url
+
+    assert_includes css_select("#households").text, "$3.10"
+    assert_not_includes response.body, "$8.40"
+    assert_not_includes response.body, "family-key"
+  end
+
+  private
+    def alone! = Family.any_instance.stubs(:only_household?).returns(true)
 end

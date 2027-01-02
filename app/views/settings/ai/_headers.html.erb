@@ -1,0 +1,13 @@
+<%# locals: (form:, record:, field:, label:, info:, id: form.field_id(:"#{field}_json")) %>
+<%# Saved values are never shown again. Text that isn't JSON wasn't saved, so it's shown to be corrected. %>
+<% saved = record.attribute_in_database(field).to_h %>
+<% unsaved = record.attribute_changed?(field) && record[field].present? %>
+<%= form.text_area :"#{field}_json", label:, id:, value: record.invalid_json_headers(field), rows: 2, label_tooltip: info,
+                                     placeholder: saved.any? ? t("settings.ai.endpoints.form.extra_headers_set", names: saved.keys.to_sentence) : '{"X-Title": "Sure"}',
+                                     help_text: (t("settings.ai.endpoints.form.extra_headers_not_saved") if unsaved) %>
+<% if saved.any? %>
+  <label class="flex items-center gap-2 text-sm text-primary cursor-pointer">
+    <%= check_box_tag form.field_name(:"remove_#{field}"), "1", false, id: nil, class: "checkbox checkbox--light" %>
+    <%= t("settings.ai.endpoints.form.remove_extra_headers") %>
+  </label>
+<% end %>

@@ -49,6 +49,17 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[qwen3-8b openclaw/money openclaw/main], names_for(:chat)
   end
 
+  test "a moved agent's menu has the focus again" do
+    other = AiModel.create!(ai_endpoint: ai_endpoints(:agent), name: "openclaw/money")
+    AiRoute.create!(feature: "chat", position: 2, ai_model: other)
+
+    patch settings_ai_route_url(:chat), as: :turbo_stream,
+          params: { agents: "1", focus: other.id, entries: { "0" => { ai_model_id: other.id }, "1" => { ai_model_id: ai_models(:openclaw).id } } }
+
+    assert_select "#agents li:first-child button[autofocus]", 1
+    assert_select "#agents button[autofocus]", 1
+  end
+
   test "a feature turned back to its own list has the one it had" do
     post_list(:bill_setup, ai_models(:qwen))
 
@@ -65,14 +76,14 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     thinker = AiModel.create!(ai_endpoint: ai_endpoints(:gpu), name: "thinker", capabilities: %w[tools streaming structured_output thinking])
     post_list(:detect_merchants, ai_models(:gpt_mini), thinker)
 
-    patch thinking_settings_ai_route_url(:detect_merchants), params: { ai_model_id: thinker.id, reasoning_effort: "low" }
+    patch thinking_settings_ai_route_url(:detect_merchants), params: { model: thinker.id, reasoning_effort: "low" }
     assert_equal [ nil, "low" ], AiRoute.in_order(:detect_merchants).map(&:reasoning_effort)
     assert_equal [ nil, "low" ], AiRoute.in_order(:enhance_merchants).map(&:reasoning_effort), "the features that share the list"
 
-    patch thinking_settings_ai_route_url(:detect_merchants), params: { ai_model_id: thinker.id, reasoning_effort: "" }
+    patch thinking_settings_ai_route_url(:detect_merchants), params: { model: thinker.id, reasoning_effort: "" }
     assert_equal [ nil, nil ], AiRoute.in_order(:detect_merchants).map(&:reasoning_effort)
 
-    patch thinking_settings_ai_route_url(:detect_merchants), params: { ai_model_id: ai_models(:gpt_mini).id, reasoning_effort: "low" }
+    patch thinking_settings_ai_route_url(:detect_merchants), params: { model: ai_models(:gpt_mini).id, reasoning_effort: "low" }
     assert flash[:alert].present?, "a model that can't think takes no level"
   end
 
@@ -80,11 +91,11 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     Setting.ai_own_model_features = %w[categorize]
     patch settings_ai_route_url(:categorize), params: { entries: { "0" => { ai_model_id: ai_models(:qwen).id } }, focus: ai_models(:qwen).id }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
     assert_response :success
-    assert_equal %w[categorize], css_select("turbo-stream").pluck("target")
+    assert_equal %w[models_categorize], css_select("turbo-stream").pluck("target")
     assert_includes response.body, "autofocus"
 
     patch settings_ai_route_url(:chat), params: { entries: { "0" => { ai_model_id: ai_models(:qwen).id } } }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
-    assert_equal Ai::Routes::PAGE_FEATURES.map(&:to_s) + %w[agents], css_select("turbo-stream").pluck("target")
+    assert_equal Ai::Routes::PAGE_FEATURES.map { "models_#{_1}" } + %w[agents], css_select("turbo-stream").pluck("target")
   end
 
   test "the options save tool rounds, the timeout and local chat first" do

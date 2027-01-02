@@ -52,6 +52,13 @@ class Ai::ConfigExportTest < ActiveSupport::TestCase
     assert_equal [ url, header ], [ parsed["endpoints"].sole["base_url"], parsed["endpoints"].sole["extra_headers"]["X-Auth"] ]
   end
 
+  test "the same header in both sets goes to a variable each" do
+    endpoint = ai_endpoint(name: "gw", extra_headers: { "X-Org" => "all" }, server_key_headers: { "X-Org" => "server" })
+    _, secrets = Ai::ConfigExport.call(Ai::Config.new(endpoints: [ endpoint ]))
+
+    assert_equal({ "AI_HEADER_GW_X_ORG" => "all", "AI_SERVER_KEY_HEADER_GW_X_ORG" => "server" }, secrets.except("AI_KEY_GW"))
+  end
+
   test "a URL with a query goes to a variable, and a blank header stays in the file, and both load back" do
     url = "https://gw.example.test/v1?key=q-secret"
     endpoint = ai_endpoint(name: "gw", base_url: url, extra_headers: { "X-Optional" => "" })

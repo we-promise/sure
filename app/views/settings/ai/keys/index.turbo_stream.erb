@@ -1,0 +1,3 @@
+<% @credentials.each do |credential| %>
+  <%= turbo_stream.replace dom_id(credential, :status), partial: "settings/ai/keys/status", locals: { credential: } %>
+<% end %>

@@ -2,6 +2,7 @@
 # values and never read ENV, Setting or ActiveRecord themselves. Ai::Config holds them, built by
 # Ai::Config.from_tables from the ai_endpoints rows (AiEndpoint#to_config).
 #
+# - extra_headers, server_key_headers: sent with every request, and only with the server's own key.
 # - vector_store: the endpoint offers OpenAI-style vector stores, which the `embed` route uses.
 # - agent: the endpoint is an external assistant, which serves only `chat`, for families whose
 #   chat mode is external. agent_settings holds its allowed emails and agent id.
@@ -15,7 +16,7 @@
 #   request: no text until the reply is whole, and a turn that runs out of tool rounds fails.
 # - monthly_cost_cap: US dollars a calendar month (UTC) of everyone's calls on this endpoint's key
 #   may cost before its paid models stop (Ai::Spend); nil sets no limit.
-class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :api_key, :extra_headers, :location,
+class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :api_key, :extra_headers, :server_key_headers, :location,
                                          :timeout_seconds, :max_retries, :responses_api, :probe_check, :vector_store,
                                          :agent, :agent_settings, :json_mode, :parallel_requests, :exact_base_url,
                                          :streaming, :monthly_cost_cap)
@@ -28,7 +29,7 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   PROBE_CHECKS = %i[models chat].freeze
   JSON_MODES = %i[auto strict json_object none].freeze
 
-  def initialize(name:, protocol:, preset: nil, base_url: nil, api_key: nil, extra_headers: {}, location: :cloud,
+  def initialize(name:, protocol:, preset: nil, base_url: nil, api_key: nil, extra_headers: {}, server_key_headers: {}, location: :cloud,
                  timeout_seconds: 60, max_retries: 0, responses_api: false, probe_check: :models, vector_store: false,
                  agent: false, agent_settings: {}, json_mode: :auto, parallel_requests: nil,
                  exact_base_url: false, streaming: true, monthly_cost_cap: nil)
@@ -44,7 +45,8 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
     end
 
     super(name: name.to_s, protocol:, preset: preset.presence&.to_s&.to_sym, base_url: base_url.presence, api_key: api_key.presence,
-          extra_headers: extra_headers.to_h.transform_keys(&:to_s).freeze, location:, timeout_seconds: Integer(timeout_seconds),
+          extra_headers: extra_headers.to_h.transform_keys(&:to_s).freeze,
+          server_key_headers: server_key_headers.to_h.transform_keys(&:to_s).freeze, location:, timeout_seconds: Integer(timeout_seconds),
           max_retries: Integer(max_retries), responses_api: flag(responses_api, "responses_api"), probe_check:,
           vector_store: flag(vector_store, "vector_store"), agent: flag(agent, "agent"),
           agent_settings: agent_settings.to_h.transform_keys(&:to_sym).freeze, json_mode:,
@@ -117,12 +119,21 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   # An OpenAI-compatible server that isn't OpenAI's own.
   def custom_server? = protocol == :compatible && (preset == :openrouter || Ai::LegacyEnvConfig::Openai.custom_endpoint?(base_url))
 
+  # Every header a call to this endpoint sends.
+  def headers = merge_headers(extra_headers, server_key_headers)
+
+  # This endpoint as a household's calls see it: its key in place of the server's, without the
+  # headers meant for the server's, and with its own, which never replace one every request sends.
+  def for_household(api_key:, extra_headers:)
+    with(api_key:, extra_headers: merge_headers(extra_headers, self.extra_headers), server_key_headers: {})
+  end
+
   def agent? = agent
   def vector_store? = vector_store
 
   # What scrubbing removes from any text about this endpoint: the key, and every static header
   # value long enough to be a credential, since a gateway can take one in a header.
-  def secrets = [ api_key, *extra_headers.values.map(&:to_s).select { _1.length >= 8 } ].compact_blank
+  def secrets = [ api_key, *headers.values.map(&:to_s).select { _1.length >= 8 } ].compact_blank
 
   # Never shows the key or header values, which can carry credentials.
   def inspect
@@ -134,6 +145,11 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   def to_event = { name:, protocol:, preset:, location: }.compact
 
   private
+    # Header names ignore case, so a name in both is sent once, as `winners` has it.
+    def merge_headers(headers, winners)
+      headers.reject { |name, _| winners.any? { |winner, _| winner.casecmp?(name) } }.merge(winners)
+    end
+
     def normalised_base_url
       uri = URI.parse(base_url.to_s)
       return base_url.to_s unless uri.host

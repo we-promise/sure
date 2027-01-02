@@ -98,12 +98,12 @@ module Ai::Transport::Http
 
     # Headers sent on every request. Values holding `{session_id}` are filled per request
     # (session_headers), so they're left out here.
-    def headers(endpoint) = endpoint.extra_headers.reject { |_, value| value.to_s.include?("{session_id}") }
+    def headers(endpoint) = endpoint.headers.reject { |_, value| value.to_s.include?("{session_id}") }
 
     # The endpoint's headers whose values hold {session_id}, filled with the chat's id, or for a
     # request outside a chat Ai::CallContext.session_id.
     def session_headers(endpoint, session_id)
-      endpoint.extra_headers.select { |_, value| value.to_s.include?("{session_id}") }
+      endpoint.headers.select { |_, value| value.to_s.include?("{session_id}") }
               .transform_values { |value| value.to_s.gsub("{session_id}") { session_id } }
     end
 

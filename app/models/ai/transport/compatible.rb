@@ -25,7 +25,7 @@ class Ai::Transport::Compatible < Ai::Transport::Base
       super(request.with(headers: request.headers.merge(session)), &)
     end
 
-    def openclaw? = endpoint.preset == :openclaw || (endpoint.preset.nil? && endpoint.extra_headers.values.none? { _1.to_s.include?("{session_id}") })
+    def openclaw? = endpoint.preset == :openclaw || (endpoint.preset.nil? && endpoint.headers.values.none? { _1.to_s.include?("{session_id}") })
 
     # Model listing stays on ruby-openai, built by Ai::Transport::Http: RubyLLM has no public
     # per-context model listing (Provider#list_models is :nodoc:).

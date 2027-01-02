@@ -24,6 +24,13 @@ class Settings::Ai::RoutesHelperTest < ActionView::TestCase
     assert_equal %w[minimal low medium high], thinking_levels("openai", "gpt-5", current: "high")
   end
 
+  test "moving an entry swaps it with its neighbour, and past either end leaves the list alone" do
+    assert_equal %w[b a c], Settings::Ai::RoutesHelper.moved(%w[a b c], 1, -1)
+    assert_equal %w[a c b], Settings::Ai::RoutesHelper.moved(%w[a b c], 1, 1)
+    assert_equal %w[a b c], Settings::Ai::RoutesHelper.moved(%w[a b c], 0, -1)
+    assert_equal %w[a b c], Settings::Ai::RoutesHelper.moved(%w[a b c], 2, 1)
+  end
+
   private
     # The menu's values, after checking that the model's default comes first.
     def thinking_levels(preset, name, current: nil)

@@ -42,6 +42,9 @@ module Ai::DownMarks
 
   def down?(route) = state(route) != :up
 
+  # Whether the endpoint's key (or its lack of one) is marked down: a 401 or 402 on it.
+  def key_down?(endpoint) = Rails.cache.exist?(key_key(endpoint))
+
   def key_for(route, error)
     case error
     when Ai::Error::Unreachable then server_key(route.endpoint)
@@ -68,7 +71,7 @@ module Ai::DownMarks
   def model_key(route) = "ai/down/model/#{credential(route.endpoint)}/#{route.model.name}"
 
   def credential(endpoint)
-    digest = Digest::SHA256.hexdigest([ endpoint.base_url.to_s.chomp("/"), endpoint.api_key.to_s, endpoint.extra_headers.sort ].to_json).first(12)
+    digest = Digest::SHA256.hexdigest([ endpoint.base_url.to_s.chomp("/"), endpoint.api_key.to_s, endpoint.headers.sort ].to_json).first(12)
     "#{endpoint.name}/#{digest}"
   end
 end

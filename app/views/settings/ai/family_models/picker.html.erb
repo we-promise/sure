@@ -1,0 +1,4 @@
+<%= content_for :page_title, t("settings.ai.models.picker.title", name: @credential.ai_endpoint.name) %>
+<%= render "settings/ai/models/picker", provider: @credential.ai_endpoint.name, form_url: new_settings_ai_family_model_path,
+                                        list_url: available_settings_ai_family_models_path(endpoint_id: @credential.ai_endpoint_id),
+                                        hidden: { endpoint_id: @credential.ai_endpoint_id } %>

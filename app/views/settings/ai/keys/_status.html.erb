@@ -1,0 +1,10 @@
+<%# locals: (credential:) %>
+<span id="<%= dom_id(credential, :status) %>" class="shrink-0">
+  <% if credential.checking? %>
+    <%= render DS::Pill.new(label: t("settings.ai.keys.status.checking"), tone: :neutral) %>
+  <% elsif credential.working? %>
+    <%= render DS::Pill.new(label: t("settings.ai.keys.status.working"), tone: :success) %>
+  <% elsif credential.failure %>
+    <%= render DS::Pill.new(label: t("settings.ai.keys.status.failures.#{credential.failure}", default: t("settings.ai.keys.status.failures.request_failed")), tone: :error) %>
+  <% end %>
+</span>

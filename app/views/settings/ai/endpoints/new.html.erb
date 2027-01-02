@@ -25,7 +25,7 @@
                                         help_text: (t("settings.ai.endpoints.form.api_key_not_saved") if @endpoint.api_key.present?) %>
       <% if params[:preset] == "custom" %>
         <%# A Jev server is sent none. %>
-        <div class="group-has-[option[value=jev]:checked]:hidden"><%= render "settings/ai/endpoints/extra_headers", form:, endpoint: @endpoint %></div>
+        <div class="space-y-4 group-has-[option[value=jev]:checked]:hidden"><%= render "settings/ai/endpoints/headers", form:, endpoint: @endpoint %></div>
       <% end %>
       <% if preset&.key_url %>
         <%= render DS::Link.new(text: t(".get_key"), href: preset.key_url, variant: :default, target: "_blank", rel: "noopener") %>

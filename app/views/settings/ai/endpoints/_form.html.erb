@@ -44,13 +44,7 @@
       <%= render "settings/ai/check_row", form:, field: :exact_base_url, label: t(".exact_base_url"), info: t(".exact_base_url_info") %>
     <% end %>
     <% unless endpoint.protocol == "jev" %>
-      <%= render "settings/ai/endpoints/extra_headers", form:, endpoint:, info: t(endpoint.agent? ? ".chat_headers_info" : ".extra_headers_info") %>
-      <% if endpoint.extra_headers_in_database.present? %>
-        <label class="flex items-center gap-2 text-sm text-primary cursor-pointer">
-          <%= check_box_tag "ai_endpoint[remove_extra_headers]", "1", false, class: "checkbox checkbox--light" %>
-          <%= t(".remove_extra_headers") %>
-        </label>
-      <% end %>
+      <%= render "settings/ai/endpoints/headers", form:, endpoint: %>
     <% end %>
     <div class="flex justify-end"><%= render DS::Button.new(text: t(".save"), variant: @chat_model ? :outline : :primary, type: "submit") %></div>
   <% end %>
