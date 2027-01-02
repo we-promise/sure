@@ -3,9 +3,6 @@ namespace :data_migration do
   # 2025-02-07: EU Plaid items need to be moved over to a new webhook URL so that we can
   # instantiate the correct Plaid client for verification based on which Plaid instance it comes from
   task eu_plaid_webhooks: :environment do
-    Provider::PlaidEuAdapter.ensure_configuration_loaded
-    provider = Provider::Plaid.new(Rails.application.config.plaid_eu, region: :eu)
-
     eu_items = PlaidItem.where(plaid_region: "eu")
 
     eu_items.find_each do |item|
@@ -14,7 +11,9 @@ namespace :data_migration do
         webhook: "https://app.sure.am/webhooks/plaid_eu"
       )
 
-      provider.client.item_webhook_update(request)
+      # An access token works only with the keys that made it: a family key
+      # set's when the item was linked with one, else the instance's EU keys.
+      item.plaid_provider.client.item_webhook_update(request)
 
       puts "Updated webhook for Plaid item #{item.plaid_id}"
     rescue => error

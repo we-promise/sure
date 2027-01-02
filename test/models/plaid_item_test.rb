@@ -1,7 +1,8 @@
 require "test_helper"
+require_relative "../support/plaid_credentials_test_helper"
 
 class PlaidItemTest < ActiveSupport::TestCase
-  include SyncableInterfaceTest
+  include SyncableInterfaceTest, PlaidCredentialsTestHelper
 
   setup do
     @plaid_item = @syncable = plaid_items(:one)
@@ -73,6 +74,50 @@ class PlaidItemTest < ActiveSupport::TestCase
     end
   end
 
+  test "an item without a key set uses the instance's keys" do
+    assert_same @plaid_provider, @plaid_item.plaid_provider
+  end
+
+  test "an item linked with a key set uses that set's keys" do
+    plaid_credential = create_plaid_credential
+    @plaid_item.update!(plaid_credential: plaid_credential)
+    client = stub_plaid_client_for(plaid_credential)
+
+    assert_same client, PlaidItem.find(@plaid_item.id).plaid_provider
+  end
+
+  test "an item is removed at Plaid with the keys it was linked with" do
+    plaid_credential = create_plaid_credential
+    @plaid_item.update!(plaid_credential: plaid_credential)
+    stub_plaid_client_for(plaid_credential).expects(:remove_item).with(@plaid_item.access_token).once
+    @plaid_provider.expects(:remove_item).never
+
+    assert_difference "PlaidItem.count", -1 do
+      PlaidItem.find(@plaid_item.id).destroy
+    end
+  end
+
+  test "an update link token uses the item's key set" do
+    plaid_credential = create_plaid_credential
+    @plaid_item.update!(plaid_credential: plaid_credential)
+    Family.any_instance.expects(:get_link_token).with(has_entry(plaid_credential: plaid_credential)).returns("link-token")
+
+    assert_equal "link-token", @plaid_item.get_update_link_token(webhooks_url: "https://x", redirect_url: "https://x")
+  end
+
+  test "a key set must belong to the item's family and region" do
+    other_family = create_plaid_credential(family: families(:empty), owner: users(:empty))
+    @plaid_item.family.update!(country: "FR")
+    eu = create_plaid_credential(plaid_region: "eu")
+
+    @plaid_item.plaid_credential = other_family
+    assert_not @plaid_item.valid?
+    assert @plaid_item.errors[:plaid_credential].any?
+
+    @plaid_item.plaid_credential = eu
+    assert_not @plaid_item.valid?
+  end
+
   test "get_update_link_token marks item as requires_update and returns nil on ITEM_NOT_FOUND" do
     error_response = { "error_code" => "ITEM_NOT_FOUND", "error_message" => "not found" }.to_json
     Family.any_instance.expects(:get_link_token).raises(
@@ -91,7 +136,8 @@ class PlaidItemTest < ActiveSupport::TestCase
       redirect_url: "https://example.com/accounts",
       region: @plaid_item.plaid_region,
       access_token: @plaid_item.access_token,
-      account_selection_enabled: true
+      account_selection_enabled: true,
+      plaid_credential: nil
     ).returns("link-token")
 
     result = @plaid_item.get_update_link_token(

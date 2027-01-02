@@ -1537,6 +1537,112 @@ class UserTest < ActiveSupport::TestCase
     assert_equal source_family, plaid_item.reload.family
   end
 
+  test "transfer_to_family! moves the user's Plaid keys with the connections linked on them" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Transferred Keys Family")
+    plaid_credential = transfer_plaid_credential(owner: user)
+    unused_credential = transfer_plaid_credential(owner: user)
+    plaid_item = transfer_plaid_item(owner: user, plaid_credential: plaid_credential)
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_equal new_family, plaid_item.reload.family
+    assert_equal new_family, plaid_credential.reload.family
+    assert_equal new_family, unused_credential.reload.family
+    assert_equal plaid_credential, plaid_item.plaid_credential
+    assert_equal user, plaid_credential.owner
+    assert_not_equal source_family, plaid_credential.family
+  end
+
+  test "transfer_to_family! rejects Plaid keys that connections staying behind use" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Rejected Keys Family")
+    plaid_credential = transfer_plaid_credential(owner: user)
+    staying_item = transfer_plaid_item(owner: users(:family_admin), plaid_credential: plaid_credential)
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      user.transfer_to_family!(new_family, role: "admin")
+    end
+
+    assert_includes error.record.errors[:base], I18n.t("activerecord.errors.models.user.attributes.base.plaid_credential_has_other_items")
+    assert_equal source_family, user.reload.family
+    assert_equal source_family, plaid_credential.reload.family
+    assert_equal source_family, staying_item.reload.family
+  end
+
+  # Family#create_plaid_item! saves an item with a set under the set's row
+  # lock, so the transfer waits for it and then sees the item. Both take the
+  # user's row before the set's, so neither can hold one while waiting for
+  # the other.
+  test "transfer_to_family! locks the user, then the user's Plaid keys before checking their connections" do
+    user = users(:family_member)
+    transfer_plaid_credential(owner: user)
+    new_family = Family.create!(name: "Locked Keys Family")
+
+    locks = capture_sql_queries { user.transfer_to_family!(new_family, role: "admin") }.grep(/FOR UPDATE/)
+
+    assert_match(/FROM "users" WHERE "users"."id" = .* FOR UPDATE/, locks.first)
+    assert_match(/FROM "plaid_credentials" WHERE "plaid_credentials"."owner_id" = .* FOR UPDATE/, locks.second)
+  end
+
+  test "transfer_to_family! rejects a connection linked on someone else's Plaid keys" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Rejected Item Keys Family")
+    plaid_credential = transfer_plaid_credential(owner: users(:family_admin))
+    plaid_item = transfer_plaid_item(owner: user, plaid_credential: plaid_credential)
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      user.transfer_to_family!(new_family, role: "admin")
+    end
+
+    assert_includes error.record.errors[:base], I18n.t("activerecord.errors.models.user.attributes.base.plaid_item_uses_other_credential")
+    assert_equal source_family, user.reload.family
+    assert_equal source_family, plaid_item.reload.family
+  end
+
+  # A set loses its owner when that user is deleted. Only the sets a user owns
+  # move with them, so a connection on an owner-less set can't move either.
+  test "transfer_to_family! rejects a connection linked on Plaid keys that have no owner" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Ownerless Keys Family")
+    plaid_credential = transfer_plaid_credential(owner: users(:family_admin))
+    plaid_credential.update_column(:owner_id, nil)
+    plaid_item = transfer_plaid_item(owner: user, plaid_credential: plaid_credential)
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      user.transfer_to_family!(new_family, role: "admin")
+    end
+
+    assert_includes error.record.errors[:base], I18n.t("activerecord.errors.models.user.attributes.base.plaid_item_uses_other_credential")
+    assert_equal source_family, plaid_credential.reload.family
+    assert_equal source_family, plaid_item.reload.family
+  end
+
+  # Set names are unique in a family. The refusal names the reason on the user,
+  # so Admin::UsersController can show it.
+  test "transfer_to_family! refuses Plaid keys whose name the new family already uses" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Clashing Keys Family")
+    plaid_credential = transfer_plaid_credential(owner: user)
+    plaid_item = transfer_plaid_item(owner: user, plaid_credential: plaid_credential)
+    new_family.plaid_credentials.create!(name: plaid_credential.name, environment: "sandbox", client_id: "client-taken", secret: "secret-taken")
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      user.transfer_to_family!(new_family, role: "admin")
+    end
+
+    assert_equal user, error.record
+    assert_includes error.record.errors[:base], I18n.t("activerecord.errors.models.user.attributes.base.plaid_credential_name_taken")
+    assert_equal source_family, user.reload.family
+    assert_equal source_family, plaid_credential.reload.family
+    assert_equal source_family, plaid_item.reload.family
+  end
+
   # SSO-only user security tests
   test "sso_only? returns true for user with OIDC identity and no password" do
     sso_user = users(:sso_only)
@@ -2132,4 +2238,24 @@ class UserTest < ActiveSupport::TestCase
     assert @user.update_reports_preferences("reports_biggest_expenses_limit" => "1000")
     assert_equal 5, @user.reload.preferences["reports_biggest_expenses_limit"]
   end
+
+  private
+    def transfer_plaid_credential(owner:)
+      owner.family.plaid_credentials.create!(
+        name: "Team #{SecureRandom.hex(3)}", owner: owner, environment: "sandbox",
+        client_id: "client-#{SecureRandom.hex(4)}", secret: "secret-#{SecureRandom.hex(4)}"
+      )
+    end
+
+    # A connection whose one account belongs to `owner`, so it moves with them.
+    def transfer_plaid_item(owner:, plaid_credential:)
+      family = owner.family
+      account = Account.create!(family: family, owner: owner, name: "Keys Checking", balance: 100, currency: "USD", accountable: Depository.new)
+      plaid_item = PlaidItem.create!(family: family, owner: owner, plaid_credential: plaid_credential,
+        plaid_id: "item_keys_#{SecureRandom.hex(4)}", access_token: "token", name: "Keys Bank")
+      plaid_account = PlaidAccount.create!(plaid_item: plaid_item, plaid_id: "acct_keys_#{SecureRandom.hex(4)}",
+        name: "Keys Checking", plaid_type: "depository", currency: "USD", current_balance: 100)
+      AccountProvider.create!(account: account, provider: plaid_account)
+      plaid_item
+    end
 end

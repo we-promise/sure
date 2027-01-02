@@ -1,0 +1,63 @@
+<%# locals: (plaid_credential:) %>
+
+<%= styled_form_with model: [ :settings, plaid_credential ], class: "space-y-4" do |form| %>
+  <% if plaid_credential.errors.any? %>
+    <%= render "shared/form_errors", model: plaid_credential %>
+  <% end %>
+
+  <% if @provider_setup_encryption_warning %>
+    <%= render DS::Alert.new(
+          variant: :warning,
+          title: t("settings.providers.provider_setup_encryption_warning.title")
+        ) do %>
+      <p><%= t("settings.providers.provider_setup_encryption_warning.message") %></p>
+      <%= render "settings/encryption_migration_guide" %>
+    <% end %>
+  <% elsif @provider_setup_compromised_secret_warning %>
+    <%= render DS::Alert.new(
+          variant: :warning,
+          title: t("settings.securities.show.compromised_secret_warning.title"),
+          message: t("settings.securities.show.compromised_secret_warning.intro")
+        ) %>
+  <% end %>
+
+  <%= form.text_field :name,
+        label: t(".name"),
+        placeholder: t(".name_placeholder"),
+        required: true,
+        autofocus: true %>
+
+  <%# A new set defaults to the admin adding it. A saved set may have no owner, for
+      instance after its owner was deleted, and saving it keeps it that way. %>
+  <%= form.select :owner_id, @owner_options, {
+        label: t(".owner"),
+        help_text: t(".owner_help"),
+        include_blank: (t(".no_owner") if plaid_credential.persisted?)
+      } %>
+
+  <%# An item's access token works only with the client, region and environment that
+      created it, so these are fixed once a connection uses the keys. Disabled fields
+      are not submitted, and the model refuses the change as well. %>
+  <%= form.text_field :client_id,
+        label: t(".client_id"),
+        required: true,
+        disabled: @in_use,
+        autocomplete: "off",
+        help_text: (t(".locked_while_in_use") if @in_use) %>
+
+  <%# Write-only: never rendered back, and left unchanged when the field is blank. %>
+  <%= form.password_field :secret,
+        label: t(".secret"),
+        value: nil,
+        required: plaid_credential.new_record?,
+        autocomplete: "new-password",
+        help_text: (t(".secret_keep") if plaid_credential.persisted?) %>
+
+  <%= form.select :environment, @environment_options, { label: t(".environment") }, { disabled: @in_use } %>
+  <%= form.select :plaid_region, @region_options, { label: t(".region") }, { disabled: @in_use } %>
+
+  <div class="flex justify-end gap-2">
+    <%= render DS::Link.new(text: t(".cancel"), href: settings_plaid_credentials_path, variant: :secondary) %>
+    <%= render DS::Button.new(text: plaid_credential.new_record? ? t(".create") : t(".save"), type: :submit) %>
+  </div>
+<% end %>

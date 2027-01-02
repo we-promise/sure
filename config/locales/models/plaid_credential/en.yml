@@ -1,0 +1,24 @@
+---
+en:
+  activerecord:
+    attributes:
+      plaid_credential:
+        client_id: Client ID
+        environment: Environment
+        name: Name
+        owner: Owner
+        plaid_region: Region
+        secret: Secret
+    errors:
+      models:
+        plaid_credential:
+          attributes:
+            client_id:
+              locked_while_in_use: can't change while connections use these keys
+            environment:
+              locked_while_in_use: can't change while connections use these keys
+            plaid_region:
+              eu_family_only: can only be Europe for a family in the EU
+              locked_while_in_use: can't change while connections use these keys
+    models:
+      plaid_credential: Plaid keys

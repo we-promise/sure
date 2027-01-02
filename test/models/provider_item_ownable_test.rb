@@ -68,6 +68,26 @@ class ProviderItemOwnableTest < ActiveSupport::TestCase
     assert_includes item.errors[:owner], "is invalid"
   end
 
+  test "owner must exist" do
+    item = @family.plaid_items.new(
+      name: "Ghost Owner", plaid_id: "item_ghost", access_token: "token_ghost", owner_id: SecureRandom.uuid
+    )
+
+    assert_not item.valid?
+    assert_includes item.errors[:owner], "is invalid"
+  end
+
+  test "a connection loaded before its owner was deleted can still be saved" do
+    owner = @family.users.create!(email: "leaving@example.com", password: "Password1!", role: "member")
+    item = @family.plaid_items.create!(
+      name: "Leaving Bank", plaid_id: "item_leaving", access_token: "token_leaving", owner: owner
+    )
+    item = PlaidItem.find(item.id)
+    User.where(id: owner.id).delete_all
+
+    assert item.update(name: "Renamed Bank")
+  end
+
   test "an admin may manage any connection in the family" do
     item = plaid_items(:one)
     item.update!(owner: @member)

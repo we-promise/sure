@@ -4,11 +4,23 @@ en:
     auto_link_opener:
       create_failed: We couldn't confirm this connection was added. Reload the page to
         check before trying again.
+    choose_credential:
+      credential_with_owner: "%{name} (%{owner})"
+      instance_keys: This server's Plaid keys
+      manage: Manage Plaid keys
+      none_available: There are no Plaid keys you can connect with. Ask an admin to
+        connect this account.
+      subtitle: Each set of keys has its own Plaid connection limit. The connection
+        keeps the keys it's made with.
+      title: Which Plaid keys should this connection use?
     create:
       already_connected: You already have a connection for this institution, so this
         one wasn't added.
       exchange_failed: We couldn't add this connection. Try again, and if the problem
         continues, check the server logs.
+      plaid_credential_changed: The Plaid keys for this connection, or your access
+        to them, changed while you were connecting, so it wasn't added. Connect the
+        institution again.
       success: Account linked successfully.  Please wait for accounts to sync.
       token_expired: This connection expired before it was added. Connect the institution
         again.

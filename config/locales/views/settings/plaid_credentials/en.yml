@@ -1,0 +1,59 @@
+---
+en:
+  settings:
+    plaid_credentials:
+      create:
+        success: Plaid keys added.
+      destroy:
+        in_use: These Plaid keys still have connections. Remove those connections first.
+        success: Plaid keys removed.
+      edit:
+        title: Edit %{name}
+      form:
+        cancel: Cancel
+        client_id: Client ID
+        create: Add keys
+        environment: Environment
+        environments:
+          production: Production
+          sandbox: Sandbox
+        locked_while_in_use: Connections use these keys, so the client ID, environment
+          and region can't change.
+        name: Name
+        name_placeholder: My Plaid team
+        no_owner: No owner
+        owner: Owner
+        owner_help: Whose Plaid team these keys belong to. Admins see the owner when
+          they choose keys for a new connection.
+        region: Region
+        regions:
+          eu: Europe
+          us: United States
+        save: Save
+        secret: Secret
+        secret_keep: Leave blank to keep the current secret.
+      index:
+        actions: Actions
+        client_id: Client ID
+        client_id_ending: Ends in %{last4}
+        connections: Connections
+        delete: Delete
+        edit: Edit
+        empty_description: Add the client ID and secret of a Plaid team to connect banks
+          with it instead of this server's Plaid keys.
+        empty_title: No Plaid keys yet
+        environment: Environment
+        name: Name
+        new: Add Plaid keys
+        no_owner: No owner
+        owner: Owner
+        region: Region
+        subtitle: Each Plaid team has its own connection limit. Connections keep the
+          keys they were made with.
+        title: Plaid keys
+      new:
+        subtitle: Find the client ID and secret under Developers, Keys in the Plaid
+          Dashboard.
+        title: Add Plaid keys
+      update:
+        success: Plaid keys updated.

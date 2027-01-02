@@ -1,4 +1,4 @@
-<%# locals: (duplicate_items:, account_overlap:, public_token:, region:, institution_name:, institution_id:) %>
+<%# locals: (duplicate_items:, account_overlap:, public_token:, region:, institution_name:, institution_id:, plaid_credential_id: nil) %>
 
 <%# Rendered by PlaidItemsController#create in place of exchanging the public token:
     the user has finished Link, but nothing has been added. When the dialog offers
@@ -51,8 +51,9 @@
 <%# Sends the held public token back to create, with confirm_duplicate to let it past
     the check. The token already passed through the browser on its way from Link, is
     single-use, expires after 30 minutes, and is worthless without the server's Plaid
-    secret, so a hidden field exposes nothing new. _top because a confirmed create
-    redirects to Accounts, which has no modal frame to fill. %>
+    secret, so a hidden field exposes nothing new. The key set's id rides along because
+    only the keys Link was opened with can exchange the token. _top because a confirmed
+    create redirects to Accounts, which has no modal frame to fill. %>
 <% confirm_button = ->(variant) do
      render DS::Button.new(
        text: t(".confirm"),
@@ -63,6 +64,7 @@
          plaid_item: {
            public_token: public_token,
            region: region,
+           plaid_credential_id: plaid_credential_id,
            metadata: { institution: { name: institution_name, institution_id: institution_id } }
          }
        },

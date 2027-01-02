@@ -8,6 +8,8 @@ export default class extends Controller {
     region: { type: String, default: "us" },
     isUpdate: { type: Boolean, default: false },
     itemId: String,
+    // The family key set Link was opened with; empty for the instance's keys.
+    credentialId: String,
   };
 
   connect() {
@@ -122,6 +124,7 @@ export default class extends Controller {
           public_token: public_token,
           metadata: metadata,
           region: this.regionValue,
+          plaid_credential_id: this.credentialIdValue,
         },
       }),
     })

@@ -275,6 +275,8 @@ en:
         step_1_html: "Open the %{link} and copy your Client ID and Secret Key."
         step_2: "Pick an environment. Use sandbox for testing and production for real accounts."
         step_3: "Paste your credentials below and connect."
+        family_keys_html: "These keys are shared by every family on this server. To connect banks with another Plaid team's keys for your family only, add them under %{link}."
+        family_keys_link: "Plaid keys"
       plaid_eu_panel:
         step_1_html: "Open the %{link} and copy your EU Client ID and Secret Key."
       not_found: Provider not found.

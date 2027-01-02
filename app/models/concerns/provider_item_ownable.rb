@@ -87,7 +87,13 @@ module ProviderItemOwnable
     end
 
     def owner_belongs_to_family
-      return if owner.blank?
+      # An owner_id that names no user is refused here rather than by the
+      # foreign key, which raises. Only when it changes, so that a record loaded
+      # before its owner was deleted can still be saved.
+      if owner.blank?
+        errors.add(:owner, :invalid) if will_save_change_to_owner_id?
+        return
+      end
 
       errors.add(:owner, :invalid) unless owner.family_id == family_id
     end
