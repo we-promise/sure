@@ -436,6 +436,25 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert_not_equal Allocator.entry_lock_id(parent), Allocator.entry_lock_id(entry_for(10))
   end
 
+  test "remaining_by_entry adds up what several bills hold of one entry" do
+    entry = entry_for(500)
+    @allocator.allocate!(entry: entry, amount: 100)
+    Allocator.new(free_occurrence).allocate!(entry: entry, amount: 150)
+
+    assert_equal({ entry.id => 250 }, Allocator.remaining_by_entry([ entry ]))
+  end
+
+  test "remaining_by_entry treats an entry as used up when any one bill's hold is unmeasured" do
+    entry = entry_for(500)
+    @allocator.allocate!(entry: entry, amount: 100)
+    free_occurrence.allocations.create!(
+      entry: entry, allocated_amount: 50, currency: "USD", source_amount: nil, state: "suggested",
+      source: "auto_matched", match_confidence: 0.7, match_signals: {}, paid_on: entry.date
+    )
+
+    assert_equal({ entry.id => 0 }, Allocator.remaining_by_entry([ entry ]))
+  end
+
   test "remaining_by_entry treats an unmeasurable entry as used up" do
     ExchangeRate.delete_all
     entry = foreign_entry(amount: 100, currency: "EUR")

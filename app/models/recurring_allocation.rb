@@ -25,6 +25,9 @@ class RecurringAllocation < ApplicationRecord
 
   scope :confirmed, -> { where(state: :confirmed) }
   scope :suggested, -> { where(state: :suggested) }
+  scope :accessible_by, ->(user) {
+    joins(recurring_occurrence: :recurring_transaction).merge(RecurringTransaction.accessible_by(user))
+  }
 
   before_validation :default_paid_on
 

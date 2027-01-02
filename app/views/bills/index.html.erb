@@ -123,7 +123,7 @@
               used to show a bare percentage of that reasoning instead of
               the reasoning, which told nobody anything they could judge. %>
           <% reasons = bills_match_reasons(
-               suggestion.match_signals,
+               @suggestion_signals[suggestion.id],
                currency: suggestion.recurring_occurrence.currency,
                expected: suggestion.recurring_occurrence.resolved_expected_amount,
                actual: suggestion.entry&.amount&.abs,

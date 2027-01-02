@@ -679,6 +679,30 @@ class BillsHelperTest < ActionView::TestCase
     end
   end
 
+  # A charge another bill part-holds is scored on what it has left, and the
+  # reason says so instead of measuring the whole charge.
+  test "the amount reason reads the amount the matcher scored" do
+    reasons = bills_match_reasons(
+      { "name" => 0.35, "amount" => 0.30, "amount_basis" => "40.0" },
+      currency: "USD",
+      expected: BigDecimal("40"),
+      actual: BigDecimal("80")
+    )
+
+    assert_includes reasons, I18n.t("bills.match.exact_amount")
+  end
+
+  test "a malformed amount basis falls back to the charge" do
+    reasons = bills_match_reasons(
+      { "amount" => 0.30, "amount_basis" => "n/a" },
+      currency: "USD",
+      expected: BigDecimal("40"),
+      actual: BigDecimal("80")
+    )
+
+    assert_includes reasons, I18n.t("bills.match.amount_off", amount: "$40.00")
+  end
+
   private
 
     def stub_occurrence(name, amount, id:, due_on: Date.current, effective_due_on: due_on, currency: "USD")

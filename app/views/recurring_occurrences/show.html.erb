@@ -115,7 +115,7 @@
             <%# The matcher has always stored why it proposed this. Until now
                 the page showed a bare percentage of it instead. %>
             <% reasons = bills_match_reasons(
-                 @pending_suggestion.match_signals,
+                 @pending_signals,
                  currency: @occurrence.currency,
                  expected: @occurrence.resolved_expected_amount,
                  actual: @pending_suggestion.entry&.amount&.abs,

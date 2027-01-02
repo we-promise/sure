@@ -72,30 +72,43 @@ class RecurringTransaction
     # (see Entry#split_counterparts): once one side of a split pays a bill, the
     # other side has nothing left.
     def self.remaining_by_entry(entries, allocations: RecurringAllocation.all)
-      by_id = entries.index_by(&:id)
+      remaining_from(entries, allocation_rows(entries, allocations: allocations))
+    end
+
+    # The rows remaining_from reads, one per entry and occurrence:
+    # [entry_id, parent_entry_id, recurring_occurrence_id, used, unmeasurable].
+    def self.allocation_rows(entries, allocations: RecurringAllocation.all)
+      ids = entries.map(&:id)
       scope = active_allocations(allocations).joins(:entry)
 
-      rows = scope.where(entry_id: by_id.keys + entries.filter_map(&:parent_entry_id))
-                  .or(scope.where(entries: { parent_entry_id: by_id.keys }))
-                  .group(:entry_id, "entries.parent_entry_id")
-                  .pluck(
-                    :entry_id,
-                    "entries.parent_entry_id",
-                    Arel.sql("SUM(COALESCE(source_amount, allocated_amount))"),
-                    Arel.sql("BOOL_OR(source_amount IS NULL)")
-                  )
+      scope.where(entry_id: ids + entries.filter_map(&:parent_entry_id))
+           .or(scope.where(entries: { parent_entry_id: ids }))
+           .group(:entry_id, "entries.parent_entry_id", :recurring_occurrence_id)
+           .pluck(
+             :entry_id,
+             "entries.parent_entry_id",
+             :recurring_occurrence_id,
+             Arel.sql("SUM(COALESCE(source_amount, allocated_amount))"),
+             Arel.sql("BOOL_OR(source_amount IS NULL)")
+           )
+    end
 
+    # remaining_by_entry from rows already read, so a caller can leave some
+    # occurrences' holds out without another query.
+    def self.remaining_from(entries, rows)
+      by_id = entries.index_by(&:id)
       paying_ids = rows.map(&:first).to_set
       paying_parent_ids = rows.filter_map(&:second).to_set
       spent_by_counterpart = entries.select do |entry|
         paying_ids.include?(entry.parent_entry_id) || paying_parent_ids.include?(entry.id)
       end
 
-      remaining = rows.each_with_object({}) do |(entry_id, _parent_id, used, unmeasurable), result|
+      remaining = rows.group_by(&:first).each_with_object({}) do |(entry_id, entry_rows), result|
         entry = by_id[entry_id]
         next unless entry
 
-        result[entry_id] = unmeasurable ? 0 : [ entry.amount.abs - used, 0 ].max
+        unmeasurable = entry_rows.any? { |row| row[4] }
+        result[entry_id] = unmeasurable ? 0 : [ entry.amount.abs - entry_rows.sum { |row| row[3] }, 0 ].max
       end
       spent_by_counterpart.each { |entry| remaining[entry.id] = 0 }
       remaining

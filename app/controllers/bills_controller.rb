@@ -95,6 +95,7 @@ class BillsController < ApplicationController
     # A row waiting on a match decision offers Review rather than Find.
     # Already loaded for the queue above, so indexing is free.
     @suggestions_by_occurrence = @suggested_allocations.index_by(&:recurring_occurrence_id)
+    @suggestion_signals = suggestion_reason_signals(@suggested_allocations)
     @notices = collect_notices
 
     # The month as one chronological list, paid rows in place under a check.
@@ -638,6 +639,17 @@ class BillsController < ApplicationController
     def materialize_missing_occurrences
       Current.family.recurring_transactions.active.find_each do |series|
         RecurringTransaction::OccurrenceGenerator.new(series).generate!
+      end
+    end
+
+    # Each queued suggestion's signals, its amount reason measured only on the
+    # holds this user can see: the matcher scored it on every bill's.
+    def suggestion_reason_signals(suggestions)
+      reasons = RecurringTransaction::Matcher.new(Current.family, allocations: RecurringAllocation.accessible_by(Current.user))
+      reasons.preload_availability(suggestions.filter_map(&:entry), suggestions.map(&:recurring_occurrence))
+
+      suggestions.to_h do |suggestion|
+        [ suggestion.id, reasons.reason_signals(suggestion.recurring_occurrence, suggestion.entry, suggestion.match_signals) ]
       end
     end
 
