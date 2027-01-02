@@ -31,4 +31,16 @@ class AlertComponentPreview < Lookbook::Preview
       end
     end
   end
+
+  # A single line without the box, for status lines such as a card header.
+  # Defaults to the CoinStats card's incomplete-sync warning, in the current locale.
+  # @param message text
+  # @param variant select [info, success, warning, error]
+  def compact(message: nil, variant: :warning)
+    render DS::Alert.new(
+      message: message.presence || I18n.t("coinstats_items.coinstats_item.partial_sync_warning"),
+      variant: variant.to_sym,
+      compact: true
+    )
+  end
 end

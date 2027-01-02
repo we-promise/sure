@@ -12,6 +12,9 @@ and existing [`DS::*` components](../../app/components/DS/) before building UI.
   right), use [`DS::SettingRow`](../../app/components/DS/setting_row.rb) and pass
   the control as its block. Give a switch `"aria-labelledby": row.label_id` and,
   when the row has a hint, `"aria-describedby": row.hint_id`.
+- For a one-line warning or error inside a status line, such as a card header,
+  use `DS::Alert` with `compact: true` rather than a hand-built icon and colored
+  text.
 - If a diff contains the same hand-built shape at least twice and no DS equivalent
   exists, propose a new DS primitive before introducing the second copy.
 - Use the `icon` helper from [`ApplicationHelper`](../../app/helpers/application_helper.rb),
