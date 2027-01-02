@@ -1111,16 +1111,16 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert goal.maintained?
   end
 
-  # A fixed reserve still needs one, and still says so. Asserted on the error the
+  # A reserve is a level to hold, so it still needs one, and still says so. Asserted on the error the
   # form puts in front of the user, not on the status alone: a 422 for some
   # unrelated reason would otherwise keep this green while the guard it names
   # had quietly gone.
-  test "a fixed-amount goal still requires the amount" do
+  test "a fixed-amount reserve still requires the amount" do
     account = unclaimed_account("Fixed Pot")
 
     assert_no_difference -> { Goal.count } do
       post goals_url, params: { goal: {
-        name: "No amount", color: "#4da568",
+        name: "No amount", color: "#4da568", kind: "maintained",
         target_amount: "", account_ids: [ account.id ]
       } }
     end
@@ -1130,6 +1130,163 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     # whether it is shown, so its absence is the assertion.
     assert_select "[data-goal-form-target=amountError]:not(.hidden)", 1,
       "the form did not surface the missing-amount error"
+  end
+
+  test "a one-off goal can be created without a target and its pages render" do
+    account = unclaimed_account("Open Pot")
+
+    assert_difference -> { Goal.count }, 1 do
+      post goals_url, params: { goal: { name: "Rainy day", color: "#4da568", target_amount: "", account_ids: [ account.id ], allocations: { account.id => "300" } } }
+    end
+    goal = Goal.order(created_at: :desc).first
+    assert_equal :no_target, goal.status
+
+    [ goal_url(goal), goals_url, edit_goal_url(goal), consume_goal_url(goal), plan_url ].each do |url|
+      get url
+      assert_response :success, url
+    end
+    get new_goal_pledge_url(goal), headers: { "Turbo-Frame" => "modal" }
+    assert_response :success
+
+    { pause: "paused", resume: "active", complete: "completed", archive: "archived" }.each do |event, state|
+      patch public_send("#{event}_goal_url", goal)
+      assert_equal state, goal.reload.state
+      get goal_url(goal)
+      assert_response :success, event.to_s
+    end
+  end
+
+  test "a target date without a target amount is refused and explained" do
+    account = unclaimed_account("Dated Pot")
+
+    assert_no_difference -> { Goal.count } do
+      post goals_url, params: { goal: { name: "When?", color: "#4da568", target_amount: "", target_date: 3.months.from_now.to_date, account_ids: [ account.id ] } }
+    end
+    assert_response :unprocessable_entity
+    assert_match I18n.t("activerecord.errors.models.goal.attributes.target_date.requires_target_amount"), response.body
+  end
+
+  test "a goal can be filled by a tag, then switched back to an amount" do
+    account = unclaimed_account("Tagged Pot")
+    tag = tags(:one)
+
+    post goals_url, params: { goal: { name: "Trip", color: "#4da568", target_amount: "500", account_ids: [ account.id ], fill_tags: { account.id => tag.id } } }
+    goal = Goal.order(created_at: :desc).first
+    link = goal.goal_accounts.sole
+    assert_equal tag, link.fill_tag
+
+    get goal_url(goal)
+    assert_response :success
+    assert_match ERB::Util.html_escape(I18n.t("goals.show.funding_accounts.filled_by_tag", tag: tag.name)), response.body
+    get edit_goal_url(goal)
+    assert_select "input[name='goal[fill_tags][#{account.id}]'][value='#{tag.id}']"
+
+    patch goal_url(goal), params: { goal: { account_ids: [ account.id ], fill_tags: { account.id => "" }, allocations: { account.id => "120" } } }
+    assert_nil link.reload.fill_tag_id
+    assert_equal 120, link.allocated_amount
+  end
+
+  test "a tag-filled goal shows what is left after a tagged expense and links to the transactions behind it" do
+    account = unclaimed_account("Spent Pot")
+    tag = families(:dylan_family).tags.create!(name: "Spent")
+    account.entries.create!(name: "Pay", date: Date.current, amount: -300, currency: account.currency, entryable: Transaction.new(tags: [ tag ]))
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: account.currency) { |g| g.goal_accounts.build(account: account, fill_tag: tag) }
+    account.entries.create!(name: "Train", date: Date.current, amount: 100, currency: account.currency, entryable: Transaction.new(tags: [ tag ]))
+
+    get edit_goal_url(goal)
+    fills = css_select("[data-tag-fills]").map { |row| JSON.parse(row["data-tag-fills"])[tag.id] }.compact
+    assert_equal [ { "amount" => Money.new(200, account.currency).format } ], fills
+
+    get goal_url(goal)
+    assert_select "a[href='#{transactions_path(q: { tags: [ "Spent" ], account_ids: [ account.id ] })}']"
+    assert_select "a[href='#{consume_goal_path(goal)}']", count: 0
+    assert_match ERB::Util.html_escape(I18n.t("goals.show.ring.used_so_far", amount: goal.consumed_amount_money.format(precision: 0))), response.body
+
+    post consume_goal_url(goal), params: { amount: 50 }
+    assert_equal I18n.t("goals.consume.errors.account_not_linked"), flash[:alert]
+    assert_equal 0, goal.reload.consumed_amount
+  end
+
+  test "a goal whose tagged deposits are all spent does not read as having none" do
+    account = unclaimed_account("Emptied Pot")
+    tag = families(:dylan_family).tags.create!(name: "Emptied")
+    [ -300, 300 ].each { |amount| account.entries.create!(name: "Move", date: Date.current, amount: amount, currency: account.currency, entryable: Transaction.new(tags: [ tag ])) }
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: account.currency) { |g| g.goal_accounts.build(account: account, fill_tag: tag) }
+
+    get goal_url(goal)
+    assert_no_match I18n.t("goals.show.empty.heading"), response.body
+    assert_match I18n.t("goals.show.set_aside.heading"), response.body
+  end
+
+  # The form does not submit an amount beside a tag, so ignoring the tag would
+  # claim the whole account.
+  test "a goal is not saved with a tag that is gone or another family's" do
+    account = unclaimed_account("Stale Tag Pot")
+    gone = families(:dylan_family).tags.create!(name: "Gone").tap(&:destroy!)
+    foreign = families(:empty).tags.create!(name: "Theirs")
+
+    [ gone.id, foreign.id, "nonsense" ].each do |tag_id|
+      assert_no_difference -> { Goal.count } do
+        post goals_url, params: { goal: { name: "Trip", color: "#4da568", target_amount: "500", account_ids: [ account.id ], fill_tags: { account.id => tag_id } } }
+      end
+      assert_response :unprocessable_entity
+      assert_match ERB::Util.html_escape(I18n.t("goals.form.errors.fill_tag_unavailable")), response.body
+      assert_select "input[type=checkbox][value='#{account.id}'][checked]"
+    end
+  end
+
+  test "an edit with a tag that is gone changes nothing" do
+    account, other = unclaimed_account("Kept Pot"), unclaimed_account("Dropped Pot")
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: account.currency) do |g|
+      g.goal_accounts.build(account: account, allocated_amount: 50)
+      g.goal_accounts.build(account: other, allocated_amount: 20)
+    end
+
+    patch goal_url(goal), params: { goal: { name: "Renamed", account_ids: [ account.id ], fill_tags: { account.id => SecureRandom.uuid } } }
+
+    assert_response :unprocessable_entity
+    assert_equal "Trip", goal.reload.name
+    assert_equal [ 20, 50 ], goal.goal_accounts.map(&:allocated_amount).sort
+  end
+
+  test "a stale tag on an account left unticked does not matter" do
+    account, other = unclaimed_account("Ticked Pot"), unclaimed_account("Unticked Pot")
+    post goals_url, params: { goal: { name: "Trip", color: "#4da568", target_amount: "500", account_ids: [ account.id ], fill_tags: { other.id => SecureRandom.uuid } } }
+
+    assert_equal account, Goal.order(created_at: :desc).first.linked_accounts.sole
+  end
+
+  test "renaming a goal keeps its link to a disabled account and what was spent from it" do
+    disabled, open = unclaimed_account("Disabled Pot"), unclaimed_account("Open Pot")
+    tag = families(:dylan_family).tags.create!(name: "Disabled pot fund")
+    disabled.entries.create!(name: "Pay", date: Date.current, amount: -300, currency: disabled.currency, entryable: Transaction.new(tags: [ tag ]))
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: disabled.currency) do |g|
+      g.goal_accounts.build(account: disabled, fill_tag: tag)
+      g.goal_accounts.build(account: open, allocated_amount: 10)
+    end
+    disabled.entries.create!(name: "Train", date: Date.current, amount: 100, currency: disabled.currency, entryable: Transaction.new(tags: [ tag ]))
+    disabled.update!(status: "disabled")
+
+    patch goal_url(goal), params: { goal: { name: "Renamed", account_ids: [ open.id ] } }
+    assert_equal "Renamed", goal.reload.name
+
+    disabled.update!(status: "active")
+    assert_equal 200, Goal.find(goal.id).account_backing(disabled).amount
+  end
+
+  test "a goal filled by a different tag on each account links to each pair" do
+    accounts = [ unclaimed_account("Pot A"), unclaimed_account("Pot B") ]
+    tags = %w[X Y].map { |name| families(:dylan_family).tags.create!(name: name) }
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: accounts.first.currency) do |g|
+      accounts.zip(tags) { |account, tag| g.goal_accounts.build(account: account, fill_tag: tag) }
+    end
+
+    get goal_url(goal)
+    accounts.zip(tags) do |account, tag|
+      path = transactions_path(q: { tags: [ tag.name ], account_ids: [ account.id ] })
+      assert_select "a[href='#{path}']", text: I18n.t("goals.show.tagged_transactions_on_cta", account: account.name)
+    end
+    assert_select "a[href*='tags']", 2
   end
 
   # The surface the user actually reads: the figure beside the ring, and the

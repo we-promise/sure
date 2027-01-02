@@ -1,5 +1,13 @@
 ---
 en:
+  activerecord:
+    errors:
+      models:
+        tag:
+          attributes:
+            base:
+              missing_exchange_rate: "This tag fills a goal with transactions in %{currencies}, and there's no exchange rate for them yet. Assign another tag instead, or try again later."
+              replacement_fills_goal: "“%{tag_name}” already fills “%{goal_name}” from the same account, so both goals would count the same deposits. Assign another tag instead."
   models:
     tag:
       untagged: Untagged

@@ -4,7 +4,7 @@ module GoalsHelper
   # the same question. Built here rather than twice inline: the two wordings
   # drifting apart is how one of them ends up describing the wrong consequence.
   def goal_complete_confirm(goal)
-    body = if goal.progress_percent < 100
+    body = if goal.targeted? && goal.progress_percent < 100
       t("goals.show.confirm_complete_body_short",
         progress: goal.progress_percent,
         saved: goal.current_balance_money.format(precision: 0),
@@ -51,6 +51,25 @@ module GoalsHelper
   # an account in another currency says which one it holds.
   def goal_account_label(account, goal)
     account.currency == goal.currency ? account.name : "#{account.name} · #{account.currency}"
+  end
+
+  # { account => path to its deposits' tag }, for the accounts this user can see.
+  # One path each: a single search over every tag and account would also list
+  # one account's transactions carrying another account's tag.
+  def goal_tagged_transactions_paths(goal)
+    links = goal.goal_accounts.select(&:tag_filled?).index_by(&:account_id)
+    Current.user.accessible_accounts.where(id: links.keys).alphabetically.to_h do |account|
+      [ account, transactions_path(q: { tags: [ links[account.id].fill_tag.name ], account_ids: [ account.id ] }) ]
+    end
+  end
+
+  # What each tag would put into the goal from `account`, formatted for the hint
+  # under the account while a tag is being picked, with the currencies it leaves
+  # out for want of a rate.
+  def goal_tag_fill_amounts(account, fills)
+    (fills[account.id] || {}).to_h do |tag_id, fill|
+      [ tag_id, { amount: Money.new(fill.amount, account.currency).format, missing: fill.missing_currencies.to_sentence.presence }.compact ]
+    end
   end
 
   # Today's account-to-goal rate, so the earmark hint can show the goal-currency

@@ -66,8 +66,12 @@ class GoalsController < ApplicationController
     @goal.currency = Current.family.primary_currency_code if @goal.currency.blank?
 
     allocations = submitted_allocations
+    fill_tags = submitted_fill_tags
     Goal.transaction do
-      accounts.each { |a| @goal.goal_accounts.build(account: a, allocated_amount: allocations[a.id.to_s]) }
+      accounts.each do |account|
+        assign_earmark(@goal.goal_accounts.build(account: account), allocations, fill_tags)
+      end
+      refuse_unavailable_fill_tags!(@goal, accounts, fill_tags)
       @goal.save!
     end
 
@@ -120,7 +124,7 @@ class GoalsController < ApplicationController
     Goal.transaction do
       @goal.assign_attributes(goal_update_params)
       if accounts_supplied
-        sync_linked_accounts!(@goal, accounts, submitted_allocations)
+        sync_linked_accounts!(@goal, accounts, submitted_allocations, submitted_fill_tags)
       else
         @goal.save!
       end
@@ -227,15 +231,15 @@ class GoalsController < ApplicationController
       Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible.alphabetically.to_a
     end
 
-    def sync_linked_accounts!(goal, accounts, allocations = {})
+    def sync_linked_accounts!(goal, accounts, allocations = {}, fill_tags = {})
       desired_ids = accounts.map(&:id).to_set
       current_ids = goal.goal_accounts.pluck(:account_id).to_set
 
       # Only unlink accounts the current user can actually see in the picker.
-      # A family goal may be linked to another member's private account, which
-      # never renders as a checkbox — so its absence from the submitted set is
-      # not an intentional removal and must not destroy the link.
-      removable_ids = Current.user.accessible_accounts.where(id: current_ids.to_a).pluck(:id).to_set
+      # A family goal may be linked to another member's private account, or to a
+      # disabled one, which never renders as a checkbox — so its absence from the
+      # submitted set is not an intentional removal and must not destroy the link.
+      removable_ids = linkable_accounts_for_new.map(&:id).to_set
 
       ((current_ids & removable_ids) - desired_ids).each do |id|
         goal.goal_accounts.where(account_id: id).destroy_all
@@ -248,14 +252,39 @@ class GoalsController < ApplicationController
       # untouched. Save through the goal so currency / depository / family
       # validations fire — create! on goal_accounts bypasses them.
       accounts.each do |account|
-        existing = goal.goal_accounts.find { |ga| ga.account_id == account.id }
-        if existing
-          existing.allocated_amount = allocations[account.id.to_s] if allocations.key?(account.id.to_s)
-        else
-          goal.goal_accounts.build(account: account, allocated_amount: allocations[account.id.to_s])
-        end
+        link = goal.goal_accounts.find { |ga| ga.account_id == account.id } || goal.goal_accounts.build(account: account)
+        assign_earmark(link, allocations, fill_tags)
       end
+      refuse_unavailable_fill_tags!(goal, accounts, fill_tags)
       goal.save!
+    end
+
+    def assign_earmark(link, allocations, fill_tags)
+      key = link.account_id.to_s
+      return if fill_tags[key] == :unavailable
+
+      link.fill_tag = fill_tags[key] if fill_tags.key?(key)
+      link.allocated_amount = allocations[key] if allocations.key?(key) && !link.tag_filled?
+    end
+
+    # The amount is not submitted beside a tag, so dropping a tag that was deleted
+    # while the form was open would read as a claim on the whole account.
+    def refuse_unavailable_fill_tags!(goal, accounts, fill_tags)
+      return if accounts.none? { |account| fill_tags[account.id.to_s] == :unavailable }
+
+      goal.errors.add(:"goal_accounts.base", t("goals.form.errors.fill_tag_unavailable"))
+      raise ActiveRecord::RecordInvalid.new(goal)
+    end
+
+    # { account_id_string => Tag, nil or :unavailable } from goal[fill_tags].
+    # Blank means the account is not filled by a tag.
+    def submitted_fill_tags
+      raw = params.dig(:goal, :fill_tags)
+      return {} if raw.blank?
+
+      ids = raw.to_unsafe_h.transform_values(&:presence)
+      tags = Current.family.tags.where(id: ids.values.compact).index_by(&:id)
+      ids.transform_values { |tag_id| tag_id && tags.fetch(tag_id, :unavailable) }
     end
 
     # { account_id_string => amount_string_or_nil } from goal[allocations].
@@ -305,7 +334,7 @@ class GoalsController < ApplicationController
       # "X of Y" fraction could exceed its own denominator.
       on_track = active_goals.count { |g| !g.paused? && g.status == :on_track }
       reached = active_goals.count { |g| g.status == :reached }
-      no_date = active_goals.count { |g| g.status == :no_target_date }
+      no_date = active_goals.count { |g| g.status.in?(%i[no_target_date no_target]) }
       paused = active_goals.count(&:paused?)
       pace_unknown = active_goals.count { |g| !g.paused? && g.status == :pace_unknown }
 
@@ -317,6 +346,7 @@ class GoalsController < ApplicationController
       #   fund, etc.) has no required monthly pace, so "on track" is
       #   undefined. Counting it would penalise the user for having
       #   open-ended goals — they'd never improve the ratio.
+      # - no_target → money set aside has nothing to reach, let alone by when.
       # - maintained → a reserve has no deadline and no pace benchmark at
       #   all. Its statuses are `funded`/`depleted`, which match none of the
       #   exclusions above, so without this it would land in the denominator
@@ -328,7 +358,7 @@ class GoalsController < ApplicationController
       # When this hits zero the tile swaps to a celebration / empty
       # state in the view.
       tracked_total = active_goals.count do |g|
-        !g.paused? && !g.maintained? && !g.status.in?(%i[reached no_target_date pace_unknown])
+        !g.paused? && !g.maintained? && !g.status.in?(%i[reached no_target_date no_target pace_unknown])
       end
 
       {
@@ -373,7 +403,7 @@ class GoalsController < ApplicationController
     # its earmark — the figures moving afterwards saying how much was in it.
     def eligible_consumption_accounts
       @eligible_consumption_accounts ||= begin
-        linked = @goal.linked_accounts
+        linked = @goal.consumable_accounts
         visible_ids = Current.user.accessible_accounts.where(id: linked.map(&:id)).pluck(:id).to_set
         linked.select { |account| visible_ids.include?(account.id) }
       end

@@ -40,11 +40,15 @@ class TagsController < ApplicationController
   def destroy
     @tag.destroy!
     redirect_to tags_path, notice: t(".deleted")
+  rescue ActiveRecord::RecordNotDestroyed
+    redirect_to tags_path, alert: @tag.errors.full_messages.to_sentence
   end
 
   def destroy_all
-    Current.family.tags.destroy_all
-    redirect_back_or_to tags_path, notice: t(".all_deleted")
+    kept = Current.family.tags.to_a.reject(&:destroy)
+    return redirect_back_or_to(tags_path, notice: t(".all_deleted")) if kept.empty?
+
+    redirect_back_or_to tags_path, alert: t(".some_kept", tags: kept.map(&:name).to_sentence, error: kept.first.errors.full_messages.to_sentence)
   end
 
   private

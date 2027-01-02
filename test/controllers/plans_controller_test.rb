@@ -70,6 +70,18 @@ class PlansControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to budgets_path
   end
 
+  test "the goals card compares targets with what counts toward them only" do
+    family = families(:dylan_family)
+    family.goals.destroy_all
+    account = Account.create!(family: family, owner: @user, accountable: Depository.new, name: "Card pot", currency: "USD", balance: 1_000)
+    family.goals.create!(name: "Aside", currency: "USD") { |goal| goal.goal_accounts.build(account: account, allocated_amount: 800) }
+    family.goals.create!(name: "Car", target_amount: 1_000, currency: "USD") { |goal| goal.goal_accounts.build(account: account, allocated_amount: 200) }
+
+    get plan_url
+    assert_select "span.text-3xl", text: "$200.00"
+    assert_match I18n.t("plans.goals_card.untargeted", amount: "$800.00"), response.body
+  end
+
   test "renders budget and goals summary cards with drill-in links" do
     get plan_url
 

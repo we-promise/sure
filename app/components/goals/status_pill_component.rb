@@ -10,6 +10,7 @@ class Goals::StatusPillComponent < ApplicationComponent
     reached:        { tone: :green, icon: "star" },
     completed:      { tone: :green, icon: "circle-check-big" },
     no_target_date: { tone: :gray,  icon: "infinity" },
+    no_target:      { tone: :gray,  icon: "wallet" },
     # No measurable pace: neither on track nor behind, so neutral, with a
     # question mark rather than the open-ended goal's infinity.
     pace_unknown:   { tone: :gray,  icon: "circle-help" },

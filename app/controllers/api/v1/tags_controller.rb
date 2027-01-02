@@ -88,6 +88,8 @@ module Api
       def destroy
         @tag.destroy!
         head :no_content
+      rescue ActiveRecord::RecordNotDestroyed
+        render_validation_error(@tag.errors.full_messages.to_sentence, @tag.errors.full_messages)
       rescue StandardError => e
         Rails.logger.error("API Tag Destroy Error: #{e.message}")
         render json: { error: "Failed to delete tag" }, status: :internal_server_error

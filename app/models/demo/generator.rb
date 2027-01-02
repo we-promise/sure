@@ -1451,7 +1451,8 @@ class Demo::Generator
       #   AASM states:    active, paused, completed, archived
       #   Computed status (on active goals):
       #                   :reached, :on_track, :behind, :no_target_date
-      #   Edge surfaces:  past-due target_date ("was due"), open pledge
+      #                   :no_target
+      #   Edge surfaces:  tag-filled link, past-due target_date ("was due"), open pledge
       #                   banner, matched pledge ("last pledge matched")
       goals = [
         # active · behind — secondary account only, target above its balance
@@ -1510,6 +1511,22 @@ class Demo::Generator
           accounts: [ secondary ],
           allocations: { secondary => 1_000 }
         },
+        # active · no_target — money set aside with nothing to reach
+        {
+          name: "Rainy day",
+          target: nil,
+          target_date: nil,
+          accounts: [ secondary ],
+          allocations: { secondary => 500 }
+        },
+        # active · filled by the deposits tagged for it
+        {
+          name: "Side projects",
+          target: nil,
+          target_date: nil,
+          accounts: [ primary ],
+          fill_tag: tag_recent_deposits!(family, primary, "Side projects")
+        },
         # AASM paused
         {
           name: "Sabbatical",
@@ -1550,7 +1567,7 @@ class Demo::Generator
           state: goal_spec[:state] || "active"
         )
         goal_spec[:accounts].uniq.each do |a|
-          goal.goal_accounts.build(account: a, allocated_amount: goal_spec.dig(:allocations, a))
+          goal.goal_accounts.build(account: a, allocated_amount: goal_spec.dig(:allocations, a), fill_tag: goal_spec[:fill_tag])
         end
         goal.save!
         wedding_goal = goal if goal_spec[:name] == "Wedding fund"
@@ -1570,6 +1587,14 @@ class Demo::Generator
       seed_matched_pledge_demo_for_wedding!(wedding_goal, currency, primary) if wedding_goal && primary
 
       puts "   ✅ Seeded #{goals.size} goals"
+    end
+
+    def tag_recent_deposits!(family, account, name)
+      tag = family.tags.find_or_create_by!(name: name) { |t| t.color = Tag::COLORS.first }
+      account.transactions.joins(:entry).where("entries.amount < 0").where(entries: { excluded: false })
+             .order("entries.date DESC", "entries.id DESC").limit(3)
+             .each { |transaction| transaction.tags << tag unless transaction.tags.include?(tag) }
+      tag
     end
 
     # Bind one matched pledge on the Wedding fund to a real recent demo

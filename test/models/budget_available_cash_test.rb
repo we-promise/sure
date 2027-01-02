@@ -53,6 +53,17 @@ class BudgetAvailableCashTest < ActiveSupport::TestCase
     assert_equal 4_000, @budget.free_cash
   end
 
+  test "reports tagged deposits that no goal could count for want of a rate" do
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    account = depository(6_000)
+    tag = @family.tags.create!(name: "Fund")
+    account.entries.create!(name: "Pay", date: Date.current, amount: -800, currency: "GBP", entryable: Transaction.new(tags: [ tag ]))
+    assert_empty Budget.find(@budget.id).missing_earmark_currencies
+
+    @family.goals.create!(name: "Trip", currency: account.currency) { |goal| goal.goal_accounts.build(account: account, fill_tag: tag) }
+    assert_equal [ "GBP" ], Budget.find(@budget.id).missing_earmark_currencies
+  end
+
   test "a released goal has handed its money back" do
     account = depository(6_000)
     goal = goal_on(account, earmark: 2_000)

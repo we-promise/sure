@@ -8,6 +8,7 @@ fr:
       deleted: Étiquette supprimée
     destroy_all:
       all_deleted: Toutes les balises supprimées
+      some_kept: "Certaines étiquettes ont été conservées : %{tags}. %{error}"
     edit:
       edit: Éditer l'étiquette
     form:

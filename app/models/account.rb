@@ -768,16 +768,13 @@ class Account < ApplicationRecord
 
   # Total fixed earmark this account currently has reserved across every goal
   # still holding its money (unallocated/whole-balance links reserve no fixed
-  # slice). Mirrors Budget#allocated_spending. Scoped to Goal::RELEASED_STATES
+  # slice), tag-filled links included. Mirrors Budget#allocated_spending. Scoped to Goal::RELEASED_STATES
   # so this and Goal.pooled_allocations_for never disagree — if they did,
   # free_to_earmark would contradict the figures the goals themselves show.
   def goal_earmarked_total
-    GoalAccount.joins(:goal)
-               .where(account_id: id)
-               .where.not(allocated_amount: nil)
-               .where.not(goals: { state: Goal::RELEASED_STATES })
-               .sum(:allocated_amount)
-               .to_d
+    links = goal_accounts.joins(:goal).where.not(goals: { state: Goal::RELEASED_STATES })
+
+    links.sum(:allocated_amount).to_d + Goal::TagFill.for_links(links).sum { |_, fill| fill.amount }
   end
 
   # Headroom left to earmark toward goals before fixed allocations exceed the

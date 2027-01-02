@@ -25,6 +25,7 @@ fr:
               at_least_one_linked_account_required: Sélectionnez au moins un compte pour financer cet objectif.
               missing_exchange_rate: 'Aucun taux de change n''est encore disponible pour l''un des comptes de cet objectif : il ne peut donc pas être terminé.'
               whole_account_conflict_on_restore: "Impossible de restaurer cet objectif : « %{account_name} » est désormais entièrement affecté à « %{goal_name} ». Indiquez d'abord un montant sur l'un des deux."
+              tag_fill_conflict_on_restore: "Impossible de restaurer cet objectif : les dépôts étiquetés « %{tag_name} » sur « %{account_name} » alimentent désormais « %{goal_name} ». Choisissez d'abord une autre étiquette sur l'un des deux."
             kind:
               locked_while_released: Rouvrez cet objectif avant d'en faire une réserve.
               locked_once_consumed: Cet objectif a déjà enregistré des dépenses, il ne peut pas devenir une réserve.
@@ -42,3 +43,5 @@ fr:
               must_belong_to_family: Les comptes liés doivent appartenir au même foyer que l'objectif.
             progress_basis:
               locked_once_completed: Rouvrez ou restaurez cet objectif avant de changer ce qui est pris en compte.
+            target_date:
+              requires_target_amount: "nécessite un montant cible. Indiquez-en un ou retirez la date."

@@ -5,6 +5,18 @@ class Goal::CurrencyConverter
     @rates = {}
   end
 
+  # Reads the stored rates for many [from, to, date] at once, so that converting
+  # a long history does not query for each date.
+  def preload(keys)
+    keys = keys.uniq.reject { |key| @rates.key?(key) }
+    stored = ExchangeRate.recent_stored_rates(keys)
+    keys.each do |key|
+      # A page does not ask the provider for a past date, so a rate that is not
+      # stored is missing. Otherwise #rate_for still looks it up.
+      @rates[key] = stored[key] if stored.key?(key) || (Current.defer_exchange_rates && key.last != Date.current)
+    end
+  end
+
   def convert(money, to:, date: Date.current)
     to = Money::Currency.new(to).iso_code
     return Money.new(0, to) if money.zero?

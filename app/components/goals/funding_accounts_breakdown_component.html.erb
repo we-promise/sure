@@ -40,6 +40,9 @@
                   · <%= t("goals.show.funding_accounts.converted", amount: row[:backing_money].format(precision: 0)) %>
                 <% end %>
               </p>
+              <% if row[:fill_tag] %>
+                <p class="text-xs text-secondary break-words"><%= t("goals.show.funding_accounts.filled_by_tag", tag: row[:fill_tag].name) %></p>
+              <% end %>
               <% if row[:rate_missing] %>
                 <p class="text-xs text-secondary"><%= t("goals.show.funding_accounts.rate_unavailable") %></p>
               <% end %>

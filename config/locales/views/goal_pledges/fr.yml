@@ -15,6 +15,7 @@ fr:
       preview_reached: Atteint votre objectif de {target}. Objectif atteint !
       preview_zero: Actuellement {current} sur {target} enregistrés.
       submit: Enregistrer la promesse
+      preview_no_target: "Vous aurez {newTotal} mis de côté."
     renew:
       not_open: Seules les promesses en cours peuvent être prolongées.
       success: Fenêtre de promesse prolongée de 7 jours.

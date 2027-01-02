@@ -284,6 +284,15 @@ fr:
     update:
       success: Compte %{type} mis à jour
       logo_not_applied: Le compte a été enregistré, mais l'icône choisie n'a pas pu être téléchargée. Réessayez ou téléversez la vôtre.
+    goal_reservations:
+      heading: "Réservé pour vos objectifs"
+      free: "Libre"
+      by_tag: "Alimenté par l'étiquette %{tag}"
+      whole_balance: "Tout ce qui reste sur le compte"
+      fixed: "Montant fixe"
+      over_reserved: "Vos objectifs réclament plus que le solde de ce compte : chacun compte sa part au prorata."
+      missing_rate: "Des transactions étiquetées en %{currencies} ne peuvent pas encore être converties : elles manquent dans ces montants."
+      unknown: "Inconnu"
   email_confirmations:
     new:
       invalid_token: Lien de confirmation invalide ou expiré.

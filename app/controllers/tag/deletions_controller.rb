@@ -9,6 +9,8 @@ class Tag::DeletionsController < ApplicationController
   def create
     @tag.replace_and_destroy! @replacement_tag
     redirect_back_or_to tags_path, notice: t(".deleted")
+  rescue ActiveRecord::RecordNotDestroyed
+    redirect_back_or_to tags_path, alert: @tag.errors.full_messages.to_sentence
   end
 
   private

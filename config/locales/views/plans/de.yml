@@ -23,6 +23,7 @@ de:
         one: 1 aktiv
         other: "%{count} aktiv"
       of_targets: von %{total} über alle Ziele
+      untargeted: "%{amount} zusätzlich ohne Zielbetrag zurückgelegt"
       behind_count:
         one: 1 hinter Plan
         other: "%{count} hinter Plan"

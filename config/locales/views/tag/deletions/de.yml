@@ -12,3 +12,6 @@ de:
         replacement_tag_prompt: Tag auswählen
         tag: Tag
         delete_and_reassign: Löschen und neu zuordnen
+        fills_goals:
+          one: "%{goals} wird durch diesen Tag gefüllt. Weise einen neuen Tag zu, damit es weiter wächst. Sonst behält es seinen aktuellen Betrag und wächst nicht mehr."
+          other: "%{goals} werden durch diesen Tag gefüllt. Weise einen neuen Tag zu, damit sie weiter wachsen. Sonst behalten sie ihre aktuellen Beträge und wachsen nicht mehr."

@@ -28,6 +28,33 @@ class Tag::DeletionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ replacement_tag ], moved.reload.tags.to_a
   end
 
+  test "create is refused while a goal's deposits have no exchange rate" do
+    tag = families(:dylan_family).tags.create!(name: "Unconverted")
+    account = Account.create!(family: families(:dylan_family), accountable: Depository.new, name: "No rate", currency: "USD", balance: 500)
+    account.entries.create!(name: "Pay", date: Date.current, amount: -100, currency: "GBP", entryable: Transaction.new(tags: [ tag ]))
+    families(:dylan_family).goals.create!(name: "Trip", currency: "USD") { |goal| goal.goal_accounts.build(account: account, fill_tag: tag) }
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+    assert_no_difference -> { Tag.count } do
+      post tag_deletions_url(tag)
+    end
+    assert_match "GBP", flash[:alert]
+  end
+
+  test "create is refused when the replacement fills another goal from the same account" do
+    family = families(:dylan_family)
+    account = Account.create!(family: family, accountable: Depository.new, name: "Shared", currency: "USD", balance: 500)
+    old_tag, replacement = %w[Old New].map { |name| family.tags.create!(name: name) }
+    { "Trip" => old_tag, "Car" => replacement }.each do |name, tag|
+      family.goals.create!(name: name, currency: "USD") { |goal| goal.goal_accounts.build(account: account, fill_tag: tag) }
+    end
+
+    assert_no_difference -> { Tag.count } do
+      post tag_deletions_url(old_tag), params: { replacement_tag_id: replacement.id }
+    end
+    assert_match "Car", flash[:alert]
+  end
+
   test "create without replacement" do
     affected_transactions = @tag.transactions
 

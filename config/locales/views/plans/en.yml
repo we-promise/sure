@@ -31,6 +31,7 @@ en:
         one: 1 active
         other: "%{count} active"
       of_targets: of %{total} across goals
+      untargeted: "%{amount} more set aside without a target"
       behind_count:
         one: 1 behind pace
         other: "%{count} behind pace"

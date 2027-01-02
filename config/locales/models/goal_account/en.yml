@@ -7,3 +7,6 @@ en:
           attributes:
             base:
               account_already_fully_earmarked: This account is already fully earmarked for “%{goal_name}”. Enter an amount to split it.
+              tag_already_fills_goal: "Deposits tagged “%{tag_name}” on this account already fill “%{goal_name}”. Pick another tag or enter an amount."
+            fill_tag:
+              must_belong_to_family: "must belong to the same family as the goal."

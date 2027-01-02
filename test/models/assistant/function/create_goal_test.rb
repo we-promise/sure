@@ -14,7 +14,7 @@ class Assistant::Function::CreateGoalTest < ActiveSupport::TestCase
     assert_kind_of String, definition[:description]
     assert_equal "object", definition[:params_schema][:type]
     assert_includes definition[:params_schema][:required], "name"
-    assert_includes definition[:params_schema][:required], "target_amount"
+    assert_not_includes definition[:params_schema][:required], "target_amount"
     assert_includes definition[:params_schema][:required], "linked_account_names"
   end
 
@@ -47,6 +47,16 @@ class Assistant::Function::CreateGoalTest < ActiveSupport::TestCase
     result = @fn.call("target_amount" => 100, "linked_account_names" => [ @depository.name ])
     assert_equal false, result[:success]
     assert_equal "name_required", result[:error]
+  end
+
+  test "creates a goal without a target" do
+    account = Account.create!(family: @family, accountable: Depository.new, name: "Spare", currency: "USD", balance: 100)
+
+    result = @fn.call("name" => "Rainy day", "linked_account_names" => [ account.name ])
+
+    assert result[:success], result.inspect
+    assert_nil result[:target_amount_formatted]
+    assert_not Goal.find(result[:goal_id]).targeted?
   end
 
   test "soft error when target_amount is zero" do

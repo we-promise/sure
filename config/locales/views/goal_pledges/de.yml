@@ -15,6 +15,7 @@ de:
       preview_reached: Erreicht dein Ziel von {target}. Geschafft.
       preview_zero: Derzeit {current} von {target} gespart.
       submit: Zusage erfassen
+      preview_no_target: "Du hast dann {newTotal} zurückgelegt."
     renew:
       not_open: Nur offene Zusagen lassen sich verlängern.
       success: Zusage um 7 Tage verlängert.

@@ -12,6 +12,9 @@ class Tag < ApplicationRecord
   UNTAGGED_FILTER_VALUE = "__untagged__"
 
   belongs_to :family
+  has_many :filled_goal_accounts, class_name: "GoalAccount", foreign_key: :fill_tag_id, inverse_of: :fill_tag
+  # Before the taggings go: they are what the amounts are read from.
+  before_destroy :keep_filled_goal_amounts
   has_many :taggings, dependent: :destroy
   has_many :transactions, through: :taggings, source: :taggable, source_type: "Transaction"
   has_many :import_mappings, as: :mappable, dependent: :destroy, class_name: "Import::Mapping"
@@ -61,6 +64,11 @@ class Tag < ApplicationRecord
     Security.where(id: taggings.where(taggable_type: "Security").select(:taggable_id))
   end
 
+  # Goals that count this tag's deposits, for the delete dialog to name.
+  def filled_goal_names
+    family.goals.where(id: filled_goal_accounts.select(:goal_id)).alphabetically.pluck(:name)
+  end
+
   def replace_and_destroy!(replacement)
     raise ActiveRecord::RecordInvalid, "Replacement tag cannot be the same as the tag being destroyed" if replacement == self
 
@@ -69,9 +77,11 @@ class Tag < ApplicationRecord
       # A savepoint, so a unique-index error leaves an enclosing transaction usable.
       transaction(requires_new: true) do
         if replacement
+          refuse_shared_fill_with!(replacement)
           move_taggings_to(replacement)
           # Properties counting this tag's transactions as costs follow them.
           Property.where(cost_tag_id: id).update_all cost_tag_id: replacement.id
+          filled_goal_accounts.update_all fill_tag_id: replacement.id
         end
         destroy!
       end
@@ -86,6 +96,52 @@ class Tag < ApplicationRecord
   end
 
   private
+    # Two goals filled by one tag on one account would count the same deposits.
+    # Keeping the moved goal's amount as a fixed one would not help: the other
+    # goal still gains the deposits that move with the tag.
+    def refuse_shared_fill_with!(replacement)
+      links = filled_goal_accounts.joins(:goal).where.not(goals: { state: Goal::RELEASED_STATES })
+      conflict = links.includes(:goal).order(:account_id).lazy.filter_map do |link|
+        link.goal.tag_fill_conflict_on(link.account_id, replacement.id)
+      end.first
+      return if conflict.nil?
+
+      errors.add(:base, :replacement_fills_goal, tag_name: replacement.name, goal_name: conflict.goal.name)
+      raise ActiveRecord::RecordNotDestroyed.new(errors.full_messages.to_sentence, self)
+    end
+
+    # Deleting a label must not take back money set aside for a goal: each link
+    # keeps what the tag had put in it, as a fixed amount, and what was spent
+    # stays counted on the goal. Both are final, so a transaction that cannot be
+    # converted yet stops the deletion.
+    def keep_filled_goal_amounts
+      # The whole family is going, its goals included.
+      return if destroyed_by_association
+
+      # In the order a goal being saved or spent from takes them.
+      filled_goal_accounts.distinct.pluck(:account_id).sort.each { |account_id| Goal.lock_whole_account_claims!(account_id) }
+      goals = Goal.where(id: filled_goal_accounts.select(:goal_id)).order(:id).lock.index_by(&:id)
+      links = filled_goal_accounts.includes(:account).order(:id).lock.to_a
+      fills = Goal::TagFill.for_links(GoalAccount.where(id: links.map(&:id)))
+
+      missing = fills.values.flat_map(&:missing_currencies).uniq
+      return refuse_deletion_without_rate(missing) if missing.any?
+
+      links.group_by(&:goal_id).each do |goal_id, goal_links|
+        goals.fetch(goal_id).record_tag_spending!(goal_links.to_h { |link| [ link.account, fills.fetch(link.id) ] })
+      end
+      links.each do |link|
+        link.update_columns(allocated_amount: fills.fetch(link.id).amount, fill_tag_id: nil, updated_at: Time.current)
+      end
+    rescue Money::ConversionError => e
+      refuse_deletion_without_rate([ e.from_currency ])
+    end
+
+    def refuse_deletion_without_rate(currencies)
+      errors.add(:base, :missing_exchange_rate, currencies: currencies.to_sentence)
+      throw :abort
+    end
+
     # Skips objects that already carry the replacement: moving their row would
     # tag them twice. Their old row goes with destroy!. The type is compared the
     # way index_taggings_unique keys it, with a missing type folded to '', so the

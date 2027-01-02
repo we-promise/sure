@@ -97,7 +97,7 @@ Locales:
 
 ## Data model
 
-A goal records a name, target amount, optional target date, color, optional
+A goal records a name, optional target amount, optional target date, color, optional
 icon, optional notes, currency, and an AASM `state` (`active` / `paused` /
 `completed` / `archived`). It links cash, investment and crypto accounts via the
 join table `goal_accounts`.
@@ -110,6 +110,33 @@ on an account exceed its figure), or for an unallocated link the remainder
 after other goals' earmarks (`Goal#backing_share_for`). The share is taken
 in the account's native currency, preserving shared-pool limits, and then
 converted to the goal's currency at request time.
+
+An earmark is either typed in or filled by a tag. With
+`goal_accounts.fill_tag_id` set, `Goal::TagFill` reads the earmark live: the
+deposits on that account carrying the tag, minus the expenses there carrying it.
+Those expenses count as consumed (`Goal#total_consumed_amount`), so `consume!`
+is refused on such a link. Nothing is stored when a transaction is tagged, edited
+or deleted, so there is no callback to keep in step. Excluded, pending and
+future entries and split parents do not count. A tagged refund, or a transfer
+tagged on both sides between two accounts of the goal, counts as a new deposit.
+Such a link stores `allocated_amount` 0, never NULL: NULL is a whole-account
+claim. Read earmarks through `Goal.pooled_allocations_for` or
+`Account#goal_earmarked_total`, not the raw column. Deleting the tag keeps the
+amount reached as a typed earmark and adds what was spent to `consumed_amount`,
+as completing the goal does; replacing it moves the link to the new tag.
+One tag fills at most one unreleased goal per account, or both would count the
+same deposits: writing the link, restoring the goal and replacing the tag all
+check it through `Goal#tag_fill_conflict_on`. A deposit carrying two tags that
+fill two goals does count in full for each, so the account's free amount is
+understated by it; that is left to whoever tags the deposit.
+A transaction without an exchange rate is left out and reported, so anything that
+makes the amount final (deleting the tag, completing the goal) is refused until
+the rate is available.
+
+The target is optional for one-off goals: without one, the goal only sets
+money aside. `Goal#targeted?` is the test. Such a goal has no target date, no
+remaining amount and no projection, and stays out of the plan card's progress
+bar. A `maintained` reserve always needs a target.
 
 `progress_basis` says what each account's figure counts before that share
 is taken, and the user chooses it on the form: `balance` (the default) is
@@ -149,7 +176,8 @@ with different currencies cannot double-count the same account.
 with a request-scoped rate cache shared by prepared goals. Current backing, pace
 and funding inflows use today's rate (pace is an estimate, and a rate per entry
 date would reach the provider on every render); consumption and pledge matches
-use the entry date. Budget
+use the entry date. Tag fills convert each transaction as the account's balance
+does: at the rate stored on the transaction, else the one of its date. Budget
 cash reservations convert native earmarks directly to budget currency rather
 than going through an intermediate goal currency. Consumption converts the
 entered goal-currency amount back into native units before releasing an earmark.
@@ -157,7 +185,8 @@ entered goal-currency amount back into native units before releasing an earmark.
 Unavailable rates never become 1:1 conversions. Read surfaces show the known
 subtotal and a missing-rate warning (`Goal#currency_conversion_incomplete?`
 runs the backing, pace and market-value conversions first, so the warning can
-render above them); writes that require conversion are refused,
+render above them); writes that require conversion are refused, including a
+spend from a whole-account link while a sibling's tagged deposit has no rate,
 and pledge matches wait for a rate. Goal history charts opt into strict currency
 conversion and omit the saved line when it cannot be converted. Existing stored
 balances and transactions are unchanged; no migration is required.
@@ -166,6 +195,7 @@ balances and transactions are unchanged; no migration is required.
 
 `Goal#status` is computed at render time:
 
+- `:no_target` when the goal has no target amount.
 - `:reached` when `progress_percent >= 100`.
 - `:no_target_date` when `target_date.nil?`.
 - `:pace_unknown` when the goal has a deadline but `pace_measurable?` is
@@ -202,7 +232,8 @@ otherwise quietly reshape pace.
 That reads cash transactions only, so an account maintained by balance
 updates (a manually tracked pension or superannuation fund) would always
 show 0. Each linked account therefore takes exactly one of four paths, in
-this order:
+this order, unless its link is filled by a tag: then only the tagged deposits
+of the same 90 days count (`Goal.tag_pace_for`), and none is a measured zero.
 
 1. **Transactions.** At least one counted transaction in the 90-day
    window: the net inflow above, divided by three. Unchanged.
@@ -428,12 +459,13 @@ projection saved-line empty," check Sentry first.
 
 ## Demo data
 
-`Demo::Generator#generate_goals!` seeds nine goals chosen to surface
+`Demo::Generator#generate_goals!` seeds eleven goals chosen to surface
 every state on at least one card:
 
 - Active + computed status: `:reached`, `:on_track`, `:behind`,
-  `:no_target_date`, plus a past-due active goal that exercises the
+  `:no_target_date`, `:no_target`, plus a past-due active goal that exercises the
   "was due" header copy.
+- A goal filled by the tagged deposits of an account.
 - AASM: paused, archived, completed.
 - Two open pledges (banner + index callout).
 - One matched pledge bound to a real recent inflow transaction

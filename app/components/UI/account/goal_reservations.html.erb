@@ -1,0 +1,44 @@
+<%= render DS::Card.new do %>
+  <div class="flex items-start justify-between gap-4">
+    <div class="min-w-0">
+      <h2 class="text-sm font-medium text-primary"><%= t("accounts.goal_reservations.heading") %></h2>
+      <p class="mt-1 text-xl font-medium text-primary tabular-nums privacy-sensitive"><%= reserved_money.format %></p>
+    </div>
+    <div class="shrink-0 text-right">
+      <p class="text-sm text-secondary"><%= t("accounts.goal_reservations.free") %></p>
+      <p class="mt-1 text-xl font-medium text-primary tabular-nums privacy-sensitive"><%= missing_currencies.any? ? t("accounts.goal_reservations.unknown") : free_money.format %></p>
+    </div>
+  </div>
+
+  <div class="mt-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-container-inset" aria-hidden="true">
+    <% rows.each do |row| %>
+      <% next if row.amount_money.zero? %>
+      <div class="h-full" style="width: <%= percent_for(row.amount_money) %>%; background-color: <%= row.goal.color.presence || Goal::COLORS.first %>;"></div>
+    <% end %>
+  </div>
+
+  <% if missing_currencies.any? %>
+    <p class="mt-2 text-xs text-warning"><%= t("accounts.goal_reservations.missing_rate", currencies: missing_currencies.to_sentence) %></p>
+  <% end %>
+
+  <% if over_reserved? %>
+    <p class="mt-2 text-xs text-secondary"><%= t("accounts.goal_reservations.over_reserved") %></p>
+  <% end %>
+
+  <ul class="mt-3">
+    <% rows.each do |row| %>
+      <li>
+        <%= helpers.link_to helpers.goal_path(row.goal),
+                            class: "-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-container-hover",
+                            data: { turbo_frame: "_top" } do %>
+          <%= render Goals::AvatarComponent.new(goal: row.goal, size: "sm") %>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-sm font-medium text-primary"><%= row.goal.name %></span>
+            <span class="block truncate text-xs text-secondary"><%= source_label(row.link) %></span>
+          </span>
+          <span class="shrink-0 text-sm text-primary tabular-nums privacy-sensitive"><%= row.amount_money.format %></span>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

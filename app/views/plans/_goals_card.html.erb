@@ -55,7 +55,7 @@
   <% else %>
     <div class="flex items-baseline gap-2">
       <span class="text-3xl font-medium text-primary tabular-nums privacy-sensitive">
-        <%= format_money(summary[:saved_money]) %>
+        <%= format_money(summary[:target_money].positive? ? summary[:targeted_saved_money] : summary[:saved_money]) %>
       </span>
       <% if summary[:target_money].positive? %>
         <span class="text-sm text-subdued privacy-sensitive">
@@ -70,12 +70,16 @@
         parts << t(".pending_count", count: summary[:pending_count]) if summary[:pending_count].positive?
       %>
       <%= parts.any? ? parts.join(" · ") : t(".all_on_pace") %>
+      <% untargeted = summary[:saved_money] - summary[:targeted_saved_money] %>
+      <% if summary[:target_money].positive? && untargeted.positive? %>
+        <span class="privacy-sensitive">· <%= t(".untargeted", amount: format_money(untargeted)) %></span>
+      <% end %>
     </p>
 
     <% if summary[:target_money].positive? %>
       <div class="h-1.5 bg-container-inset rounded-full overflow-hidden">
         <div class="h-full bg-inverse rounded-full"
-             style="inline-size: <%= (summary[:saved_money].amount / summary[:target_money].amount * 100).clamp(0, 100).round(1) %>%"></div>
+             style="inline-size: <%= (summary[:targeted_saved_money].amount / summary[:target_money].amount * 100).clamp(0, 100).round(1) %>%"></div>
       </div>
     <% end %>
 
@@ -101,10 +105,6 @@
                 <div class="h-full <%= goal.needs_attention? ? "bg-warning" : "bg-inverse" %> rounded-full"
                      style="inline-size: <%= goal.progress_percent.clamp(0, 100) %>%"></div>
               </div>
-            <% elsif goal.months_of_runway.present? %>
-              <p class="text-xs text-subdued">
-                <%= t(".runway", months: goal.months_of_runway, pace: goal.pace_money.format(precision: 0)) %>
-              </p>
             <% end %>
           </div>
           <span class="shrink-0 text-xs tabular-nums text-primary privacy-sensitive">

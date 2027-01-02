@@ -144,6 +144,23 @@ module ExchangeRate::Provided
       rate
     end
 
+    # The stored rate #find_or_fetch_rate would take, for many dates in one
+    # query: { [from, to, date] => rate }. Never calls the provider; a date with
+    # no recent rate is left out.
+    def recent_stored_rates(keys)
+      return {} if keys.empty?
+
+      dates = keys.flat_map { |_, _, date| ((date - NEAREST_RATE_LOOKBACK_DAYS)..date).to_a }.uniq
+      stored = usable_rates.where(from_currency: keys.map(&:first).uniq, to_currency: keys.map(&:second).uniq, date: dates)
+                           .pluck(:from_currency, :to_currency, :date, :rate)
+                           .to_h { |from, to, date, rate| [ [ from, to, date ], rate ] }
+
+      keys.uniq.each_with_object({}) do |(from, to, date), rates|
+        nearest = (0..NEAREST_RATE_LOOKBACK_DAYS).lazy.filter_map { |days| stored[[ from, to, date - days ]] }.first
+        rates[[ from, to, date ]] = nearest if nearest
+      end
+    end
+
     # Batch-fetches exchange rates for multiple source currencies.
     # Returns a hash mapping each currency to its numeric rate: the day's,
     # then a recent one, then the provider's, then the latest stored one

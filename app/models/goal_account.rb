@@ -1,6 +1,13 @@
 class GoalAccount < ApplicationRecord
   belongs_to :goal
   belongs_to :account
+  belongs_to :fill_tag, class_name: "Tag", optional: true
+
+  # The transactions carrying the tag are the amount, so a typed one has no
+  # meaning beside it.
+  before_validation if: :will_save_change_to_fill_tag_id? do
+    self.allocated_amount = 0 if tag_filled?
+  end
 
   validates :account_id, uniqueness: { scope: :goal_id }
   validates :allocated_amount,
@@ -8,6 +15,8 @@ class GoalAccount < ApplicationRecord
             allow_nil: true
 
   validate :whole_account_link_must_be_exclusive
+  validate :fill_tag_must_belong_to_family
+  validate :fill_tag_must_be_exclusive_on_account
 
   # nil allocated_amount means "dedicate the whole account balance" (the v1
   # default). A set amount earmarks a fixed slice of the account toward this
@@ -15,10 +24,35 @@ class GoalAccount < ApplicationRecord
   # earmarks and the pro-rata over-allocation haircut — is computed by
   # Goal#current_balance, which owns the shared-pool math.
   def whole_account?
-    allocated_amount.nil?
+    allocated_amount.nil? && !tag_filled?
+  end
+
+  # Filled by the transactions on the account that carry `fill_tag` (Goal::TagFill).
+  def tag_filled?
+    fill_tag_id.present?
   end
 
   private
+    def fill_tag_must_belong_to_family
+      return if fill_tag.nil? || goal.nil? || fill_tag.family_id == goal.family_id
+
+      errors.add(:fill_tag, :must_belong_to_family)
+    end
+
+    # Two goals filled by one tag on one account would each count all of its
+    # deposits. Only checked when the link is written, as below; a restored goal
+    # is checked by Goal, a replaced tag by Tag.
+    def fill_tag_must_be_exclusive_on_account
+      return unless tag_filled? && account_id.present? && goal.present?
+      return unless new_record? || will_save_change_to_fill_tag_id? ||
+                    will_save_change_to_account_id? || will_save_change_to_goal_id?
+
+      other = goal.tag_fill_conflict_on(account_id, fill_tag_id, excluding_link_id: id)
+      return if other.nil?
+
+      errors.add(:base, :tag_already_fills_goal, tag_name: fill_tag.name, goal_name: other.goal.name)
+    end
+
     # A whole-account link claims the account's ENTIRE balance, so two of them
     # on one account double-count it. Goal#backing_share_for's pro-rata haircut
     # can't catch this: it only scales FIXED earmarks, and an unallocated link

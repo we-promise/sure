@@ -10821,6 +10821,12 @@ paths:
       responses:
         '204':
           description: tag deleted
+        '422':
+          description: a goal's tagged deposits have no exchange rate yet
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: tag not found
   "/api/v1/trades":

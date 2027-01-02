@@ -181,7 +181,7 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
     @family.accounts.create!(accountable: Depository.new, name: "Secondary Savings",
                               currency: @family.currency, balance: 10_000)
 
-    assert_difference "@family.goals.count", 9 do
+    assert_difference "@family.goals.count", 11 do
       Demo::Generator.new.send(:generate_goals!, @family)
     end
   end

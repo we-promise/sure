@@ -63,6 +63,22 @@ class TagsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to accounts_url
   end
 
+  test "a tag filling a goal without an exchange rate is kept and the others deleted" do
+    tag = families(:dylan_family).tags.create!(name: "Unconverted")
+    account = Account.create!(family: families(:dylan_family), accountable: Depository.new, name: "No rate", currency: "USD", balance: 500)
+    account.entries.create!(name: "Pay", date: Date.current, amount: -100, currency: "GBP", entryable: Transaction.new(tags: [ tag ]))
+    families(:dylan_family).goals.create!(name: "Trip", currency: "USD") { |goal| goal.goal_accounts.build(account: account, fill_tag: tag) }
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+    delete tag_url(tag)
+    assert_match "GBP", flash[:alert]
+    assert Tag.exists?(tag.id)
+
+    delete destroy_all_tags_url
+    assert_match "Unconverted", flash[:alert]
+    assert_equal [ tag ], families(:dylan_family).tags.reload.to_a
+  end
+
   test "guest cannot destroy tag" do
     sign_in family_guest
     tag = tags(:one)

@@ -126,6 +126,7 @@ en:
         exceeds_earmark: That is more than the goal has earmarked on this account.
         transaction_already_claimed: That outflow has already been attributed.
         transaction_not_found: That outflow is no longer available to attribute.
+        tag_filled: "This account is filled by a tag. Tag the expense itself and it comes off the goal."
         no_linked_account: This goal has no funding account left.
     unattributed_outflows:
       heading: Money left these accounts
@@ -155,6 +156,7 @@ en:
         empty:
           heading: No funding accounts linked yet
           body: Edit the goal to link the depository accounts you save into.
+        filled_by_tag: "Filled by deposits tagged %{tag}"
       notes: Notes
       funding_last_30d: last 30d
       funding_last_90d: last 90d
@@ -183,6 +185,7 @@ en:
         target: "Target %{amount}"
         target_by: "Target %{amount} by %{date}"
         target_by_past: "Target %{amount} · was due %{date}"
+        no_target: "No target: money set aside"
       ring:
         including_used: "Including %{amount} already used"
         saved: Saved
@@ -198,6 +201,7 @@ en:
           contributions: Counted only what you had put in when the goal was completed
         aria_label: "Goal %{percent}% complete. %{amount} of %{target} saved."
         aria_label_with_used: "Goal %{percent}% complete. %{amount} of %{target}, including %{used} already used."
+        used_so_far: "%{amount} used so far"
       projection:
         heading: Projection
         legend_saved: Saved
@@ -251,10 +255,12 @@ en:
         frozen: "Reached on %{date} · %{amount}"
         body: "Goal closed at %{saved} of %{target}. Keep it as a record, or archive it now."
         archive_cta: Archive goal
+        body_no_target: "Goal closed with %{saved} set aside. Keep it as a record, or archive it now."
       inactive:
         heading_paused: This goal is paused
         heading_archived: This goal is archived
         body: "%{saved} of %{target} saved so far."
+        body_no_target: "%{saved} set aside so far."
       no_target_date:
         heading: Add a target date
         body: Set a deadline to project a finish line and track required pace.
@@ -262,6 +268,15 @@ en:
       empty:
         heading: No deposits yet
         body: Make a transfer into your linked account. Sure will catch it on the next sync. Or update your manual account balance.
+        body_tag_filled: "Tag a deposit on a linked account and it will count toward this goal."
+      tagged_transactions_cta: "See tagged transactions"
+      tagged_transactions_on_cta: "See tagged transactions on %{account}"
+      tagged_transactions_hint: "Tag an expense on a linked account to take it off this goal."
+      set_aside:
+        heading: "Money set aside"
+        body: "There's no target to reach. This money is kept apart from the rest of your accounts until you use it."
+        cta: "Set a target"
+        consume: "I used some"
     errors:
       not_found: This goal couldn't be found. It may have been deleted.
     states:
@@ -280,6 +295,7 @@ en:
       pace_unknown: Pace unknown
       paused: Paused
       archived: Archived
+      no_target: "No target"
     empty_state:
       heading: No goals yet
       body: Set a target, link the accounts you save into, and watch your progress add up.
@@ -323,6 +339,10 @@ en:
       footer_last_days:
         one: Last pledge matched 1 day ago
         other: "Last pledge matched %{count} days ago"
+      aria_set_aside: "%{amount} set aside"
+      footer_tag_filled: "Filled by tag"
+      footer_no_target: "Set aside"
+      used_so_far: "%{amount} used so far"
     form:
       target_modes:
         fixed: A fixed amount
@@ -348,14 +368,18 @@ en:
       suggested_no_date: Set a target date to project a finish line.
       errors:
         name_required: Give your goal a name.
-        amount_required: Set a target above zero.
+        amount_required: "Enter a target above zero. Only a one-off goal without a date can go without one."
         accounts_required: Pick at least one funding account.
+        fill_tag_unavailable: "The tag you picked no longer exists, so nothing was saved. Pick another tag or enter an amount."
       earmark:
         headroom: "{left} left to earmark on this account."
         converted: "This earmark ≈ {amount}."
         prorata: "Your goals on this account come to {total} for a balance of {balance} — they will progress pro rata."
         whole_balance: This account will fund whatever is left after the other earmarks.
         whole_balance_alone: "This goal will use this account's whole balance."
+        tag_filled: "Deposits with this tag fill the goal and expenses with it are taken off: {amount} so far."
+        tag_missing: "Transactions in {currencies} aren't counted yet because there's no exchange rate for them."
+        tag_empty: "Deposits with this tag will fill the goal. There are none on this account yet."
       fields:
         target_mode: How the target balance is set
         target_months: Months of expenses
@@ -379,8 +403,12 @@ en:
         funding_accounts_hint: This goal's balance is the balance (or earmarked portion) of these accounts.
         whole_balance: "Blank: whole balance"
         earmark_for: Earmark amount for %{account}
-        earmark_hint: Leave an amount blank to dedicate that account's whole balance.
+        earmark_hint: "Leave an amount blank to dedicate that account's whole balance, or pick a tag to count only the transactions that carry it."
         currency_conversion_hint: "Accounts can use different currencies. Totals are converted to %{currency}; account earmarks stay in each account's currency."
+        target_amount_hint: "Optional. Leave it blank to just set money aside."
+        target_amount_placeholder: "No target"
+        fill_tag: "Fill from a tag"
+        fill_tag_none: "No tag"
       subtypes:
         checking: Checking
         savings: Savings

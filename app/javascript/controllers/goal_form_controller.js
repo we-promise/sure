@@ -88,15 +88,13 @@ export default class extends Controller {
     this.refreshSubmitState();
   }
 
-  // Required to create a goal: a name, a positive target amount, and at least
-  // one funding account. Mirrors the server-side Goal validations (name
-  // presence, target_amount > 0, must_have_at_least_one_linked_account) so the
-  // button only enables when a submit would actually succeed.
+  // Required to create a goal: a name, a positive target amount or none at
+  // all, and at least one funding account. Mirrors the server-side Goal
+  // validations so the button only enables when a submit would succeed.
   isValid() {
     const name = this.hasNameInputTarget ? this.nameInputTarget.value.trim() : "";
-    const amount = this.#amount();
     const accountOk = !this.requireAccountValue || this.linkedAccountCheckboxTargets.some((cb) => cb.checked);
-    return name.length > 0 && Number.isFinite(amount) && amount > 0 && accountOk;
+    return name.length > 0 && this.#targetValid() && accountOk;
   }
 
   // `aria-disabled` instead of the `disabled` attribute: a truly disabled
@@ -121,8 +119,7 @@ export default class extends Controller {
     event.preventDefault();
 
     const nameEmpty = !(this.hasNameInputTarget && this.nameInputTarget.value.trim().length > 0);
-    const amount = this.#amount();
-    const amountInvalid = !(Number.isFinite(amount) && amount > 0);
+    const amountInvalid = !this.#targetValid();
     const noAccount = this.requireAccountValue && !this.linkedAccountCheckboxTargets.some((cb) => cb.checked);
 
     if (nameEmpty) {
@@ -195,6 +192,22 @@ export default class extends Controller {
   clearFieldError(input, errorEl) {
     if (input) input.classList.remove(...this.constructor.INVALID_INPUT_CLASSES);
     if (errorEl) errorEl.classList.add("hidden");
+  }
+
+  // A blank target is money set aside with nothing to reach: fine for a one-off
+  // with no date, while a reserve and a deadline both need an amount. A
+  // disabled field is one the server works out.
+  #targetValid() {
+    if (!this.hasAmountInputTarget || this.amountInputTarget.disabled) return true;
+
+    if (this.amountInputTarget.value.trim() === "") {
+      const reserve = this.element.querySelector('input[name="goal[kind]"][value="maintained"]')?.checked;
+      const dated = this.hasDateInputTarget && this.dateInputTarget.value !== "";
+      return !reserve && !dated && !this.amountInputTarget.validity.badInput;
+    }
+
+    const amount = this.#amount();
+    return Number.isFinite(amount) && amount > 0;
   }
 
   // Same locale-aware/expression parsing the money field itself normalizes

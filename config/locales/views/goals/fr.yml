@@ -43,7 +43,8 @@ fr:
       create: Créer l'objectif
       errors:
         accounts_required: Sélectionnez au moins un compte de financement.
-        amount_required: Définissez une cible supérieure à zéro.
+        fill_tag_unavailable: "L'étiquette choisie n'existe plus : rien n'a été enregistré. Choisissez une autre étiquette ou indiquez un montant."
+        amount_required: "Indiquez une cible supérieure à zéro. Seul un objectif ponctuel sans date peut s'en passer."
         name_required: Donnez un nom à votre objectif.
       earmark:
         converted: Cette affectation ≈ {amount}.
@@ -51,6 +52,9 @@ fr:
         prorata: "Vos objectifs sur ce compte totalisent {total} pour un solde de {balance} : ils progresseront au prorata."
         whole_balance: Ce compte financera le solde restant après les autres affectations.
         whole_balance_alone: "Cet objectif utilisera tout le solde de ce compte."
+        tag_filled: "Les dépôts portant cette étiquette alimentent l'objectif, et les dépenses qui la portent en sont déduites : {amount} jusqu'ici."
+        tag_missing: "Les transactions en {currencies} ne sont pas encore comptées, faute de taux de change."
+        tag_empty: "Les dépôts portant cette étiquette alimenteront l'objectif. Il n'y en a pas encore sur ce compte."
       fields:
         expected_annual_return_placeholder: "0"
         expected_annual_return_hint: "Facultatif. Rendement annuel supposé des comptes liés, composé mensuellement. Laissez vide pour les liquidités. Non utilisé lorsque seuls vos versements comptent."
@@ -61,7 +65,7 @@ fr:
         target_months_hint: Recalculé le 1er de chaque mois à partir de vos dépenses mensuelles médianes.
         color: Couleur
         earmark_for: Affecter un montant pour %{account}
-        earmark_hint: Laissez le montant vide pour dédier la totalité du solde de ce compte.
+        earmark_hint: "Laissez le montant vide pour dédier la totalité du solde de ce compte, ou choisissez une étiquette pour ne compter que les transactions qui la portent."
         funding_accounts: Comptes de financement
         funding_accounts_hint: Le solde de cet objectif correspond au solde (ou à la part affectée) de ces comptes.
         name: Nom
@@ -76,6 +80,10 @@ fr:
         whole_balance: "Vide : tout le solde"
         progress_basis: Ce qui compte pour cet objectif
         currency_conversion_hint: Les comptes peuvent utiliser des devises différentes. Les totaux sont convertis en %{currency} ; les affectations restent dans la devise de chaque compte.
+        target_amount_hint: "Facultatif. Laissez vide pour simplement mettre de l'argent de côté."
+        target_amount_placeholder: "Sans cible"
+        fill_tag: "Alimenter par une étiquette"
+        fill_tag_none: "Aucune étiquette"
       save: Enregistrer les modifications
       subtypes:
         cd: Compte à terme
@@ -130,6 +138,10 @@ fr:
         other: "%{count} en attente"
       pending_pledge: Promesse en attente
       partial_total: Certains soldes ne sont pas comptés (pas encore de taux de change)
+      aria_set_aside: "%{amount} mis de côté"
+      footer_tag_filled: "Alimenté par étiquette"
+      footer_no_target: "Mis de côté"
+      used_so_far: "%{amount} déjà utilisés"
     index:
       archived_section:
         heading: Archivés
@@ -223,6 +235,7 @@ fr:
         exceeds_earmark: "C'est plus que ce que l'objectif a affecté sur ce compte."
         transaction_already_claimed: Cette sortie a déjà été attribuée.
         transaction_not_found: Cette sortie n'est plus disponible.
+        tag_filled: "Ce compte est alimenté par une étiquette. Étiquetez la dépense elle-même et elle sera déduite de l'objectif."
         no_linked_account: Cet objectif n'a plus de compte de financement.
         missing_exchange_rate: 'Aucun taux de change n''est encore disponible pour la devise de ce compte : cette dépense ne peut donc pas être enregistrée.'
       goal_currency_hint: Saisissez le montant en %{currency}. Pour un compte dans une autre devise, il est converti au taux du jour avant d'être déduit de l'affectation de ce compte.
@@ -251,6 +264,7 @@ fr:
         archive_cta: Archiver l'objectif
         body: Objectif clôturé à %{saved} sur %{target}. Conservez-le, ou archivez-le dès maintenant.
         heading: Objectif atteint. Bon travail !
+        body_no_target: "Objectif clôturé avec %{saved} mis de côté. Gardez-le pour mémoire ou archivez-le maintenant."
       complete: Marquer comme terminé
       confirm_archive_body: Les objectifs archivés disparaissent de la liste principale. Vous pourrez les restaurer plus tard. L'archivage n'enregistre pas le montant atteint — clôturez d'abord l'objectif si vous voulez le conserver.
       confirm_archive_cta: Archiver
@@ -268,6 +282,7 @@ fr:
       empty:
         body: Effectuez un virement sur votre compte lié. Sure le détectera lors de la prochaine synchronisation. Ou mettez à jour manuellement le solde du compte.
         heading: Aucun dépôt pour l'instant
+        body_tag_filled: "Étiquetez un dépôt sur un compte lié et il comptera pour cet objectif."
       funding_accounts:
         converted: "≈ %{amount}"
         earmarked_of: "%{earmarked} affectés sur %{balance}"
@@ -275,6 +290,7 @@ fr:
           body: Modifiez l'objectif pour lier les comptes de dépôt sur lesquels vous épargnez.
           heading: Aucun compte de financement lié pour l'instant
         rate_unavailable: 'Pas encore de taux de change : ce compte n''est donc pas compté.'
+        filled_by_tag: "Alimenté par les dépôts étiquetés %{tag}"
       funding_accounts_heading: Comptes de financement
       funding_last_30d: 30 derniers jours
       funding_last_90d: 90 derniers jours
@@ -282,10 +298,12 @@ fr:
         target: 'Cible : %{amount}'
         target_by: 'Objectif : %{amount} d''ici le %{date}'
         target_by_past: 'Objectif : %{amount} · attendu le %{date}'
+        no_target: "Sans cible : argent mis de côté"
       inactive:
         body: "%{saved} sur %{target} épargnés pour l'instant."
         heading_archived: Cet objectif est archivé
         heading_paused: Cet objectif est en pause
+        body_no_target: "%{saved} mis de côté jusqu'ici."
       no_target_date:
         body: Définissez une date limite pour projeter une fin et suivre le rythme requis.
         cta: Définir la date cible
@@ -353,6 +371,7 @@ fr:
         basis_at_completion:
           balance: A pris en compte la valeur des comptes au moment où l'objectif a été terminé
           contributions: A pris en compte uniquement ce que vous aviez versé au moment où l'objectif a été terminé
+        used_so_far: "%{amount} déjà utilisés"
       status_callout:
         depleted: "il manque %{amount} — complétez pour ramener la réserve à son solde cible"
         behind: épargnez %{amount}/mois de plus pour rattraper le retard
@@ -361,6 +380,14 @@ fr:
         pace_unknown: impossible de mesurer un rythme à partir de ces comptes pour l'instant ; il faut une mise à jour du solde au cours de la dernière année et un an d'historique de solde
         on_track: atteindra l'objectif vers %{date}
       unarchive: Restaurer
+      tagged_transactions_cta: "Voir les transactions étiquetées"
+      tagged_transactions_on_cta: "Voir les transactions étiquetées sur %{account}"
+      tagged_transactions_hint: "Étiquetez une dépense sur un compte lié pour la déduire de cet objectif."
+      set_aside:
+        heading: "Argent mis de côté"
+        body: "Il n'y a pas de cible à atteindre. Cet argent reste à part de vos autres soldes jusqu'à ce que vous l'utilisiez."
+        cta: "Définir une cible"
+        consume: "J'en ai utilisé"
     states:
       active: Actif
       archived: Archivé
@@ -377,6 +404,7 @@ fr:
       on_track: En bonne voie
       paused: En pause
       reached: Atteint
+      no_target: "Sans cible"
     unarchive:
       invalid_transition: L'objectif ne peut pas être restauré dans son état actuel.
       success: Objectif restauré.
