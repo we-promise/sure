@@ -867,6 +867,7 @@ class Entry < ApplicationRecord
           import: import,
           import_locked: import_locked,
           excluded: TRUTHY_VALUES.include?(split_attrs[:excluded]),
+          reconciled_status: split_attrs[:reconciled_status] || "unreconciled",
           entryable: child_transaction
         )
       end

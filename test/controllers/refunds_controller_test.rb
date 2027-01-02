@@ -35,13 +35,86 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     names = css_select("#refund_purchases p.font-medium").map { |node| node.text.strip }
     assert_equal "Zalando", names.first
-    assert_includes names, "Old hidden purchase"
     assert_not_includes names, "After the refund"
     assert_select "#refund_purchases", text: /Likely match/
-    assert_select "#refund_purchases", text: /Excluded/
-    assert_select "#refund_purchases", text: /Smaller than this refund/
+    # Only purchases that can be picked are suggested.
+    assert_not_includes names, "Old hidden purchase"
+    # A smaller purchase can be chosen: the confirm step offers the part that fits.
+    assert_includes names, "Coffee"
     assert_select "#refund_purchases a[href=?]", new_transaction_refund_path(@refund, purchase_id: @purchase.id)
+
+    # A search finds the excluded one, with the reason.
+    get new_transaction_refund_path(@refund, q: "Old hidden")
+    assert_select "#refund_purchases", text: /Excluded/
     assert_select "#refund_purchases a[href=?]", new_transaction_refund_path(@refund, purchase_id: excluded.id), count: 0
+  end
+
+  test "a transfer isn't suggested in the picker but a search finds it with the reason" do
+    leg = create_transaction(account: accounts(:credit_card), name: "Card payment", amount: 300, date: 3.days.ago.to_date)
+    other = create_transaction(account: accounts(:depository), name: "Card payment", amount: -300, date: 3.days.ago.to_date)
+    Transfer.create!(inflow_transaction: other.transaction, outflow_transaction: leg.transaction, status: "confirmed")
+
+    get new_transaction_refund_path(@refund)
+    assert_select "#refund_purchases a[href=?]", new_transaction_refund_path(@refund, purchase_id: leg.id), count: 0
+    assert_not_includes css_select("#refund_purchases p.font-medium").map { |node| node.text.strip }, "Card payment"
+
+    get new_transaction_refund_path(@refund, q: "Card payment")
+    assert_select "#refund_purchases", text: /#{I18n.t("refunds.purchases.blocked.transfer")}/
+    assert_select "#refund_purchases a[href=?]", new_transaction_refund_path(@refund, purchase_id: leg.id), count: 0
+  end
+
+  test "the picker shows what purchases were refunded and refuses one with nothing left" do
+    full = create_transaction(account: accounts(:credit_card), name: "Fully refunded order", amount: 50, date: 6.days.ago.to_date)
+    full_refund = create_transaction(account: accounts(:depository), name: "Order refund", amount: -50, date: 5.days.ago.to_date)
+    Refund.link!(refund: full_refund.transaction, purchase: full.transaction)
+    partly_refund = create_transaction(account: accounts(:depository), name: "Part refund", amount: -150, date: 4.days.ago.to_date)
+    Refund.link!(refund: partly_refund.transaction, purchase: @purchase.transaction)
+
+    # Before a search, the fully refunded purchase isn't suggested.
+    get new_transaction_refund_path(@refund)
+
+    names = css_select("#refund_purchases p.font-medium").map { |node| node.text.strip }
+    assert_not_includes names, "Fully refunded order"
+    labels = css_select("#refund_purchases [data-testid=refund-purchase-label]").map { |node| node.text.squish }
+    assert_includes labels, "Partly refunded -$200.00"
+    assert_select "#refund_purchases a[href=?]", new_transaction_refund_path(@refund, purchase_id: @purchase.id)
+    amounts = css_select("#refund_purchases p.text-sm.privacy-sensitive").map { |node| node.text.squish }
+    assert_includes amounts, "-$50.00"
+
+    # A search finds it, with the reason it can't be picked.
+    get new_transaction_refund_path(@refund, q: "Fully refunded")
+
+    labels = css_select("#refund_purchases [data-testid=refund-purchase-label]").map { |node| node.text.squish }
+    assert_includes labels, "Fully refunded -$50.00"
+    assert_select "#refund_purchases", text: /Already fully refunded/
+    assert_select "#refund_purchases a[href=?]", new_transaction_refund_path(@refund, purchase_id: full.id), count: 0
+    amounts = css_select("#refund_purchases p.text-sm.privacy-sensitive").map { |node| node.text.squish }
+    assert_includes amounts, "$0.00"
+  end
+
+  test "new doesn't reveal that a purchase was refunded into an account the user can't see" do
+    hidden = create_transaction(account: accounts(:investment), name: "Hidden refund", amount: -200, date: 4.days.ago.to_date)
+    Refund.link!(refund: hidden.transaction, purchase: @purchase.transaction)
+    User.any_instance.stubs(:accessible_accounts).returns(Account.where(id: [ accounts(:depository).id, accounts(:credit_card).id ]))
+
+    get new_transaction_refund_path(@refund, q: @purchase.name)
+
+    assert_response :success
+    assert_select "#refund_purchases a[href=?]", new_transaction_refund_path(@refund, purchase_id: @purchase.id)
+    assert_select "#refund_purchases", text: /Already fully refunded/, count: 0
+  end
+
+  test "a refund the user can't see doesn't change which purchases are likely matches" do
+    purchase = create_transaction(account: accounts(:credit_card), name: "Bookshop", amount: 200, date: 5.days.ago.to_date)
+    Refund.link!(refund: create_transaction(account: accounts(:depository), amount: -50, date: 3.days.ago.to_date).transaction, purchase: purchase.transaction)
+    refund = create_transaction(account: accounts(:depository), name: "Bookshop", amount: -160, date: 2.days.ago.to_date)
+    likely = -> { Refund::PurchaseSearch.new(refund: refund.transaction, user: @user).results.find { |result| result.entry == purchase }.likely }
+    User.any_instance.stubs(:accessible_accounts).returns(Account.where(id: [ accounts(:depository).id, accounts(:credit_card).id ]))
+    assert_not likely.call
+
+    hidden = create_transaction(account: accounts(:investment), amount: -20, date: 4.days.ago.to_date)
+    Refund.link!(refund: hidden.transaction, purchase: purchase.transaction)
+    assert_not likely.call
   end
 
   test "new searches by name" do
@@ -94,7 +167,7 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     get new_transaction_refund_path(@refund, purchase_id: @purchase.id)
 
     assert_response :success
-    assert_select "div", text: /Only \$50\.00 of this purchase is left to refund/
+    assert_select "div", text: /Only \$50\.00 of this refund fits what.s left on the purchase/
     assert_select "button[type=submit]", text: "Link refund", count: 0
   end
 
@@ -401,7 +474,7 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     get new_transaction_refund_path(refund, purchase_id: purchase.id)
 
     assert_response :success
-    assert_select "div", text: /more than what's left to refund/
+    assert_select "div", text: /a refund in an account you can't see/
     assert_no_match "$50.00", response.body
   end
 
@@ -602,6 +675,19 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ nil => "standard", "Named" => "refund" }, @refund.child_entries.reload.to_h { |part| [ part.notes, part.transaction.kind ] })
   end
 
+  test "the picker looks up what is left on refunded purchases once" do
+    refunded = lambda do |index|
+      purchase = create_transaction(account: @purchase.account, amount: 300 + index, date: @purchase.date, name: "Pool #{index}")
+      Refund.link!(refund: create_transaction(account: @refund.account, amount: -10, date: @refund.date).transaction, purchase: purchase.transaction)
+    end
+    count = -> { capture_sql_queries { Refund::PurchaseSearch.new(refund: @refund.transaction, user: @user).results }.count { |sql| sql.include?('FROM "refunds"') } }
+    refunded.call(0)
+    before = count.call
+    4.times { |index| refunded.call(index + 1) }
+
+    assert_equal before, count.call
+  end
+
   test "the picker looks up split purchases once, however many it ranks" do
     count = -> { capture_sql_queries { get new_transaction_refund_url(@refund) }.count { |sql| sql.include?('"entries"."parent_entry_id"') } }
     before = count.call
@@ -663,6 +749,73 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "[data-filter-name=income]"
     assert_select "[data-filter-name=refund]", count: 0
+  end
+
+  test "a refund larger than what's left offers to link the part that fits" do
+    big = create_transaction(account: accounts(:depository), name: "Big refund", amount: -250, date: 2.days.ago.to_date)
+
+    get new_transaction_refund_path(big, purchase_id: @purchase.id)
+    assert_match "Only $200.00 of this refund fits what&#39;s left on the purchase. The refund will be split", response.body
+    assert_select "button[name='refund[fitting_part]']", text: "Link $200.00"
+
+    post transaction_refund_path(big), params: { refund: { purchase_entry_id: @purchase.id, fitting_part: css_select("button[name='refund[fitting_part]']").sole["value"] } }
+
+    linked = big.reload.child_entries.find_by!(amount: -200)
+    rest = big.child_entries.find_by!(amount: -50)
+    assert_equal @purchase.transaction, linked.transaction.refund_as_inflow.outflow_transaction
+
+    # The dialog carries on with the rest, and refreshes the page when closed.
+    assert_redirected_to new_transaction_refund_path(rest)
+    follow_redirect!
+    assert_match "Linked $200.00 to #{@purchase.name}. $50.00 of the refund is left", response.body
+    assert_select "dialog[data-ds--dialog-reload-on-close-value=true]"
+    assert_select "input[name=q]"
+  end
+
+  test "a part that no longer matches the amount on the button is asked for again" do
+    earlier = create_transaction(account: accounts(:depository), name: "Earlier refund", amount: -150, date: 2.days.ago.to_date)
+    link = Refund.link!(refund: earlier.transaction, purchase: @purchase.transaction)
+    big = create_transaction(account: accounts(:depository), name: "Big refund", amount: -300, date: 1.day.ago.to_date)
+    get new_transaction_refund_path(big, purchase_id: @purchase.id)
+    offered = css_select("button[name='refund[fitting_part]']").sole["value"]
+    assert_equal "50.0 USD", offered
+    link.destroy!
+
+    [ offered, "1", "200.0 EUR", "junk USD" ].each do |value|
+      assert_no_difference [ "Entry.count", "Refund.count" ] do
+        post transaction_refund_path(big), params: { refund: { purchase_entry_id: @purchase.id, fitting_part: value } }
+      end
+    end
+
+    follow_redirect!
+    assert_select "p", text: /has changed/
+    assert_select "button[name='refund[fitting_part]']", text: "Link $200.00"
+  end
+
+  test "a foreign refund over the cap is offered in part when the cap counts an excluded refund" do
+    excluded = create_transaction(account: accounts(:depository), name: "Excluded refund", amount: -120, date: 2.days.ago.to_date)
+    Refund.link!(refund: excluded.transaction, purchase: @purchase.transaction)
+    excluded.update!(excluded: true)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 1.day.ago.to_date, rate: 1.0)
+    euro = create_transaction(account: accounts(:depository), name: "Euro refund", amount: -140, currency: "EUR", date: 1.day.ago.to_date)
+
+    get new_transaction_refund_path(euro, purchase_id: @purchase.id)
+
+    assert_select "button[name='refund[fitting_part]'][value='80.0 EUR']", count: 1
+    assert_select "button", text: I18n.t("refunds.confirm.submit")
+  end
+
+  test "linking the part that fits when nothing fits any more stays in the dialog with the reason" do
+    big = create_transaction(account: accounts(:depository), name: "Big refund", amount: -300, date: 1.day.ago.to_date)
+    other = create_transaction(account: accounts(:depository), name: "Earlier refund", amount: -200, date: 1.day.ago.to_date)
+    Refund.link!(refund: other.transaction, purchase: @purchase.transaction)
+
+    post transaction_refund_path(big), params: { refund: { purchase_entry_id: @purchase.id, fitting_part: "200.0 USD" } }
+
+    assert_redirected_to new_transaction_refund_path(big, purchase_id: @purchase.id)
+    assert_nil big.reload.transaction.refund_as_inflow
+    follow_redirect!
+    assert_select "p", text: /#{Regexp.escape(I18n.t("activerecord.errors.models.refund.attributes.base.nothing_fits"))}/
   end
 
   private
