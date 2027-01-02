@@ -780,17 +780,43 @@ class Import < ApplicationRecord
   # filtered to dates within reasonable_date_range.
   # Result: array of { label:, format:, preview: } hashes.
   # Subclasses should override #raw_date_samples to provide date strings.
-  def valid_date_formats_with_preview
-    first_sample = raw_date_samples.find(&:present?)
-    return [] if first_sample.blank?
+  def valid_date_formats_with_preview(current_format: nil)
+    # Distinct samples, like detection: repeated dates must not use up
+    # the preview limit and hide a format only later records offer.
+    samples = raw_date_samples.select(&:present?).uniq.first(50)
 
-    date_format_options.filter_map do |label, fmt|
-      parsed = try_parse_date_sample(first_sample, format: fmt)
-      next unless parsed
-      next unless self.class.reasonable_date_range.cover?(Date.parse(parsed))
+    # A single bad sample (an invalid date, or one before the reasonable
+    # range) must not hide every format when later samples parse fine, so
+    # use the first sample that yields at least one format.
+    samples.each do |sample|
+      formats = date_format_options.filter_map do |label, fmt|
+        parsed = try_parse_date_sample(sample, format: fmt)
+        next unless parsed
+        next unless self.class.reasonable_date_range.cover?(Date.parse(parsed))
 
-      { label: label, format: fmt, preview: parsed }
+        { label: label, format: fmt, preview: parsed }
+      end
+      next if formats.empty?
+      return formats if current_format.blank? || formats.any? { |f| f[:format] == current_format }
+
+      # The format already in use must stay on offer, previewed from a
+      # later sample if need be. Without it the picker defaults to its
+      # first option, so Continue would silently switch formats and
+      # rebuild the rows, dropping transactions the detected format read.
+      label, = date_format_options.find { |_label, fmt| fmt == current_format }
+      return formats unless label
+
+      samples.each do |later_sample|
+        parsed = try_parse_date_sample(later_sample, format: current_format)
+        next unless parsed
+        next unless self.class.reasonable_date_range.cover?(Date.parse(parsed))
+
+        return formats + [ { label: label, format: current_format, preview: parsed } ]
+      end
+      return formats
     end
+
+    []
   end
 
   # [label, strptime format] pairs offered by #valid_date_formats_with_preview.

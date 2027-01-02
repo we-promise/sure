@@ -2429,6 +2429,79 @@ class QifImportTest < ActiveSupport::TestCase
     assert_equal %w[04.06.2020 29.03.2021], QifParser.extract_raw_dates(content)
   end
 
+  test "extract_raw_dates skips Budget sections, where D is a description" do
+    content = <<~QIF
+      !Type:Budget
+      NFood
+      DMonthly food budget
+      ^
+      !Type:Bank
+      D2/3/99
+      ^
+    QIF
+
+    assert_equal %w[2/3/1999], QifParser.extract_raw_dates(content)
+  end
+
+  test "valid_date_formats_with_preview skips an unusable first date" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Type:Bank
+      D2/31/99
+      T-10.00
+      ^
+      D12/1/00
+      T-20.00
+      ^
+    QIF
+
+    formats = @import.valid_date_formats_with_preview
+
+    assert_includes formats.map { |f| f[:format] }, "%m/%d/%Y"
+  end
+
+  test "valid_date_formats_with_preview keeps the current format on offer" do
+    # Month-first wins detection across the file (the two December dates),
+    # but the first usable sample, 31/1/2020, only offers day-first. The
+    # current format must still be listed, previewed from a later sample,
+    # or the picker defaults to day-first and Continue drops December.
+    @import.update!(raw_file_str: <<~QIF)
+      !Type:Bank
+      D2/31/2020
+      T-10.00
+      ^
+      D31/1/2020
+      T-20.00
+      ^
+      D12/30/2020
+      T-30.00
+      ^
+      D12/31/2020
+      T-40.00
+      ^
+    QIF
+
+    formats = @import.valid_date_formats_with_preview(current_format: "%m/%d/%Y")
+
+    assert_includes formats.map { |f| f[:format] }, "%d/%m/%Y"
+    current = formats.find { |f| f[:format] == "%m/%d/%Y" }
+    assert_equal "2020-12-30", current[:preview]
+  end
+
+  test "valid_date_formats_with_preview deduplicates samples before the preview limit" do
+    # Detection reads distinct samples, so 49 repeats of 31/1/2020 must not
+    # push the December dates past the preview limit: month-first has to
+    # stay on offer or Continue would switch to day-first and drop them.
+    records = [ "D2/31/2020\nT-10.00\n^" ]
+    records += Array.new(49) { "D31/1/2020\nT-20.00\n^" }
+    records += [ "D12/30/2020\nT-30.00\n^", "D12/31/2020\nT-40.00\n^" ]
+    @import.update!(raw_file_str: "!Type:Bank\n#{records.join("\n")}\n")
+
+    formats = @import.valid_date_formats_with_preview(current_format: "%m/%d/%Y")
+
+    current = formats.find { |f| f[:format] == "%m/%d/%Y" }
+    assert_equal "2020-12-30", current[:preview]
+  end
+
   test "valid_date_formats_with_preview offers month-first dotted dates" do
     @import.update!(raw_file_str: MDY_DOT_QIF)
     formats = @import.valid_date_formats_with_preview
