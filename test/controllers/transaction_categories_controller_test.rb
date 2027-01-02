@@ -122,13 +122,28 @@ class TransactionCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal category, outflow.reload.category
   end
 
+  test "both legs of an unconfirmed match take their own category" do
+    outflow, inflow = create_contribution_transfer(status: "pending")
+
+    { outflow => categories(:food_and_drink), inflow => categories(:income) }.each do |leg, category|
+      patch transaction_category_url(leg.entry),
+            params: { entry: { entryable_type: "Transaction", entryable_attributes: { id: leg.id, category_id: category.id } } },
+            as: :turbo_stream
+
+      assert_response :success
+    end
+
+    assert_equal categories(:food_and_drink), outflow.reload.category
+    assert_equal categories(:income), inflow.reload.category
+  end
+
   private
-    def create_contribution_transfer
+    def create_contribution_transfer(status: "confirmed")
       outflow = Transaction.create!(kind: "investment_contribution")
       Entry.create!(account: accounts(:depository), entryable: outflow, name: "Contribution", amount: 500, currency: "USD", date: Date.current)
       inflow = Transaction.create!(kind: "funds_movement")
       Entry.create!(account: accounts(:investment), entryable: inflow, name: "Contribution", amount: -500, currency: "USD", date: Date.current)
-      Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "confirmed")
+      Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: status)
       [ outflow, inflow ]
     end
 end
