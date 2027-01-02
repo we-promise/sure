@@ -25,6 +25,9 @@ pt-BR:
         other: "%{count} extratos duplicados foram ignorados."
       invalid_file_type: Envie um extrato em PDF, CSV ou XLSX dentro do limite de tamanho.
       no_files: Selecione pelo menos um arquivo de extrato.
+      restored:
+        one: "%{count} arquivo de extrato foi restaurado."
+        other: "%{count} arquivos de extrato foram restaurados."
       success:
         one: "%{count} extrato enviado."
         other: "%{count} extratos enviados."
@@ -105,6 +108,7 @@ pt-BR:
       download: Baixar
       edit: Editar
       file: Arquivo
+      file_not_kept: Arquivo não mantido
       link_suggestion: Sugestão de vínculo
       period: Período
       reconciliation: Conciliação

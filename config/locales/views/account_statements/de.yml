@@ -25,6 +25,9 @@ de:
         other: "%{count} doppelte Kontoauszüge wurden übersprungen."
       invalid_file_type: Lad einen Kontoauszug als PDF, CSV oder XLSX innerhalb der Größenbeschränkung hoch.
       no_files: Wähl mindestens eine Kontoauszugsdatei aus.
+      restored:
+        one: "1 Kontoauszugsdatei wurde wiederhergestellt."
+        other: "%{count} Kontoauszugsdateien wurden wiederhergestellt."
       success:
         one: 1 Kontoauszug hochgeladen.
         other: "%{count} Kontoauszüge hochgeladen."
@@ -105,6 +108,7 @@ de:
       download: Herunterladen
       edit: Bearbeiten
       file: Datei
+      file_not_kept: Datei nicht behalten
       link_suggestion: Verknüpfungsvorschlag
       period: Zeitraum
       reconciliation: Abgleich

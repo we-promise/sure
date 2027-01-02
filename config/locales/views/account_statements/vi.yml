@@ -25,6 +25,9 @@ vi:
         other: "%{count} sao kê trùng lặp đã bị bỏ qua."
       invalid_file_type: Tải lên sao kê dạng PDF, CSV hoặc XLSX dưới giới hạn kích thước.
       no_files: Chọn ít nhất một tệp sao kê.
+      restored:
+        one: "1 tệp sao kê đã được khôi phục."
+        other: "%{count} tệp sao kê đã được khôi phục."
       success:
         one: 1 sao kê đã được tải lên.
         other: "%{count} sao kê đã được tải lên."
@@ -105,6 +108,7 @@ vi:
       download: Tải xuống
       edit: Chỉnh sửa
       file: Tệp
+      file_not_kept: Tệp không được giữ lại
       link_suggestion: Gợi ý liên kết
       period: Kỳ
       reconciliation: Đối soát

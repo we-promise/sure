@@ -25,6 +25,9 @@ nl:
         other: "%{count} dubbele afschriften zijn overgeslagen."
       invalid_file_type: Upload een afschrift als PDF, CSV of XLSX binnen de groottelimiet.
       no_files: Selecteer ten minste één afschriftbestand.
+      restored:
+        one: "1 afschriftbestand is hersteld."
+        other: "%{count} afschriftbestanden zijn hersteld."
       success:
         one: 1 afschrift geüpload.
         other: "%{count} afschriften geüpload."
@@ -105,6 +108,7 @@ nl:
       download: Downloaden
       edit: Bewerken
       file: Bestand
+      file_not_kept: Bestand niet bewaard
       link_suggestion: Koppelsuggestie
       period: Periode
       reconciliation: Afstemming

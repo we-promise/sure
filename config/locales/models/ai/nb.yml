@@ -17,10 +17,12 @@ nb:
       detect_merchants: "Forhandlere"
       embed: "Dokumenter"
       extract_pdf: "PDF-import"
+      shadow_categorize: "Kategorier: sammenligning med en andre modell"
     sends:
       bill_configuration: "Regningens nåværende innstillinger"
       category_names: "Kategorinavnene dine"
       chat_messages: "Chatmeldingene dine"
+      document_chunks: Tekstbiter av dokumentene dine som er lagret, til en embedding-modell
       looked_up_financial_data: "De økonomiske dataene assistenten slår opp for å svare"
       merchant_names: "Forhandlernavn"
       search_query: "Søketeksten din"
@@ -31,3 +33,4 @@ nb:
       transaction_notes: "Transaksjonsnotater"
       transaction_types: "Om hver transaksjon er en inntekt eller en utgift"
       uploaded_document: "Dokumentet du laster opp"
+      whole_documents: De lagrede dokumentene dine som hele filer, til et vektorlager

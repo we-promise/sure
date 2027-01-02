@@ -25,6 +25,9 @@ zh-CN:
         other: 已跳过 %{count} 份重复对账单。
       invalid_file_type: 请上传不超过大小限制的 PDF、CSV 或 XLSX 对账单。
       no_files: 请至少选择一个对账单文件。
+      restored:
+        one: "已恢复 1 份对账单文件。"
+        other: "已恢复 %{count} 份对账单文件。"
       success:
         one: 已上传 1 份对账单。
         other: 已上传 %{count} 份对账单。
@@ -105,6 +108,7 @@ zh-CN:
       download: 下载
       edit: 编辑
       file: 文件
+      file_not_kept: 文件未保留
       link_suggestion: 关联建议
       period: 周期
       reconciliation: 对账

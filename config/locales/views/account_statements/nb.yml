@@ -25,6 +25,9 @@ nb:
         other: '%{count} dupliserte kontoutskrifter ble hoppet over.'
       invalid_file_type: Last opp en kontoutskrift i PDF-, CSV- eller XLSX-format innenfor størrelsesgrensen.
       no_files: Velg minst én kontoutskriftsfil.
+      restored:
+        one: "%{count} kontoutskriftsfil ble gjenopprettet."
+        other: "%{count} kontoutskriftsfiler ble gjenopprettet."
       success:
         one: '%{count} kontoutskrift ble lastet opp.'
         other: '%{count} kontoutskrifter ble lastet opp.'
@@ -105,6 +108,7 @@ nb:
       download: Last ned
       edit: Rediger
       file: Fil
+      file_not_kept: Fil ikke lagret
       link_suggestion: Forslag til kobling
       period: Periode
       reconciliation: Avstemming

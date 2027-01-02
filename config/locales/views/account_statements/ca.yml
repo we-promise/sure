@@ -26,6 +26,9 @@ ca:
         other: S'han omès %{count} extractes duplicats.
       invalid_file_type: Puja un extracte en PDF, CSV o XLSX dins del límit de mida.
       no_files: Selecciona com a mínim un fitxer d'extracte.
+      restored:
+        one: "S'ha restaurat %{count} fitxer d'extracte."
+        other: "S'han restaurat %{count} fitxers d'extracte."
       success:
         one: '%{count} extracte pujat.'
         other: "%{count} extractes pujats."
@@ -108,6 +111,7 @@ ca:
       download: Descarrega
       edit: Edita
       file: Fitxer
+      file_not_kept: Fitxer no conservat
       link_suggestion: Suggeriment d'enllaç
       period: Període
       reconciliation: Conciliació

@@ -18,3 +18,8 @@ pl:
         member: 'Wstrzymano: %{feature}, dopóki administrator rodziny nie sprawdzi, co teraz wysyła.'
       no_family_consent:
         admin: 'Wyłączone dla gospodarstwa domowego: %{feature}. Włącz to w Ustawieniach → Funkcje AI.'
+    consent_rows:
+      shadow_categorize: 'Kategorie: porównanie z drugim modelem'
+    sends:
+      document_chunks: Fragmenty tekstu zapisanych dokumentów do modelu osadzania
+      whole_documents: Zapisane dokumenty w całości, jako pliki, do magazynu wektorów

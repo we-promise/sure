@@ -25,6 +25,9 @@ hu:
         other: "%{count} duplikált kimutatás ki lett hagyva."
       invalid_file_type: PDF, CSV vagy XLSX kimutatást tölts fel a méretkorláton belül.
       no_files: Válassz legalább egy kimutatásfájlt.
+      restored:
+        one: "1 kimutatásfájl vissza lett állítva."
+        other: "%{count} kimutatásfájl vissza lett állítva."
       success:
         one: 1 kimutatás feltöltve.
         other: "%{count} kimutatás feltöltve."
@@ -105,6 +108,7 @@ hu:
       download: Letöltés
       edit: Szerkesztés
       file: Fájl
+      file_not_kept: Fájl nem megőrizve
       link_suggestion: Kapcsolati javaslat
       period: Időszak
       reconciliation: Egyeztetés

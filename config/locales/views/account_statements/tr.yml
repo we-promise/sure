@@ -26,6 +26,9 @@ tr:
         other: "%{count} kopya ekstre atlandı."
       invalid_file_type: Boyut sınırının altında bir PDF, CSV veya XLSX ekstre yükleyin.
       no_files: En az bir ekstre dosyası seçin.
+      restored:
+        one: "%{count} ekstre dosyası geri yüklendi."
+        other: "%{count} ekstre dosyası geri yüklendi."
       success:
         one: "%{count} ekstre yüklendi."
         other: "%{count} ekstre yüklendi."
@@ -109,6 +112,7 @@ tr:
       download: İndir
       edit: Düzenle
       file: Dosya
+      file_not_kept: Dosya saklanmadı
       link_suggestion: Bağlama önerisi
       period: Dönem
       reconciliation: Mutabakat

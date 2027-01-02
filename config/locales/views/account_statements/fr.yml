@@ -27,6 +27,9 @@ fr:
       invalid_file_type: Importez un relevé PDF, CSV ou XLSX en respectant
         la taille limite.
       no_files: Sélectionnez au moins un fichier de relevé.
+      restored:
+        one: "1 fichier de relevé a été restauré."
+        other: "%{count} fichiers de relevé ont été restaurés."
       success:
         one: "%{count} relevé importé."
         other: "%{count} relevés importés."
@@ -110,6 +113,7 @@ fr:
       download: Télécharger
       edit: Modifier
       file: Fichier
+      file_not_kept: Fichier non conservé
       link_suggestion: Suggestion de lien
       period: Période
       reconciliation: Réconciliation

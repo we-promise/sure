@@ -25,6 +25,9 @@ es:
         other: "Se omitieron %{count} extractos duplicados."
       invalid_file_type: Sube un extracto en PDF, CSV o XLSX que no supere el límite de tamaño.
       no_files: Selecciona al menos un archivo de extracto.
+      restored:
+        one: "Se restauró 1 archivo de extracto."
+        other: "Se restauraron %{count} archivos de extracto."
       success:
         one: 1 extracto subido.
         other: "%{count} extractos subidos."
@@ -105,6 +108,7 @@ es:
       download: Descargar
       edit: Editar
       file: Archivo
+      file_not_kept: Archivo no conservado
       link_suggestion: Sugerencia de vínculo
       period: Periodo
       reconciliation: Conciliación
