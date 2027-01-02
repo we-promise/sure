@@ -11,14 +11,20 @@ module OnchainWalletItem::Provided
   end
 
   # Chains whose address format matches, paired with their adapter. Used by the
-  # linking flow to work out which chain(s) an address could belong to.
+  # linking flow to work out which chain(s) an address could belong to. A chain
+  # that cannot be read without a key the family has not given is left out:
+  # probing it would answer nothing, and offering it would lead nowhere.
   def matching_chain_adapters(address)
-    Onchain::Chains.matching(address).map do |definition|
-      [ definition, definition.adapter(credentials: onchain_credentials) ]
+    Onchain::Chains.matching(address).filter_map do |definition|
+      adapter = definition.adapter(credentials: onchain_credentials)
+      [ definition, adapter ] if adapter.readable?
     end
   end
 
   def onchain_credentials
-    { etherscan_api_key: etherscan_api_key.presence }
+    {
+      etherscan_api_key: etherscan_api_key.presence,
+      nodereal_api_key: nodereal_api_key.presence
+    }
   end
 end

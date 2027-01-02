@@ -77,7 +77,7 @@ module ActiveRecordEncryptionConfig
   # older, narrower version back into "not complete" until they re-run the
   # task - otherwise the legacy-plaintext fallback would get disabled for
   # models the install's last backfill never actually covered.
-  CURRENT_BACKFILL_VERSION = 13
+  CURRENT_BACKFILL_VERSION = 14
 
   # Single source of truth for which models/fields security:backfill_encryption
   # covers, keyed by the same symbol the task's `results` hash uses. Model
@@ -123,7 +123,7 @@ module ActiveRecordEncryptionConfig
     kraken_items: [ "KrakenItem", %i[api_key api_secret raw_payload] ],
     mercury_items: [ "MercuryItem", %i[token raw_payload raw_institution_payload] ],
     monobank_items: [ "MonobankItem", %i[access_token raw_payload raw_institution_payload] ],
-    onchain_wallet_items: [ "OnchainWalletItem", %i[etherscan_api_key] ],
+    onchain_wallet_items: [ "OnchainWalletItem", %i[etherscan_api_key nodereal_api_key] ],
     questrade_items: [ "QuestradeItem", %i[refresh_token raw_payload raw_institution_payload] ],
     redbark_items: [ "RedbarkItem", %i[api_key raw_payload raw_institution_payload] ],
     snaptrade_items: [ "SnaptradeItem", %i[client_id consumer_key snaptrade_user_secret oauth_access_token oauth_refresh_token raw_payload raw_institution_payload] ],
