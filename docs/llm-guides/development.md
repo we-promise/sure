@@ -44,7 +44,7 @@ PR creation; the full suite is also required to be green before pushing.
 2. `DISABLE_PARALLELIZATION=true bin/rails test:system` — required when system tests
    are applicable to the change; keep system-test additions focused on critical flows.
 3. `bin/rubocop -f github -a` — Ruby lint with safe autocorrection.
-4. `bundle exec erb_lint ./app/**/*.erb -a` — ERB lint with autocorrection.
+4. `bundle exec erb_lint --lint-all -a` — ERB lint with autocorrection.
 5. `npm run lint` — keep Biome clean. Use `npm run format:check` for formatting
    changes and `npm run format` when corrections are needed.
 6. `bin/brakeman --no-pager` — security analysis for every PR.

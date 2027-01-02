@@ -175,6 +175,39 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "login page links to sign-up when onboarding is open" do
+    with_self_hosting do
+      Setting.onboarding_state = "open"
+
+      get new_session_url
+
+      assert_response :success
+      assert_select "a[href=?]", new_registration_path, text: I18n.t("layouts.auth.sign_up")
+    end
+  end
+
+  test "login page links to sign-up when onboarding is invite-only" do
+    with_self_hosting do
+      Setting.onboarding_state = "invite_only"
+
+      get new_session_url
+
+      assert_response :success
+      assert_select "a[href=?]", new_registration_path, text: I18n.t("layouts.auth.sign_up")
+    end
+  end
+
+  test "login page hides sign-up when onboarding is closed" do
+    with_self_hosting do
+      Setting.onboarding_state = "closed"
+
+      get new_session_url
+
+      assert_response :success
+      assert_select "a[href=?]", new_registration_path, count: 0
+    end
+  end
+
   test "login page offers passkey sign-in" do
     AuthConfig.stubs(:passkey_login_enabled?).returns(true)
 
@@ -359,6 +392,17 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to new_session_path
     assert_equal "Local password login is disabled. Please use single sign-on.", flash[:alert]
+  end
+
+  test "hides the sign-up tab when local signup is disabled" do
+    AuthConfig.stubs(:local_signup_enabled?).returns(false)
+    AuthConfig.stubs(:sso_providers).returns([
+      { id: "oidc", strategy: "openid_connect", name: "openid_connect", label: "Sign in with Keycloak", icon: "key" }
+    ])
+
+    get new_session_path
+    assert_response :success
+    assert_no_match(/Create account/, @response.body)
   end
 
   test "renders multiple SSO provider buttons" do

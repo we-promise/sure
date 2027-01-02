@@ -6,6 +6,9 @@ class Holding::CurrentForInvestmentAccounts
   # subquery is limited to the requested accounts so its cost follows them,
   # not the whole table. Accounts without provider holdings likewise take each
   # security's latest row in one DISTINCT ON pass, not one lookup per row.
+  # The list of accounts to leave out of that pass names each once: with a row
+  # per provider holding it outgrows work_mem, and Postgres then reads the
+  # whole list again for every row.
   CURRENT_HOLDINGS_SQL = <<~SQL.squish.freeze
     (
       holdings.account_provider_id IS NOT NULL
@@ -24,7 +27,7 @@ class Holding::CurrentForInvestmentAccounts
         AND accounts.id IN (:account_ids)
         AND latest_holdings.currency = accounts.currency
         AND latest_holdings.account_id NOT IN (
-          SELECT provider_holdings.account_id
+          SELECT DISTINCT provider_holdings.account_id
           FROM holdings provider_holdings
           WHERE provider_holdings.account_id IN (:account_ids)
             AND provider_holdings.account_provider_id IS NOT NULL

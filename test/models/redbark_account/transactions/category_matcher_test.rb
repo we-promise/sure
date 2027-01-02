@@ -34,6 +34,13 @@ class RedbarkAccount::Transactions::CategoryMatcherTest < ActiveSupport::TestCas
     assert_equal "Travel", @matcher.match("Travel")&.name
   end
 
+  test "a subcategory takes its parent's category, or none when the parent has none" do
+    assert_equal "Food & Drink", @matcher.match("FOOD_AND_DRINK_GROCERIES")&.name
+    assert_equal "Fees", @matcher.match("bank_fees_atm_fees")&.name
+    assert_nil @matcher.match("TRANSFER_IN_DEPOSIT")
+    assert_nil @matcher.match("TRAVELLING")
+  end
+
   test "leaves ambiguous or money-movement codes uncategorised" do
     %w[MERCHANDISE RENT_AND_UTILITIES GOVERNMENT_AND_NON_PROFIT TRANSFER_IN TRANSFER_OUT].each do |code|
       assert_nil @matcher.match(code), "expected '#{code}' to have no confident match"

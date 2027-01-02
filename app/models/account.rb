@@ -80,6 +80,8 @@ class Account < ApplicationRecord
     @scheduled_entry_flows = nil
     @current_holdings_total = nil
     @supported_history = nil
+    remove_instance_variable(:@preloaded_first_valuation) if defined?(@preloaded_first_valuation)
+    remove_instance_variable(:@preloaded_opening_date) if defined?(@preloaded_opening_date)
     super
   end
 
@@ -197,6 +199,7 @@ class Account < ApplicationRecord
   normalizes :institution_domain, with: ->(value) { normalize_institution_domain(value) }
   # No dependent: option; before_destroy captures IDs, after_destroy_commit moves statements back to inbox.
   has_many :account_statements
+  has_many :equity_grants, dependent: :destroy
 
   delegated_type :accountable, types: Accountable::TYPES, dependent: :destroy
   delegate :subtype, to: :accountable, allow_nil: true
@@ -906,7 +909,25 @@ class Account < ApplicationRecord
   end
 
   def first_valuation
+    return @preloaded_first_valuation if defined?(@preloaded_first_valuation)
+
     entries.valuations.order(:date).first
+  end
+
+  # Reads #first_valuation for all of the accounts in one query, for a caller
+  # about to ask each of them and change none. An account with no valuation
+  # opens the day before its first entry (Account::OpeningBalanceManager), so
+  # #opening_anchor_date is read for those in one more.
+  def self.preload_first_valuations(accounts)
+    first = Entry.valuations.where(account_id: accounts.map(&:id))
+                 .select("DISTINCT ON (entries.account_id) entries.*").order(:account_id, :date).index_by(&:account_id)
+    accounts.each { |account| account.instance_variable_set(:@preloaded_first_valuation, first[account.id]) }
+
+    without = accounts.reject { |account| first.key?(account.id) }
+    return if without.empty?
+
+    oldest = Entry.where(account_id: without.map(&:id)).group(:account_id).minimum(:date)
+    without.each { |account| account.instance_variable_set(:@preloaded_opening_date, oldest[account.id]&.prev_day || Date.current) }
   end
 
   def first_valuation_amount
@@ -1138,7 +1159,9 @@ class Account < ApplicationRecord
     end
 
     def owner_belongs_to_family
-      owner_user = User.lock.find_by(id: owner_id)
+      # Holds off a family change, but not another transaction sharing an account
+      # with this user, which could be waiting on the same lock the other way round.
+      owner_user = User.lock("FOR NO KEY UPDATE").find_by(id: owner_id)
       return if owner_user&.family_id == family_id
 
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")

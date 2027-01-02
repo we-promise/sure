@@ -1,5 +1,5 @@
 # The price ranges needed for securities families follow without necessarily
-# holding them: benchmarks and watchlist items. The nightly import and
+# holding them: benchmarks, watchlist items, and stock plan grants. The nightly import and
 # ImportFollowedSecurityPricesJob both read them here, so they ask the provider
 # for the same range.
 class Security::Price::FollowedWindows
@@ -29,8 +29,8 @@ class Security::Price::FollowedWindows
     attr_reader :today, :security_id
 
     def followed_ids_by_family
-      [ FamilyBenchmark, WatchlistItem ]
-        .flat_map { |model| (security_id ? model.where(security_id: security_id) : model).pluck(:family_id, :security_id) }
+      [ FamilyBenchmark, WatchlistItem, EquityGrant.joins(:account).where.not(security_id: nil) ]
+        .flat_map { |followers| (security_id ? followers.where(security_id: security_id) : followers).pluck(:family_id, :security_id) }
         .uniq
         .group_by(&:first)
         .transform_values { |rows| rows.map(&:last) }

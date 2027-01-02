@@ -30,4 +30,15 @@ class GoalsFormTest < ApplicationSystemTestCase
     assert swapped.has_css?("span", text: "*"),
            "the label swap deleted the required marker"
   end
+
+  test "the pace hint reads naturally in Turkish with two accounts selected" do
+    @user.update!(locale: "tr")
+    visit new_goal_path
+
+    fill_in "goal[target_amount]", with: "1200"
+    find("[name='goal[target_date]']").set(1.year.from_now.to_date)
+    all("[name='goal[account_ids][]']", minimum: 2).first(2).each(&:check)
+
+    assert_selector "[data-goal-form-target='suggested']", text: "2 hesap üzerinden ayda"
+  end
 end

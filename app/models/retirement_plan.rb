@@ -82,6 +82,9 @@ class RetirementPlan < ApplicationRecord
   # so it is not spending a retired portfolio has to fund every year. The
   # planner seeds its living-costs stream from the same figure, and each loan
   # gets its own stream, so counting its payment here too would count it twice.
+  # The interest charged on a loan with repayment terms in a month it is paid
+  # that way is left out too, unless the loan is still owed with no scheduled
+  # payment left (see RetirementPlan::PaidLoanInterest).
   LIVING_COSTS_EXCLUDED_KINDS = %w[investment_contribution loan_payment].freeze
 
   # `as_of` dates the balances and the 12 whole months that living costs, and
@@ -95,7 +98,7 @@ class RetirementPlan < ApplicationRecord
     current_assets = funding_total(as_of)
 
     RetirementPlan::Projection.new(
-      annual_living_costs: annual_living_costs(as_of),
+      annual_living_costs: living_costs_line(as_of) || annual_living_costs(as_of),
       annual_expenses: annual_expenses(as_of),
       annual_income: annual_income(as_of),
       current_assets: current_assets,
@@ -113,11 +116,13 @@ class RetirementPlan < ApplicationRecord
   end
 
   def annual_income(as_of)
-    income_statement.median_income(interval: "month", period: living_costs_period(as_of)).to_d * 12
+    income_statement.median_income(interval: "month", period: living_costs_period(as_of),
+                                   excluding_entries: paid_loan_interest(as_of).covered_shares).to_d * 12
   end
 
   def annual_expenses(as_of)
-    income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS, period: living_costs_period(as_of)).to_d * 12
+    income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS, period: living_costs_period(as_of),
+                                    excluding_entries: paid_loan_interest(as_of).covered_shares).to_d * 12
   end
 
   # --- The year-by-year planner ---------------------------------------------
@@ -285,6 +290,30 @@ class RetirementPlan < ApplicationRecord
     [ retirement_date.year, as_of.year ].max if retirement_date
   end
 
+  # The year the Living costs line has to be in force for the FI number to read
+  # it: the first of retirement by the saved date, or with none the reference
+  # year in FIRE mode, not the year the solver finds. Nil for a traditional plan
+  # with no date.
+  def living_costs_year(as_of:)
+    planned_retirement_year(as_of: as_of) || (as_of.year if mode == "fire")
+  end
+
+  # The living costs line the plan added, while it is still an expense, under
+  # whatever name it has now. A line the user adds is not one.
+  def living_costs_stream
+    streams.detect { |stream| stream.source == "seeded_living_costs" && stream.kind == "expense" }
+  end
+
+  # Whether the FI number would read the Living costs line but for a missing
+  # exchange rate. Asks the conversion the FI number and the simulation share.
+  def living_costs_without_rate?(as_of:)
+    year = living_costs_year(as_of: as_of)
+    line = living_costs_stream
+    return false unless year && line&.amount_set_by_user && (line.start_year..line.end_year).cover?(year)
+
+    converted_stream(line, as_of).nil?
+  end
+
   # Whether the plan has years to plan: its owner born by the reference year
   # and the end age not yet past.
   def years_to_plan?(as_of:)
@@ -355,9 +384,10 @@ class RetirementPlan < ApplicationRecord
     # #projection's: income less the median month over the last 12 whole
     # months, without contributions, loan payments in. Spending after it is
     # the streams. The living-costs stream is seeded once from
-    # #annual_living_costs, the figure the FI number is built from, but the
-    # user can change or delete it and the FI number keeps following the last
-    # 12 months' spending. The planner says so beside the streams.
+    # #annual_living_costs, the figure the FI number is built from. Once the
+    # user sets its amount the FI number reads the line instead
+    # (#living_costs_line); unset or deleted, it follows the last 12 months'
+    # spending. The planner says so beside the streams.
     def simulation_inputs(as_of:)
       {
         as_of: as_of,
@@ -377,15 +407,26 @@ class RetirementPlan < ApplicationRecord
     def streams_as_of(as_of)
       @streams_as_of ||= {}
       @streams_as_of[as_of] ||= begin
-        left_out = []
-        converted = streams.filter_map do |stream|
+        left_out = streams.reject { |stream| converted_stream(stream, as_of) }.map do |stream|
+          RetirementPlan::Simulation::Stream.new(kind: stream.kind, annual_amount: stream.annual_amount,
+                                                 start_year: stream.start_year, end_year: stream.end_year)
+        end
+        converted = streams.filter_map { |stream| converted_stream(stream, as_of) }
+        SimulationStreams.new(streams: converted, left_out: left_out)
+      end
+    end
+
+    # Nil with no rate. Kept either way: a lookup that failed can succeed a
+    # moment later, and the FI number and the simulation have to agree on
+    # whether a line counts.
+    def converted_stream(stream, as_of)
+      @converted_streams ||= {}
+      @converted_streams.fetch([ stream, as_of ]) do |key|
+        @converted_streams[key] = begin
           stream.to_simulation_stream(currency: user.family.currency, date: as_of)
         rescue Money::ConversionError
-          left_out << RetirementPlan::Simulation::Stream.new(kind: stream.kind, annual_amount: stream.annual_amount,
-                                                             start_year: stream.start_year, end_year: stream.end_year)
           nil
         end
-        SimulationStreams.new(streams: converted, left_out: left_out)
       end
     end
 
@@ -450,9 +491,26 @@ class RetirementPlan < ApplicationRecord
       Period.custom(start_date: month_start - 12.months, end_date: month_start - 1.day)
     end
 
+    # The Living costs line's amount once the user has set it, valued as the
+    # simulation values it: in the family's currency and, when indexed,
+    # carried by the plan's inflation to the reference date. It counts only
+    # while in force in #living_costs_year. Nil otherwise, or with no rate to
+    # convert it, so the FI number reads the last 12 months' spending instead.
+    def living_costs_line(as_of)
+      first_year = living_costs_year(as_of: as_of)
+      line = living_costs_stream
+      return nil unless first_year && line&.amount_set_by_user
+
+      valued = converted_stream(line, as_of)
+      return nil unless valued&.active_in?(first_year, first_year)
+
+      RetirementPlan::Simulation.value_streams_on([ valued ], as_of: as_of, inflation_rate: inflation_rate).first.annual_amount
+    end
+
     def annual_living_costs(as_of)
       income_statement.median_expense(
-        interval: "month", excluding_kinds: LIVING_COSTS_EXCLUDED_KINDS, period: living_costs_period(as_of)
+        interval: "month", excluding_kinds: LIVING_COSTS_EXCLUDED_KINDS, period: living_costs_period(as_of),
+        excluding_entries: paid_loan_interest(as_of).repaid_entry_ids.index_with(1)
       ).to_d * 12
     end
 
@@ -467,6 +525,13 @@ class RetirementPlan < ApplicationRecord
     # the figures are this plan's user's whoever happens to be Current.
     def income_statement
       @income_statement ||= IncomeStatement.new(user.family, user: user, accounts: finance_accounts)
+    end
+
+    def paid_loan_interest(as_of)
+      @paid_loan_interest ||= {}
+      @paid_loan_interest[as_of] ||= RetirementPlan::PaidLoanInterest.new(
+        user.family, account_ids: income_statement.included_account_ids, date_range: living_costs_period(as_of).date_range, as_of: as_of
+      )
     end
 
     def assets_as_of(as_of)
