@@ -1,0 +1,74 @@
+<%# locals: (statement:, period:, as_of:, drift:, filtered:) %>
+
+<%# The user's allocation targets against what the whole portfolio holds.
+    `drift` is a Portfolio::Drift over the unfiltered statement, so with
+    `filtered` the section says it covers more than the rest of the page. %>
+<% targets_set = drift.targets.valid? %>
+<div id="portfolio-targets" class="space-y-4">
+  <div class="px-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="space-y-1 text-sm text-secondary">
+      <p><%= targets_set ? t("portfolios.targets.explainer", band: target_input_value(drift.targets.band)) : t("portfolios.targets.prompt") %></p>
+      <% if filtered %>
+        <p><%= t("portfolios.targets.whole_portfolio") %></p>
+      <% end %>
+    </div>
+    <%= render DS::Link.new(
+          text: targets_set ? t("portfolios.targets.edit") : t("portfolios.targets.set"),
+          variant: targets_set ? :secondary : :primary,
+          href: edit_allocation_targets_portfolio_path,
+          frame: :modal
+        ) %>
+  </div>
+
+  <% if targets_set && drift.missing_currencies.any? %>
+    <div class="px-4">
+      <%= render DS::Alert.new(title: t("portfolios.targets.missing_rates_title"), variant: :warning) do %>
+        <p class="text-xs text-secondary"><%= t("portfolios.targets.missing_rates_body", currencies: drift.missing_currencies.to_sentence, currency: drift.statement.family.currency) %></p>
+      <% end %>
+    </div>
+  <% elsif targets_set %>
+    <% if drift.rows.any? %>
+      <%= render DS::Table.new(
+            rows: drift.rows,
+            inset: true,
+            id: "portfolio-targets-drift",
+            class: "@container",
+            label: t("portfolios.sections.targets"),
+            row_opts: ->(row) { { data: { portfolio_target: row.bucket } } }
+          ) do |table| %>
+        <% table.with_column(t("portfolios.targets.columns.asset_class"), row_header: true) do |row| %>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span><%= asset_class_name(row.bucket) %></span>
+            <%= render DS::Pill.new(label: t("portfolios.targets.statuses.#{row.status}"), tone: PortfoliosHelper::TARGET_STATUS_TONES.fetch(row.status), marker: false) %>
+          </div>
+          <%# The target's own column would push the gap off a phone's screen. %>
+          <p class="@sm:hidden text-xs font-normal text-secondary tabular-nums"><%= t("portfolios.targets.target", weight: number_to_percentage(row.target, precision: 2)) %></p>
+        <% end %>
+
+        <% table.with_column(t("portfolios.targets.columns.target"), numeric: true, hide_below: :sm, class: "text-secondary") { |row| number_to_percentage(row.target, precision: 2) } %>
+
+        <% table.with_column(t("portfolios.targets.columns.actual"), numeric: true, class: "privacy-sensitive") { |row| number_to_percentage(row.actual, precision: 2) } %>
+
+        <% table.with_column(t("portfolios.targets.columns.gap"), numeric: true, class: "privacy-sensitive") do |row| %>
+          <% points, money = target_gap_figures(row) %>
+          <p><%= points %></p>
+          <p class="text-xs text-secondary"><%= money %></p>
+        <% end %>
+      <% end %>
+    <% else %>
+      <p class="px-4 text-sm text-secondary"><%= t("portfolios.targets.nothing_classified") %></p>
+    <% end %>
+
+    <% if (unclassified = drift.unclassified) %>
+      <p id="portfolio-targets-unclassified" class="px-4 text-xs text-secondary">
+        <%= t("portfolios.targets.unclassified_html", figures: tag.span("#{format_money(unclassified.amount)} (#{number_to_percentage(unclassified.share, precision: 1)})", class: "privacy-sensitive")) %>
+      </p>
+    <% end %>
+
+    <%= turbo_frame_tag "portfolio-rebalance-plan", refresh: :morph do %>
+      <div class="px-4">
+        <%= render DS::Link.new(text: t("portfolios.targets.plan"), variant: :secondary, href: rebalance_plan_portfolio_path) %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

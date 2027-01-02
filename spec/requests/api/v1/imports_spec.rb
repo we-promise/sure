@@ -15,8 +15,8 @@ RSpec.describe 'API V1 Imports', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -268,8 +268,8 @@ RSpec.describe 'API V1 Imports', type: :request do
         let(:user) do
           family.users.create!(
             email: 'api-guest@example.com',
-            password: 'password123',
-            password_confirmation: 'password123',
+            password: 'Password123!',
+            password_confirmation: 'Password123!',
             role: 'guest'
           )
         end
@@ -294,7 +294,7 @@ RSpec.describe 'API V1 Imports', type: :request do
         run_test!
       end
 
-      response '500', 'import uploaded but publish enqueue failed' do
+      response '500', 'import uploaded but preparation or publish enqueue failed' do
         schema '$ref' => '#/components/schemas/ErrorResponseWithImportId'
 
         before do
@@ -519,8 +519,8 @@ RSpec.describe 'API V1 Imports', type: :request do
         let(:read_only_account) do
           owner = family.users.create!(
             email: 'api-account-owner@example.com',
-            password: 'password123',
-            password_confirmation: 'password123'
+            password: 'Password123!',
+            password_confirmation: 'Password123!'
           )
           Account.create!(
             family: family,

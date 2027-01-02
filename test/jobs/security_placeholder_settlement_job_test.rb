@@ -25,4 +25,36 @@ class SecurityPlaceholderSettlementJobTest < ActiveJob::TestCase
 
     assert_nothing_raised { SecurityPlaceholderSettlementJob.perform_now(@placeholder.id, @listed.id) }
   end
+
+  test "enqueue waits for the surrounding transaction and is dropped when it rolls back" do
+    ApplicationRecord.transaction do
+      SecurityPlaceholderSettlementJob.enqueue(@placeholder, @listed)
+      assert_no_enqueued_jobs only: SecurityPlaceholderSettlementJob
+    end
+    assert_enqueued_with(job: SecurityPlaceholderSettlementJob, args: [ @placeholder.id, @listed.id ])
+
+    assert_no_enqueued_jobs only: SecurityPlaceholderSettlementJob do
+      ApplicationRecord.transaction do
+        SecurityPlaceholderSettlementJob.enqueue(@placeholder, @listed)
+        raise ActiveRecord::Rollback
+      end
+    end
+  end
+
+  # perform_later raises most adapter errors, but turns ActiveJob::EnqueueError
+  # into a false return.
+  test "a settlement that cannot be queued is recorded instead of raised" do
+    [ StandardError, ActiveJob::EnqueueError ].each do |error_class|
+      SecurityPlaceholderSettlementJob.queue_adapter.stubs(:enqueue).raises(error_class, "queue unavailable")
+
+      assert_difference -> { DebugLogEntry.where(category: "security_resolution", level: "error").count }, 1, error_class.name do
+        ApplicationRecord.transaction { SecurityPlaceholderSettlementJob.enqueue(@placeholder, @listed) }
+      end
+
+      failure = DebugLogEntry.where(category: "security_resolution").recent.first
+      assert_includes failure.message, "#{error_class} - queue unavailable"
+      assert_nil failure.family, "no family is known outside a request"
+      assert_equal({ "placeholder_id" => @placeholder.id, "security_id" => @listed.id, "ticker" => "STLX" }, failure.metadata)
+    end
+  end
 end

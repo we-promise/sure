@@ -68,3 +68,7 @@ id:
           description: "Ikut serta dalam fitur yang sedang dikembangkan dengan tag pratinjau atau canary."
         show_balance_updates: "Pembaruan saldo tersinkronisasi"
         show_balance_updates_hint: "Selalu tampilkan saldo harian yang dicatat oleh sinkronisasi bank di aktivitas rekening tertaut"
+        investments_subtitle: "Pengaturan yang menjadi pembanding halaman portofolio"
+        investments_title: "Investasi"
+        risk_free_rate_percent: "Tingkat bebas risiko (% per tahun)"
+        risk_free_rate_percent_hint: "Imbal hasil yang dapat Anda peroleh tanpa risiko, seperti bunga kas atau surat utang pemerintah jangka pendek. Rasio Sharpe dan Sortino mengukur portofolio Anda terhadap angka ini. Biarkan kosong untuk menyembunyikannya."

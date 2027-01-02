@@ -1,6 +1,6 @@
 class IncomeStatement::CategoryStats
   # Bump when the query's result changes, so cached stats are recomputed.
-  CACHE_VERSION = 2
+  CACHE_VERSION = 3
 
   include IncomeStatement::ScopedTransactionsQuery
 
@@ -51,6 +51,7 @@ class IncomeStatement::CategoryStats
           LEFT JOIN categories c ON c.id = t.category_id
           WHERE a.family_id = :family_id
             AND t.kind NOT IN (#{budget_excluded_kinds_sql})
+            #{investment_activity_label_sql("t")}
             AND ae.excluded = false
             AND a.exclude_from_reports = false
             #{pending_providers_sql}

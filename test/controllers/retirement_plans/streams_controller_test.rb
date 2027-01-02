@@ -183,18 +183,91 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ BigDecimal("7000"), "seeded_loan" ], [ stream.reload.annual_amount, stream.source ]
   end
 
-  # The FI number is built from the last 12 months' spending, while the
-  # streams drive the year-by-year path, so editing a stream moves one and
-  # not the other. The planner says so wherever streams are listed.
-  test "the planner explains the FI number is from recent spending, not the streams" do
-    explainer = I18n.t("retirement_plans.show.streams_explainer")
+  # The streams drive the year-by-year path. The FI number reads the last 12
+  # months' spending until the user sets the Living costs line's amount, and
+  # from then on that line while it covers the year the plan checks, so editing
+  # the Living costs line moves the FI number and other lines do not. The
+  # planner says so, and which year that is, wherever streams are listed.
+  test "the planner explains which year the Living costs line has to cover" do
+    travel_to Date.new(2026, 3, 15)
+    explainer = ->(key, **options) do
+      [ I18n.t("retirement_plans.show.streams_explainer"), I18n.t("retirement_plans.show.living_costs_source.line", name: "Living costs"),
+        I18n.t("retirement_plans.show.living_costs_year.#{key}", **options) ].join(" ")
+    end
 
     get retirement_plan_url
-    assert_select "p", text: explainer, count: 0
+    assert_select "[data-streams-explainer]", count: 0
 
-    RetirementPlan.create!(user: @user).streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000, source: "manual")
-    get retirement_plan_url
-    assert_select "p", text: explainer
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980)
+    plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 12_000, source: "seeded_living_costs")
+    {
+      { mode: "fire", retirement_date: nil } => explainer.call("fire_without_date", year: 2026),
+      { mode: "fire", retirement_date: Date.new(2040, 6, 1) } => explainer.call("with_date", year: 2040),
+      { mode: "traditional", retirement_date: Date.new(2040, 6, 1) } => explainer.call("with_date", year: 2040),
+      { mode: "traditional", retirement_date: Date.new(2024, 6, 1) } => explainer.call("date_passed", year: 2026),
+      { mode: "traditional", retirement_date: nil } => explainer.call("without_date")
+    }.each do |settings, text|
+      plan.update!(settings)
+      get retirement_plan_url
+      assert_select "[data-streams-explainer]", text: text
+    end
+  end
+
+  # Without a rate the FI number stays on the last 12 months' spending, but only
+  # a line it would otherwise use is worth the notice.
+  test "the explainer says when the line that sets the FI number has no exchange rate" do
+    travel_to Date.new(2026, 3, 15)
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, retirement_date: Date.new(2040, 6, 1))
+    line = plan.streams.create!(kind: "expense", name: "Household", annual_amount: 12_000, currency: "EUR", source: "seeded_living_costs")
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    no_rate = I18n.t("retirement_plans.show.living_costs_source.no_rate", name: "Household")
+    usual = [ I18n.t("retirement_plans.show.living_costs_source.line", name: "Household"),
+      I18n.t("retirement_plans.show.living_costs_year.with_date", year: 2040) ].join(" ")
+    explains = ->(text) do
+      get retirement_plan_url
+      assert_select "[data-streams-explainer]", text: [ I18n.t("retirement_plans.show.streams_explainer"), text ].join(" ")
+    end
+
+    explains.call usual
+    line.update!(annual_amount: 30_000)
+    explains.call no_rate
+    { { start_year: 2041 } => usual, { start_year: 2040, end_year: 2040 } => no_rate, { start_year: nil, end_year: 2039 } => usual }.each do |years, text|
+      line.update!(start_year: nil, end_year: nil, **years)
+      explains.call text
+    end
+    line.update!(end_year: nil)
+    plan.update!(retirement_date: nil, mode: "traditional")
+    explains.call [ I18n.t("retirement_plans.show.living_costs_source.line", name: "Household"), I18n.t("retirement_plans.show.living_costs_year.without_date") ].join(" ")
+
+    plan.update!(retirement_date: Date.new(2040, 6, 1))
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(ExchangeRate.new(rate: BigDecimal("1.2")))
+    explains.call usual
+  end
+
+  # Only the line the plan added can move the FI number, whatever it is called
+  # now. A line of the user's own never does, even under the same name.
+  test "the explainer names the line that moves the FI number, or none" do
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, retirement_date: Date.new(2040, 6, 1))
+    seeded = plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 30_000, source: "seeded_living_costs")
+    explains = ->(text) do
+      get retirement_plan_url
+      assert_select "[data-streams-explainer]", text: [ I18n.t("retirement_plans.show.streams_explainer"), text ].join(" ")
+    end
+    year = I18n.t("retirement_plans.show.living_costs_year.with_date", year: 2040)
+    spending = I18n.t("retirement_plans.show.living_costs_source.spending")
+
+    seeded.update!(name: "Household & home")
+    explains.call "#{I18n.t("retirement_plans.show.living_costs_source.line", name: "Household & home")} #{year}"
+
+    plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000, source: "manual")
+    seeded.update!(kind: "income")
+    explains.call spending
+
+    seeded.destroy!
+    explains.call spending
+
+    plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 30_000, source: "manual")
+    explains.call spending
   end
 
   test "a user's own stream can be changed and deleted" do

@@ -1,0 +1,9 @@
+---
+zh-TW:
+  holding_lots:
+    provider_cost: 這筆持股的成本由您的供應商提供，因此無法個別設定每筆買入的成本。
+    update:
+      success: 已更新這筆買入的成本。
+      error: 請輸入這筆買入的總成本（零或以上）。
+    unlock:
+      success: 已清除手動設定的成本。

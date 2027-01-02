@@ -117,6 +117,9 @@ class Account::OpeningBalanceManager
           changes_made = true
         end
 
+        # Kept from the provider's syncs from now on, even at the same value.
+        entry.user_modified = true if entry.source.present?
+
         entry.save! if entry.changed?
       end
 
