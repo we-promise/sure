@@ -169,6 +169,19 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0.0, @parent_budget_category[:rolled_over_amount].to_f
   end
 
+  test "the allocation form offers sharing unless money was carried in" do
+    previous_budget = Budget.find_or_bootstrap(@family, start_date: 1.month.ago)
+    previous_budget.update!(budgeted_spending: 5000, expected_income: 7000)
+    previous_budget.budget_categories.find_by!(category: @electric_category).update!(budgeted_spending: 100, rollover_enabled: true)
+    [ @electric_budget_category, @water_budget_category ].each { |line| line.update!(budgeted_spending: 0, rollover_enabled: true) }
+
+    get budget_budget_categories_path(@budget)
+
+    assert_response :success
+    assert_select "##{dom_id(@electric_budget_category, :budgeted_spending)}[placeholder='0']:not([title])"
+    assert_select "##{dom_id(@water_budget_category, :budgeted_spending)}[placeholder='Shared'][title]"
+  end
+
   test "an amount-only save carries no rollover choice forward" do
     later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
     later_line = later_budget.budget_categories.find_by!(category: @parent_category)

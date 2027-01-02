@@ -76,6 +76,16 @@ class Budget::RolloverCalculator
       chain(from).each do |budget|
         budget.income_statement_accounts = household_account_scope if user.nil?
 
+        # Every row gets its carry first: a subcategory with no allocation
+        # shares its parent's budget only when nothing was carried in.
+        budget.budget_categories.each do |budget_category|
+          incoming = incoming_carry(carry, budget_category)
+          next if budget_category[:rolled_over_amount] == incoming
+
+          budget_category.rolled_over_amount = incoming
+          updates << budget_category.attributes.merge("updated_at" => now)
+        end
+
         next_carry = {}
         ring_fenced_children = ring_fenced_children_by_parent(budget)
 
@@ -84,22 +94,13 @@ class Budget::RolloverCalculator
           # of their own, so there is nothing for them to carry forward.
           next if budget_category.inherits_parent_budget?
 
-          incoming = incoming_carry(carry, budget_category)
-
-          if budget_category[:rolled_over_amount] != incoming
-            updates << budget_category.attributes.merge(
-              "rolled_over_amount" => incoming,
-              "updated_at" => now
-            )
-          end
-
           # Switching the toggle off has to stop the money in both directions.
           # Gating only what a month receives would let an opted-out month hand
           # its whole allocation to the next one that opts back in, so the
           # surplus a user meant to forfeit would reappear a month later.
           outgoing = if budget_category.rollover_enabled?
             children = ring_fenced_children[budget_category.category_id] || []
-            leftover_for(budget, budget_category, incoming, children)
+            leftover_for(budget, budget_category, children)
           else
             0
           end
@@ -122,8 +123,10 @@ class Budget::RolloverCalculator
       updates.any?
     end
 
+    # Bump the version when the same inputs should give different amounts, so chains
+    # already marked as up to date are recomputed.
     def inputs_cache_key
-      "#{chain_key}:inputs"
+      "#{chain_key}:inputs:v2"
     end
 
     # Only what the chain reads. Rows are digested, not versioned by max(updated_at), so a
@@ -208,8 +211,8 @@ class Budget::RolloverCalculator
 
     # max(0, budgeted + rolled_over − actual): v1 only carries a surplus, a
     # negative balance stops at the month it happened in.
-    def leftover_for(budget, budget_category, incoming, ring_fenced_children)
-      budgeted = (budget_category[:budgeted_spending] || 0) + incoming
+    def leftover_for(budget, budget_category, ring_fenced_children)
+      budgeted = (budget_category[:budgeted_spending] || 0) + budget_category.rolled_over_amount
       actual = budget.budget_category_actual_spending(budget_category)
 
       # A parent's allocation already contains its ring-fenced subcategories'

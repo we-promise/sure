@@ -1,6 +1,7 @@
 <%# locals: (budget_category:) %>
 
 <% currency = Money::Currency.new(budget_category.budget.currency) %>
+<% shares_when_empty = budget_category.subcategory? && !budget_category.rolled_over_amount.positive? %>
 
 <div id="<%= dom_id(budget_category, :form) %>" class="w-full min-w-0 flex flex-wrap sm:flex-nowrap gap-x-3 gap-y-2">
   <div class="w-1 h-3 rounded-xl mt-1" style="background-color: <%= budget_category.category.color %>"></div>
@@ -50,12 +51,12 @@
             <span class="text-secondary text-sm mr-2"><%= currency.symbol %></span>
             <%= f.number_field :budgeted_spending,
                               class: "form-field__input text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                              placeholder: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_placeholder") : "0",
+                              placeholder: shares_when_empty ? t("budget_categories.budget_category_form.shared_placeholder") : "0",
                               step: currency.step,
                               id: dom_id(budget_category, :budgeted_spending),
                               min: 0,
                               data: { auto_submit_form_target: "auto" },
-                              title: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_title") : nil %>
+                              title: shares_when_empty ? t("budget_categories.budget_category_form.shared_title") : nil %>
           </div>
         </div>
       </div>
