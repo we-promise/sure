@@ -77,7 +77,7 @@ module ActiveRecordEncryptionConfig
   # older, narrower version back into "not complete" until they re-run the
   # task - otherwise the legacy-plaintext fallback would get disabled for
   # models the install's last backfill never actually covered.
-  CURRENT_BACKFILL_VERSION = 13
+  CURRENT_BACKFILL_VERSION = 14
 
   # Single source of truth for which models/fields security:backfill_encryption
   # covers, keyed by the same symbol the task's `results` hash uses. Model
@@ -132,6 +132,7 @@ module ActiveRecordEncryptionConfig
     trade_republic_items: [ "TradeRepublicItem", %i[phone_number session_blob pending_login_state] ],
     trading212_items: [ "Trading212Item", %i[api_key api_secret raw_instruments_payload] ],
     up_items: [ "UpItem", %i[access_token raw_payload raw_institution_payload] ],
+    webull_items: [ "WebullItem", %i[app_key app_secret access_token raw_payload raw_institution_payload] ],
     wise_items: [ "WiseItem", %i[token raw_payload sca_private_key] ],
     web_push_subscriptions: [ "WebPushSubscription", %i[endpoint p256dh auth] ],
     plaid_accounts: [ "PlaidAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload raw_liabilities_payload] ],
@@ -160,6 +161,7 @@ module ActiveRecordEncryptionConfig
     trade_republic_accounts: [ "TradeRepublicAccount", %i[raw_positions_payload raw_timeline_payload] ],
     trading212_accounts: [ "Trading212Account", %i[raw_positions_payload raw_orders_payload raw_dividends_payload raw_transactions_payload] ],
     up_accounts: [ "UpAccount", %i[raw_payload raw_transactions_payload] ],
+    webull_accounts: [ "WebullAccount", %i[raw_payload raw_holdings_payload raw_activities_payload] ],
     wise_accounts: [ "WiseAccount", %i[raw_payload raw_transactions_payload] ],
     api_keys: [ "ApiKey", %i[display_key] ],
     sso_providers: [ "SsoProvider", %i[client_secret] ],
