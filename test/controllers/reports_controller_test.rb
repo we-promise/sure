@@ -689,8 +689,8 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
   test "a blank period is this month's report, so the plain page can be served from it" do
     budget = Budget.find_or_bootstrap(@family, start_date: Date.current.beginning_of_month)
-    budget.budget_categories.find_or_initialize_by(category: @family.categories.expenses.first)
-          .update!(budgeted_spending: Money.new(50000, @family.currency))
+    budget.budget_categories.find_or_initialize_by(category: categories(:food_and_drink))
+          .update!(budgeted_spending: 500)
 
     with_memory_cache do
       get reports_path(period_type: "")
@@ -1061,14 +1061,13 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "index shows nothing used when this month has no budget" do
+  test "index shows no budget data when this month has no budget" do
     @family.budgets.destroy_all
 
     get reports_path(period_type: :monthly)
 
     assert_response :ok
-    assert_select "p", text: "0%"
-    assert_select "p", text: I18n.t("reports.summary.of_budget_used")
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
   end
 
   # Opening Reports must not change the data its cache version is drawn from:
@@ -1089,6 +1088,91 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
       assert ReportsController.warm_body_cache(user: @user, query: { period_type: :monthly })
       assert_not ReportsController.warm_body_cache(user: @user, query: { period_type: :monthly }), "already warm"
     end
+  end
+
+  test "a past month's report shows that month's budget performance" do
+    month = Date.current.prev_month.beginning_of_month
+    budget = Budget.find_or_bootstrap(@family, start_date: month)
+    budget.budget_categories.find_or_initialize_by(category: categories(:food_and_drink))
+          .update!(budgeted_spending: 500)
+
+    get reports_path(period_type: :monthly, start_date: month, end_date: month.end_of_month)
+
+    assert_response :ok
+    assert_select "p", text: I18n.t("reports.summary.of_budget_used")
+  end
+
+  test "a monthly report spanning several months shows no budget data" do
+    month = Date.current.prev_month.beginning_of_month
+    budget = Budget.find_or_bootstrap(@family, start_date: month)
+    budget.budget_categories.find_or_initialize_by(category: categories(:food_and_drink))
+          .update!(budgeted_spending: 500)
+
+    get reports_path(period_type: :monthly, start_date: month, end_date: Date.current.end_of_month)
+
+    assert_response :ok
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
+  end
+
+  test "a partial month, a custom month or a tag filter shows no budget data" do
+    month = Date.current.prev_month.beginning_of_month
+    budget = Budget.find_or_bootstrap(@family, start_date: month)
+    budget.budget_categories.find_or_initialize_by(category: categories(:food_and_drink))
+          .update!(budgeted_spending: 500)
+
+    get reports_path(period_type: :monthly, start_date: month + 9.days, end_date: month + 19.days)
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
+
+    get reports_path(period_type: :monthly, start_date: month, end_date: month.end_of_month, filter_tag_ids: [ tags(:one).id ])
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
+
+    @family.update!(month_start_day: 15)
+    Budget.find_or_bootstrap(@family, start_date: month).budget_categories
+          .find_or_initialize_by(category: categories(:food_and_drink)).update!(budgeted_spending: 500)
+    get reports_path(period_type: :monthly, start_date: month, end_date: month.end_of_month)
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
+  end
+
+  test "a budget made in another currency than the family's shows no budget data" do
+    month = Date.current.prev_month.beginning_of_month
+    budget = Budget.find_or_bootstrap(@family, start_date: month)
+    budget.budget_categories.find_or_initialize_by(category: categories(:food_and_drink))
+          .update!(budgeted_spending: 500)
+    budget.update_columns(currency: @family.currency == "USD" ? "EUR" : "USD")
+
+    get reports_path(period_type: :monthly, start_date: month, end_date: month.end_of_month)
+
+    assert_response :ok
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
+  end
+
+  test "a body built by an earlier cache version is rebuilt, not served" do
+    with_memory_cache do
+      assert ReportsController.warm_body_cache(user: @user, query: { period_type: :ytd })
+
+      original = ReportsController::REPORT_BODY_CACHE_VERSION
+      begin
+        silence_warnings { ReportsController.const_set(:REPORT_BODY_CACHE_VERSION, original + 1) }
+        ReportsController.any_instance.expects(:render_report_body).once
+          .returns({ notes: "", has_transactions: true, summary: "<p id=rebuilt></p>", sections: [] })
+        get reports_path(period_type: :ytd)
+      ensure
+        silence_warnings { ReportsController.const_set(:REPORT_BODY_CACHE_VERSION, original) }
+      end
+
+      assert_response :ok
+      assert_select "#rebuilt"
+    end
+  end
+
+  test "a month without category budgets shows no budget data instead of 0%" do
+    month = Date.current.prev_month.beginning_of_month
+    Budget.find_or_bootstrap(@family, start_date: month).budget_categories.update_all(budgeted_spending: 0)
+
+    get reports_path(period_type: :monthly, start_date: month, end_date: month.end_of_month)
+
+    assert_response :ok
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
   end
 
   test "index calculates summary metrics correctly" do
