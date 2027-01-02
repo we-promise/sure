@@ -1,4 +1,4 @@
-# Merges a blank-MIC "resolution_pending" placeholder into the listed security
+# Merges a "resolution_pending" placeholder into the listed security
 # a later search found for its ticker. It runs after the resolving transaction
 # commits, so records an import built in memory against the placeholder are
 # already saved when their security row goes away.
@@ -8,7 +8,7 @@ class SecurityPlaceholderSettlementJob < ApplicationJob
   # has its listed security and the caller's records are saved either way, so a
   # queue that cannot take the job is recorded for support rather than raised
   # into whoever commits. The placeholder stays "resolution_pending", so the
-  # ticker's next exchange-less lookup queues the merge again.
+  # ticker's next such lookup queues the merge again.
   def self.enqueue(placeholder, security)
     ActiveRecord.after_all_transactions_commit do
       attempted_job = nil
@@ -39,7 +39,7 @@ class SecurityPlaceholderSettlementJob < ApplicationJob
     return unless placeholder && security
 
     Security::Merger.new(from: placeholder, into: security).merge!(
-      condition: ->(source) { source.exchange_operating_mic.blank? && source.offline? && source.offline_reason == "resolution_pending" }
+      condition: ->(source) { source.exchange_operating_mic.presence.in?([ nil, security.exchange_operating_mic ]) && source.offline? && source.offline_reason == "resolution_pending" }
     )
   end
 end
