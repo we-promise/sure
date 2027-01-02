@@ -16,6 +16,30 @@ en:
       explainer: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, with the effect of money you paid in or took out removed, so it shows how well an account did, not how big it is.
       explainer_value_return: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, so it shows how much an account changed, not how big it is. Some accounts have no record of the money paid into or taken out of them, so that money moves their lines.
       whole_portfolio: Whole portfolio
+    data_quality:
+      below_zero: Below zero from %{date}, lowest %{qty}
+      kinds:
+        missing_cost_basis:
+          description: No cost basis is stored or computable for these positions, so their return cannot be shown. Set one from the position.
+          title: Missing cost basis
+        negative_position:
+          description: These positions went below zero on some day. A purchase or transfer is probably missing; add it, or correct the trades that took the position below zero.
+          title: Positions below zero
+        provider:
+          description: The price provider for these securities is not healthy, so their values may not refresh.
+          title: Price provider issues
+        stale_price:
+          description: The latest price is older than %{days} days or there is no price at all, so the value may be out of date.
+          title: Stale prices
+      last_priced: Last priced %{date}
+      never_priced: Never priced
+      provider_statuses:
+        no_provider: No price provider configured
+        offline: Offline security
+        provider_unavailable: Assigned provider unavailable
+        stale: Recent fetches failed
+      read_only: Read-only
+      set_cost_basis: Set cost basis
     drivers:
       columns:
         amount: Amount
@@ -243,6 +267,7 @@ en:
       update: Update plan
     sections:
       accounts: Accounts
+      data_quality: Data quality
       comparison: Account comparison
       drivers: What moved the value
       holdings: Holdings

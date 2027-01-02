@@ -40,10 +40,24 @@ class AccountTest < ActiveSupport::TestCase
   end
 
   test "negative_positions skips the holdings query for an account without holdings" do
-    account = accounts(:depository)
-    account.expects(:holdings).never
+    Holding.expects(:where).never
 
-    assert_empty account.negative_positions
+    assert_empty accounts(:depository).negative_positions
+  end
+
+  test "negative_positions of several accounts keeps each one's own" do
+    short = accounts(:investment)
+    other = short.family.accounts.create!(name: "Second broker", balance: 0, currency: "USD", accountable: Investment.new)
+    whole = short.family.accounts.create!(name: "Third broker", balance: 0, currency: "USD", accountable: Investment.new)
+    { short => -3, other => -5, whole => 2 }.each do |account, qty|
+      holding = account.holdings.create!(security: securities(:msft), date: 2.days.ago.to_date, qty: 1, price: 1, amount: 1, currency: "USD")
+      holding.update_columns(qty: qty, amount: qty)
+    end
+
+    found = Account.negative_positions([ short, other, whole, accounts(:depository) ])
+
+    assert_equal({ short.id => [ -3 ], other.id => [ -5 ] }, found.transform_values { |positions| positions.map { |position| position.lowest_qty.to_i } })
+    assert_equal found[other.id], other.negative_positions
   end
 
   test "linked cash and investment accounts hide balance updates by default" do

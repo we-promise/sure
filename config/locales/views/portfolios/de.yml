@@ -13,6 +13,30 @@ de:
       explainer: Deine größten Konten im Vergleich zum gesamten Portfolio. Jede Linie beginnt am ersten Tag mit Bestand bei 100, Ein- und Auszahlungen sind herausgerechnet. Sie zeigt also, wie gut sich ein Konto entwickelt hat, nicht wie groß es ist.
       explainer_value_return: Deine größten Konten im Vergleich zum gesamten Portfolio. Jede Linie beginnt am ersten Tag mit Bestand bei 100 und zeigt, wie stark sich ein Konto verändert hat, nicht wie groß es ist. Für einige Konten sind Ein- und Auszahlungen nicht erfasst, daher bewegen sie deren Linien.
       whole_portfolio: Gesamtes Portfolio
+    data_quality:
+      below_zero: Ab %{date} unter null, niedrigster Stand %{qty}
+      kinds:
+        missing_cost_basis:
+          description: Für diese Positionen ist keine Kostenbasis gespeichert oder berechenbar, daher kann keine Rendite angezeigt werden. Lege sie in der Position fest.
+          title: Fehlende Kostenbasis
+        negative_position:
+          description: Diese Positionen waren an einem Tag unter null. Vermutlich fehlt ein Kauf oder ein Übertrag. Lege ihn an oder korrigiere die Trades, die den Bestand unter null gebracht haben.
+          title: Bestände unter null
+        provider:
+          description: Der Kursanbieter dieser Wertpapiere ist nicht erreichbar, daher werden ihre Werte möglicherweise nicht aktualisiert.
+          title: Probleme mit dem Kursanbieter
+        stale_price:
+          description: Der letzte Kurs ist älter als %{days} Tage oder es gibt gar keinen Kurs, daher kann der Wert veraltet sein.
+          title: Veraltete Kurse
+      last_priced: Zuletzt bewertet am %{date}
+      never_priced: Nie bewertet
+      provider_statuses:
+        no_provider: Kein Kursanbieter konfiguriert
+        offline: Offline-Wertpapier
+        provider_unavailable: Zugewiesener Anbieter nicht verfügbar
+        stale: Letzte Abrufe fehlgeschlagen
+      read_only: Schreibgeschützt
+      set_cost_basis: Kostenbasis festlegen
     drivers:
       columns:
         amount: Betrag
@@ -240,6 +264,7 @@ de:
       update: Plan aktualisieren
     sections:
       accounts: Konten
+      data_quality: Datenqualität
       comparison: Kontenvergleich
       drivers: Was den Wert bewegt hat
       holdings: Bestände
