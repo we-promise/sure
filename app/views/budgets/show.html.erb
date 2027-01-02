@@ -1,4 +1,5 @@
-<div class="pb-6 lg:pb-12">
+<%# Saving a transaction from the drawer reloads this frame. %>
+<%= turbo_frame_tag "budget", target: "_top", class: "block pb-6 lg:pb-12" do %>
   <%= render "budgets/budget_header",
             budget: @budget,
             previous_budget: @previous_budget,
@@ -96,4 +97,4 @@
       <%= render "budgets/budget_categories", budget: @budget %>
     <% end %>
   </div>
-</div>
+<% end %>
