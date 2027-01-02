@@ -8,13 +8,22 @@ id:
       ai_endpoint:
         base_url: URL
         extra_headers: Header tambahan
+        server_key_headers: Header hanya untuk kunci server
         monthly_cost_cap: Batas pengeluaran bulanan
+      ai_endpoint_credential:
+        extra_headers: Header tambahan
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: harus menggunakan https untuk endpoint cloud; server di jaringan Anda sendiri dapat ditandai sebagai lokal
+            extra_headers:
+              invalid_json: "harus berupa objek JSON, seperti {\"X-Title\": \"Sure\"}"
+            server_key_headers:
+              invalid_json: "harus berupa objek JSON, seperti {\"X-Title\": \"Sure\"}"
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: "harus berupa objek JSON, seperti {\"X-Title\": \"Sure\"}"
         ai_route:

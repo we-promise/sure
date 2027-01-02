@@ -241,6 +241,9 @@ vi:
           exact_base_url_info: Không thêm /v1 vào địa chỉ.
           extra_headers: Tiêu đề bổ sung (JSON)
           extra_headers_info: "Nhập JSON, chẳng hạn {\"X-Organization-Id\": \"123\"}. Được gửi kèm mọi yêu cầu. Các giá trị sẽ không hiển thị lại."
+          all_requests_headers_info: "Nhập JSON, chẳng hạn {\"X-Title\": \"Sure\"}. Được gửi kèm mọi yêu cầu, kể cả yêu cầu dùng khóa riêng của một hộ gia đình. Hãy đặt tiêu đề cho khóa hoặc tài khoản của riêng bạn vào ô tiếp theo. Các giá trị sẽ không hiển thị lại."
+          server_key_headers: Tiêu đề chỉ dành cho khóa của máy chủ (JSON)
+          server_key_headers_info: "Nhập JSON, chẳng hạn {\"X-Organization-Id\": \"123\"}. Không được gửi khi hộ gia đình dùng khóa riêng. Dùng cho Authorization hoặc ID tổ chức của bạn. Các giá trị sẽ không hiển thị lại."
           chat_headers_info: Cho agent biết tin nhắn thuộc cuộc trò chuyện nào, để mỗi cuộc trò chuyện giữ bộ nhớ riêng. {session_id} thành id của cuộc trò chuyện. Các giá trị sẽ không hiển thị lại.
           extra_headers_set: "%{names} đã được đặt. Nhập mới để thay thế."
           extra_headers_not_saved: Các tiêu đề bạn nhập chưa được lưu. Hãy nhập lại.
@@ -660,6 +663,9 @@ vi:
           our_key_for: Khóa của chúng ta cho %{name}
           add: Thêm khóa của chúng ta
           add_for: Thêm khóa của chúng ta cho %{name}
+          extra_headers_info: "Nhập JSON, chẳng hạn {\"X-Organization-Id\": \"123\"}. Được gửi kèm các yêu cầu của hộ gia đình bạn dùng khóa riêng của mình. Các giá trị sẽ không hiển thị lại."
+          save: Lưu
+          save_for: "Lưu khóa của chúng ta cho %{name}"
           replace: Thay thế
           replace_for: Thay thế khóa của chúng ta cho %{name}
           remove: Gỡ

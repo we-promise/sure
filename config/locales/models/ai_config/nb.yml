@@ -8,13 +8,22 @@ nb:
       ai_endpoint:
         base_url: URL
         extra_headers: Ekstra headere
+        server_key_headers: Headere bare for serverens nøkkel
         monthly_cost_cap: Månedlig forbruksgrense
+      ai_endpoint_credential:
+        extra_headers: Ekstra headere
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: må bruke https for en skytjeneste; en server på ditt eget nettverk kan merkes som lokal
+            extra_headers:
+              invalid_json: "må være et JSON-objekt, for eksempel {\"X-Title\": \"Sure\"}"
+            server_key_headers:
+              invalid_json: "må være et JSON-objekt, for eksempel {\"X-Title\": \"Sure\"}"
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: "må være et JSON-objekt, for eksempel {\"X-Title\": \"Sure\"}"
         ai_route:

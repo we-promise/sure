@@ -241,6 +241,9 @@ ca:
           exact_base_url_info: No afegeixis /v1 a l'adreça.
           extra_headers: Capçaleres extra (JSON)
           extra_headers_info: "Introdueix JSON, com ara {\"X-Organization-Id\": \"123\"}. S'envia amb cada petició. Els valors no es tornen a mostrar mai."
+          all_requests_headers_info: "Introdueix JSON, com ara {\"X-Title\": \"Sure\"}. S'envia amb cada petició, incloses les que fan servir la clau pròpia d'una llar. Posa les capçaleres de la teva clau o compte a la casella següent. Els valors no es tornen a mostrar mai."
+          server_key_headers: Capçaleres només per a la clau del servidor (JSON)
+          server_key_headers_info: "Introdueix JSON, com ara {\"X-Organization-Id\": \"123\"}. No s'envia quan una llar fa servir la seva pròpia clau. Fes-ho servir per a Authorization o un identificador d'organització teu. Els valors no es tornen a mostrar mai."
           chat_headers_info: Indica a l'agent a quin xat pertany un missatge, perquè cada xat mantingui la seva memòria. {session_id} es converteix en l'identificador del xat. Els valors no es tornen a mostrar mai.
           extra_headers_set: "%{names} configurades. Introdueix-ne de noves per substituir-les."
           extra_headers_not_saved: Les capçaleres que has introduït no s'han desat. Introdueix-les de nou.
@@ -660,6 +663,9 @@ ca:
           our_key_for: La nostra clau per a %{name}
           add: Afegeix la nostra clau
           add_for: Afegeix la nostra clau per a %{name}
+          extra_headers_info: "Introdueix JSON, com ara {\"X-Organization-Id\": \"123\"}. S'envia amb les peticions de la teva llar que fan servir la vostra pròpia clau. Els valors no es tornen a mostrar mai."
+          save: Desa
+          save_for: "Desa la nostra clau per a %{name}"
           replace: Substitueix
           replace_for: Substitueix la nostra clau per a %{name}
           remove: Elimina

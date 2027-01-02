@@ -241,6 +241,9 @@ nb:
           exact_base_url_info: Ikke legg til /v1 på adressen.
           extra_headers: Ekstra headere (JSON)
           extra_headers_info: "Skriv inn JSON, for eksempel {\"X-Organization-Id\": \"123\"}. Sendes med hver forespørsel. Verdiene vises aldri igjen."
+          all_requests_headers_info: "Skriv inn JSON, for eksempel {\"X-Title\": \"Sure\"}. Sendes med hver forespørsel, også de som bruker en husholdnings egen nøkkel. Legg headere for din egen nøkkel eller konto i neste felt. Verdiene vises aldri igjen."
+          server_key_headers: Headere bare for serverens nøkkel (JSON)
+          server_key_headers_info: "Skriv inn JSON, for eksempel {\"X-Organization-Id\": \"123\"}. Sendes ikke når en husholdning bruker sin egen nøkkel. Bruk det til Authorization eller en organisasjons-ID som er din. Verdiene vises aldri igjen."
           chat_headers_info: Forteller agenten hvilken chat en melding hører til, slik at hver chat beholder sitt eget minne. {session_id} blir chattens id. Verdiene vises aldri igjen.
           extra_headers_set: "%{names} er satt. Skriv inn nye for å erstatte dem."
           extra_headers_not_saved: Headerne du skrev inn, ble ikke lagret. Skriv dem inn på nytt.
@@ -660,6 +663,9 @@ nb:
           our_key_for: Vår nøkkel for %{name}
           add: Legg til vår nøkkel
           add_for: Legg til vår nøkkel for %{name}
+          extra_headers_info: "Skriv inn JSON, for eksempel {\"X-Organization-Id\": \"123\"}. Sendes med husholdningens forespørsler på deres egen nøkkel. Verdiene vises aldri igjen."
+          save: Lagre
+          save_for: "Lagre vår nøkkel for %{name}"
           replace: Erstatt
           replace_for: Erstatt vår nøkkel for %{name}
           remove: Fjern

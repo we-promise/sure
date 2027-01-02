@@ -242,6 +242,9 @@ ro:
           exact_base_url_info: Nu adăuga /v1 la adresă.
           extra_headers: Anteturi suplimentare (JSON)
           extra_headers_info: "Introdu JSON, de exemplu {\"X-Organization-Id\": \"123\"}. Sunt trimise cu fiecare cerere. Valorile nu mai sunt afișate niciodată."
+          all_requests_headers_info: "Introdu JSON, de exemplu {\"X-Title\": \"Sure\"}. Sunt trimise cu fiecare cerere, inclusiv cele care folosesc cheia proprie a unei gospodării. Pune anteturile propriei chei sau ale propriului cont în caseta următoare. Valorile nu mai sunt afișate niciodată."
+          server_key_headers: Anteturi doar pentru cheia serverului (JSON)
+          server_key_headers_info: "Introdu JSON, de exemplu {\"X-Organization-Id\": \"123\"}. Nu sunt trimise când o gospodărie folosește propria cheie. Folosește-le pentru Authorization sau un ID de organizație al tău. Valorile nu mai sunt afișate niciodată."
           chat_headers_info: Spune agentului ce chat aparține fiecărui mesaj, ca fiecare chat să își păstreze propria memorie. {session_id} devine id-ul chatului. Valorile nu mai sunt afișate niciodată.
           extra_headers_set: "%{names} setat. Introdu altele noi ca să le înlocuiești."
           extra_headers_not_saved: Anteturile introduse nu au fost salvate. Introdu-le din nou.
@@ -672,6 +675,9 @@ ro:
           our_key_for: Cheia noastră pentru %{name}
           add: Adaugă cheia noastră
           add_for: Adaugă cheia noastră pentru %{name}
+          extra_headers_info: "Introdu JSON, de exemplu {\"X-Organization-Id\": \"123\"}. Sunt trimise cu cererile gospodăriei tale care folosesc propria voastră cheie. Valorile nu mai sunt afișate niciodată."
+          save: Salvează
+          save_for: "Salvează cheia noastră pentru %{name}"
           replace: Înlocuiește
           replace_for: Înlocuiește cheia noastră pentru %{name}
           remove: Elimină

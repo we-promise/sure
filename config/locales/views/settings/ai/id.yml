@@ -241,6 +241,9 @@ id:
           exact_base_url_info: Jangan tambahkan /v1 ke alamat.
           extra_headers: Header tambahan (JSON)
           extra_headers_info: "Masukkan JSON, seperti {\"X-Organization-Id\": \"123\"}. Dikirim dengan setiap permintaan. Nilainya tidak akan ditampilkan lagi."
+          all_requests_headers_info: "Masukkan JSON, seperti {\"X-Title\": \"Sure\"}. Dikirim dengan setiap permintaan, termasuk yang memakai kunci milik keluarga. Masukkan header kunci atau akun Anda sendiri di kotak berikutnya. Nilainya tidak akan ditampilkan lagi."
+          server_key_headers: Header hanya untuk kunci server (JSON)
+          server_key_headers_info: "Masukkan JSON, seperti {\"X-Organization-Id\": \"123\"}. Tidak dikirim saat keluarga memakai kuncinya sendiri. Gunakan untuk Authorization atau ID organisasi milik Anda. Nilainya tidak akan ditampilkan lagi."
           chat_headers_info: Memberi tahu agen obrolan mana yang dimiliki sebuah pesan, sehingga setiap obrolan memiliki memorinya sendiri. {session_id} menjadi id obrolan. Nilai tidak akan ditampilkan lagi.
           extra_headers_set: "%{names} diatur. Masukkan yang baru untuk menggantinya."
           extra_headers_not_saved: Header yang Anda masukkan tidak tersimpan. Masukkan lagi.
@@ -660,6 +663,9 @@ id:
           our_key_for: Kunci kami untuk %{name}
           add: Tambah kunci kami
           add_for: Tambah kunci kami untuk %{name}
+          extra_headers_info: "Masukkan JSON, seperti {\"X-Organization-Id\": \"123\"}. Dikirim dengan permintaan keluarga Anda yang memakai kunci Anda sendiri. Nilainya tidak akan ditampilkan lagi."
+          save: Simpan
+          save_for: "Simpan kunci kami untuk %{name}"
           replace: Ganti
           replace_for: Ganti kunci kami untuk %{name}
           remove: Hapus

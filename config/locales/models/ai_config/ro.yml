@@ -8,13 +8,22 @@ ro:
       ai_endpoint:
         base_url: URL
         extra_headers: Anteturi suplimentare
+        server_key_headers: Anteturi doar pentru cheia serverului
         monthly_cost_cap: Limită lunară de cheltuieli
+      ai_endpoint_credential:
+        extra_headers: Anteturi suplimentare
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: trebuie să folosească https pentru un punct de acces în cloud; un server din propria rețea poate fi marcat ca local
+            extra_headers:
+              invalid_json: "trebuie să fie un obiect JSON, de exemplu {\"X-Title\": \"Sure\"}"
+            server_key_headers:
+              invalid_json: "trebuie să fie un obiect JSON, de exemplu {\"X-Title\": \"Sure\"}"
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: "trebuie să fie un obiect JSON, de exemplu {\"X-Title\": \"Sure\"}"
         ai_route:

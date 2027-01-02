@@ -241,6 +241,9 @@ hu:
           exact_base_url_info: Ne fűzz hozzá /v1-et a címhez.
           extra_headers: Extra fejlécek (JSON)
           extra_headers_info: "JSON-t adj meg, például {\"X-Organization-Id\": \"123\"}. Minden kéréssel együtt küldjük. Az értékeket soha nem mutatjuk újra."
+          all_requests_headers_info: "JSON-t adj meg, például {\"X-Title\": \"Sure\"}. Minden kéréssel együtt küldjük, a háztartások saját kulcsával indítottakkal is. A saját kulcsod vagy fiókod fejléceit a következő mezőbe írd. Az értékeket soha nem mutatjuk újra."
+          server_key_headers: Fejlécek csak a szerver kulcsához (JSON)
+          server_key_headers_info: "JSON-t adj meg, például {\"X-Organization-Id\": \"123\"}. Nem küldjük, ha egy háztartás a saját kulcsát használja. Az Authorization fejléchez vagy a saját szervezeti azonosítódhoz való. Az értékeket soha nem mutatjuk újra."
           chat_headers_info: Megmondja az ügynöknek, melyik csevegéshez tartozik egy üzenet, így minden csevegés megtartja a saját memóriáját. A {session_id} a csevegés azonosítójává válik. Az értékeket soha nem mutatjuk újra.
           extra_headers_set: "%{names} beállítva. Új megadásával lecserélheted őket."
           extra_headers_not_saved: A megadott fejlécek nem lettek mentve. Írd be őket újra.
@@ -660,6 +663,9 @@ hu:
           our_key_for: "Saját kulcsunk ehhez: %{name}"
           add: Saját kulcs hozzáadása
           add_for: "Saját kulcs hozzáadása ehhez: %{name}"
+          extra_headers_info: "JSON-t adj meg, például {\"X-Organization-Id\": \"123\"}. A háztartásod saját kulccsal indított kéréseivel együtt küldjük. Az értékeket soha nem mutatjuk újra."
+          save: Mentés
+          save_for: "Saját kulcsunk mentése ehhez: %{name}"
           replace: Csere
           replace_for: "Saját kulcsunk cseréje ehhez: %{name}"
           remove: Eltávolítás
