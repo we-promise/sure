@@ -92,6 +92,18 @@ class MonobankItem::SyncerTest < ActiveSupport::TestCase
     assert_predicate sync, :failed?
   end
 
+  test "an account whose balance sync could not be scheduled fails the sync" do
+    MonobankItem::Importer.any_instance.stubs(:import).returns(success: true)
+    @item.stubs(:process_accounts).returns([])
+    SyncJob.stubs(:perform_later).raises(ActiveRecord::LockWaitTimeout, "lock timeout")
+
+    sync = @item.syncs.create!.tap(&:perform).reload
+
+    assert_predicate sync, :failed?
+    assert_equal I18n.t("monobank_items.syncer.account_sync_failed", count: 1), sync.error
+    assert_nil @item.reload.last_synced_at
+  end
+
   test "an account the user skipped is not awaiting setup" do
     MonobankItem::Importer.any_instance.stubs(:import).returns(success: true)
     @item.stubs(:process_accounts).returns([])

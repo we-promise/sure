@@ -289,6 +289,18 @@ class Sync < ApplicationRecord
     end
   end
 
+  # Fails a sync whose job the queue refused. The queue can also take the job and
+  # only fail to say so, so a sync a worker has started is left to it.
+  def fail_unqueued
+    with_lock do
+      next unless may_start?
+
+      start!
+      fail!
+      update!(error: "The sync job could not be queued")
+    end
+  end
+
   # Requests cooperative cancellation of this sync tree. Only this sync
   # carries the flag: pending descendants are marked stale immediately (their
   # queued jobs no-op via the may_start? guard), while descendants whose jobs

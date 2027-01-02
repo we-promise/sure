@@ -54,7 +54,13 @@ module Syncable
   # stuck on stale syncs after server/Sidekiq restarts: syncs younger than 5 minutes, plus
   # pending syncs whose job is still retrying while another sync holds the lock. Any other
   # older sync is assumed lost, and a new sync is created.
+  #
+  # The job is enqueued after commit, so a queue that refuses it leaves the sync behind
+  # with nothing to run it. It is failed before the error is raised, so that the next
+  # request does not join it, and a parent whose syncer rescues the error neither waits
+  # for it nor completes.
   def sync_later(parent_sync: nil, window_start_date: nil, window_end_date: nil)
+    created = nil
     Sync.transaction do
       with_lock do
         # A sync with the same parent (or none on both sides) is preferred, and
@@ -76,7 +82,7 @@ module Syncable
             sync.update!(parent: parent_sync)
           end
         else
-          sync = self.syncs.create!(
+          sync = created = self.syncs.create!(
             parent: parent_sync,
             window_start_date: window_start_date,
             window_end_date: window_end_date
@@ -88,6 +94,9 @@ module Syncable
         sync
       end
     end
+  rescue
+    created.fail_unqueued if created&.persisted?
+    raise
   end
 
   def perform_sync(sync)
