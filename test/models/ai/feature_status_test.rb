@@ -31,6 +31,14 @@ class Ai::FeatureStatusTest < ActiveSupport::TestCase
     assert_equal [ :outdated, true ], status(:embed).then { [ _1.state, _1.stopped? ] }
   end
 
+  test "a feature that sent something else before its models were removed isn't paused, as nothing can run" do
+    use_ai_routes(embed: [])
+    @family.ai_consents["embed"]["sends"] = %w[whole_documents search_query]
+    @family.save!
+
+    assert_equal [ :unavailable, false ], status(:embed).then { [ _1.state, _1.stopped? ] }
+  end
+
   test "a spending limit that's reached stopped the feature" do
     Ai::Router.any_instance.stubs(:resolve).returns(Ai::Availability.unavailable(:categorize, :cost_cap_reached))
 

@@ -16,10 +16,13 @@ class Ai::FeatureStatus < Data.define(:key, :state, :availability)
     # and a background row is asked about with no user, as its work runs.
     def for_family(family, user:)
       resolved = Ai::Routes::CONSENT_ROWS.index_with do |key|
-        if !family.ai_consented?(key) then :off
-        elsif !family.ai_consent_current?(key) then Ai::Availability.unavailable(key, :consent_outdated)
-        else household_plan(family, key, user)
-        end
+        next :off unless family.ai_consented?(key)
+
+        plan = household_plan(family, key, user)
+        # As in the router, there's nothing to ask about when nothing could run.
+        next plan if family.ai_consent_current?(key) || plan.try(:reason).in?(%i[not_configured capability_missing])
+
+        Ai::Availability.unavailable(key, :consent_outdated)
       end
       build(resolved)
     end
