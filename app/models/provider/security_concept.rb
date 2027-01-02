@@ -40,9 +40,9 @@ module Provider::SecurityConcept
   # Every key is optional. Nil for anything that is not a fund, or when the
   # provider has no breakdown.
   SecurityInfo = Data.define(:symbol, :name, :links, :logo_url, :description, :kind, :exchange_operating_mic,
-                             :sector, :industry, :constituents, :fund_weights) do
+                             :sector, :industry, :constituents, :fund_weights, :isin) do
     def initialize(symbol:, name:, links:, logo_url:, description:, kind:, exchange_operating_mic:,
-                   sector: nil, industry: nil, constituents: nil, fund_weights: nil)
+                   sector: nil, industry: nil, constituents: nil, fund_weights: nil, isin: nil)
       super
     end
   end

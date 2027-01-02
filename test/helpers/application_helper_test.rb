@@ -261,4 +261,92 @@ class ApplicationHelperTest < ActionView::TestCase
   ensure
     singleton_class.send(:remove_method, :lucide_icon) if singleton_class.method_defined?(:lucide_icon)
   end
+
+  test "#security_logo_url prefers account logo for digit-ticker single-account brandfetch logo" do
+    account = accounts(:investment)
+    account.stubs(:institution_domain).returns(nil)
+    account.stubs(:association).with(:logo_attachment).returns(stub(loaded?: true))
+    account.stubs(:logo_url).returns("https://example.com/account.png")
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    assert_equal "https://example.com/account.png", security_logo_url(security, account: account)
+  end
+
+  test "#security_logo_url keeps security logo for normal ticker" do
+    account = accounts(:investment)
+    account.stubs(:logo_url).returns("https://example.com/account.png")
+    security = Security.new(ticker: "AAPL", logo_url: "https://cdn.brandfetch.io/apple.com/icon/fallback/lettermark/w/40/h/40?c=test", website_url: "apple.com")
+
+    Setting.stubs(:brand_fetch_client_id).returns("test")
+
+    assert_equal security.display_logo_url, security_logo_url(security, account: account)
+  end
+
+  test "#security_logo_url keeps security logo for ordinary ISIN ticker" do
+    account = accounts(:investment)
+    account.stubs(:logo_url).returns("https://example.com/account.png")
+    security = Security.new(ticker: "US0378331005", logo_url: "https://cdn.brandfetch.io/apple.com/icon/fallback/lettermark/w/40/h/40?c=test", website_url: "apple.com")
+
+    Setting.stubs(:brand_fetch_client_id).returns("test")
+
+    assert_equal security.display_logo_url, security_logo_url(security, account: account)
+  end
+
+  test "#security_logo_url falls back to security logo when account logo is ambiguous" do
+    account1 = accounts(:investment)
+    account2 = accounts(:depository)
+    [ account1, account2 ].each do |account|
+      account.stubs(:institution_domain).returns(nil)
+      account.stubs(:association).with(:logo_attachment).returns(stub(loaded?: true))
+    end
+    account1.stubs(:logo_url).returns("https://example.com/a.png")
+    account2.stubs(:logo_url).returns("https://example.com/b.png")
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    Setting.stubs(:brand_fetch_client_id).returns("test")
+
+    assert_equal security.display_logo_url, security_logo_url(security, accounts: [ account1, account2 ])
+  end
+
+  test "#security_logo_url keeps a real fund logo without reading the account" do
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://example.com/fund.png")
+    account = mock("account")
+    account.expects(:institution_domain).never
+    account.expects(:logo_url).never
+
+    assert_equal security.display_logo_url, security_logo_url(security, account: account)
+  end
+
+  test "#security_logo_url prefers account logo for fund scheme with brandfetch domain logo" do
+    account = accounts(:investment)
+    account.stubs(:institution_domain).returns(nil)
+    account.stubs(:association).with(:logo_attachment).returns(stub(loaded?: true))
+    account.stubs(:logo_url).returns("https://example.com/account.png")
+    security = Security.new(
+      ticker: "0P0000YWL1",
+      website_url: "amc.ppfas.com",
+      logo_url: "https://cdn.brandfetch.io/amc.ppfas.com/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+
+    Setting.stubs(:brand_fetch_client_id).returns("test")
+
+    assert_equal "https://example.com/account.png", security_logo_url(security, account: account)
+  end
+
+  test "#security_logo_url preloads uploaded account logo for fund scheme transaction and holding views" do
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    # Transaction rows pass a single account; holdings pass accounts: [...]
+    [ [ :account, accounts(:investment) ], [ :accounts, [ accounts(:depository) ] ] ].each do |key, value|
+      account = key == :accounts ? value.first : value
+      account.stubs(:institution_domain).returns(nil)
+      account.stubs(:logo_brandfetch?).returns(false)
+      account.stubs(:logo_url).returns("https://example.com/uploaded.png")
+      account.association(:logo_attachment).reset
+
+      @_account_logo_urls = {}
+
+      assert_equal "https://example.com/uploaded.png", security_logo_url(security, key => value)
+    end
+  end
 end

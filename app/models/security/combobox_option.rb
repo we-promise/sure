@@ -3,6 +3,11 @@ class Security::ComboboxOption
 
   attr_accessor :symbol, :name, :logo_url, :exchange_operating_mic, :country_code, :price_provider, :currency, :isin
 
+  # The value is resolved from Security#display_logo_url before this option is built.
+  def display_logo_url
+    logo_url
+  end
+
   def id
     "#{symbol}|#{exchange_operating_mic}|#{price_provider}"
   end

@@ -97,7 +97,7 @@ class AccountsController < ApplicationController
     # The account and its provider links are preloaded once for every row: a
     # balance update's label depends on whether the account is linked.
     entries = @account.entries.excluding_split_parents.search(@q.except(:balance_updates), family).reverse_chronological
-      .includes(:entryable, account: [ :account_providers, :plaid_account, :simplefin_account ])
+      .includes(:entryable, account: [ :account_providers, :plaid_account, :simplefin_account, { logo_attachment: :blob } ])
     entries = entries.excluding_balance_updates unless show_balance_updates?
     if statement_tab_active?
       build_statement_tab_data
@@ -194,7 +194,7 @@ class AccountsController < ApplicationController
       split_parent_ids = @entries.filter_map(&:parent_entry_id).uniq
       if split_parent_ids.any?
         Entry.where(id: split_parent_ids)
-             .includes(:account, entryable: [ :category, { merchant: { logo_attachment: :blob } } ])
+             .includes({ account: { logo_attachment: :blob } }, entryable: [ :category, { merchant: { logo_attachment: :blob } } ])
              .index_by(&:id)
       else
         {}

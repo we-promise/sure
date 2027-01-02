@@ -25,6 +25,7 @@ class Provider::TinkoffInvest < Provider
   Error = Class.new(Provider::Error)
   InvalidSecurityPriceError = Class.new(Error)
   RateLimitError = Class.new(Error)
+  UnknownInstrumentError = Class.new(Error)
 
   # T-Invest unary REST limits are generous (hundreds/min); space calls lightly.
   MIN_REQUEST_INTERVAL = 0.1
@@ -95,7 +96,7 @@ class Provider::TinkoffInvest < Provider
   def fetch_security_info(symbol:, exchange_operating_mic:)
     with_provider_response do
       short = resolve_short(symbol, exchange_operating_mic)
-      raise Error, "Unknown T-Invest instrument: #{symbol}" if short.nil?
+      raise UnknownInstrumentError, "Unknown T-Invest instrument: #{symbol}" if short.nil?
 
       detail = instrument_detail(short["uid"])
 
@@ -106,9 +107,18 @@ class Provider::TinkoffInvest < Provider
         logo_url: logo_url(detail.dig("brand", "logoName")),
         description: nil,
         kind: surfaced_kind(short["instrumentType"]),
-        exchange_operating_mic: mic_for(short["classCode"], detail["exchange"])
+        exchange_operating_mic: mic_for(short["classCode"], detail["exchange"]),
+        isin: short["isin"].presence
       )
     end
+  end
+
+  # A rejected lookup must not be served from this provider's 24-hour
+  # instrument cache on the next attempt.
+  def invalidate_security_lookup(symbol, exchange_operating_mic: nil)
+    key = symbol.to_s.strip.sub(SUFFIX, "")
+    Rails.cache.delete("tinkoff_invest:find:#{key.downcase}")
+    Rails.cache.delete("tinkoff_invest:short:#{key.downcase}:#{exchange_operating_mic}")
   end
 
   def fetch_security_price(symbol:, exchange_operating_mic:, date:)
@@ -132,7 +142,7 @@ class Provider::TinkoffInvest < Provider
   def fetch_security_prices(symbol:, exchange_operating_mic:, start_date:, end_date:)
     with_provider_response do
       short = resolve_short(symbol, exchange_operating_mic)
-      raise Error, "Unknown T-Invest instrument: #{symbol}" if short.nil?
+      raise UnknownInstrumentError, "Unknown T-Invest instrument: #{symbol}" if short.nil?
 
       uid = short["uid"]
       bond = short["instrumentType"].to_s == "bond"

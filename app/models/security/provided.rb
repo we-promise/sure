@@ -57,6 +57,15 @@ module Security::Provided
     # Cache duration for search results (avoids burning through provider rate limits)
     SEARCH_CACHE_TTL = 5.minutes
 
+    # How long a negative metadata/brand-logo stamp suppresses retries. Keeps a
+    # failed or empty provider answer from being retried on every sync while
+    # still allowing recovery after a transient outage or a later data change.
+    NEGATIVE_CACHE_TTL = 7.days
+
+    # A rejected identifier may clear on the provider's own cache expiry, so
+    # retry it sooner than a confirmed empty answer without asking on every sync.
+    MISMATCH_RETRY = 12.hours
+
     # Maximum number of results returned to the combobox dropdown
     MAX_SEARCH_RESULTS = 30
 
@@ -71,8 +80,10 @@ module Security::Provided
     # "no such security" — can pass a callback here instead of us changing
     # the return type for all callers (e.g. SecuritiesController just wants
     # the plain result array).
-    def search_provider(symbol, country_code: nil, exchange_operating_mic: nil, technical_failure: nil)
+    def search_provider(symbol, country_code: nil, exchange_operating_mic: nil, technical_failure: nil, family: nil)
       return [] if symbol.blank?
+
+      family ||= Current.family if defined?(Current) && Current.respond_to?(:family)
 
       active_providers = providers.compact
       return [] if active_providers.empty?
@@ -105,6 +116,12 @@ module Security::Provided
 
       results_array.each_with_index do |provider_results, idx|
         if provider_results.nil?
+          technical_failure&.call(active_providers[idx])
+          next
+        end
+
+        if provider_results.is_a?(StandardError)
+          log_security_search_failure(active_providers[idx], symbol, provider_results, family: family)
           technical_failure&.call(active_providers[idx])
           next
         end
@@ -183,7 +200,9 @@ module Security::Provided
 
         Rails.cache.fetch(cache_key, expires_in: SEARCH_CACHE_TTL, skip_nil: true) do
           response = prov.search_securities(symbol, **params)
-          next nil unless response.success?
+          unless response.success?
+            raise(response.error.is_a?(StandardError) ? response.error : StandardError.new(response.error.to_s.presence || "Security search failed"))
+          end
 
           response.data.map do |ps|
             { symbol: ps.symbol, name: ps.name, logo_url: ps.logo_url,
@@ -193,8 +212,27 @@ module Security::Provided
           end
         end
       rescue => e
-        Rails.logger.warn("Security search failed for #{provider_key}: #{e.message}")
-        nil
+        e
+      end
+
+      # Logs on the caller thread, because the search future runs on another
+      # thread and must not open its own database connection for the log row.
+      # Limited to one entry per provider per day so the picker, which searches
+      # while the user types, cannot write a row per keystroke.
+      def log_security_search_failure(provider, symbol, error, family: nil)
+        family_key = family&.id || "global"
+        cache_key = "security_search_failure_log:#{provider_key_for(provider)}:#{family_key}:#{Date.current}"
+        return unless Rails.cache.write(cache_key, true, expires_in: 24.hours, unless_exist: true)
+
+        DebugLogEntry.capture(
+          category: "security_search",
+          level: "warn",
+          message: "Security search failed",
+          source: "Security.search_provider",
+          provider: provider,
+          family: family,
+          metadata: { query: symbol, provider_error: error.message }
+        )
       end
 
       ISIN_FORMAT = /\A[A-Z]{2}[A-Z0-9]{9}\d\z/
@@ -378,7 +416,18 @@ module Security::Provided
     # already have a name plus a logo or website. This gate must be evaluated
     # before any brand-logo enrichment, otherwise setting logo_url first would
     # trip it and skip website_url backfill from providers that return links.
-    has_metadata = self.name.present? && (self.logo_url.present? || self.website_url.present?)
+    # A ticker-based lettermark is a placeholder only for fund-scheme
+    # identifiers, not for ordinary securities whose real Brandfetch logo also
+    # uses that URL path. It must not block a first metadata backfill attempt.
+    has_real_logo = logo_url.present? && !(fund_scheme_identifier? && lettermark_logo?)
+    has_metadata = self.name.present? && (has_real_logo || self.website_url.present?)
+    provider_key = self.class.provider_key_for(provider)
+    # If this provider was already asked for details and returned nothing
+    # better (e.g. MFAPI returns no website/logo for a fund-scheme lettermark),
+    # do not ask again on every sync. Failed responses are not stamped.
+    details_already_tried = details_fetched_at.present? && details_fetched_from == provider_key && !clear_cache &&
+      details_fetched_at > NEGATIVE_CACHE_TTL.ago
+    needs_details = !has_metadata && !details_already_tried
     # A provider is asked for a classification only when it can give one and
     # nothing is known yet:
     # - `supplies_classification?` first: a provider with no sector to give
@@ -392,7 +441,6 @@ module Security::Provided
     #   retried. The stamp is compared with the provider resolved now, so an
     #   assigned provider changing and the enabled default changing (for a
     #   security with no `price_provider`) both open the gate.
-    provider_key = self.class.provider_key_for(provider)
     wants_classification = include_classification && provider.supplies_classification? &&
       !classification_locked? && classification_source.blank? &&
       (classification_fetched_at.nil? || classification_fetched_from != provider_key)
@@ -420,7 +468,7 @@ module Security::Provided
     wants_constituents = include_constituents && provider.supplies_constituents? &&
       (clear_cache || constituents_fetched_at.nil? || constituents_fetched_from != provider_key)
 
-    unless has_metadata && !wants_classification && !wants_constituents && !clear_cache
+    unless !needs_details && !wants_classification && !wants_constituents && !clear_cache
       response = provider.fetch_security_info(
         symbol: ticker,
         exchange_operating_mic: exchange_operating_mic
@@ -455,7 +503,20 @@ module Security::Provided
         # `with_lock` re-reads the row, so precedence is checked against what
         # it holds now: a manual classification, a sector or a lock written
         # while the provider was answering is not overwritten.
+        metadata_mismatch = false
         with_lock do
+          # Verify the provider's answer is actually this security before
+          # writing: a fuzzy T-Invest hit must not overwrite a fund's name or
+          # logo with an unrelated instrument's data.
+          if fund_scheme_identifier? &&
+              !brand_logo_lookup_matches?(response.data, ticker, by_name: false) &&
+              !brand_logo_lookup_matches?(response.data, name, by_name: true)
+            metadata_mismatch = true
+            invalidate_provider_lookup(provider, ticker)
+            Rails.logger.warn("Provider returned unrelated metadata for #{ticker}; skipping writes")
+            next
+          end
+
           # Only overwrite fields the provider actually returned, so providers that
           # don't support metadata (e.g. Alpha Vantage) won't blank existing values.
           attrs = {}
@@ -477,7 +538,19 @@ module Security::Provided
             update_columns(classification_fetched_at: Time.current, classification_fetched_from: provider_key)
           end
         end
+
+        # Stamp a successful details fetch so a provider that returned nothing
+        # useful (e.g. MFAPI with no website/logo for a fund-scheme lettermark)
+        # is not asked again on every sync. An identifier mismatch is stamped
+        # earlier so it retries after a shorter interval instead of every sync.
+        if needs_details || clear_cache
+          tried_at = metadata_mismatch ? (NEGATIVE_CACHE_TTL - MISMATCH_RETRY).ago : Time.current
+          update_columns(details_fetched_at: tried_at, details_fetched_from: provider_key)
+        end
       else
+        if response.error.is_a?(Provider::TinkoffInvest::UnknownInstrumentError) && (needs_details || clear_cache)
+          update_columns(details_fetched_at: Time.current, details_fetched_from: provider_key)
+        end
         Rails.logger.warn("Failed to fetch security info for #{ticker} from #{provider.class.name}: #{response.error.message}")
         DebugLogEntry.capture(
           category: "security_metadata_fetch",
@@ -503,18 +576,65 @@ module Security::Provided
   # Enriches the security with a brand logo from a dedicated logo provider
   # (T-Invest), independent of which provider supplies prices. No-op when the
   # logo is already set, for crypto (own logo path), or when no logo provider /
-  # token is configured. Runs every details import while the logo is missing.
+  # token is configured. Runs every details import while the logo is missing;
+  # for a fund-scheme identifier a ticker-lookup lettermark is a placeholder
+  # rather than a real logo, so it counts as unset and gets refreshed. Ordinary
+  # securities keep their Brandfetch logo even though it uses the same URL path.
+  # After a provider was asked and returned nothing useful, the attempt is
+  # stamped so the same lookups are not repeated on every sync (same as
+  # classification/constituents stamps).
   def import_brand_logo(clear_cache: false)
     return if crypto?
-    return if logo_url.present? && !clear_cache
+    placeholder_logo = fund_scheme_identifier? && lettermark_logo?
+    return if logo_url.present? && !clear_cache && !placeholder_logo
 
     provider = brand_logo_provider
     return unless provider
 
-    response = provider.fetch_security_info(symbol: ticker, exchange_operating_mic: exchange_operating_mic)
-    return unless response.success? && response.data.logo_url.present?
+    provider_key = self.class.provider_key_for(provider)
+    lookup_name = name.presence if fund_scheme_identifier?
+    # Key the stamp by the attempted name too: a ticker-only miss before the
+    # name was known must not suppress the later name fallback.
+    attempt_key = [ provider_key, lookup_name ].compact.join(":")
+    return if !clear_cache && brand_logo_fetched_at.present? && brand_logo_fetched_from == attempt_key &&
+      brand_logo_fetched_at > NEGATIVE_CACHE_TTL.ago
 
-    update(logo_url: response.data.logo_url)
+    failed = false
+    mismatched = false
+    # A ticker-shaped identifier does not always resolve — mutual-fund scheme
+    # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
+    # name before giving up, and keep the first real logo the provider returns.
+    lookups = [ [ ticker, false ] ]
+    lookups << [ lookup_name, true ] if lookup_name.present? && lookup_name != ticker
+    lookups.each do |symbol, by_name|
+      response = provider.fetch_security_info(symbol: symbol, exchange_operating_mic: exchange_operating_mic)
+      unless response.success?
+        # An unknown instrument is an answer; any other failure is retried.
+        failed = true unless response.error.is_a?(Provider::TinkoffInvest::UnknownInstrumentError)
+        next
+      end
+      # A fuzzy/non-exact lookup can return a different instrument. Only trust
+      # an exact identifier match: ticker lookups must resolve to the same
+      # symbol, name lookups must resolve to the same name.
+      unless brand_logo_lookup_matches?(response.data, symbol, by_name: by_name)
+        mismatched = true
+        invalidate_provider_lookup(provider, symbol)
+        next
+      end
+
+      if response.data.logo_url.present?
+        update(logo_url: response.data.logo_url)
+        return
+      end
+    end
+
+    # Asked the provider and got nothing useful — stamp to avoid repeating on
+    # every sync. A rejected identifier is not a confirmed empty result, so it
+    # is retried sooner rather than cached for the full negative TTL.
+    unless failed
+      tried_at = mismatched ? (NEGATIVE_CACHE_TTL - MISMATCH_RETRY).ago : Time.current
+      update_columns(brand_logo_fetched_at: tried_at, brand_logo_fetched_from: attempt_key)
+    end
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",
@@ -524,6 +644,88 @@ module Security::Provided
       provider: brand_logo_provider,
       metadata: { security_id: self.id, ticker: ticker, provider_error: e.message }
     )
+  end
+
+  def invalidate_provider_lookup(provider, symbol)
+    return unless provider.respond_to?(:invalidate_security_lookup)
+
+    provider.invalidate_security_lookup(symbol, exchange_operating_mic: exchange_operating_mic)
+  rescue => e
+    Rails.logger.warn("Could not invalidate #{provider.class.name} lookup for #{symbol}: #{e.message}")
+  end
+
+  # A fuzzy provider search can return a different instrument whose name only
+  # resembles the query. Require an exact identifier match before trusting a
+  # logo: ticker lookups must resolve to the same symbol (or a verified
+  # canonical/suffixed form), name lookups must resolve to the same
+  # normalized name.
+  def brand_logo_lookup_matches?(info, expected, by_name:)
+    return false if info.blank?
+
+    # Reject contradictory ISINs before either lookup branch: a result whose
+    # identifier disagrees with this security's cannot be trusted, even when
+    # its name happens to match.
+    if info.isin.present? && security_isin_for_logo.present? &&
+        !info.isin.to_s.casecmp?(security_isin_for_logo)
+      return false
+    end
+
+    if by_name
+      brand_logo_name_matches?(info, expected)
+    else
+      symbol = info.symbol.to_s
+      expected_s = expected.to_s.strip
+      return false if symbol.blank? || expected_s.blank?
+
+      expected_variants = [ expected_s ]
+      # Yahoo normalizes fund-scheme symbols with the MIC's suffix (e.g.
+      # 0P0000YWL1 -> 0P0000YWL1.BO on XBOM). Accept that canonical form.
+      if exchange_operating_mic.present?
+        yahoo_suffix = Provider::YahooFinance::EXCHANGE_CONFIG.dig(exchange_operating_mic.to_s.upcase, :yahoo_suffix)
+        expected_variants << "#{expected_s}#{yahoo_suffix}" if yahoo_suffix.present?
+      end
+      return true if expected_variants.any? { |variant| symbol.casecmp?(variant) }
+
+      # T-Invest strips exchange suffixes before lookup (SBER.ME -> SBER) and
+      # returns the canonical ticker. Accept only that canonicalized form.
+      base = expected_s.sub(/\.(ME|MOEX|MISX|MCX)\z/i, "")
+      return true if base != expected_s && symbol.casecmp?(base)
+
+      # ISIN queries resolve to a canonical ticker; verify via returned ISIN.
+      return true if isin_identifier?(expected_s) && info.isin.present? && info.isin.to_s.casecmp?(expected_s)
+
+      false
+    end
+  end
+
+  def brand_logo_name_matches?(info, expected_name)
+    return false if info&.name.blank?
+
+    normalize_brand_logo_name(info.name) == normalize_brand_logo_name(expected_name)
+  end
+
+  def normalize_brand_logo_name(value)
+    value.to_s.downcase.gsub(/[^[:alnum:]]+/, " ").strip
+  end
+
+  def isin_identifier?(value)
+    value.to_s.match?(/\A[A-Z]{2}[A-Z0-9]{9}[0-9]\z/i)
+  end
+
+  def security_isin_for_logo
+    search_isin.presence || (ticker if isin_identifier?(ticker))
+  end
+  private :brand_logo_lookup_matches?, :brand_logo_name_matches?, :normalize_brand_logo_name, :isin_identifier?,
+    :security_isin_for_logo
+
+  # A Brandfetch URL written by the ticker-based fallback carries
+  # `/icon/fallback/lettermark/`, which is also how Brandfetch serves a real
+  # logo, so on its own it does not mean the logo is a placeholder. Callers
+  # pair it with `fund_scheme_identifier?` to treat only fund-scheme
+  # ticker-fallback URLs as placeholders. A domain-resolved Brandfetch icon
+  # (website_url present) is not a ticker fallback.
+  def lettermark_logo?
+    logo_url.present? && logo_url.include?("/icon/fallback/lettermark/") && website_url.blank?
   end
 
   # The provider consulted for brand logos regardless of price provider. Returns

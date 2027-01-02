@@ -36,7 +36,8 @@
             data: { controller: "row-expander", action: "row-expander#toggle" },
             aria: { expanded: false, controls: table.row_detail_id(index), label: t("portfolios.holdings.toggle_positions", ticker: row.ticker) }
           ) %>
-      <% if (logo = row.security.display_logo_url).present? %>
+      <% logo = security_logo_url(row.security, accounts: row.positions.map(&:account)) %>
+      <% if logo.present? %>
         <%= image_tag logo, class: "w-8 h-8 rounded-full shrink-0", loading: "lazy", alt: row.ticker %>
       <% else %>
         <%= render DS::FilledIcon.new(variant: :text, text: row.name, size: "md", rounded: true) %>
