@@ -980,6 +980,10 @@ class AppLocalizationsSv extends AppLocalizations {
       'Ange uppgifterna för ditt befintliga användarkonto för att koppla det till Google-inloggning.';
 
   @override
+  String get ssoOnboardingEmailNotVerifiedNote =>
+      'Din identitetsleverantör har inte bekräftat din e-postadress, så du kan bara länka ett befintligt konto. Kontakta en administratör för att skapa ett konto eller acceptera en inbjudan.';
+
+  @override
   String get ssoOnboardingPendingInvitationNote =>
       'Du har en väntande inbjudan. Acceptera den för att gå med i ett befintligt hushåll.';
 

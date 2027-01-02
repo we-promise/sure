@@ -1828,6 +1828,12 @@ abstract class AppLocalizations {
   /// **'Enter your existing account credentials to link with Google Sign-In.'**
   String get ssoOnboardingLinkCredentialsNote;
 
+  /// Note above the link-existing form when the identity provider did not report the email as verified, so account creation and invitations are unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider did not confirm your email address, so you can only link an existing account. To create one or accept an invitation, contact an administrator.'**
+  String get ssoOnboardingEmailNotVerifiedNote;
+
   /// Explanatory note on the create form when the user has a pending household invitation.
   ///
   /// In en, this message translates to:

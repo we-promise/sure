@@ -111,6 +111,32 @@ class Admin::SsoProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "guest", @provider.reload.settings["default_role"]
   end
 
+  test "update persists the treat_email_as_verified opt-in" do
+    get edit_admin_sso_provider_path(@provider)
+    assert_includes response.body, 'name="sso_provider[settings][treat_email_as_verified]"'
+
+    patch admin_sso_provider_path(@provider), params: {
+      sso_provider: valid_update_params(settings: { default_role: "member", treat_email_as_verified: "1" })
+    }
+
+    assert_redirected_to admin_sso_providers_path
+    assert_equal "1", @provider.reload.settings["treat_email_as_verified"]
+  end
+
+  test "form switches take their name and description from the setting row" do
+    get edit_admin_sso_provider_path(@provider)
+
+    {
+      "sso_provider_enabled" => "enabled",
+      "sso_provider_settings_treat_email_as_verified" => "treat_email_as_verified"
+    }.each do |id, key|
+      switch = css_select("input##{id}").first
+      assert_select "##{switch["aria-labelledby"]}", text: I18n.t("admin.sso_providers.form.#{key}_label")
+      assert_select "##{switch["aria-describedby"]}", text: I18n.t("admin.sso_providers.form.#{key}_help")
+      assert_equal "#{switch["aria-labelledby"]}-hint", switch["aria-describedby"]
+    end
+  end
+
   test "update preserves existing client secret when blank" do
     patch admin_sso_provider_path(@provider), params: {
       sso_provider: valid_update_params(client_secret: "", label: "Updated Google")

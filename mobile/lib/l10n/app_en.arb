@@ -909,6 +909,9 @@
   "ssoOnboardingLinkCredentialsNote": "Enter your existing account credentials to link with Google Sign-In.",
   "@ssoOnboardingLinkCredentialsNote": { "description": "Explanatory note on the link-existing form prompting the user to enter their credentials." },
 
+  "ssoOnboardingEmailNotVerifiedNote": "Your identity provider did not confirm your email address, so you can only link an existing account. To create one or accept an invitation, contact an administrator.",
+  "@ssoOnboardingEmailNotVerifiedNote": { "description": "Note above the link-existing form when the identity provider did not report the email as verified, so account creation and invitations are unavailable." },
+
   "ssoOnboardingPendingInvitationNote": "You have a pending invitation. Accept it to join an existing household.",
   "@ssoOnboardingPendingInvitationNote": { "description": "Explanatory note on the create form when the user has a pending household invitation." },
 
