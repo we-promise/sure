@@ -17,7 +17,20 @@ class CoinbaseAccount::HoldingsProcessor
       return
     end
 
-    if quantity.zero?
+    # No balance from Coinbase yet is unknown, not empty: write nothing rather
+    # than a zero that would clear a wallet that may still hold funds.
+    # A preserved last-known balance is just as unknown when this sync's payload
+    # omitted balance.amount, so only an amount Coinbase actually reported counts.
+    if coinbase_account.current_balance.nil? || !coinbase_account.balance_reported?
+      Rails.logger.info("CoinbaseAccount::HoldingsProcessor - Skipping: balance unknown")
+      return
+    end
+
+    # An emptied wallet still on the last snapshot gets a zero row for today, so
+    # the reverse calculators stop starting from its old quantity (one from
+    # earlier today is updated, since the external id has the date in it). One
+    # already empty there is skipped, or every sync would add another zero row.
+    if quantity.zero? && !still_held?
       Rails.logger.info("CoinbaseAccount::HoldingsProcessor - Skipping: quantity is zero")
       return
     end
@@ -30,7 +43,7 @@ class CoinbaseAccount::HoldingsProcessor
     end
 
     # Get price from market data or calculate from native_balance if available
-    current_price = fetch_current_price || 0
+    current_price = quantity.zero? ? 0 : (fetch_current_price || 0)
     amount = calculate_amount(current_price)
 
     Rails.logger.info(
@@ -54,6 +67,16 @@ class CoinbaseAccount::HoldingsProcessor
       delete_future_holdings: false
     )
 
+    # The adapter returns another provider's row for the same security, date
+    # and currency instead of writing ours, so don't report it as saved.
+    if holding.account_provider_id != coinbase_account.account_provider&.id
+      Rails.logger.warn(
+        "CoinbaseAccount::HoldingsProcessor - Not saved: holding id=#{holding.id} for " \
+        "#{crypto_code} on #{Date.current} belongs to another provider"
+      )
+      return nil
+    end
+
     Rails.logger.info(
       "CoinbaseAccount::HoldingsProcessor - Saved holding id=#{holding.id} " \
       "security=#{holding.security_id} qty=#{holding.qty}"
@@ -76,6 +99,16 @@ class CoinbaseAccount::HoldingsProcessor
 
     def account
       coinbase_account.current_account
+    end
+
+    # Whether this wallet had units on its own provider's last snapshot. The date
+    # is scoped to this provider so another provider's newer holdings don't hide it.
+    def still_held?
+      provider_holdings = account.holdings.where(account_provider_id: coinbase_account.account_provider&.id)
+      snapshot_date = provider_holdings.maximum(:date)
+      return false unless snapshot_date
+
+      provider_holdings.where(date: snapshot_date).where.not(qty: 0).exists?
     end
 
     def quantity

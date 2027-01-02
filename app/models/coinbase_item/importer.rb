@@ -67,7 +67,10 @@ class CoinbaseItem::Importer
     end
 
     def import_account(account_data)
-      balance = account_data.dig("balance", "amount").to_d
+      # A payload without balance.amount says nothing about the balance, and
+      # nil.to_d would read it as an emptied wallet. Keep the last known balance
+      # (nil for a new wallet) so only an explicit zero counts as one.
+      balance_amount = account_data.dig("balance", "amount")
 
       # Find or create the coinbase_account record
       coinbase_account = coinbase_item.coinbase_accounts.find_or_initialize_by(
@@ -81,7 +84,6 @@ class CoinbaseItem::Importer
       coinbase_account.assign_attributes(
         name: account_data["name"] || currency_code,
         currency: currency_code,
-        current_balance: balance,
         account_type: account_data["type"], # "wallet", "vault", etc.
         account_status: account_data.dig("status") || "active",
         provider: "coinbase",
@@ -94,6 +96,7 @@ class CoinbaseItem::Importer
           "crypto_type" => account_data.dig("currency", "type") # "crypto" or "fiat"
         }
       )
+      coinbase_account.current_balance = balance_amount.to_d unless balance_amount.blank?
 
       # Fetch transactions for every account, regardless of current balance:
       # a wallet that was fully sold or transferred out still needs its
