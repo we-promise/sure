@@ -295,6 +295,7 @@ pt-BR:
               title: As dimensões do embedding não correspondem
               message: O endpoint de embedding retornou um vetor cujo tamanho não corresponde a EMBEDDING_DIMENSIONS. Defina EMBEDDING_MODEL e EMBEDDING_DIMENSIONS com o tamanho de vetor documentado do modelo, reinicie o Sure para que o ambiente seja aplicado e, em seguida, altere ou recrie a coluna/tabela de embeddings do pgvector e gere novamente os embeddings dos documentos se os dados existentes usaram outro tamanho.
             embedding_probe_timeout:
+              message: O endpoint de embedding não respondeu antes do tempo limite da verificação de IA. Aumente esse tempo limite em Configurações → Auto-hospedagem → Geral se o provedor estiver lento. Se as chamadas normais de embedding também expirarem, aumente o tempo limite do próprio endpoint de embedding.
               title: A verificação em tempo real do embedding excedeu o tempo limite
             embedding_probe_failed:
               title: A verificação em tempo real do embedding falhou
@@ -427,7 +428,7 @@ pt-BR:
               stale: Desatualizado
             settings_origin:
               title: Quais configurações exigem reinicialização?
-              database_backed: As configurações de provedor, modelo e chave de API alteradas em Configurações → Auto-hospedagem ficam armazenadas no banco de dados. O rails-settings-cached invalida o cache compartilhado a cada gravação, então tanto a web quanto o worker obtêm o novo valor na próxima requisição ou tarefa enfileirada -- sem necessidade de reinicialização.
+              database_backed: As configurações de endpoint, modelo e chave alteradas nas páginas Configurações → IA são armazenadas no banco de dados. rails-settings-cached invalida o cache compartilhado na gravação, então tanto a web quanto o worker resolvem o novo valor para a próxima requisição ou tarefa enfileirada -- sem necessidade de reinício.
               env_backed: A configuração de embeddings, e qualquer valor definido apenas por variável de ambiente, é fixada quando cada contêiner é iniciado. O Rails não pode alterar o ambiente de outro contêiner, então mudar esses valores exige reiniciar ou recriar os serviços web e worker -- e qualquer ferramenta de implantação que reinicie apenas um deles (rollout parcial, um Secret atualizado sem reiniciar o pod) não aplicará a alteração.
           local_setup:
             title: Configuração local recomendada

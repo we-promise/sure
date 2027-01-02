@@ -4,6 +4,8 @@ tr:
     account_sharings: Hesap paylaşımı
     account_statements: Ekstre kasası
     accounts: Hesaplar
+    ai_documents: Belgeler
+    ai_features: Yapay zeka özellikleri
     ai_prompts: AI İstemleri
     api_key: API Anahtarı
     api_keys: API Anahtarları
@@ -92,3 +94,4 @@ tr:
     plan: Plan
     redbark_items: Redbark
     system_health: Sistem Durumu
+    ai_server: Sunucu yapay zekası

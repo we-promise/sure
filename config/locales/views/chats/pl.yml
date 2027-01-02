@@ -33,6 +33,10 @@ pl:
       notice: Czat został usunięty
     status:
       retry: Spróbuj ponownie
+      stop: Zatrzymaj
+      stopping: Zatrzymywanie ...
+      queued: Czeka na wysłanie
+      withdraw: Cofnij
     index:
       chats: Czaty
       new_chat: Nowy czat

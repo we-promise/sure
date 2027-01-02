@@ -1,0 +1,347 @@
+---
+tr:
+  settings:
+    ai:
+      not_authorized: Yalnızca bu sunucuyu yöneten kişi yapay zeka sağlayıcılarını değiştirebilir.
+      read_only:
+        ui: Bu AI ayarları şu anda değiştirilemez.
+        config_file: AI, AI yapılandırma dosyası (AI_CONFIG) tarafından ayarlanır, dolayısıyla bu ayarlar burada değiştirilemez.
+        legacy_env: AI, eski AI ortam değişkenleri tarafından ayarlandığından bu ayarlar burada değiştirilemez.
+      read_only_banner:
+        config_file_title: AI yapılandırma dosyası tarafından ayarlanır
+        config_file: Bu ayarlar AI yapılandırma dosyasından (AI_CONFIG) gelir ve burada salt okunurdur. Dosyayı değiştirin ve AI çalışanlarını yeniden başlatın.
+        legacy_env_title: Eski AI ortam değişkenleri tarafından ayarlandı (kullanımdan kaldırıldı)
+        legacy_env: Bu ayarlar kullanımdan kaldırılmış ortam değişkenlerinden gelir ve burada salt okunurdur. `bin/rails ai:export_config > ai.yml` komutunu çalıştırın ve dosyayı AI_CONFIG olarak bağlayın veya bu sayfalarda yapay zekayı yönetmek için değişkenleri kaldırın.
+      'yes': Evet
+      'no': Hayır
+      ask_manager: Bu sunucuyu yöneten kişiye sorun.
+      matches: "%{count} eşleşme"
+      places:
+        local: "%{name}, bu sunucunun kendi ağında"
+        cloud: "%{name}, dış bir hizmet"
+      abilities:
+        chat: sohbet
+        categorize: kategoriler
+        detect_merchants: satıcılar
+        bill_setup: faturalar
+        extract_pdf: PDF'ler
+        embed: belgeler
+      thinking:
+        label: Düşünme
+        for: "%{feature} içinde %{model} için düşünme"
+        info: Daha fazla düşünme daha yavaş olur ve daha pahalıya gelir.
+        default: Modelin varsayılanı
+        low: Düşük
+        medium: Orta
+        high: Yüksek
+      model_list:
+        add: Model ekle
+        add_to: "%{feature} özelliğine bir model ekleyin"
+        actions: "%{feature} içindeki %{model} için işlemler"
+        move_up: Yukarı taşı
+        move_down: Aşağı taşı
+        paused: Sağlayıcının harcama sınırı nedeniyle duraklatıldı
+        more_from: "%{name} ile daha fazlası..."
+        another_provider: Başka bir sağlayıcı...
+      spend:
+        of_cap: "%{spent} / %{cap} (bu ay)"
+        no_cap: "%{spent} bu ay"
+      protocols:
+        compatible: OpenAI uyumlu
+        anthropic: Antropik
+        jev: Jev
+      json_modes:
+        auto: Otomatik
+        strict: Katı JSON şeması
+        json_object: JSON nesne
+        none: Hiçbiri
+      probe_checks:
+        models: Modelleri listele
+        chat: Küçük bir sohbet gönder
+      capabilities:
+        tools: Araçlar
+        vision: Görüş
+        documents: Belgeler
+        ocr: OCR
+        thinking: Düşünme
+        streaming: Akış
+        structured_output: Yapılandırılmış çıktı
+        embedding: Gömme
+        judge: Yargıç
+        calibrated_confidence: Kalibre edilmiş güven
+      capability_help:
+        tools: Asistanın araçlarını çağırır.
+        vision: PDF sayfaları gibi görüntüleri okur.
+        documents: Tümüyle gönderilen PDF'leri okur.
+        ocr: Sayfa görüntülerini metne dönüştürür.
+        thinking: Mantık yürütme çabası gerektirir.
+        streaming: Yanıtlarını aktarır.
+        structured_output: Belirli bir JSON şeklinde cevaplar.
+        embedding: Belge araması için metni vektörlere dönüştürür.
+        judge: Bir cevap yazmak yerine verilen cevaplardan seçim yapın.
+        calibrated_confidence: Her cevabın ne kadar emin olduğunu söylüyor.
+      server:
+        show:
+          title: Sunucu yapay zekası
+          subtitle: Bu sunucunun kullandığı yapay zeka sağlayıcıları ve her özelliğin neyle çalıştığı. Buradaki değişiklikler her haneyi etkiler.
+          total: "%{spent} bu ay"
+          nothing_yet: Henüz hiçbir şey ayarlanmadı
+          providers: Sağlayıcılar
+          no_providers: Yapay zekayı kullanmaya başlamak için bir sağlayıcı ekleyin.
+          no_models: Henüz model yok.
+          add_provider: Sağlayıcı ekle
+          manage: Yönet
+          details: Ayrıntılar
+          manage_named: "%{name} yönet"
+          models: Her özellik için modeller
+          models_subtitle: İlk model kullanılır. Hata verdiğinde ya da meşgul olduğunda sıradaki modeller devralır.
+          chat_options: Sohbet yanıtları
+          response_timeout: Zaman sınırı (saniye)
+          response_timeout_info: Bir yanıtın, Sure durdurmadan önce alabileceği süre.
+          max_tool_rounds: Arama turları
+          max_tool_rounds_info: Bir yanıtın, cevap vermeden önce kaç kez arama yapabileceği.
+          chat_first: Önce sohbete yanıt ver
+          chat_first_info: Kendi model sunucunuzda sohbet arka plan işlerinden önce gelir ve Durdur yanıtı hemen sonlandırır.
+          save: Kaydetmek
+          save_chat_options: Sohbet seçeneklerini kaydet
+        agents:
+          title: Sohbetlere yanıt verebilen ajanlar
+          subtitle: Her hane bunu kendisi için, Yapay zeka özellikleri altındaki Sohbet bölümünden açar.
+          subtitle_many: Her hane bunu kendisi için, Yapay zeka özellikleri altındaki Sohbet bölümünden açar. İlk ajan yanıt verir. İlki çalışmazsa sıradaki devralır.
+          features_link: Yapay zeka özellikleri
+          actions: "%{name} için işlemler"
+          no_model: Henüz bir model seçilmedi
+      endpoints:
+        presets:
+          title: Sağlayıcı ekle
+          search: Sağlayıcı veya model ara
+          none_match: Hiçbir sağlayıcı eşleşmiyor.
+          agent: Ajan · yalnızca sohbetlere yanıt verir
+          own_server: Kendi sunucunuzda
+          choose_model: Modeli siz seçersiniz
+          categories_only: Yalnızca kategoriler
+          set_up: Ayarla
+          set_up_another: Bir tane daha ayarla
+          set_up_named: "%{name} ayarla"
+          existing: Sahip olduğunuz bir sağlayıcıya model ekleyin
+          add_model: Model ekle
+          add_model_to: "%{name} sağlayıcısına model ekle"
+          not_listed: Listede yok mu?
+          not_listed_help: OpenAI'nin hizmeti gibi çalışan herhangi bir sağlayıcı veya ajan işe yarar.
+          set_up_provider: Bir sağlayıcı ayarla
+          set_up_agent: Bir ajan ayarla
+        new:
+          title: "%{name} ekle"
+          custom: Başka bir sağlayıcı ekle
+          custom_agent: Başka bir ajan ekle
+          outside: Verileriniz %{name} hizmetine gider.
+          own_server: Verileriniz kendi sunucunuza gider.
+          custom_help: Verileriniz girdiğiniz adrese gider.
+          agent_help: Sohbetler girdiğiniz adrese gider. Bir ajan kendi modeliyle yanıt verir ve kategorileri, satıcıları, faturaları veya PDF içe aktarmayı yapamaz.
+          protocol: Şuna benzer çalışır
+          get_key: Anahtar al
+          later: Adı, zaman sınırı ve diğer ayarlar daha sonra değiştirilebilir.
+          add: Sağlayıcı ekle
+          add_agent: Ajan ekle
+          unknown_preset: Bu sağlayıcı kullanılamıyor.
+        create:
+          created: "%{name} eklendi."
+          choose_model: "%{name} eklendi. Şimdi modelini seçin."
+        update:
+          updated: Sağlayıcı kaydedildi.
+        destroy:
+          deleted: "%{name} silindi."
+        use_for_chat:
+          done: Sohbet artık %{name} kullanıyor.
+        show:
+          used_by: 'Kullanan: %{features}'
+          unused: Henüz hiçbir özellik kullanmıyor
+          use_for_chat_title: Sohbetin henüz bir modeli yok
+          use_for_chat_body: Sohbet için %{model} kullanılsın mı? Kategoriler, satıcılar, faturalar ve PDF içe aktarma da işi yapabildiklerinde sohbetin modellerini kullanır.
+          use_for_chat: Sohbet için kullan
+          agent_access: "%{name}, bilgi aramak için Sure ile kendi bağlantısına ihtiyaç duyar. Bu bağlantı olmadan yalnızca sohbete yazılanları görür."
+          agent_access_link: Bağlayın
+          agent_chats: Her hane, bir ajanın sohbetlerine yanıt verip vermeyeceğine kendisi karar verir.
+          agent_chats_link: Yapay zeka özellikleri
+          models: Modeller
+          no_models: Henüz model yok.
+          no_abilities: Hiçbir özellik bunu kullanamaz. Ne yapabildiğini belirtmek için düzenleyin.
+          edit_model: Düzenlemek
+          edit_model_named: "%{name} düzenle"
+          delete_model_named: "%{name} kaldır"
+          delete_model_body: Bu modeli listeleyen her özellik onu kullanmayı bırakır.
+          add_model: Model ekle
+          choose_agent_model: Modelini seçin
+          change_agent_model: Değiştir
+          delete: Sağlayıcıyı sil
+          delete_agent: Ajanı sil
+          delete_affects: Silinmesi %{features} özelliklerini etkiler.
+          delete_title: "%{name} silinsin mi?"
+          delete_body: Anahtarı ve modelleri silinir; her özellik bunları kullanmayı bırakır. Bu geri alınamaz.
+        form:
+          connection: Bağlantı
+          chats: Sohbetler
+          requests: İstekler
+          protocol: Sağlayıcı
+          base_url: Adres
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Boş bırakılırsa sağlayıcının kendi adresi kullanılır.
+          base_url_info: Kendi ağınızdaki bir sunucu http kullanabilir.
+          base_url_jev_info: "Jev için Sure, adrese /v1/systemone kısmını kendisi ekler. Siz yazarsanız kaydederken kaldırılır."
+          api_key: Anahtar
+          api_key_optional: Anahtar, gerekiyorsa
+          api_key_help: Bir anahtar kaydedildi. Değiştirmek için yenisini yazın.
+          api_key_not_saved: Girdiğiniz anahtar kaydedilmedi. Yeniden girin.
+          remove_api_key: Kaydedilen anahtarı kaldır
+          own_network: Kendi ağınızda
+          own_network_info: Sure, bunu aynı anda daha az istekle gönderir ve kişilere verilerinin bu sunucunun kendi ağında kaldığını bildirir.
+          docker_help: Docker sunucusunda çalışan bir sunucu için http://host.docker.internal:PORT/v1 adresini kullanın. Bir proxy arkasındaysanız host.docker.internal değerini NO_PROXY'ye ekleyin.
+          monthly_cost_cap: Aylık sınır US$ cinsinden, yoksa boş bırakın
+          monthly_cost_cap_info: Bu takvim ayı boyunca (UTC) herkesin bu anahtarı kullanımını sayar. Sınıra ulaşıldığında para isteyen modeller durur. Ücretsiz olanlar çalışmaya devam eder.
+          name: İsim
+          name_info: Harf, rakam, nokta, kısa çizgi veya alt çizgi. Maliyetler bu ad altında kaydedilir; yeniden adlandırmak bu ayın toplamını sıfırlar.
+          timeout_seconds: Zaman aşımı (saniye)
+          timeout_seconds_info: Sure bir yanıt için ne kadar bekleyeceğini belirler. Yavaş bir sunucu daha fazla süreye ihtiyaç duyar.
+          json_mode: JSON modu
+          json_mode_info: Sure'un okuyabildiği yanıtları nasıl istediğini belirler. Otomatik, neredeyse her sunucuya uygundur.
+          max_retries: Yeniden dene
+          max_retries_info: Sure'un başarısız olan bir isteği kaç kez tekrarlayacağı.
+          probe_check: Kontrol
+          probe_check_info: Kontrolün ne istediği. Küçük bir sohbet tükenmiş bakiyeyi de yakalar, ancak biraz ücrete mal olur.
+          streaming: Yanıtları yazıldıkça göster
+          streaming_info: Akış yapamayan bir sunucu için kapatın. Bu durumda her yanıt tek seferde gelir.
+          responses_api: Yanıtlar API
+          responses_api_info: Sohbet, sohbeti tamamlamak yerine OpenAI'nin Yanıtlarını API kullanır.
+          vector_store: Belgeleri tutar
+          vector_store_info: Bu sunucu belgeleri OpenAI'nin vektör depoları gibi kendisi saklar. Belgeler sayfasında bir depo olarak görünür.
+          exact_base_url: Adresi yazıldığı gibi kullan
+          exact_base_url_info: Adrese /v1 eklemeyin.
+          extra_headers: Ekstra başlıklar (JSON)
+          extra_headers_info: "JSON olarak girin, örneğin {\"X-Organization-Id\": \"123\"}. Her istekle birlikte gönderilir. Değerleri bir daha gösterilmez."
+          chat_headers_info: Bir mesajın hangi sohbete ait olduğunu ajana bildirir; böylece her sohbet kendi belleğini korur. {session_id} sohbetin kimliğine dönüşür. Değerler bir daha gösterilmez.
+          extra_headers_set: "%{names} ayarlandı. Değiştirmek için yenilerini girin."
+          extra_headers_not_saved: Girdiğiniz başlıklar kaydedilmedi. Yeniden girin.
+          remove_extra_headers: Kaydedilen başlıkları kaldırın
+          agent_id: Hangi ajan
+          agent_id_info: OpenClaw birden fazla ajan çalıştırabilir. Burada yanıt verecek olan seçilir.
+          allowed_emails: Kim kullanabilir
+          allowed_emails_info: E-posta adresleri, virgülle ayrılmış. Boş bırakılırsa, bunu açan hanedeki herkes kullanabilir.
+          save: Kaydetmek
+      models:
+        picker:
+          title: "%{name} sağlayıcısına model ekle"
+          search: Ara veya bir ad yazın
+          set_up: Ayarla
+          not_listed: Listede yok mu? Tam adını yazın, sonra Ayarla'yı seçin.
+          loading: "%{name} modelleri yükleniyor..."
+          none_match: Hiçbir model eşleşmiyor. Yazdığınız adı kullanmak için Ayarla'yı seçin.
+        available:
+          unreachable: "%{name} ulaşılamıyor, bu yüzden adı yazın."
+          unauthorized: "%{name} anahtarı reddetti. Kontrol edin ya da adı yazın."
+          unknown: Sure bunun neler yapabildiğini bilmiyor
+          added: Eklendi
+          add: Eklemek
+          add_named: "%{name} ekle"
+          choose: Seç
+          set_up: Ayarla
+          set_up_named: "%{name} ayarla"
+        new:
+          title: Model ekle
+        create:
+          created: "%{name} eklendi."
+        update:
+          updated: "%{name} kaydedildi."
+        form:
+          name: İsim
+          name_help: Sunucu olarak modelin adını biliyor.
+          from_server: "%{name} tarafından bu model için verilen bilgilerle dolduruldu. Yanlış olanları değiştirin."
+          embedding_untold: Sunucu, bir modelin gömme için olup olmadığını belirtmiyor. Bu model gömme içinse yalnızca «Gömme»yi işaretleyin.
+          guessed: "%{name} bu modelin neler yapabildiğini söylemedi. Kaydetmeden önce işaretli olanları kontrol edin."
+          capabilities: Ne yapabilir?
+          capabilities_help: Model hakkında gerçekler. Bir özellik yalnızca ihtiyaç duyduğu modelleri kullanabilir.
+          context_window: Bağlam penceresi (belirteçler)
+          unknown: Bilinmiyor
+          max_output_tokens: Cevap sınırı (jetonlar)
+          none: Hiçbiri
+          batch_size: Arama başına öğeler
+          embedding_dimensions: Gömme boyutları
+          ocr_prompt: OCR istemi
+          prices: Fiyatlar (milyon jeton başına ABD Doları)
+          prices_help: Boş bırakılırsa, Sure bildiğinde yayımlanmış fiyat kullanılır.
+          price_input: Giriş
+          price_output: Çıkış
+          price_cache_read: Önbellek okuma
+          price_cache_write: Önbelleğe yazma
+          registry_price: Yayımlanmış fiyat
+          no_price: 'Fiyat yok: Bu modelin harcaması sayılmaz ve bir sınıra ulaşıldığında durur.'
+          save: Kaydetmek
+          create: Model ekle
+      routes:
+        feature:
+          same_as_chat: Sohbetle aynı
+          no_model: Henüz model yok, bu yüzden çalıştırılamaz.
+      options:
+        update:
+          saved: Sohbet seçenekleri kaydedildi.
+          invalid: Arama turları en az 1, zaman sınırı en az %{minimum} saniye olmalıdır.
+      documents:
+        show:
+          title: Belgeler
+          search: Belgelerin içinde ara
+          what: Sohbetin ve bağlı ajanların dosyalarınızdaki şeyleri bulmasını sağlar.
+          sends_pieces: Belgelerinizin parçalarını %{place} hizmetine gönderir. Metin bu sunucunun veritabanında kalır.
+          sends_files: Dosyaların tamamını %{place} hizmetine gönderir; bunlar Sure'da silininceye kadar tutulur.
+          not_set_up: Belge araması ayarlanmadı.
+          not_working: Belge araması çalışmıyor.
+          by_name: Sohbet dosyaları yine de ada göre bulabilir.
+          for_server: Bu sunucu için
+          store: Depo
+          store_info: Belgelerin arama için dizinlendiği yer.
+          no_store: Hiçbiri
+          stores:
+            pgvector: Bu sunucunun veritabanı
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure henüz Qdrant'ı kullanamıyor, bu yüzden hiçbir şey dizinlenmiyor. Başka bir depo seçin.
+          no_pgvector: Bu veritabanında pgvector uzantısı yok, bu yüzden henüz belge depolayamaz.
+          pieces:
+            one: 1 metin parçası
+            other: "%{count} metin parçası"
+          embedding_model: Gömme modeli
+          embedding_model_info: Aramada bulunabilmesi için metni sayılara dönüştürür. Dosyaların tamamını tutan sağlayıcılar bunun yerine Depo altında seçeneklerdir.
+          choose_model: Bir model seçin
+          no_embedding_model: Henüz gömme modeli yok mu?
+          whole_files: Dosyaların tamamı bu sağlayıcıya gönderilir ve Sure'da silininceye kadar orada tutulur. Gömmeyi kendisi yapar.
+          add_provider: Bir model veya sağlayıcı ekleyin
+          unsaved: Bu seçim henüz kullanılmıyor. Kullanmak için kaydedin.
+          provider: 'Sağlayıcı: %{name}'
+          also_used_by: 'Ayrıca şunlar tarafından kullanılıyor: %{features}. Buradaki değişiklikler orada da geçerli olur.'
+          more_settings: Modelleri, zaman sınırı ve diğer ayarları
+          save_provider: Sağlayıcıyı kaydet
+          changing: Depoyu ya da modeli değiştirmek, belgeler yeniden dizinlenene kadar aramaları durdurur.
+          save: Kaydetmek
+        update:
+          model_gone: Bu seçim kaldırıldı. Yeniden seçin.
+          model_missing: Bir gömme modeli seçin.
+          saved: Belgeler kaydedildi.
+      features:
+        about:
+          chat: Finanslarınızla ilgili soruları yanıtlar.
+          categorize: Yeni işlemleri sizin için sıralar.
+          detect_merchants: Her ödemenin kime yapıldığını belirler.
+          bill_setup: Yinelenen bir faturanın nasıl kurulacağını önerir.
+          extract_pdf: Ekstrelerdeki işlemleri okur.
+        show:
+          title: Yapay zeka özellikleri
+          confidence_threshold: Güven eşiği
+          confidence_threshold_info: Bundan daha az emin olan cevaplar uygulanmaz. 0 her cevaba uygulanır.
+        update:
+          invalid: 0'dan 1'e kadar bir sayı kullanın.
+        shadow_results:
+          shadow_results_heading: Gölge karşılaştırması
+          shadow_results_empty: Henüz hiçbir karşılaştırma kaydedilmedi. Gölge karşılaştırma oranını 0'ın üzerine ayarlayın ve bazılarını toplamak için sınıflandırmayı çalıştırın.
+          shadow_results_summary: "%{count} örneklenen işlemlerde %{agreement}%% anlaşma."
+          shadow_disagreements_heading: En son anlaşmazlıklar
+          shadow_disagreement_row: "%{applied_provider} %{applied_category}'yi seçti; %{shadow_provider} %{shadow_category}'yu seçti."
+          shadow_disagreement_confidence: "(güven %{confidence})"
+          shadow_no_disagreements: İki model, örneklenen her işlem üzerinde anlaştı.
+          shadow_no_category: kategori yok

@@ -107,6 +107,7 @@ tr:
       avatar_default_label: Menüyü aç
     tooltip:
       trigger_label: Daha fazla bilgi
+      about: "%{subject} hakkında"
     icon_picker:
       no_matching_icons: Eşleşen simge yok
       search_placeholder: Simge ara...

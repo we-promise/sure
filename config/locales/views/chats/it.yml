@@ -23,6 +23,10 @@ it:
       delete_chat: "Elimina chat"
     status:
       retry: "Riprova"
+      stop: Interrompi
+      stopping: Interruzione in corso...
+      queued: In attesa di invio
+      withdraw: Ritira
     destroy:
       notice: "Chat eliminata con successo"
     index:

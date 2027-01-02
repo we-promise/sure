@@ -1,0 +1,347 @@
+---
+nl:
+  settings:
+    ai:
+      not_authorized: Alleen wie deze server beheert, kan de AI-aanbieders wijzigen.
+      read_only:
+        ui: Deze AI-instellingen kunnen nu niet worden gewijzigd.
+        config_file: AI wordt ingesteld via het AI-configuratiebestand (AI_CONFIG), dus deze instellingen kunnen hier niet worden gewijzigd.
+        legacy_env: AI wordt ingesteld via de oude AI-omgevingsvariabelen, dus deze instellingen kunnen hier niet worden gewijzigd.
+      read_only_banner:
+        config_file_title: Ingesteld via het AI-configuratiebestand
+        config_file: Deze instellingen komen uit het AI-configuratiebestand (AI_CONFIG) en zijn hier alleen-lezen. Wijzig het bestand en start de AI-workers opnieuw.
+        legacy_env_title: Ingesteld via de oude AI-omgevingsvariabelen (verouderd)
+        legacy_env: Deze instellingen komen uit verouderde omgevingsvariabelen en zijn hier alleen-lezen. Voer `bin/rails ai:export_config > ai.yml` uit en mount het bestand als AI_CONFIG, of verwijder de variabelen om AI op deze pagina's te beheren.
+      'yes': Ja
+      'no': Nee
+      ask_manager: Vraag het aan wie deze server beheert.
+      matches: "%{count} overeenkomst"
+      places:
+        local: "%{name}, op het eigen netwerk van deze server"
+        cloud: "%{name}, een externe dienst"
+      abilities:
+        chat: chat
+        categorize: categorieën
+        detect_merchants: handelaren
+        bill_setup: rekeningen
+        extract_pdf: pdf's
+        embed: documenten
+      thinking:
+        label: Denken
+        for: Denken voor %{model} in %{feature}
+        info: Meer denken is trager en kost meer.
+        default: Standaard van het model
+        low: Laag
+        medium: Gemiddeld
+        high: Hoog
+      model_list:
+        add: Een model toevoegen
+        add_to: Een model toevoegen aan %{feature}
+        actions: Acties voor %{model} in %{feature}
+        move_up: Omhoog
+        move_down: Omlaag
+        paused: Gepauzeerd door de uitgavenlimiet van de aanbieder
+        more_from: Meer van %{name} ...
+        another_provider: Andere aanbieder ...
+      spend:
+        of_cap: "%{spent} van %{cap} deze maand"
+        no_cap: "%{spent} deze maand"
+      protocols:
+        compatible: OpenAI-compatibel
+        anthropic: Antropisch
+        jev: Jev
+      json_modes:
+        auto: Automatisch
+        strict: Strikt JSON-schema
+        json_object: JSON-object
+        none: Geen
+      probe_checks:
+        models: Modellen weergeven
+        chat: Een klein chatbericht versturen
+      capabilities:
+        tools: Hulpmiddelen
+        vision: Zicht
+        documents: Documenten
+        ocr: OCR
+        thinking: Denken
+        streaming: Streamen
+        structured_output: Gestructureerde uitvoer
+        embedding: Embedding
+        judge: Beoordelaar
+        calibrated_confidence: Gekalibreerd vertrouwen
+      capability_help:
+        tools: Gebruikt de hulpmiddelen van de assistent.
+        vision: Leest afbeeldingen, zoals PDF-pagina's.
+        documents: Leest PDF's die in hun geheel worden verstuurd.
+        ocr: Zet pagina-afbeeldingen om in tekst.
+        thinking: Past een redeneerinspanning toe.
+        streaming: Streamt de antwoorden.
+        structured_output: Antwoordt in een gegeven JSON-vorm.
+        embedding: Zet tekst om in vectoren voor het zoeken in documenten.
+        judge: Kiest uit gegeven antwoorden in plaats van er zelf een te schrijven.
+        calibrated_confidence: Geeft aan hoe zeker elk antwoord is.
+      server:
+        show:
+          title: Server-AI
+          subtitle: De AI-aanbieders die deze server gebruikt, en waarop elke functie draait. Wijzigingen hier gelden voor elk huishouden.
+          total: "%{spent} deze maand"
+          nothing_yet: Nog niets ingesteld
+          providers: Aanbieders
+          no_providers: Voeg een aanbieder toe om AI te gebruiken.
+          no_models: Nog geen modellen.
+          add_provider: Aanbieder toevoegen
+          manage: Beheren
+          details: Details
+          manage_named: "%{name} beheren"
+          models: Modellen per functie
+          models_subtitle: Het eerste model wordt gebruikt. De volgende nemen het over als het uitvalt of bezet is.
+          chat_options: Chatantwoorden
+          response_timeout: Tijdslimiet (seconden)
+          response_timeout_info: Hoe lang een antwoord mag duren voordat Sure het stopt.
+          max_tool_rounds: Opzoekrondes
+          max_tool_rounds_info: Hoe vaak een antwoord mag opzoeken voordat het moet antwoorden.
+          chat_first: Chat eerst beantwoorden
+          chat_first_info: Op je eigen modelserver gaat chat voor op achtergrondwerk, en Stoppen beëindigt het antwoord meteen.
+          save: Opslaan
+          save_chat_options: Chatopties opslaan
+        agents:
+          title: Agents die chats kunnen beantwoorden
+          subtitle: Elk huishouden zet dit voor zichzelf aan, onder Chat in AI-functies.
+          subtitle_many: Elk huishouden zet dit voor zichzelf aan, onder Chat in AI-functies. De eerste antwoordt. De volgende neemt het over als die niet beschikbaar is.
+          features_link: AI-functies
+          actions: Acties voor %{name}
+          no_model: Nog geen model gekozen
+      endpoints:
+        presets:
+          title: Aanbieder toevoegen
+          search: Aanbieders of modellen zoeken
+          none_match: Geen enkele aanbieder komt overeen.
+          agent: Agent · beantwoordt alleen chats
+          own_server: Op je eigen server
+          choose_model: Jij kiest het model
+          categories_only: Alleen categorieën
+          set_up: Instellen
+          set_up_another: Nog een instellen
+          set_up_named: "%{name} instellen"
+          existing: Een model toevoegen aan een bestaande aanbieder
+          add_model: Model toevoegen
+          add_model_to: Model toevoegen aan %{name}
+          not_listed: Niet vermeld?
+          not_listed_help: Elke aanbieder of agent die werkt zoals de dienst van OpenAI, werkt.
+          set_up_provider: Aanbieder instellen
+          set_up_agent: Agent instellen
+        new:
+          title: "%{name} toevoegen"
+          custom: Nog een aanbieder toevoegen
+          custom_agent: Nog een agent toevoegen
+          outside: Je gegevens gaan naar %{name}.
+          own_server: Je gegevens gaan naar je eigen server.
+          custom_help: Je gegevens gaan naar het adres dat je invoert.
+          agent_help: Chats gaan naar het adres dat je invoert. Een agent antwoordt met zijn eigen model en kan geen categorieën, handelaren, rekeningen of pdf-import.
+          protocol: Werkt zoals
+          get_key: Sleutel ophalen
+          later: Naam, tijdslimiet en andere instellingen kun je later wijzigen.
+          add: Aanbieder toevoegen
+          add_agent: Agent toevoegen
+          unknown_preset: Die provider is niet beschikbaar.
+        create:
+          created: "%{name} toegevoegd."
+          choose_model: "%{name} toegevoegd. Kies nu het model."
+        update:
+          updated: Aanbieder opgeslagen.
+        destroy:
+          deleted: "%{name} verwijderd."
+        use_for_chat:
+          done: Chat gebruikt nu %{name}.
+        show:
+          used_by: Gebruikt door %{features}
+          unused: Nog door geen enkele functie gebruikt
+          use_for_chat_title: Chat heeft nog geen model
+          use_for_chat_body: "%{model} voor chat gebruiken? Categorieën, handelaren, rekeningen en pdf-import gebruiken dan ook de chatmodellen, als die de taak aankunnen."
+          use_for_chat: Voor chat gebruiken
+          agent_access: "%{name} heeft een eigen verbinding met Sure nodig om dingen op te zoeken. Zonder die ziet het alleen wat in de chat wordt getypt."
+          agent_access_link: Verbind het
+          agent_chats: Elk huishouden bepaalt of een agent zijn chats beantwoordt.
+          agent_chats_link: AI-functies
+          models: Modellen
+          no_models: Nog geen modellen.
+          no_abilities: Geen enkele functie kan dit gebruiken. Bewerk het om aan te geven wat het kan.
+          edit_model: Bewerken
+          edit_model_named: "%{name} bewerken"
+          delete_model_named: "%{name} verwijderen"
+          delete_model_body: Elke functie die het vermeldt stopt ermee.
+          add_model: Een model toevoegen
+          choose_agent_model: Kies het model
+          change_agent_model: Wijzigen
+          delete: Aanbieder verwijderen
+          delete_agent: Agent verwijderen
+          delete_affects: Verwijderen raakt %{features}.
+          delete_title: "%{name} verwijderen?"
+          delete_body: De sleutel en modellen worden verwijderd, en elke functie stopt ermee. Dit kan niet ongedaan worden gemaakt.
+        form:
+          connection: Verbinding
+          chats: Chats
+          requests: Verzoeken
+          protocol: Aanbieder
+          base_url: Adres
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Leeg gebruikt het eigen adres van de aanbieder.
+          base_url_info: Een server in je eigen netwerk mag http gebruiken.
+          base_url_jev_info: "Voor Jev voegt Sure zelf /v1/systemone toe aan het adres. Als je het invult, wordt het bij het opslaan verwijderd."
+          api_key: Sleutel
+          api_key_optional: Sleutel, indien nodig
+          api_key_help: Een sleutel is opgeslagen. Typ een nieuwe om hem te vervangen.
+          api_key_not_saved: De ingevoerde sleutel is niet opgeslagen. Voer hem opnieuw in.
+          remove_api_key: De opgeslagen sleutel verwijderen
+          own_network: In je eigen netwerk
+          own_network_info: Sure stuurt er minder verzoeken tegelijk naartoe, en laat mensen weten dat hun gegevens in het eigen netwerk van deze server blijven.
+          docker_help: Gebruik voor een server op de Docker-host http://host.docker.internal:PORT/v1. Achter een proxy voeg je host.docker.internal toe aan NO_PROXY.
+          monthly_cost_cap: Maandlimiet in US$, leeg voor geen
+          monthly_cost_cap_info: Telt het gebruik van iedereen met deze sleutel in de huidige kalendermaand (UTC). Bij de limiet stoppen modellen die geld kosten. Gratis modellen blijven werken.
+          name: Naam
+          name_info: Letters, cijfers, punten, streepjes of underscores. Kosten worden eronder geregistreerd, dus hernoemen begint het totaal van deze maand opnieuw.
+          timeout_seconds: Time-out (seconden)
+          timeout_seconds_info: Hoe lang Sure op één antwoord wacht. Een trage server heeft meer tijd nodig.
+          json_mode: JSON-modus
+          json_mode_info: Hoe Sure om antwoorden vraagt die het kan lezen. Automatisch past bij bijna elke server.
+          max_retries: Probeert opnieuw
+          max_retries_info: Hoe vaak Sure een mislukt verzoek herhaalt.
+          probe_check: Controleren
+          probe_check_info: Wat een controle vraagt. Een klein chatbericht vangt ook een leeg tegoed op, maar kost een beetje.
+          streaming: Antwoorden tonen terwijl ze worden geschreven
+          streaming_info: Uitschakelen voor een server die niet kan streamen. Elk antwoord komt dan in één keer aan.
+          responses_api: Reacties API
+          responses_api_info: Chat gebruikt de Responses API van OpenAI in plaats van chatcompletions.
+          vector_store: Bewaart documenten
+          vector_store_info: Deze server bewaart documenten zelf, zoals de vectoropslag van OpenAI. Hij verschijnt dan als opslag bij Documenten.
+          exact_base_url: Adres gebruiken zoals ingevoerd
+          exact_base_url_info: Voeg geen /v1 toe aan het adres.
+          extra_headers: Extra koppen (JSON)
+          extra_headers_info: "Vul ze in als JSON, bijvoorbeeld {\"X-Organization-Id\": \"123\"}. Worden bij elk verzoek meegestuurd. De waarden worden nooit opnieuw getoond."
+          chat_headers_info: Vertelt de agent bij welke chat een bericht hoort, zodat elke chat zijn eigen geheugen houdt. {session_id} wordt de id van de chat. Waarden worden nooit opnieuw getoond.
+          extra_headers_set: "%{names} ingesteld. Voer nieuwe in om ze te vervangen."
+          extra_headers_not_saved: De ingevoerde headers zijn niet opgeslagen. Voer ze opnieuw in.
+          remove_extra_headers: De opgeslagen headers verwijderen
+          agent_id: Welke agent
+          agent_id_info: OpenClaw kan meerdere agents draaien. Dit kiest degene die antwoordt.
+          allowed_emails: Wie het kan gebruiken
+          allowed_emails_info: E-mailadressen, gescheiden door komma's. Leeg laat iedereen in een huishouden toe die het heeft ingeschakeld.
+          save: Opslaan
+      models:
+        picker:
+          title: Model toevoegen aan %{name}
+          search: Zoeken of een naam typen
+          set_up: Instellen
+          not_listed: Niet vermeld? Typ de volledige naam en kies daarna Instellen.
+          loading: Modellen van %{name} laden ...
+          none_match: Geen model komt overeen. Kies Instellen om de ingetypte naam te gebruiken.
+        available:
+          unreachable: "%{name} is niet bereikbaar, typ dus de naam."
+          unauthorized: "%{name} heeft de sleutel geweigerd. Controleer hem, of typ de naam."
+          unknown: Sure weet niet wat dit model kan
+          added: Toegevoegd
+          add: Toevoegen
+          add_named: "%{name} toevoegen"
+          choose: Kiezen
+          set_up: Instellen
+          set_up_named: "%{name} instellen"
+        new:
+          title: Een model toevoegen
+        create:
+          created: "%{name} toegevoegd."
+        update:
+          updated: "%{name} opgeslagen."
+        form:
+          name: Naam
+          name_help: De naam van het model zoals de server die kent.
+          from_server: Ingevuld op basis van wat %{name} over dit model zegt. Wijzig wat niet klopt.
+          embedding_untold: De server zegt niet of een model voor embedding is. Is dit er een, vink dan alleen Embedding aan.
+          guessed: "%{name} zei niet wat dit model kan. Controleer wat is aangevinkt voordat je opslaat."
+          capabilities: Wat het kan doen
+          capabilities_help: Eigenschappen van het model. Een functie kan alleen modellen gebruiken die hebben wat ze nodig heeft.
+          context_window: Contextvenster (tokens)
+          unknown: Onbekend
+          max_output_tokens: Antwoordlimiet (tokens)
+          none: Geen
+          batch_size: Items per aanroep
+          embedding_dimensions: Embedding-dimensies
+          ocr_prompt: OCR-prompt
+          prices: Prijzen (US$ per miljoen tokens)
+          prices_help: Leeg gebruikt de gepubliceerde prijs, als Sure die kent.
+          price_input: Invoer
+          price_output: Uitvoer
+          price_cache_read: Cache lezen
+          price_cache_write: Cache schrijven
+          registry_price: Gepubliceerde prijs
+          no_price: 'Geen prijs: de uitgaven van dit model worden niet geteld, en het stopt als een limiet is bereikt.'
+          save: Opslaan
+          create: Model toevoegen
+      routes:
+        feature:
+          same_as_chat: Zoals chat
+          no_model: Nog geen model, dus dit kan niet draaien.
+      options:
+        update:
+          saved: Chatopties opgeslagen.
+          invalid: Opzoekrondes moeten minstens 1 zijn, en de tijdslimiet minstens %{minimum} seconden.
+      documents:
+        show:
+          title: Documenten
+          search: Zoeken in documenten
+          what: Laat chat en verbonden agents dingen in je bestanden vinden.
+          sends_pieces: Stuurt stukken van je documenten naar %{place}. De tekst blijft in de database van deze server.
+          sends_files: Stuurt hele bestanden naar %{place}, dat ze bewaart tot ze in Sure worden verwijderd.
+          not_set_up: Documentzoeken is niet ingesteld.
+          not_working: Documentzoeken werkt niet.
+          by_name: Chat kan bestanden nog steeds op naam vinden.
+          for_server: Voor deze server
+          store: Opslag
+          store_info: Waar documenten worden geïndexeerd voor zoeken.
+          no_store: Geen
+          stores:
+            pgvector: De database van deze server
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure kan Qdrant nog niet gebruiken, dus er wordt niets geïndexeerd. Kies een andere opslag.
+          no_pgvector: Deze database heeft geen pgvector-extensie, dus die kan nog geen documenten opslaan.
+          pieces:
+            one: 1 tekstdeel
+            other: "%{count} tekstdelen"
+          embedding_model: Embedding-model
+          embedding_model_info: Zet tekst om in getallen zodat het doorzocht kan worden. Aanbieders die hele bestanden bewaren zijn in plaats daarvan keuzes onder Opslag.
+          choose_model: Kies een model
+          no_embedding_model: Nog geen embedding-model?
+          whole_files: Hele bestanden worden naar deze aanbieder gestuurd en daar bewaard tot ze in Sure worden verwijderd. Hij doet de embedding zelf.
+          add_provider: Een model of aanbieder toevoegen
+          unsaved: Deze keuze wordt nog niet gebruikt. Sla op om te gebruiken.
+          provider: 'Aanbieder: %{name}'
+          also_used_by: Ook gebruikt door %{features}. Wijzigingen hier gelden daar ook.
+          more_settings: De modellen, tijdslimiet en andere instellingen
+          save_provider: Aanbieder opslaan
+          changing: Opslag of model wijzigen stopt zoeken totdat documenten opnieuw zijn geïndexeerd.
+          save: Opslaan
+        update:
+          model_gone: Die keuze is verwijderd. Kies opnieuw.
+          model_missing: Kies een embedding-model.
+          saved: Documenten opgeslagen.
+      features:
+        about:
+          chat: Beantwoordt vragen over je financiën.
+          categorize: Sorteert nieuwe transacties voor je.
+          detect_merchants: Zoekt uit aan wie elke betaling ging.
+          bill_setup: Stelt voor hoe een terugkerende rekening wordt ingesteld.
+          extract_pdf: Leest transacties uit afschriften.
+        show:
+          title: AI-functies
+          confidence_threshold: Vertrouwensdrempel
+          confidence_threshold_info: Antwoorden die minder zeker zijn dan dit worden niet toegepast. 0 past elk antwoord toe.
+        update:
+          invalid: Gebruik een getal van 0 tot 1.
+        shadow_results:
+          shadow_results_heading: Schaduwvergelijking
+          shadow_results_empty: Nog geen vergelijkingen geregistreerd. Stel een schaduwvergelijkingsgraad hoger dan 0 in en voer categorisatie uit om er te verzamelen.
+          shadow_results_summary: "%{agreement}%% overeenkomst in %{count} bemonsterde transacties."
+          shadow_disagreements_heading: Meest recente afwijkingen
+          shadow_disagreement_row: "%{applied_provider} koos %{applied_category}; %{shadow_provider} koos %{shadow_category}."
+          shadow_disagreement_confidence: "(vertrouwen %{confidence})"
+          shadow_no_disagreements: De twee modellen waren het eens over elke bemonsterde transactie.
+          shadow_no_category: geen categorie

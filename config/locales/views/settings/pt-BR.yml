@@ -5,6 +5,8 @@ pt-BR:
     settings_nav:
       accounts_label: Contas
       advanced_section_title: Avançado
+      ai_documents_label: Documentos
+      ai_features_label: Funcionalidades de IA
       ai_prompts_label: Prompts de IA
       auto_matches_label: Correspondências automáticas
       classifier_label: Classificador
@@ -40,6 +42,8 @@ pt-BR:
       appearance_label: Aparência
       bank_sync_label: Sincronização bancária
       debug_label: Depuração
+      ai_section_title: Configurações de IA
+      ai_server_label: IA do servidor
     settings_search:
       aria_label: Buscar configurações
       no_results: Nenhuma configuração corresponde à sua busca.

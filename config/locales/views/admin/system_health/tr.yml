@@ -117,6 +117,7 @@ tr:
               title: Embedding boyutları eşleşmiyor
               message: Embedding uç noktası, uzunluğu EMBEDDING_DIMENSIONS ile eşleşmeyen bir vektör döndürdü. EMBEDDING_MODEL ve EMBEDDING_DIMENSIONS değerlerini modelin belgelenmiş vektör boyutuna ayarlayın, ortam değişkenlerinin kalıcı olması için Sure'u yeniden başlatın, ardından pgvector embedding sütununu/tablosunu değiştirin veya yeniden oluşturun ve mevcut veriler farklı bir boyut kullanıyorsa belgeleri yeniden embed edin.
             embedding_probe_timeout:
+              message: Yerleştirme uç noktası, AI denetimi zaman aşımından önce yanıt vermedi. Sağlayıcı yavaşsa, Ayarlar → Kendi kendine barındırma → Genel bölümünden bu zaman aşımını artırın. Normal katıştırma çağrıları da zaman aşımına uğrarsa katıştırma uç noktasının kendi zaman aşımını artırın.
               title: Embedding canlı kontrolü zaman aşımına uğradı
             embedding_probe_failed:
               title: Embedding canlı kontrolü başarısız oldu
@@ -242,7 +243,7 @@ tr:
               stale: Güncel değil
             settings_origin:
               title: Hangi ayarlar yeniden başlatma gerektirir?
-              database_backed: Ayarlar → Kendi Barındırma bölümünde değiştirilen sağlayıcı, model ve API anahtarı ayarları veritabanında saklanır. rails-settings-cached yazma sırasında paylaşılan önbelleği geçersiz kılar; böylece hem web hem de çalışan bir sonraki istek veya kuyruğa alınan iş için yeni değeri kullanır -- yeniden başlatma gerekmez.
+              database_backed: Ayarlar → AI sayfalarında değiştirilen uç nokta, model ve anahtar ayarları veritabanında saklanır. Rails-settings-cached, yazma sırasında paylaşılan önbelleği geçersiz kılar, böylece hem web hem de çalışan bir sonraki istek veya sıraya alınmış iş için yeni değeri çözer; yeniden başlatmaya gerek yoktur.
               env_backed: Embedding yapılandırması ve yalnızca bir ortam değişkeniyle ayarlanan her değer, her container başlatıldığında sabitlenir. Rails başka bir container'ın ortamını değiştiremez; bu nedenle bunları değiştirmek hem web hem de çalışan servislerinin yeniden başlatılmasını veya yeniden oluşturulmasını gerektirir -- ve bunlardan yalnızca birini yeniden başlatan dağıtım araçları (kısmi dağıtım, pod yeniden başlatılmadan güncellenen bir Secret) değişikliği almaz.
           local_setup:
             title: Önerilen yerel kurulum

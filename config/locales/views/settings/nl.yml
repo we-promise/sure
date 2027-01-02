@@ -5,6 +5,8 @@ nl:
     settings_nav:
       accounts_label: "Accounts"
       advanced_section_title: "Geavanceerd"
+      ai_documents_label: Documenten
+      ai_features_label: AI-functies
       ai_prompts_label: "AI-prompts"
       auto_matches_label: "Automatische matching"
       classifier_label: "Classificatie"
@@ -40,6 +42,8 @@ nl:
       appearance_label: "Weergave"
       bank_sync_label: "Banksynchronisatie"
       debug_label: "Debug"
+      ai_section_title: AI-instellingen
+      ai_server_label: Server-AI
     settings_nav_link_large:
       next: "Volgende"
       previous: "Terug"

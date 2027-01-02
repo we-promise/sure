@@ -60,3 +60,5 @@ pl:
       transfer: Przelew
     trend_change:
       no_change: bez zmian
+    ai_served_by:
+      switched: "%{answered} (przełączono z: %{from})"

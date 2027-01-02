@@ -102,6 +102,7 @@ uk:
       avatar_default_label: "Відкрити меню"
     tooltip:
       trigger_label: "Більше інформації"
+      about: 'Докладніше: %{subject}'
     link:
       opens_in_new_tab: "(відкриється в новій вкладці)"
     icon_picker:

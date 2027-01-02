@@ -26,6 +26,10 @@ es:
       delete_chat: Eliminar chat
     status:
       retry: Reintentar
+      stop: Detener
+      stopping: Deteniendo...
+      queued: Esperando para enviar
+      withdraw: Retirar
     destroy:
       notice: El chat se ha eliminado correctamente
     index:

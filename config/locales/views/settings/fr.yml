@@ -5,6 +5,8 @@ fr:
     settings_nav:
       accounts_label: Comptes
       advanced_section_title: Avancé
+      ai_documents_label: Documents
+      ai_features_label: Fonctionnalités IA
       ai_prompts_label: Prompts IA
       auto_matches_label: Rapprochements automatiques
       api_key_label: Clé API
@@ -40,6 +42,8 @@ fr:
       users_label: Utilisateurs
       whats_new_label: Dernières nouvelles
       classifier_label: Classifieur
+      ai_section_title: Paramètres IA
+      ai_server_label: IA du serveur
     settings_nav_link_large:
       next: Suivant
       previous: Précédent

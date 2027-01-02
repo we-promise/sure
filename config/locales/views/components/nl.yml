@@ -124,6 +124,7 @@ nl:
       avatar_default_label: "Menu openen"
     tooltip:
       trigger_label: "Meer info"
+      about: Over %{subject}
     link:
       opens_in_new_tab: "(opent in nieuw tabblad)"
     icon_picker:

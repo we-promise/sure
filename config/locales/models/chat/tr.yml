@@ -11,3 +11,8 @@ tr:
         dakika sonra tekrar deneyin.
       temporarily_unavailable: Yapay zeka sağlayıcısı şu anda geçici olarak kullanılamıyor.
         Lütfen birkaç dakika sonra tekrar deneyin.
+      stopped: Bu yanıtı durdurdunuz. Asistanın zaten başlattığı bir işlem yine de tamamlanabilir.
+      no_credit: Yapay zeka sağlayıcısının hesabında kalan kredi yok. Lütfen yöneticinizle iletişime geçin.
+      too_long: Bu sohbet model için çok uzun. Lütfen yeni bir sohbet başlatın.
+      no_answer: Model bir yanıt döndürmedi (%{reason}). Lütfen yeniden deneyin ya da daha kısa bir soru sorun.
+      unavailable: Asistan şu anda kullanılamıyor. Lütfen yöneticinizle iletişime geçin.

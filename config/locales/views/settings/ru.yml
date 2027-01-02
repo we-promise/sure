@@ -5,6 +5,8 @@ ru:
     settings_nav:
       accounts_label: Счета
       advanced_section_title: Расширенные
+      ai_documents_label: Документы
+      ai_features_label: Функции ИИ
       ai_prompts_label: Запросы ИИ
       auto_matches_label: Автоматическое сопоставление
       api_key_label: API-ключи
@@ -39,6 +41,8 @@ ru:
       whats_new_label: Что нового
       background_jobs_label: Фоновые задачи
       system_health_label: Состояние системы
+      ai_section_title: Настройки ИИ
+      ai_server_label: ИИ сервера
     settings_nav_link_large:
       next: Далее
       previous: Назад

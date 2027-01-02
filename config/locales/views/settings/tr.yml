@@ -5,6 +5,8 @@ tr:
     settings_nav:
       accounts_label: Hesaplar
       advanced_section_title: Gelişmiş
+      ai_documents_label: Belgeler
+      ai_features_label: Yapay zeka özellikleri
       ai_prompts_label: Yapay Zeka İstemleri
       auto_matches_label: Otomatik Eşleştirme
       api_key_label: API Anahtarı
@@ -39,6 +41,8 @@ tr:
       whats_new_label: Yenilikler
       background_jobs_label: Arka plan işleri
       system_health_label: Sistem durumu
+      ai_section_title: Yapay zeka ayarları
+      ai_server_label: Sunucu yapay zekası
     settings_nav_link_large:
       next: Sonraki
       previous: Geri

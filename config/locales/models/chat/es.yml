@@ -7,3 +7,8 @@ es:
       misconfigured: El proveedor de IA no está configurado correctamente. Ponte en contacto con tu administrador.
       no_response: El asistente no ha respondido. Puede que el worker en segundo plano esté caído o que la IA no esté totalmente configurada. Inténtalo de nuevo.
       default: No se pudo generar una respuesta. Inténtalo de nuevo.
+      stopped: Has detenido esta respuesta. Es posible que una acción que el asistente ya había iniciado termine igualmente.
+      no_credit: La cuenta del proveedor de IA no tiene saldo. Ponte en contacto con tu administrador.
+      too_long: Este chat es demasiado largo para el modelo. Empieza un chat nuevo.
+      no_answer: El modelo no devolvió ninguna respuesta (%{reason}). Vuelve a intentarlo o haz una pregunta más corta.
+      unavailable: El asistente no está disponible en este momento. Ponte en contacto con tu administrador.

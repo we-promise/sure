@@ -1,0 +1,347 @@
+---
+zh-CN:
+  settings:
+    ai:
+      not_authorized: 只有管理此服务器的人可以更改其 AI 提供商。
+      read_only:
+        ui: 目前无法更改这些 AI 设置。
+        config_file: AI 由 AI 配置文件（AI_CONFIG）设定，因此无法在此处更改这些设置。
+        legacy_env: AI 由旧的 AI 环境变量设定，因此无法在此处更改这些设置。
+      read_only_banner:
+        config_file_title: 由 AI 配置文件设定
+        config_file: 这些设置来自 AI 配置文件（AI_CONFIG），在此处为只读。修改该文件并重启 AI 工作进程。
+        legacy_env_title: 由旧的 AI 环境变量设定（已弃用）
+        legacy_env: 这些设置来自已弃用的环境变量，在此处为只读。运行 `bin/rails ai:export_config > ai.yml` 并将该文件挂载为 AI_CONFIG，或移除这些变量，以便在这些页面上管理 AI。
+      'yes': 是
+      'no': 否
+      ask_manager: 请询问运行此服务器的人。
+      matches: "%{count} 项匹配"
+      places:
+        local: "%{name}，位于本服务器自己的网络上"
+        cloud: "%{name}，外部服务"
+      abilities:
+        chat: 聊天
+        categorize: 分类
+        detect_merchants: 商户
+        bill_setup: 账单
+        extract_pdf: PDF
+        embed: 文档
+      thinking:
+        label: 思考
+        for: "%{feature}中 %{model} 的思考"
+        info: 思考越多越慢，费用也越高。
+        default: 模型默认
+        low: 低
+        medium: 中
+        high: 高
+      model_list:
+        add: 添加模型
+        add_to: 为%{feature}添加模型
+        actions: "%{feature}中 %{model} 的操作"
+        move_up: 上移
+        move_down: 下移
+        paused: 已因其提供商的支出上限而暂停
+        more_from: 来自%{name}的更多模型…
+        another_provider: 另一个提供商…
+      spend:
+        of_cap: 本月 %{spent} / %{cap}
+        no_cap: "%{spent}（本月）"
+      protocols:
+        compatible: 兼容 OpenAI
+        anthropic: 人择
+        jev: 杰夫
+      json_modes:
+        auto: 自动
+        strict: 严格 JSON schema
+        json_object: JSON 对象
+        none: 无
+      probe_checks:
+        models: 列出模型
+        chat: 发送一条简短聊天
+      capabilities:
+        tools: 工具
+        vision: 视觉
+        documents: 文档
+        ocr: OCR
+        thinking: 思考
+        streaming: 流式输出
+        structured_output: 结构化输出
+        embedding: 嵌入
+        judge: 评判
+        calibrated_confidence: 校准后的置信度
+      capability_help:
+        tools: 调用助手的工具。
+        vision: 读取图片，例如 PDF 页面。
+        documents: 读取完整发送的 PDF。
+        ocr: 将页面图片转录为文本。
+        thinking: 需要指定推理强度。
+        streaming: 以流式输出回复。
+        structured_output: 按给定的 JSON 结构回复。
+        embedding: 将文本转换为向量，用于文档搜索。
+        judge: 从给定的答案中选择，而不是自行撰写。
+        calibrated_confidence: 说明每个答案的确定程度。
+      server:
+        show:
+          title: 服务器 AI
+          subtitle: 本服务器使用的 AI 提供商，以及每项功能使用的模型。此处的更改会影响每个家庭。
+          total: "%{spent}（本月）"
+          nothing_yet: 尚未设置
+          providers: 提供商
+          no_providers: 添加提供商以开始使用 AI。
+          no_models: 暂无模型。
+          add_provider: 添加提供商
+          manage: 管理
+          details: 详情
+          manage_named: 管理%{name}
+          models: 各功能使用的模型
+          models_subtitle: 使用第一个模型。它出现故障或繁忙时，由后面的模型接替。
+          chat_options: 聊天回复
+          response_timeout: 时间限制（秒）
+          response_timeout_info: Sure 停止回复之前，回复最长可以用时多久。
+          max_tool_rounds: 查询轮数
+          max_tool_rounds_info: 回复之前，最多可以查询多少次。
+          chat_first: 优先回答聊天
+          chat_first_info: 在您自己的模型服务器上，聊天会优先于后台工作处理，点击“停止”会立即结束回复。
+          save: 保存
+          save_chat_options: 保存聊天选项
+        agents:
+          title: 可以回答聊天的代理
+          subtitle: 每个家庭在“AI 功能”下的“聊天”中为自己开启此项。
+          subtitle_many: 每个家庭在“AI 功能”下的“聊天”中为自己开启此项。第一个代理负责回答，下一个代理在它不可用时接替。
+          features_link: AI 功能
+          actions: "%{name}的操作"
+          no_model: 尚未选择模型
+      endpoints:
+        presets:
+          title: 添加提供商
+          search: 搜索提供商或模型
+          none_match: 没有匹配的提供商。
+          agent: 代理 · 仅回答聊天
+          own_server: 在您自己的服务器上
+          choose_model: 由您选择模型
+          categories_only: 仅分类
+          set_up: 设置
+          set_up_another: 再设置一个
+          set_up_named: 设置%{name}
+          existing: 为您已有的提供商添加模型
+          add_model: 添加模型
+          add_model_to: 为%{name}添加模型
+          not_listed: 没有列出？
+          not_listed_help: 任何与 OpenAI 服务兼容的提供商或代理都可以使用。
+          set_up_provider: 设置提供商
+          set_up_agent: 设置代理
+        new:
+          title: 添加%{name}
+          custom: 添加另一个提供商
+          custom_agent: 添加另一个代理
+          outside: 您的数据将发送至%{name}。
+          own_server: 您的数据将发送至您自己的服务器。
+          custom_help: 您的数据将发送至您输入的地址。
+          agent_help: 聊天会发送到您输入的地址。代理使用它自己的模型回答，无法进行分类、商户识别、账单或 PDF 导入。
+          protocol: 兼容
+          get_key: 获取密钥
+          later: 其名称、超时时间及其他设置之后仍可更改。
+          add: 添加提供商
+          add_agent: 添加代理
+          unknown_preset: 该提供商不可用。
+        create:
+          created: "%{name} 已添加。"
+          choose_model: 已添加%{name}。现在请选择其模型。
+        update:
+          updated: 提供商已保存。
+        destroy:
+          deleted: 已删除%{name}。
+        use_for_chat:
+          done: 聊天现在使用%{name}。
+        show:
+          used_by: 使用者：%{features}
+          unused: 尚未有任何功能使用
+          use_for_chat_title: 聊天尚无模型
+          use_for_chat_body: 将%{model}用于聊天？分类、商户、账单和 PDF 导入在能完成任务时，也会使用聊天的模型。
+          use_for_chat: 用于聊天
+          agent_access: "%{name}需要与 Sure 建立自己的连接才能查询信息。没有该连接，它只能看到聊天中输入的内容。"
+          agent_access_link: 连接它
+          agent_chats: 每个家庭自行决定是否由代理回答其聊天。
+          agent_chats_link: AI 功能
+          models: 模型
+          no_models: 暂无模型。
+          no_abilities: 没有任何功能可以使用此项。请编辑它，说明它能做什么。
+          edit_model: 编辑
+          edit_model_named: 编辑%{name}
+          delete_model_named: 移除%{name}
+          delete_model_body: 所有列出它的功能都将停止使用它。
+          add_model: 添加模型
+          choose_agent_model: 选择其模型
+          change_agent_model: 更改
+          delete: 删除提供商
+          delete_agent: 删除代理
+          delete_affects: 删除它会影响%{features}。
+          delete_title: 删除 %{name}？
+          delete_body: 其密钥和模型将被删除，所有功能都将停止使用它们。此操作无法撤销。
+        form:
+          connection: 连接
+          chats: 聊天
+          requests: 请求
+          protocol: 提供商
+          base_url: 地址
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: 留空则使用提供商自己的地址。
+          base_url_info: 位于您自己网络上的服务器可以使用 http。
+          base_url_jev_info: "对于 Jev，Sure 会自动在地址后添加 /v1/systemone。如果您输入了它，保存时会将其移除。"
+          api_key: 密钥
+          api_key_optional: 密钥（如需要）
+          api_key_help: 密钥已保存。输入新密钥即可替换。
+          api_key_not_saved: 您输入的密钥未保存，请重新输入。
+          remove_api_key: 移除已保存的密钥
+          own_network: 在您自己的网络上
+          own_network_info: Sure 会减少同时发出的请求数，并告知用户其数据保留在本服务器自己的网络上。
+          docker_help: 对于运行在 Docker 主机上的服务器，请使用 http://host.docker.internal:端口/v1。若在代理之后，请将 host.docker.internal 添加到 NO_PROXY。
+          monthly_cost_cap: 每月上限（US$），留空表示不设上限
+          monthly_cost_cap_info: 统计本日历月（UTC）内所有人对此密钥的使用量。达到上限时，收费模型将停止，免费模型继续运行。
+          name: 名称
+          name_info: 可使用字母、数字、点、短横线或下划线。费用按此名称记录，因此重命名会重新开始本月总计。
+          timeout_seconds: 超时（秒）
+          timeout_seconds_info: Sure 等待一次回答的时长。较慢的服务器需要更长时间。
+          json_mode: JSON 模式
+          json_mode_info: Sure 请求可读取答案的方式。自动适用于几乎所有服务器。
+          max_retries: 重试次数
+          max_retries_info: Sure 重复失败请求的次数。
+          probe_check: 检查
+          probe_check_info: 检查时请求的内容。一个小型聊天还能发现余额已用完，但会产生少量费用。
+          streaming: 边生成边显示回复
+          streaming_info: 对于不支持流式传输的服务器请关闭。此时每条回复将整体一次性显示。
+          responses_api: Responses API
+          responses_api_info: 聊天使用 OpenAI 的 Responses API，而不是 chat completions。
+          vector_store: 保存文档
+          vector_store_info: 此服务器自行存储文档，类似 OpenAI 的向量存储。它随后会在“文档”中显示为一个存储。
+          exact_base_url: 按原样使用地址
+          exact_base_url_info: 不要在地址后添加 /v1。
+          extra_headers: 额外的请求头（JSON）
+          extra_headers_info: "请以 JSON 格式输入，例如 {\"X-Organization-Id\": \"123\"}。随每个请求发送。其值之后不再显示。"
+          chat_headers_info: 告知代理某条消息属于哪个聊天，使每个聊天保有自己的记忆。{session_id}会替换为聊天的 ID。其值之后不再显示。
+          extra_headers_set: 已设置%{names}。输入新值即可替换。
+          extra_headers_not_saved: 您输入的标头未保存，请重新输入。
+          remove_extra_headers: 移除已保存的请求头
+          agent_id: 使用哪个代理
+          agent_id_info: OpenClaw 可以运行多个代理。此处选择负责回答的那个。
+          allowed_emails: 谁可以使用
+          allowed_emails_info: 电子邮件地址，用逗号分隔。留空则允许已开启此项的家庭中的所有人使用。
+          save: 保存
+      models:
+        picker:
+          title: 为%{name}添加模型
+          search: 搜索或输入名称
+          set_up: 设置
+          not_listed: 没有列出？请输入其完整名称，然后选择“设置”。
+          loading: 正在加载%{name}的模型…
+          none_match: 没有匹配的模型。选择“设置”即可使用您输入的名称。
+        available:
+          unreachable: 无法连接%{name}，因此请输入名称。
+          unauthorized: "%{name}拒绝了该密钥。请检查，或输入名称。"
+          unknown: Sure 不知道此模型能做什么
+          added: 已添加
+          add: 添加
+          add_named: 添加%{name}
+          choose: 选择
+          set_up: 设置
+          set_up_named: 设置%{name}
+        new:
+          title: 添加模型
+        create:
+          created: "%{name} 已添加。"
+        update:
+          updated: "%{name} 已保存。"
+        form:
+          name: 名称
+          name_help: 服务器识别的该模型名称。
+          from_server: 已根据%{name}对此模型的描述填写。如有错误请更改。
+          embedding_untold: 它没有说明模型是否用于嵌入。如果是，则只勾选“嵌入”。
+          guessed: "%{name}没有说明此模型能做什么。保存前请检查已勾选的项目。"
+          capabilities: 支持的能力
+          capabilities_help: 关于该模型的事实信息。功能只能使用具备所需能力的模型。
+          context_window: 上下文窗口（token）
+          unknown: 未知
+          max_output_tokens: 回复长度上限（token）
+          none: 无
+          batch_size: 每次调用的条目数
+          embedding_dimensions: 嵌入维度
+          ocr_prompt: OCR 提示词
+          prices: 价格（US$/百万 token）
+          prices_help: 留空则使用已公布的价格（若 Sure 知道）。
+          price_input: 输入
+          price_output: 输出
+          price_cache_read: 缓存读取
+          price_cache_write: 缓存写入
+          registry_price: 已公布的价格
+          no_price: 无价格：该模型的支出不计入统计，并且达到上限时会停止。
+          save: 保存
+          create: 添加模型
+      routes:
+        feature:
+          same_as_chat: 与聊天相同
+          no_model: 尚无模型，因此无法运行。
+      options:
+        update:
+          saved: 聊天选项已保存。
+          invalid: 查询轮数至少为 1，时间限制至少为 %{minimum} 秒。
+      documents:
+        show:
+          title: 文档
+          search: 在文档中搜索
+          what: 让聊天和已连接的代理能在您的文件中查找内容。
+          sends_pieces: 将文档片段发送至%{place}。文本保存在本服务器的数据库中。
+          sends_files: 将完整文件发送至%{place}，该处会保留它们，直到在 Sure 中被删除。
+          not_set_up: 尚未设置文档搜索。
+          not_working: 文档搜索无法正常工作。
+          by_name: 聊天仍可按名称查找文件。
+          for_server: 本服务器
+          store: 存储
+          store_info: 文档在此建立搜索索引。
+          no_store: 无
+          stores:
+            pgvector: 本服务器的数据库
+            endpoint: "%{provider}（%{name}）"
+          qdrant: Sure 暂时无法使用 Qdrant，因此没有任何内容建立索引。请选择其他存储。
+          no_pgvector: 此数据库没有 pgvector 扩展，因此暂时无法存储文档。
+          pieces:
+            one: 1 段文本
+            other: "%{count} 段文本"
+          embedding_model: 嵌入模型
+          embedding_model_info: 将文本转换为数字以便搜索。保留整个文件的提供商可在“存储”下选择。
+          choose_model: 选择一个模型
+          no_embedding_model: 还没有嵌入模型？
+          whole_files: 整个文件会发送给此提供商，并由其保留，直到在 Sure 中被删除。嵌入由其自行完成。
+          add_provider: 添加模型或提供商
+          unsaved: 此选项尚未使用。保存后即生效。
+          provider: 提供商：%{name}
+          also_used_by: 同时被%{features}使用。此处的更改也会应用于那里。
+          more_settings: 其模型、超时及其他设置
+          save_provider: 保存提供商
+          changing: 更改存储或模型后，在文档重新建立索引之前，搜索将停止。
+          save: 保存
+        update:
+          model_gone: 该选项已被移除，请重新选择。
+          model_missing: 请选择一个嵌入模型。
+          saved: 文档设置已保存。
+      features:
+        about:
+          chat: 回答有关您财务的问题。
+          categorize: 为您对新交易进行分类。
+          detect_merchants: 确定每笔付款的收款方。
+          bill_setup: 建议如何设置定期账单。
+          extract_pdf: 从对账单中读取交易。
+        show:
+          title: AI 功能
+          confidence_threshold: 置信度阈值
+          confidence_threshold_info: 置信度低于此值的答案不会被采用。设为 0 则采用所有答案。
+        update:
+          invalid: 请输入 0 到 1 之间的数字。
+        shadow_results:
+          shadow_results_heading: 影子对比
+          shadow_results_empty: 尚无对比记录。将影子对比率设为大于 0 并运行分类即可收集记录。
+          shadow_results_summary: 在 %{count} 笔抽样交易中的一致率为 %{agreement}%%。
+          shadow_disagreements_heading: 最近的不一致记录
+          shadow_disagreement_row: "%{applied_provider} 选择了 %{applied_category}；%{shadow_provider} 选择了 %{shadow_category}。"
+          shadow_disagreement_confidence: "（置信度 %{confidence}）"
+          shadow_no_disagreements: 两个模型在所有抽样交易上达成一致。
+          shadow_no_category: 无分类

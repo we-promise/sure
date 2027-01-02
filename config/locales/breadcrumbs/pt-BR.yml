@@ -4,6 +4,8 @@ pt-BR:
     account_sharings: Compartilhamento de contas
     account_statements: Cofre de extratos
     accounts: Contas
+    ai_documents: Documentos
+    ai_features: Funcionalidades de IA
     ai_prompts: Prompts de IA
     api_key: Chave de API
     api_keys: Chaves de API
@@ -94,3 +96,4 @@ pt-BR:
     users: Usuários
     valuations: Atualizações de saldo
     vehicles: Veículos
+    ai_server: IA do servidor

@@ -75,3 +75,5 @@ pt-BR:
         stale_heartbeat: O worker do Sidekiq não envia um sinal de atividade (heartbeat) há algum tempo. Ele pode estar travado ou ter falhado.
         ai_queues_not_polled: Nenhum worker está processando as filas de IA (chat, detecção de estabelecimentos, categorização). Verifique se o worker carrega o config/sidekiq.yml.
         queue_backed_up: O job mais antigo na fila está esperando além do tempo máximo de latência. O worker está ativo, mas não está dando conta da fila.
+    ai_served_by:
+      switched: "%{answered} (trocado de %{from})"

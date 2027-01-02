@@ -1,0 +1,347 @@
+---
+de:
+  settings:
+    ai:
+      not_authorized: Nur wer diesen Server verwaltet, kann dessen KI-Anbieter ändern.
+      read_only:
+        ui: Diese KI-Einstellungen können gerade nicht geändert werden.
+        config_file: KI wird über die KI-Konfigurationsdatei (AI_CONFIG) festgelegt, daher können diese Einstellungen hier nicht geändert werden.
+        legacy_env: KI wird über die alten KI-Umgebungsvariablen festgelegt, daher können diese Einstellungen hier nicht geändert werden.
+      read_only_banner:
+        config_file_title: Über die KI-Konfigurationsdatei festgelegt
+        config_file: Diese Einstellungen stammen aus der KI-Konfigurationsdatei (AI_CONFIG) und sind hier schreibgeschützt. Ändere die Datei und starte die KI-Worker neu.
+        legacy_env_title: Über die alten KI-Umgebungsvariablen festgelegt (veraltet)
+        legacy_env: Diese Einstellungen stammen aus veralteten Umgebungsvariablen und sind hier schreibgeschützt. Führe `bin/rails ai:export_config > ai.yml` aus und binde die Datei als AI_CONFIG ein, oder entferne die Variablen, um KI auf diesen Seiten zu verwalten.
+      'yes': Ja
+      'no': Nein
+      ask_manager: Frag, wer diesen Server betreibt.
+      matches: "%{count} Treffer"
+      places:
+        local: "%{name}, im eigenen Netz dieses Servers"
+        cloud: "%{name}, ein externer Dienst"
+      abilities:
+        chat: Chat
+        categorize: Kategorien
+        detect_merchants: Händler
+        bill_setup: Rechnungen
+        extract_pdf: PDFs
+        embed: Dokumente
+      thinking:
+        label: Denken
+        for: Denken für %{model} in %{feature}
+        info: Mehr Denken ist langsamer und kostet mehr.
+        default: Standard des Modells
+        low: Niedrig
+        medium: Mittel
+        high: Hoch
+      model_list:
+        add: Modell hinzufügen
+        add_to: Modell zu %{feature} hinzufügen
+        actions: Aktionen für %{model} in %{feature}
+        move_up: Nach oben
+        move_down: Nach unten
+        paused: Vom Ausgabenlimit des Anbieters pausiert
+        more_from: Mehr von %{name} ...
+        another_provider: Anderer Anbieter ...
+      spend:
+        of_cap: "%{spent} von %{cap} in diesem Monat"
+        no_cap: "%{spent} in diesem Monat"
+      protocols:
+        compatible: OpenAI-kompatibel
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Automatisch
+        strict: Striktes JSON-Schema
+        json_object: JSON-Objekt
+        none: Keiner
+      probe_checks:
+        models: Modelle auflisten
+        chat: Einen kurzen Chat senden
+      capabilities:
+        tools: Werkzeuge
+        vision: Bilder
+        documents: Dokumente
+        ocr: OCR
+        thinking: Denken
+        streaming: Streaming
+        structured_output: Strukturierte Ausgabe
+        embedding: Einbettung
+        judge: Bewerten
+        calibrated_confidence: Kalibrierte Sicherheit
+      capability_help:
+        tools: Ruft die Werkzeuge des Assistenten auf.
+        vision: Liest Bilder, etwa PDF-Seiten.
+        documents: Liest ganze PDFs.
+        ocr: Überträgt Seitenbilder in Text.
+        thinking: Nimmt einen Denkaufwand an.
+        streaming: Streamt seine Antworten.
+        structured_output: Antwortet in einer vorgegebenen JSON-Form.
+        embedding: Wandelt Text für die Dokumentsuche in Vektoren um.
+        judge: Wählt aus vorgegebenen Antworten, statt selbst eine zu schreiben.
+        calibrated_confidence: Gibt an, wie sicher jede Antwort ist.
+      server:
+        show:
+          title: Server-KI
+          subtitle: Die KI-Anbieter, die dieser Server nutzt, und worauf jede Funktion läuft. Änderungen hier betreffen jeden Haushalt.
+          total: "%{spent} in diesem Monat"
+          nothing_yet: Noch nichts eingerichtet
+          providers: Anbieter
+          no_providers: Füge einen Anbieter hinzu, um KI zu nutzen.
+          no_models: Noch keine Modelle.
+          add_provider: Anbieter hinzufügen
+          manage: Verwalten
+          details: Details
+          manage_named: "%{name} verwalten"
+          models: Modelle für jede Funktion
+          models_subtitle: Das erste Modell wird genutzt. Die nächsten übernehmen, wenn es ausfällt oder beschäftigt ist.
+          chat_options: Chat-Antworten
+          response_timeout: Zeitlimit (Sekunden)
+          response_timeout_info: Wie lange eine Antwort dauern darf, bevor Sure sie abbricht.
+          max_tool_rounds: Abfragerunden
+          max_tool_rounds_info: Wie oft eine Antwort etwas nachschlagen darf, bevor sie antworten muss.
+          chat_first: Chat zuerst beantworten
+          chat_first_info: Auf deinem eigenen Modellserver geht Chat vor Hintergrundarbeit, und Stoppen beendet die Antwort sofort.
+          save: Speichern
+          save_chat_options: Chat-Optionen speichern
+        agents:
+          title: Agenten, die Chats beantworten können
+          subtitle: Jeder Haushalt schaltet dies für sich selbst unter Chat in den KI-Funktionen ein.
+          subtitle_many: Jeder Haushalt schaltet dies für sich selbst unter Chat in den KI-Funktionen ein. Der erste antwortet. Der nächste übernimmt, wenn er nicht erreichbar ist.
+          features_link: KI-Funktionen
+          actions: Aktionen für %{name}
+          no_model: Noch kein Modell gewählt
+      endpoints:
+        presets:
+          title: Anbieter hinzufügen
+          search: Anbieter oder Modelle suchen
+          none_match: Kein Anbieter passt.
+          agent: Agent · beantwortet nur Chats
+          own_server: Auf deinem eigenen Server
+          choose_model: Du wählst das Modell
+          categories_only: Nur Kategorien
+          set_up: Einrichten
+          set_up_another: Weiteren einrichten
+          set_up_named: "%{name} einrichten"
+          existing: Ein Modell zu einem vorhandenen Anbieter hinzufügen
+          add_model: Modell hinzufügen
+          add_model_to: Modell zu %{name} hinzufügen
+          not_listed: Nicht aufgelistet?
+          not_listed_help: Jeder Anbieter oder Agent, der wie der Dienst von OpenAI funktioniert, passt.
+          set_up_provider: Anbieter einrichten
+          set_up_agent: Agent einrichten
+        new:
+          title: "%{name} hinzufügen"
+          custom: Weiteren Anbieter hinzufügen
+          custom_agent: Weiteren Agenten hinzufügen
+          outside: Deine Daten gehen an %{name}.
+          own_server: Deine Daten gehen an deinen eigenen Server.
+          custom_help: Deine Daten gehen an die Adresse, die du eingibst.
+          agent_help: Chats gehen an die Adresse, die du eingibst. Ein Agent antwortet mit seinem eigenen Modell und kann keine Kategorien, Händler, Rechnungen oder PDF-Importe.
+          protocol: Funktioniert wie
+          get_key: Schlüssel holen
+          later: Name, Zeitlimit und andere Einstellungen lassen sich später ändern.
+          add: Anbieter hinzufügen
+          add_agent: Agent hinzufügen
+          unknown_preset: Dieser Anbieter ist nicht verfügbar.
+        create:
+          created: "%{name} hinzugefügt."
+          choose_model: "%{name} hinzugefügt. Wähle jetzt sein Modell."
+        update:
+          updated: Anbieter gespeichert.
+        destroy:
+          deleted: "%{name} gelöscht."
+        use_for_chat:
+          done: Chat nutzt jetzt %{name}.
+        show:
+          used_by: Genutzt von %{features}
+          unused: Noch von keiner Funktion genutzt
+          use_for_chat_title: Chat hat noch kein Modell
+          use_for_chat_body: "%{model} für Chat verwenden? Kategorien, Händler, Rechnungen und PDF-Import nutzen dann ebenfalls die Chat-Modelle, wenn sie die Aufgabe erledigen können."
+          use_for_chat: Für Chat verwenden
+          agent_access: "%{name} braucht eine eigene Verbindung zu Sure, um etwas nachzuschlagen. Ohne sie sieht es nur, was im Chat getippt wird."
+          agent_access_link: Verbinden
+          agent_chats: Jeder Haushalt entscheidet, ob ein Agent seine Chats beantwortet.
+          agent_chats_link: KI-Funktionen
+          models: Modelle
+          no_models: Noch keine Modelle.
+          no_abilities: Keine Funktion kann das nutzen. Bearbeite es, um festzulegen, was es kann.
+          edit_model: Bearbeiten
+          edit_model_named: "%{name} bearbeiten"
+          delete_model_named: "%{name} entfernen"
+          delete_model_body: Jede Funktion, die es auflistet, nutzt es nicht mehr.
+          add_model: Modell hinzufügen
+          choose_agent_model: Modell wählen
+          change_agent_model: Ändern
+          delete: Anbieter löschen
+          delete_agent: Agent löschen
+          delete_affects: Löschen betrifft %{features}.
+          delete_title: "%{name} löschen?"
+          delete_body: Sein Schlüssel und seine Modelle werden gelöscht, und jede Funktion nutzt sie nicht mehr. Das kann nicht rückgängig gemacht werden.
+        form:
+          connection: Verbindung
+          chats: Chats
+          requests: Anfragen
+          protocol: Anbieter
+          base_url: Adresse
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Leer nutzt die eigene Adresse des Anbieters.
+          base_url_info: Ein Server in deinem eigenen Netz darf http verwenden.
+          base_url_jev_info: "Bei Jev ergänzt Sure /v1/systemone selbst in der Adresse. Wenn du es eingibst, wird es beim Speichern entfernt."
+          api_key: Schlüssel
+          api_key_optional: Schlüssel, falls nötig
+          api_key_help: Ein Schlüssel ist gespeichert. Gib einen neuen ein, um ihn zu ersetzen.
+          api_key_not_saved: Der eingegebene Schlüssel wurde nicht gespeichert. Gib ihn erneut ein.
+          remove_api_key: Gespeicherten Schlüssel entfernen
+          own_network: In deinem eigenen Netz
+          own_network_info: Sure schickt weniger Anfragen gleichzeitig und sagt den Leuten, dass ihre Daten im eigenen Netz dieses Servers bleiben.
+          docker_help: Für einen Server auf dem Docker-Host verwende http://host.docker.internal:PORT/v1. Hinter einem Proxy füge host.docker.internal zu NO_PROXY hinzu.
+          monthly_cost_cap: Monatliches Limit in US$, leer für keins
+          monthly_cost_cap_info: Zählt die Nutzung aller mit diesem Schlüssel im laufenden Kalendermonat (UTC). Beim Limit stoppen Modelle, die Geld kosten. Kostenlose laufen weiter.
+          name: Name
+          name_info: Buchstaben, Ziffern, Punkte, Bindestriche oder Unterstriche. Kosten werden darunter erfasst, daher setzt eine Umbenennung die Summe dieses Monats zurück.
+          timeout_seconds: Zeitlimit (Sekunden)
+          timeout_seconds_info: Wie lange Sure auf eine Antwort wartet. Ein langsamer Server braucht mehr.
+          json_mode: JSON-Modus
+          json_mode_info: Wie Sure nach lesbaren Antworten fragt. Automatisch passt für fast jeden Server.
+          max_retries: Neuer Versuch
+          max_retries_info: Wie oft Sure eine fehlgeschlagene Anfrage wiederholt.
+          probe_check: Prüfen
+          probe_check_info: Was eine Prüfung anfragt. Ein kleiner Chat erkennt auch einen aufgebrauchten Saldo, kostet aber ein wenig.
+          streaming: Antworten anzeigen, während sie geschrieben werden
+          streaming_info: Ausschalten für einen Server, der nicht streamen kann. Jede Antwort kommt dann am Stück.
+          responses_api: Responses-API
+          responses_api_info: Der Chat nutzt OpenAIs Responses-API statt Chat Completions.
+          vector_store: Speichert Dokumente
+          vector_store_info: Dieser Server speichert Dokumente selbst, wie die Vektorspeicher von OpenAI. Er erscheint dann als Speicher unter Dokumente.
+          exact_base_url: Adresse wie angegeben verwenden
+          exact_base_url_info: Kein /v1 an die Adresse anhängen.
+          extra_headers: Zusätzliche Header (JSON)
+          extra_headers_info: "Als JSON eingeben, zum Beispiel {\"X-Organization-Id\": \"123\"}. Wird bei jeder Anfrage mitgeschickt. Die Werte werden nie wieder angezeigt."
+          chat_headers_info: Teilt dem Agenten mit, zu welchem Chat eine Nachricht gehört, damit jeder Chat sein eigenes Gedächtnis behält. {session_id} wird zur ID des Chats. Werte werden nie wieder angezeigt.
+          extra_headers_set: "%{names} gesetzt. Gib neue ein, um sie zu ersetzen."
+          extra_headers_not_saved: Die eingegebenen Header wurden nicht gespeichert. Gib sie erneut ein.
+          remove_extra_headers: Gespeicherte Header entfernen
+          agent_id: Welcher Agent
+          agent_id_info: OpenClaw kann mehrere Agenten betreiben. Hier wird gewählt, welcher antwortet.
+          allowed_emails: Wer es nutzen kann
+          allowed_emails_info: E-Mail-Adressen, durch Kommas getrennt. Leer erlaubt allen aus einem Haushalt, der es eingeschaltet hat.
+          save: Speichern
+      models:
+        picker:
+          title: Modell zu %{name} hinzufügen
+          search: Suchen oder Namen eingeben
+          set_up: Einrichten
+          not_listed: Nicht aufgelistet? Gib den vollständigen Namen ein und wähle dann Einrichten.
+          loading: Modelle von %{name} werden geladen ...
+          none_match: Kein Modell passt. Wähle Einrichten, um den eingegebenen Namen zu verwenden.
+        available:
+          unreachable: "%{name} ist nicht erreichbar, daher gib den Namen ein."
+          unauthorized: "%{name} hat den Schlüssel abgelehnt. Prüfe ihn oder gib den Namen ein."
+          unknown: Sure weiß nicht, was dieses Modell kann
+          added: Hinzugefügt
+          add: Hinzufügen
+          add_named: "%{name} hinzufügen"
+          choose: Wählen
+          set_up: Einrichten
+          set_up_named: "%{name} einrichten"
+        new:
+          title: Modell hinzufügen
+        create:
+          created: "%{name} hinzugefügt."
+        update:
+          updated: "%{name} gespeichert."
+        form:
+          name: Name
+          name_help: Der Name des Modells, wie der Server es kennt.
+          from_server: Aus den Angaben von %{name} zu diesem Modell ausgefüllt. Ändere alles, was falsch ist.
+          embedding_untold: Der Server sagt nicht, ob ein Modell zum Einbetten gedacht ist. Wenn ja, setze nur das Häkchen bei „Einbettung“.
+          guessed: "%{name} hat nicht gesagt, was dieses Modell kann. Prüfe die Häkchen, bevor du speicherst."
+          capabilities: Was es kann
+          capabilities_help: Fakten über das Modell. Eine Funktion kann nur Modelle nutzen, die haben, was sie braucht.
+          context_window: Kontextfenster (Tokens)
+          unknown: Unbekannt
+          max_output_tokens: Antwortlimit (Tokens)
+          none: Keins
+          batch_size: Einträge pro Aufruf
+          embedding_dimensions: Einbettungsdimensionen
+          ocr_prompt: OCR-Prompt
+          prices: Preise (US$ pro Million Tokens)
+          prices_help: Leer nutzt den veröffentlichten Preis, wenn Sure ihn kennt.
+          price_input: Eingabe
+          price_output: Ausgabe
+          price_cache_read: Cache lesen
+          price_cache_write: Cache schreiben
+          registry_price: Veröffentlichter Preis
+          no_price: 'Kein Preis: Die Ausgaben dieses Modells werden nicht gezählt, und es stoppt, wenn ein Limit erreicht ist.'
+          save: Speichern
+          create: Modell hinzufügen
+      routes:
+        feature:
+          same_as_chat: Wie Chat
+          no_model: Noch kein Modell, daher kann das nicht laufen.
+      options:
+        update:
+          saved: Chat-Optionen gespeichert.
+          invalid: Abfragerunden müssen mindestens 1 sein und das Zeitlimit mindestens %{minimum} Sekunden.
+      documents:
+        show:
+          title: Dokumente
+          search: In Dokumenten suchen
+          what: Lässt Chat und verbundene Agenten Dinge in deinen Dateien finden.
+          sends_pieces: Sendet Teile deiner Dokumente an %{place}. Der Text bleibt in der Datenbank dieses Servers.
+          sends_files: Sendet ganze Dateien an %{place}, die sie behält, bis sie in Sure gelöscht werden.
+          not_set_up: Dokumentsuche ist nicht eingerichtet.
+          not_working: Dokumentsuche funktioniert nicht.
+          by_name: Chat kann Dateien weiterhin nach Namen finden.
+          for_server: Für diesen Server
+          store: Speicher
+          store_info: Wo Dokumente für die Suche indexiert werden.
+          no_store: Keiner
+          stores:
+            pgvector: Die Datenbank dieses Servers
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure kann Qdrant noch nicht nutzen, daher wird nichts indexiert. Wähle einen anderen Speicher.
+          no_pgvector: Diese Datenbank hat keine pgvector-Erweiterung, daher kann sie noch keine Dokumente speichern.
+          pieces:
+            one: 1 Textabschnitt
+            other: "%{count} Textabschnitte"
+          embedding_model: Einbettungsmodell
+          embedding_model_info: Wandelt Text in Zahlen um, damit er durchsucht werden kann. Anbieter, die ganze Dateien behalten, sind stattdessen unter Speicher wählbar.
+          choose_model: Modell wählen
+          no_embedding_model: Noch kein Einbettungsmodell?
+          whole_files: Ganze Dateien werden an diesen Anbieter gesendet und dort behalten, bis sie in Sure gelöscht werden. Er erstellt die Einbettung selbst.
+          add_provider: Modell oder Anbieter hinzufügen
+          unsaved: Diese Auswahl wird noch nicht verwendet. Speichere, um sie zu nutzen.
+          provider: 'Anbieter: %{name}'
+          also_used_by: Auch genutzt von %{features}. Änderungen hier gelten dort ebenfalls.
+          more_settings: Seine Modelle, sein Zeitlimit und andere Einstellungen
+          save_provider: Anbieter speichern
+          changing: Wenn du Speicher oder Modell änderst, stoppen Suchen, bis die Dokumente erneut indexiert sind.
+          save: Speichern
+        update:
+          model_gone: Diese Auswahl wurde entfernt. Wähle erneut.
+          model_missing: Wähle ein Einbettungsmodell.
+          saved: Dokumente gespeichert.
+      features:
+        about:
+          chat: Beantwortet Fragen zu deinen Finanzen.
+          categorize: Sortiert neue Transaktionen für dich.
+          detect_merchants: Findet heraus, an wen jede Zahlung ging.
+          bill_setup: Schlägt vor, wie eine wiederkehrende Rechnung eingerichtet wird.
+          extract_pdf: Liest Transaktionen aus Kontoauszügen.
+        show:
+          title: KI-Funktionen
+          confidence_threshold: Sicherheitsschwelle
+          confidence_threshold_info: Antworten, die unsicherer sind, werden nicht übernommen. 0 übernimmt jede Antwort.
+        update:
+          invalid: Nutze eine Zahl von 0 bis 1.
+        shadow_results:
+          shadow_results_heading: Schattenvergleich
+          shadow_results_empty: Noch keine Vergleiche erfasst. Setze einen Anteil für den Schattenvergleich über 0 und starte die Kategorisierung, um welche zu sammeln.
+          shadow_results_summary: "%{agreement}%% Übereinstimmung bei %{count} geprüften Transaktionen."
+          shadow_disagreements_heading: Letzte Abweichungen
+          shadow_disagreement_row: "%{applied_provider} wählte %{applied_category}; %{shadow_provider} wählte %{shadow_category}."
+          shadow_disagreement_confidence: "(Sicherheit %{confidence})"
+          shadow_no_disagreements: Die beiden Modelle stimmten bei jeder geprüften Transaktion überein.
+          shadow_no_category: keine Kategorie

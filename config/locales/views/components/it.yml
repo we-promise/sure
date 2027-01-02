@@ -100,6 +100,7 @@ it:
       avatar_default_label: Apri menu
     tooltip:
       trigger_label: Ulteriori informazioni
+      about: Informazioni su %{subject}
     link:
       opens_in_new_tab: (si apre in una nuova scheda)
   provider_sync_summary:
