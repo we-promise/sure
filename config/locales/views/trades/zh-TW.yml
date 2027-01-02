@@ -1,6 +1,9 @@
 ---
 zh-TW:
   trades:
+    sale_limit:
+      exceeds_holding: "無法賣出 %{qty} %{ticker}：此帳戶在 %{date} 僅持有 %{available}。"
+      exceeds_later_holding: "無法賣出 %{qty} %{ticker}：此日期最多可賣出 %{available}，否則持倉會在 %{date} 低於零。"
     api_errors:
       activity_label_must_match_type: 當 type 為 %{type} 時，investment_activity_label 必須是 %{label}
       invalid_activity_label: 投資活動標籤無效
@@ -27,6 +30,9 @@ zh-TW:
       dividend_requires_security: 股息必須指定證券
       security_required: 必須指定證券（代號）
       trade_requires_security: 買入與賣出交易必須指定證券（代號）
+      held_security: "%{name} (%{ticker})，持有 %{qty}"
+      held_security_prompt: "選擇持倉"
+      held_security_hint: "不在清單中？請先新增買入。"
     trade:
       scheduled: 已排程
       scheduled_tooltip: 日期在未來，在那之前不會影響您的餘額

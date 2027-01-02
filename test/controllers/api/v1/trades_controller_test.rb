@@ -81,7 +81,8 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create sell trade returns 201" do
-    security = Security.create!(ticker: "TEST", name: "Test Security", country_code: "US")
+    # The investment account holds 10 AAPL (fixture trade), so selling 10 is allowed.
+    security = securities(:aapl)
 
     post "/api/v1/trades",
       params: { trade: {
@@ -99,6 +100,48 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     body = JSON.parse(response.body)
     assert body["id"].present?
     assert_equal "Sell", body["investment_activity_label"]
+  end
+
+  test "create sell trade larger than the holding returns 422" do
+    assert_no_difference [ "Entry.count", "Trade.count" ] do
+      post "/api/v1/trades",
+        params: { trade: {
+          account_id: @investment_account.id,
+          type: "sell",
+          date: Date.current,
+          qty: 11,
+          price: 100.00,
+          currency: "USD",
+          security_id: securities(:aapl).id
+        } },
+        headers: api_headers(read_write_api_key)
+    end
+
+    assert_response :unprocessable_entity
+    body = JSON.parse(response.body)
+    assert_match "holds only 10", body["errors"].join
+  end
+
+  test "updating a sell beyond the holding returns 422" do
+    post "/api/v1/trades",
+      params: { trade: {
+        account_id: @investment_account.id,
+        type: "sell",
+        date: Date.current,
+        qty: 4,
+        price: 100,
+        security_id: securities(:aapl).id
+      } },
+      headers: api_headers(read_write_api_key)
+    assert_response :created
+    trade_id = JSON.parse(response.body).fetch("id")
+
+    patch api_v1_trade_url(trade_id),
+      params: { trade: { qty: 11 } },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal(-4, Trade.find(trade_id).qty)
   end
 
   test "create sweep in trade returns 201" do
@@ -123,7 +166,8 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create sweep out trade returns 201" do
-    security = Security.create!(ticker: "SWOUT", name: "Sweep Out Security", country_code: "US")
+    # Units moving out need units to move: the account holds 10 AAPL.
+    security = securities(:aapl)
 
     post "/api/v1/trades",
       params: { trade: {
@@ -800,7 +844,9 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "updates a security trade to sweep out with matching sign and label" do
-    security = Security.create!(ticker: "UPDSWEEP", name: "Update Sweep Security", country_code: "US")
+    # Turning the buy into an outflow removes its own units, so the account
+    # needs others to cover it: it already holds 10 AAPL.
+    security = securities(:aapl)
     post "/api/v1/trades",
       params: { trade: {
         account_id: @investment_account.id,
@@ -825,6 +871,8 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
 
   test "an update with only a type turns a buy into a sell, fee included" do
     trade = Trade.find(create_buy_trade("UPDTYPE", fee: 2))
+    # Once the buy turns into a sale, the account must hold what it sells.
+    buy_earlier(trade.security, qty: 5)
 
     patch api_v1_trade_url(trade.id), params: { trade: { type: "sell" } }, headers: api_headers(read_write_api_key)
 
@@ -839,6 +887,8 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
 
   test "an update with only a nature sets the side of the trade" do
     trade = Trade.find(create_buy_trade("UPDNAT"))
+    # Once the buy turns into a sale, the account must hold what it sells.
+    buy_earlier(trade.security, qty: 5)
 
     patch api_v1_trade_url(trade.id), params: { trade: { nature: "inflow" } }, headers: api_headers(read_write_api_key)
 
@@ -1643,6 +1693,21 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
         headers: api_headers(read_write_api_key)
       assert_response :created
       JSON.parse(response.body)["id"]
+    end
+
+    def buy_earlier(security, qty:)
+      post "/api/v1/trades",
+        params: { trade: {
+          account_id: @investment_account.id,
+          type: "buy",
+          date: 1.day.ago.to_date,
+          qty: qty,
+          price: 100,
+          currency: "USD",
+          security_id: security.id
+        } },
+        headers: api_headers(read_write_api_key)
+      assert_response :created
     end
 
     # Creating through the API marks, locks and syncs the trade, so clear that

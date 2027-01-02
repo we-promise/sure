@@ -25,6 +25,9 @@
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
           <%= compact_row_context_fields %>
+          <% if @entry.errors.any? %>
+            <%= render "shared/form_errors", model: @entry %>
+          <% end %>
           <%= f.date_field :date,
                 label: t(".date_label"),
                 disabled: @entry.linked?,

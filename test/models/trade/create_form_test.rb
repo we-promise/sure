@@ -53,6 +53,19 @@ class Trade::CreateFormTest < ActiveSupport::TestCase
     end
   end
 
+  test "a refused sale rolls back the new security inside the caller's transaction" do
+    Security.stubs(:search_provider).returns([])
+
+    assert_no_difference [ "Security.count", "Entry.count" ] do
+      ApplicationRecord.transaction do
+        entry = create_activity("sell", date: Date.current, qty: 1, price: 10, manual_ticker: "UNHELD")
+
+        assert_not entry.persisted?
+        assert_includes entry.errors.attribute_names, :base
+      end
+    end
+  end
+
   test "a buy that saves keeps the security it resolved" do
     Security.stubs(:search_provider).returns([])
 
