@@ -1,0 +1,19 @@
+<%# locals: (key:, offered_ids:, button_text:, search_label:, apply_text:, show_all:, list_controllers: "list-filter", width: "w-56") %>
+<%# A checklist that saves as the DashboardFilter `key`, so it stays applied
+    until it's changed. offered_ids go in one field: a long list would
+    otherwise use up the form's parameter limit. show_all adds the button that
+    clears the filter. %>
+<%= render layout: "pages/dashboard/filter_popover", locals: {
+      button_text: button_text,
+      search_label: search_label,
+      apply_text: apply_text,
+      show_all_text: (t("pages.dashboard.money_flow.show_all") if show_all),
+      hidden_fields: { offered_ids: offered_ids.join(",") },
+      list_controllers: list_controllers,
+      width: width,
+      url: dashboard_filter_path(key),
+      method: :patch,
+      form_data: { turbo_frame: "dashboard_sections" }
+    } do %>
+  <%= yield %>
+<% end %>

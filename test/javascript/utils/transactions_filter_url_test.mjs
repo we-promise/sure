@@ -30,6 +30,16 @@ test("builds a transactions deep link with category and date range", () => {
   );
 });
 
+test("filters by every category in an array", () => {
+  const url = buildCategoryTransactionsUrl({
+    filterValue: ["Groceries", "Dining"],
+  });
+  assert.equal(
+    url,
+    "/transactions?q%5Bcategories%5D%5B%5D=Groceries&q%5Bcategories%5D%5B%5D=Dining",
+  );
+});
+
 test("encodes category names with special characters", () => {
   const url = buildCategoryTransactionsUrl({
     filterValue: "Food & Drink",

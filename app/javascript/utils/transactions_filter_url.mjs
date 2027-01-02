@@ -14,7 +14,7 @@ export function isNavigableCategoryNode(id) {
 // the persisted name for a real category, or Category::UNCATEGORIZED_FILTER_VALUE
 // for the synthetic "Uncategorized" node/segment) -- not the display name, since
 // the transactions search filter no longer matches the localized "Uncategorized"
-// label.
+// label. An array filters by several categories.
 export function buildCategoryTransactionsUrl({
   filterValue,
   startDate,
@@ -24,7 +24,8 @@ export function buildCategoryTransactionsUrl({
   basePath = "/transactions",
 }) {
   const params = new URLSearchParams();
-  params.append("q[categories][]", filterValue);
+  for (const value of [filterValue].flat())
+    params.append("q[categories][]", value);
   if (startDate) params.append("q[start_date]", startDate);
   if (endDate) params.append("q[end_date]", endDate);
   for (const id of accountIds) params.append("q[account_ids][]", id);

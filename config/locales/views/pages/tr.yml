@@ -99,7 +99,6 @@ tr:
         title: Para Girişi / Çıkışı
         date_range: '%{start_date} - %{end_date}'
         month_picker_aria_label: Ay seçin
-        filter_accounts: Hesapları filtrele (%{count})
         filter_accounts_all: Tüm hesaplar
         period_scope_hint: Burada seçtiğiniz ayları gösterir — üstteki gösterge paneli zaman aralığından bağımsızdır.
         search_accounts: Hesaplarda ara

@@ -26,6 +26,7 @@ export default class extends Controller {
     currency: { type: String, default: "USD" },
     startDate: String,
     endDate: String,
+    accountIds: { type: Array, default: [] },
   };
 
   // Visual constants
@@ -300,6 +301,7 @@ export default class extends Controller {
           filterValue: node.filter_value,
           startDate: this.startDateValue,
           endDate: this.endDateValue,
+          accountIds: this.accountIdsValue,
         }),
       );
     }

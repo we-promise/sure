@@ -40,7 +40,7 @@ class IncomeStatement::AccountSankey
     # Accounts the statement reports on, each with its own netting. One scoped
     # statement per account keeps the netting identical to the category view.
     def account_flows
-      @statement.eligible_accounts.order(:name).filter_map do |account|
+      @statement.reported_accounts.order(:name).filter_map do |account|
         statement = @statement.family.income_statement(user: @statement.user, accounts: Account.where(id: account.id))
         groups = IncomeStatement::CategoryNetting.new(statement, period: @period).groups
         income = groups.sum { |group| side_total(group, :income) }.to_d

@@ -112,13 +112,23 @@ class IncomeStatement
     Money.new(total, family.currency)
   end
 
-  def net_category_totals(period: Period.current_month)
-    key = period_cache_key(period)
+  # `category_ids` narrows the totals to those categories, as in
+  # `daily_expense_series`. A parent left out of the selection counts only its
+  # selected subcategories.
+  def net_category_totals(period: Period.current_month, category_ids: nil)
+    key = [ period_cache_key(period), category_ids&.map(&:to_s)&.sort ]
     @net_category_totals_by_period ||= {}
     return @net_category_totals_by_period[key] if @net_category_totals_by_period.key?(key)
 
-    expense = expense_totals(period: period)
-    income = income_totals(period: period)
+    if category_ids
+      matches = category_matcher(category_ids)
+      rows = totals_for_period(period).select { |row| matches.call(row.category_id) }
+      expense = build_period_total(classification: "expense", period: period, rows: rows)
+      income = build_period_total(classification: "income", period: period, rows: rows)
+    else
+      expense = expense_totals(period: period)
+      income = income_totals(period: period)
+    end
 
     # Use a stable key for each category: id for persisted, invariant token for synthetic
     cat_key = ->(ct) {
@@ -189,7 +199,7 @@ class IncomeStatement
   def daily_expense_series(period:, category_ids: nil)
     return unfiltered_daily_expense_series(period) if category_ids.nil?
 
-    matches = expense_category_matcher(category_ids)
+    matches = category_matcher(category_ids)
     daily_expense_by_category(period)
       .select { |row| matches.call(row.category_id) }
       .group_by(&:date)
@@ -201,6 +211,12 @@ class IncomeStatement
   # can usefully offer.
   def daily_expense_category_ids(period:)
     daily_expense_by_category(period).map(&:category_id).uniq
+  end
+
+  # Categories with spending in the period's totals, nil standing for
+  # uncategorized spending: what a filter on `net_category_totals` can offer.
+  def expense_category_ids(period:)
+    totals_for_period(period).select { |row| row.classification == "expense" }.map(&:category_id).uniq
   end
 
   def totals_for(period, account_ids: nil, tag_ids: nil)
@@ -225,6 +241,12 @@ class IncomeStatement
       scope = scope.merge(Account.included_in_finances_for(user)) if user
       scope
     end
+  end
+
+  # The eligible accounts this statement reports on: fewer than
+  # eligible_accounts when it was given its own `accounts:`.
+  def reported_accounts
+    @accounts ? eligible_accounts.where(id: included_account_ids) : eligible_accounts
   end
 
   # `excluding_kinds` leaves transactions of those kinds out of the monthly
@@ -403,9 +425,9 @@ class IncomeStatement
     # each selected parent to its current subcategories (categories nest only
     # one level deep). Memoized per selection, since one request filters
     # several periods the same way.
-    def expense_category_matcher(category_ids)
+    def category_matcher(category_ids)
       key = category_ids.map(&:to_s).sort
-      (@expense_category_matchers ||= {})[key] ||= begin
+      (@category_matchers ||= {})[key] ||= begin
         selected = key.to_set
         selected.merge(categories.filter_map { |c| c.id.to_s if selected.include?(c.parent_id.to_s) })
 
