@@ -1,29 +1,31 @@
 chat1_user:
-  type: UserMessage
+  role: user
   content: Can you help me understand my spending habits?
   chat: one
-  ai_model: gpt-4.1
   created_at: 2025-03-20 12:00:01
 
 chat2_user:
-  type: UserMessage
+  role: user
   content: Can you help me understand my spending habits?
-  ai_model: gpt-4.1
   chat: two
   created_at: 2025-03-20 12:00:01
 
-chat1_assistant_reasoning:
-  type: AssistantMessage
-  content: I'm thinking...
+# A tool round: the call, its result, then the answer.
+chat1_tool_calls:
+  role: assistant
   ai_model: gpt-4.1
   chat: one
   created_at: 2025-03-20 12:01:00
-  reasoning: true
+
+chat1_tool_result:
+  role: tool
+  content: '{"accounts":[]}'
+  chat: one
+  created_at: 2025-03-20 12:01:01
 
 chat1_assistant_response:
-  type: AssistantMessage
+  role: assistant
   content: Hello! I can help you understand your spending habits.
   ai_model: gpt-4.1
   chat: one
   created_at: 2025-03-20 12:02:00
-  reasoning: false

@@ -4,7 +4,6 @@ zh-TW:
     demo_banner_title: 示範模式已啟用
     demo_banner_message: "Vercel AI Gateway 免費提供 LLM Token。由於我們經常更換模型權重進行測試，結果可能會有所不同。請參閱 Vercel 的文件，了解您的對話會被傳送到哪裡！🤖"
     thinking: 思考中...
-    waiting_in_line: 排隊等候中...
     reservation:
       ready_html: 我先暫停了一些背景工作，好直接處理您的訊息。它們會在 %{countdown} 秒後悄悄回來，請繼續輸入！
       busy: 正在完成一項背景工作，馬上就來處理您的訊息。請繼續輸入！
@@ -25,7 +24,7 @@ zh-TW:
       start_new_chat: 開始新對話
       edit_chat_title: 編輯對話標題
       delete_chat: 刪除對話
-    error:
+    status:
       retry: 再試一次
     destroy:
       notice: 對話刪除成功
@@ -43,10 +42,3 @@ zh-TW:
       enable_button: 啟用 AI 對話
       disable_note: "隨時可以停用。開啟後，對話、帳單和文件搜尋會使用 AI，並把您的訊息、交易和文件直接傳送給這套 Sure 設定的 AI 供應商，不會先去除個人資訊。"
       family_note: "您是家庭管理員，因此也會為整個家庭開啟 AI 分類和商家偵測。這些功能會傳送交易名稱、備註、金額、商家名稱、每筆交易是收入還是支出，以及您的分類名稱。"
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: 助手的推理過程
-    tool_calls:
-      tool_calls: 工具呼叫
-      function: 函式：
-      arguments: 參數：

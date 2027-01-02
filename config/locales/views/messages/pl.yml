@@ -1,6 +1,8 @@
 ---
 pl:
   messages:
+    assistant:
+      reasoning: "Rozumowanie asystenta"
     chat_form:
       coming_soon: Wkrótce
       disclaimer: Odpowiedzi AI mają charakter wyłącznie informacyjny. To nie są porady

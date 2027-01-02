@@ -1,6 +1,8 @@
 ---
 de:
   shared:
+    ai_served_by:
+      switched: "%{answered} (statt %{from})"
     ai_turn_on:
       button: KI einschalten
       description: "%{feature} nutzt KI, die für dich ausgeschaltet ist."

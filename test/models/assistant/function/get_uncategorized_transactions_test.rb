@@ -188,8 +188,8 @@ class Assistant::Function::GetUncategorizedTransactionsTest < ActiveSupport::Tes
     assert_empty member_result[:payees]
   end
 
-  # The tool is constructed with an explicit user (Assistant::Builtin passes
-  # chat.user) and runs inside AssistantResponseJob, where nothing ever assigns
+  # The tool is constructed with an explicit user (Ai::Conversation passes
+  # chat.user) and runs inside ChatResponseJob, where nothing ever assigns
   # Current.session. Reaching for Current.user or Current.family here would raise
   # NoMethodError on nil for every chat-driven call, so both the account scope and
   # the enrichment diagnostic must resolve through the injected user.

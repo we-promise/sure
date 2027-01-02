@@ -13,17 +13,9 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
       scopes: "read write read_write"
     )
 
-    @read_token = Doorkeeper::AccessToken.create!(
-      application: @oauth_app,
-      resource_owner_id: @user.id,
-      scopes: "read"
-    )
-
-    @write_token = Doorkeeper::AccessToken.create!(
-      application: @oauth_app,
-      resource_owner_id: @user.id,
-      scopes: "read_write"
-    )
+    @user.api_keys.active.destroy_all
+    @read_key = ApiKey.create!(user: @user, name: "Chat Read Key", scopes: [ "read" ], source: "web", display_key: "test_read_#{SecureRandom.hex(8)}")
+    @write_key = ApiKey.create!(user: @user, name: "Chat Write Key", scopes: [ "read_write" ], source: "mobile", display_key: "test_write_#{SecureRandom.hex(8)}")
 
     @chat = chats(:one)
   end
@@ -36,7 +28,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
   test "should require AI to be enabled" do
     @user.update!(ai_enabled: false)
 
-    get "/api/v1/chats", headers: bearer_auth_header(@read_token)
+    get "/api/v1/chats", headers: api_headers(@read_key)
     assert_response :forbidden
 
     response_body = JSON.parse(response.body)
@@ -68,7 +60,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should list chats with read scope" do
-    get "/api/v1/chats", headers: bearer_auth_header(@read_token)
+    get "/api/v1/chats", headers: api_headers(@read_key)
     assert_response :success
 
     response_body = JSON.parse(response.body)
@@ -91,17 +83,35 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     response_body = JSON.parse(response.body)
     chat_json = response_body["chats"].find { |c| c["id"] == @chat.id }
 
-    expected = @chat.messages.ordered.last.created_at.iso8601
+    expected = @chat.messages.visible.last.created_at.iso8601
     assert_equal expected, chat_json["last_message_at"]
   end
 
   test "should show chat with messages" do
-    get "/api/v1/chats/#{@chat.id}", headers: bearer_auth_header(@read_token)
+    get "/api/v1/chats/#{@chat.id}", headers: api_headers(@read_key)
     assert_response :success
 
     response_body = JSON.parse(response.body)
     assert_equal @chat.id, response_body["id"]
     assert response_body["messages"].is_a?(Array)
+  end
+
+  # The mobile app reads these fields: type strings, text content, the answering model, tool calls
+  # with their arguments and result as objects, and the chat's error.
+  test "shows a chat's messages in the shape the mobile app reads" do
+    @chat.update!(reply_error: "The reply failed. Send your message again.")
+
+    get "/api/v1/chats/#{@chat.id}", headers: api_headers(@read_key)
+
+    body = JSON.parse(response.body)
+    assert_equal "The reply failed. Send your message again.", body["error"]
+    assert_equal [ [ "user_message", "user" ], [ "assistant_message", "assistant" ] ], body["messages"].map { _1.values_at("type", "role") }
+    answer = body["messages"].last
+    assert_equal messages(:chat1_assistant_response).content, answer["content"]
+    assert_equal messages(:chat1_assistant_response).ai_model, answer["model"]
+    assert_equal [ [ "get_accounts", {}, { "accounts" => [] } ] ],
+                 answer["tool_calls"].map { _1.values_at("function_name", "function_arguments", "function_result") }
+    assert_nil body["messages"].first["tool_calls"]
   end
 
   test "index pages chats 20 at a time" do
@@ -112,32 +122,33 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "show pages messages 50 at a time" do
-    25.times { |i| @chat.messages.create!(type: "AssistantMessage", content: "reply #{i}", ai_model: "gpt-4.1") }
+    25.times { |i| @chat.messages.create!(role: "assistant", content: "reply #{i}") }
 
     get "/api/v1/chats/#{@chat.id}", headers: api_headers(read_api_key)
     assert_response :success
 
     body = response.parsed_body
     assert_equal 50, body.dig("pagination", "per_page")
-    assert_equal [ @chat.messages.count, 50 ].min, body["messages"].size
+    assert_equal [ @chat.messages.visible.displayed.to_a.size, 50 ].min, body["messages"].size
   end
 
   test "should create chat with write scope" do
     assert_difference "Chat.count" do
       post "/api/v1/chats",
         params: { title: "New chat", message: "Hello AI" },
-        headers: bearer_auth_header(@write_token)
+        headers: api_headers(@write_key)
     end
 
     assert_response :created
     response_body = JSON.parse(response.body)
     assert_equal "New chat", response_body["title"]
+    assert_equal [ "Hello AI" ], Chat.find(response_body["id"]).messages.where(role: "user").pluck(:content)
   end
 
   test "should not create chat with read scope" do
     post "/api/v1/chats",
       params: { title: "New chat" },
-      headers: bearer_auth_header(@read_token)
+      headers: api_headers(@read_key)
 
     assert_response :forbidden
   end
@@ -145,7 +156,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
   test "should update chat" do
     patch "/api/v1/chats/#{@chat.id}",
       params: { title: "Updated title" },
-      headers: bearer_auth_header(@write_token)
+      headers: api_headers(@write_key)
 
     assert_response :success
     response_body = JSON.parse(response.body)
@@ -154,7 +165,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
 
   test "should delete chat" do
     assert_difference "Chat.count", -1 do
-      delete "/api/v1/chats/#{@chat.id}", headers: bearer_auth_header(@write_token)
+      delete "/api/v1/chats/#{@chat.id}", headers: api_headers(@write_key)
     end
 
     assert_response :no_content
@@ -166,7 +177,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     other_chat = chats(:two)
     other_chat.update!(user: other_user)
 
-    get "/api/v1/chats/#{other_chat.id}", headers: bearer_auth_header(@read_token)
+    get "/api/v1/chats/#{other_chat.id}", headers: api_headers(@read_key)
     assert_response :not_found
   end
 

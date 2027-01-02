@@ -1,0 +1,10 @@
+<%# What the chat's broadcasts keep current: its messages and its status. %>
+<% messages = @chat.messages.shown.displayed.includes(:ruby_llm_tool_calls) %>
+<% if messages.any? %>
+  <%= turbo_stream.update @chat.messages_target, method: :morph do %>
+    <% messages.each do |message| %>
+      <%= render message.to_partial_path, message: %>
+    <% end %>
+  <% end %>
+<% end %>
+<%= turbo_stream.replace @chat.status_target, method: :morph, partial: "chats/status", locals: { chat: @chat } %>

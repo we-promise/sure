@@ -20,6 +20,14 @@ class Eval::Langfuse::ExperimentRunnerTest < ActiveSupport::TestCase
     )
   end
 
+  test "a chat run with no user in the database fails once, before its items" do
+    @dataset.update!(eval_type: "chat")
+    User.stubs(:order).returns(User.none)
+
+    error = assert_raises(ArgumentError) { runner(provider: "openai", model: "gpt-4.1").send(:process_items, [ {}, {} ]) }
+    assert_match "needs a user", error.message
+  end
+
   test "rejects an eval type it can't run before contacting Langfuse" do
     @dataset.update!(eval_type: "merchant_enhancement")
     @client.expects(:get_dataset).never

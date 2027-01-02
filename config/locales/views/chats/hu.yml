@@ -20,7 +20,7 @@ hu:
       start_new_chat: "Új csevegés indítása"
       edit_chat_title: "Csevegés nevének szerkesztése"
       delete_chat: "Csevegés törlése"
-    error:
+    status:
       retry: "Újrapróbálás"
     destroy:
       notice: "A csevegés sikeresen törölve"
@@ -36,10 +36,3 @@ hu:
       enable_button: "AI-csevegések engedélyezése"
       disable_note: "Bármikor letiltható. Ez bekapcsolja az AI-t a csevegéshez, a számlákhoz és a dokumentumkereséshez, amelyek az üzeneteidet, tranzakcióidat és dokumentumaidat anonimizálás nélkül elküldik a példány AI-szolgáltatójának."
       family_note: "Családi adminisztrátorként ez a családod számára az AI-alapú kategorizálást és kereskedőfelismerést is bekapcsolja, amelyek a tranzakciók nevét, megjegyzéseit, összegét és a kereskedők nevét, azt, hogy bevételről vagy kiadásról van-e szó, valamint a kategóriáid nevét küldik el."
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: "Asszisztens gondolkodása"
-    tool_calls:
-      tool_calls: "Eszközhívások"
-      function: "Függvény:"
-      arguments: "Argumentumok:"

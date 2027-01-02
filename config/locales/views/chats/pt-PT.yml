@@ -21,7 +21,7 @@ pt-PT:
       start_new_chat: "Iniciar novo chat"
       edit_chat_title: "Editar título do chat"
       delete_chat: "Eliminar chat"
-    error:
+    status:
       retry: "Repetir"
     destroy:
       notice: "O chat foi eliminado com sucesso"
@@ -37,10 +37,3 @@ pt-PT:
       enable_button: "Ativar Chats de IA"
       disable_note: "Pode desativar esta funcionalidade a qualquer momento. Isto ativa a IA para o chat, as faturas e a pesquisa em documentos, que enviam as suas mensagens, transações e documentos sem anonimização ao fornecedor de IA desta instância."
       family_note: "Como administrador da família, isto também ativa a categorização por IA e a deteção de comerciantes para a sua família, que enviam os nomes, notas, montantes e comerciantes das transações, se cada uma é receita ou despesa, e os nomes das suas categorias."
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: "Raciocínio do assistente"
-    tool_calls:
-      tool_calls: "Chamadas de ferramentas"
-      function: "Função:"
-      arguments: "Argumentos:"

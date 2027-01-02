@@ -10,7 +10,7 @@ class Settings::HostingsController < ApplicationController
     llm_max_response_tokens: 64,
     llm_max_items_per_call: 1,
     openai_request_timeout: Provider::Openai::MIN_REQUEST_TIMEOUT,
-    ai_response_timeout: Chat::MIN_RESPONSE_TIMEOUT.to_i,
+    ai_response_timeout: Ai::LegacyEnvConfig::CHAT_MIN_TURN_SECONDS,
     ai_health_probe_timeout: 1
   }.freeze
 

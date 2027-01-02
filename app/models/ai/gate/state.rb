@@ -36,11 +36,4 @@ class Ai::Gate::State
   def put_off? = @put_off
 
   def interactive? = (holders + waiters).any?(&:interactive?)
-
-  def waiting?(job) = waiters.any? { _1.job == job }
-
-  # Whether a job's request waits behind an interactive one. It interrupts the others.
-  def behind_interactive?(job)
-    waiting?(job) && (holders + waiters.take_while { _1.job != job }).any?(&:interactive?)
-  end
 end

@@ -36,41 +36,18 @@ RSpec.describe 'API V1 Chats', type: :request do
 
   let!(:chat) do
     user.chats.create!(title: 'Budget planning').tap do |record|
-      record.messages.create!(
-        type: 'UserMessage',
-        content: 'How should I budget for a vacation?',
-        ai_model: 'gpt-4'
-      )
-
-      assistant_message = record.messages.create!(
-        type: 'AssistantMessage',
-        content: "Let's review your spending patterns first.",
-        ai_model: 'gpt-4'
-      )
-
-      assistant_message.tool_calls.create!(
-        provider_id: 'openai',
-        type: 'ToolCall::Function',
-        function_name: 'get_accounts',
-        function_arguments: { 'scope' => 'spending' },
-        function_result: { 'total_spend' => 1500 }
-      )
-
-      record.messages.create!(
-        type: 'AssistantMessage',
-        content: 'Does this align with your savings goals?',
-        ai_model: 'gpt-4'
-      )
+      record.messages.create!(role: 'user', content: 'How should I budget for a vacation?')
+      round = record.messages.create!(role: 'assistant', ai_model: 'gpt-4')
+      result = record.messages.create!(role: 'tool', content: { 'total_spend' => 1500 }.to_json)
+      round.ruby_llm_tool_calls.create!(tool_call_id: 'call_1', name: 'get_accounts', arguments: { 'scope' => 'spending' }, result:)
+      record.messages.create!(role: 'assistant', content: "Let's review your spending patterns first.", ai_model: 'gpt-4')
+      record.messages.create!(role: 'assistant', content: 'Does this align with your savings goals?', ai_model: 'gpt-4')
     end
   end
 
   let!(:another_chat) do
     user.chats.create!(title: 'Retirement planning').tap do |record|
-      record.messages.create!(
-        type: 'UserMessage',
-        content: 'How much should I contribute to my IRA?',
-        ai_model: 'gpt-4'
-      )
+      record.messages.create!(role: 'user', content: 'How much should I contribute to my IRA?')
     end
   end
 
@@ -279,7 +256,7 @@ RSpec.describe 'API V1 Chats', type: :request do
   path '/api/v1/chats/{chat_id}/messages/retry' do
     parameter name: :chat_id, in: :path, type: :string, required: true, description: 'Chat ID'
 
-    post 'Retry the last assistant response' do
+    post 'Retry a failed assistant response' do
       tags 'Chat Messages'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
@@ -289,9 +266,7 @@ RSpec.describe 'API V1 Chats', type: :request do
       response '202', 'retry started' do
         schema '$ref' => '#/components/schemas/RetryResponse'
 
-        before do
-          allow_any_instance_of(AssistantMessage).to receive(:valid?).and_return(true)
-        end
+        before { chat.update!(reply_error: 'The reply failed. Send your message again.') }
 
         run_test!
       end
@@ -304,14 +279,8 @@ RSpec.describe 'API V1 Chats', type: :request do
         run_test!
       end
 
-      response '422', 'no assistant message available' do
+      response '422', 'no failed reply to retry' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
-
-        let(:chat) do
-          user.chats.create!(title: 'Empty conversation')
-        end
-
-        let(:chat_id) { chat.id }
 
         run_test!
       end

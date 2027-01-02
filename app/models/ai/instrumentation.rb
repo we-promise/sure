@@ -33,7 +33,11 @@ module Ai::Instrumentation
       ActiveSupport::Notifications.subscribe(/\.ai\z/, DebugLogSubscriber.new),
       ActiveSupport::Notifications.subscribe(Ai::Shadow::EVENT, ComparisonSubscriber.new)
     ]
-    subscriptions << ActiveSupport::Notifications.subscribe(/\.ai\z/, LangfuseSubscriber.new) if mode(env:) == :content
+    if mode(env:) == :content
+      langfuse = LangfuseSubscriber.new
+      subscriptions << ActiveSupport::Notifications.subscribe(/\.ai\z/, langfuse)
+      subscriptions << ActiveSupport::Notifications.subscribe(LangfuseSubscriber::TOOL_EVENT, langfuse)
+    end
     subscriptions
   end
 

@@ -30,7 +30,7 @@ class WeeklyCleanup::ChatCreator
       WeeklyCleanupRun.transaction do
         chat = user.chats.create!(
           title: report.title(period_start),
-          messages: [ AssistantMessage.new(content: report.markdown, ai_model: Chat.default_model, status: :complete) ]
+          messages: [ Message.new(role: "assistant", content: report.markdown) ]
         )
         WeeklyCleanupRun.create!(family:, user:, period_start:, summary: report.summary)
       end

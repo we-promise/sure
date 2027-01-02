@@ -11,6 +11,17 @@ class LangfuseTracingTest < ActiveSupport::TestCase
     @client.shutdown
   end
 
+  test "a span recorded after it ran keeps the times it ran at" do
+    started_at, ended_at = 3.seconds.ago, 1.second.ago
+    root = @client.trace(name: "chat.converse", input: "prompt")
+
+    root.span(name: "tool.get_accounts", input: {}, start_time: started_at).end(output: "[]", end_time: ended_at)
+    root.end(output: "answer")
+
+    span = @exporter.finished_spans.find { _1.name == "tool.get_accounts" }
+    assert_equal [ started_at, ended_at ].map { (_1.to_r * 1_000_000_000).to_i }, [ span.start_timestamp, span.end_timestamp ]
+  end
+
   test "exports complete observations once with root IO and context on every child" do
     root = @client.trace(name: "openai.chat_response", input: { prompt: "Hello" }, session_id: "chat-1",
       user_id: "hashed-user", environment: "test", metadata: { workflow: "chat" }, attributes: {

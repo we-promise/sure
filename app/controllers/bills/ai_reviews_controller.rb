@@ -18,7 +18,7 @@ class Bills::AiReviewsController < ApplicationController
   # findings deterministically, and a conversation can act on them ("fix the
   # second one") through the bills write tools.
   def create
-    chat = Current.user.chats.start!(REVIEW_PROMPT.strip, model: helpers.default_ai_model)
+    chat = Current.user.chats.start!(REVIEW_PROMPT.strip)
     Current.user.update!(last_viewed_chat: chat)
 
     redirect_to chat_path(chat, thinking: true)
