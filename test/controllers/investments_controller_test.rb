@@ -29,14 +29,18 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
       { "id" => "lot", "symbol" => "CUSTOM:CACHED", "quantity" => 10, "market_value" => 1000, "cost_basis" => 800 }
     ])
     SimplefinHoldingsApplyJob.perform_now(provider.id)
+    Balance::Materializer.new(@account, strategy: :reverse).materialize_balances
     holding = @account.holdings.find_by!(external_id: "simplefin_lot_#{Date.current}")
+    lot = @account.holding_lots.opening.find_by!(security_id: holding.security_id)
     assert_equal 800, holding.cost_basis
+    assert_equal 800, lot.unit_cost
     provider.simplefin_item.syncs.create!(status: :syncing)
 
     perform_enqueued_jobs only: SimplefinHoldingsApplyJob do
       patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "total" } } }
     end
     assert_equal 80, holding.reload.cost_basis
+    assert_equal 80, lot.reload.unit_cost
 
     assert_no_enqueued_jobs only: SimplefinHoldingsApplyJob do
       patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "total" } } }
@@ -46,6 +50,7 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
       patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "" } } }
     end
     assert_equal 800, holding.reload.cost_basis
+    assert_equal 800, lot.reload.unit_cost
   end
 
   test "without cached holdings a SimpleFIN basis change requests a sync" do

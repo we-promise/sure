@@ -18,6 +18,27 @@ class SimplefinHoldingsApplyJobTest < ActiveJob::TestCase
     @account.update!(simplefin_account_id: @sfa.id)
   end
 
+  test "refreshing SimpleFIN lots preserves another provider's older opening lot" do
+    item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    other = item.coinstats_accounts.create!(name: "Other", currency: "USD")
+    link = AccountProvider.create!(account: @account, provider: other)
+    security = Security.create!(ticker: "CUSTOM:OTHER", name: "Other")
+    @account.holdings.create!(security: security, date: Date.yesterday, qty: 2, price: 30, amount: 60,
+      currency: "USD", cost_basis: 45, cost_basis_source: "provider", account_provider: link)
+    Balance::Materializer.new(@account, strategy: :reverse).materialize_balances
+    lot = @account.holding_lots.opening.find_by!(security: security)
+
+    @sfa.ensure_account_provider!
+    @sfa.update!(cost_basis_override: "total", raw_holdings_payload: [
+      { "id" => "new", "symbol" => "CUSTOM:NEW", "quantity" => 10, "market_value" => 1000, "cost_basis" => 800 }
+    ])
+    SimplefinHoldingsApplyJob.perform_now(@sfa.id, refresh_lots: true)
+
+    holding = @account.holdings.find_by!(external_id: "simplefin_new_#{Date.current}")
+    assert_equal 80, @account.holding_lots.opening.find_by!(security_id: holding.security_id).unit_cost
+    assert_equal [ 2, 45 ], [ lot.reload.qty, lot.unit_cost ]
+  end
+
   test "a deadlock importing a position retries the cached holdings with the saved basis" do
     @sfa.update!(cost_basis_override: "total", raw_holdings_payload: [
       { "id" => "retry", "symbol" => "CUSTOM:RETRY", "quantity" => 10, "market_value" => 1000, "cost_basis" => 800 }

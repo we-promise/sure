@@ -35,6 +35,8 @@ class CryptosControllerTest < ActionDispatch::IntegrationTest
     assert_equal "total", provider.reload.cost_basis_override
     holding = @account.holdings.find_by!(external_id: "simplefin_lot_#{Date.current}")
     assert_equal 80, holding.cost_basis
+    lot = @account.holding_lots.opening.find_by!(security_id: holding.security_id)
+    assert_equal 80, lot.unit_cost
 
     assert_no_enqueued_jobs only: SimplefinHoldingsApplyJob do
       patch crypto_path(@account), params: { account: { simplefin: { cost_basis_override: "total" } } }
@@ -44,6 +46,7 @@ class CryptosControllerTest < ActionDispatch::IntegrationTest
     end
     assert_nil provider.reload.cost_basis_override
     assert_equal 800, holding.reload.cost_basis
+    assert_equal 800, lot.reload.unit_cost
   end
 
   test "create persists subtype so account supports trades" do

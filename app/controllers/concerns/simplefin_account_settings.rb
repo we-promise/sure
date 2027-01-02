@@ -19,7 +19,7 @@ module SimplefinAccountSettings
       if provider.save
         # A running sync may have already processed these holdings with the old setting.
         if provider.raw_holdings_payload.present?
-          SimplefinHoldingsApplyJob.perform_later(provider.id)
+          SimplefinHoldingsApplyJob.perform_later(provider.id, refresh_lots: true)
         else
           provider.simplefin_item.sync_later
         end

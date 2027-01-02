@@ -9,6 +9,7 @@ class SimplefinAccount::Investments::HoldingsProcessor
     @simplefin_account = simplefin_account
   end
 
+  # Return the securities actually saved, including any user remappings.
   def process
     simplefin_account.with_lock { process_holdings }
   end
@@ -16,9 +17,9 @@ class SimplefinAccount::Investments::HoldingsProcessor
   def process_holdings
     if holdings_data.empty?
       close_positions if simplefin_account.raw_holdings_payload == []
-      return
+      return []
     end
-    return unless [ "Investment", "Crypto" ].include?(account&.accountable_type)
+    return [] unless [ "Investment", "Crypto" ].include?(account&.accountable_type)
 
     # SimpleFIN reports one record per LOT, so a single position can arrive as
     # several records sharing a security -- a 401k that splits employee deferral
@@ -144,7 +145,7 @@ class SimplefinAccount::Investments::HoldingsProcessor
       end
     end
 
-    positions.each_value do |position|
+    positions.each_value.filter_map do |position|
       qty = position[:qty]
       amount = position[:amount]
 
@@ -178,11 +179,13 @@ class SimplefinAccount::Investments::HoldingsProcessor
       )
 
       Rails.logger.debug({ event: "simplefin.holding.saved", account_id: account&.id, holding_id: saved.id, security_id: saved.security_id, qty: saved.qty.to_s, amount: saved.amount.to_s, currency: saved.currency, date: saved.date, external_id: saved.external_id, lots: position[:external_ids].size }.to_json)
+      saved.security_id
     rescue *RETRYABLE_DATABASE_ERRORS
       raise
     rescue => e
       Rails.logger.error "Error importing SimpleFin position #{position[:security]&.ticker}: #{e.message}"
-    end
+      nil
+    end.uniq
   end
 
   private :process_holdings
