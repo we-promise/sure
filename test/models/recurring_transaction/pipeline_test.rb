@@ -30,6 +30,75 @@ class RecurringTransaction::PipelineTest < ActiveSupport::TestCase
     end
   end
 
+  test "run! posts a due auto-post occurrence that nothing matched" do
+    travel_to Date.new(2026, 8, 25) do
+      series = declare_auto_post_rent
+
+      assert_difference -> { @account.entries.where(name: "Rent").count }, 1 do
+        Pipeline.new(@family).run!
+      end
+      assert series.recurring_occurrences.find_by!(due_on: Date.current).paid?
+    end
+  end
+
+  test "run! posts nothing while the family has recurring transactions turned off" do
+    travel_to Date.new(2026, 8, 25) do
+      series = declare_auto_post_rent
+      @family.update!(recurring_transactions_disabled: true)
+
+      assert_no_difference -> { @account.entries.where(name: "Rent").count } do
+        Pipeline.new(@family).run!
+      end
+      assert_not series.recurring_occurrences.find_by!(due_on: Date.current).paid?
+    end
+  end
+
+  test "run! posts against the date matching ran on, even if the pass crosses midnight" do
+    travel_to Time.utc(2026, 8, 25, 23, 59, 59) do
+      declare_auto_post_rent
+      RecurringTransaction::Matcher.any_instance.stubs(:run!).with { travel(5.seconds) || true }
+
+      RecurringTransaction::AutoPoster.any_instance.expects(:post_due!)
+        .with(has_entries(as_of: Date.new(2026, 8, 25))).returns(0)
+      Pipeline.new(@family).run!
+    end
+  end
+
+  test "run! links a transaction already entered instead of posting a second one" do
+    travel_to Date.new(2026, 8, 25) do
+      series = declare_auto_post_rent
+      entered = create_entry(amount: 1200, date: Date.current, name: "Rent")
+
+      assert_no_difference -> { @account.entries.count } do
+        Pipeline.new(@family).run!
+      end
+
+      allocation = series.recurring_occurrences.find_by!(due_on: Date.current).allocations.sole
+      assert_equal entered, allocation.entry
+      assert allocation.from_auto_matched?
+    end
+  end
+
+  test "run! survives the run after a one-off bill was posted" do
+    due = Date.current
+    series = @family.recurring_transactions.new(
+      name: "Security Deposit", account: @account, amount: 900, currency: "USD", bill_type: "bill",
+      expected_day_of_month: due.day, anchor_date: due, last_occurrence_date: due, next_expected_date: due,
+      status: "active", manual: true, auto_post: true
+    )
+    RecurringTransaction::FrequencyPreset.apply(series, preset: "once", once_on: due)
+    series.save!
+
+    assert_difference -> { @account.entries.where(name: "Security Deposit").count }, 1 do
+      2.times { RecurringTransaction::Pipeline.new(@family).run! }
+    end
+
+    series.reload
+    assert_equal due, series.next_expected_date
+    assert_equal 1, series.occurrence_count
+    assert series.recurring_occurrences.sole.paid?
+  end
+
   test "run! removes suggestions detected from charges later confirmed as transfer legs" do
     travel_to Date.new(2026, 8, 10) do
       savings = accounts(:connected)
@@ -193,6 +262,17 @@ class RecurringTransaction::PipelineTest < ActiveSupport::TestCase
   end
 
   private
+    def declare_auto_post_rent
+      series = @family.recurring_transactions.new(
+        name: "Rent", amount: 1200, currency: "USD", account: @account, status: "active", manual: true,
+        occurrence_count: 0, auto_post: true, expected_day_of_month: 25, anchor_date: Date.current,
+        last_occurrence_date: Date.current, next_expected_date: Date.current
+      )
+      RecurringTransaction::FrequencyPreset.apply(series, preset: "monthly", day_of_month: 25)
+      series.save!
+      series
+    end
+
 
     def capture_sql
       statements = []

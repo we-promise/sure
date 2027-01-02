@@ -137,6 +137,7 @@ en:
     paid_over: "Paid %{paid}, more than expected"
     remaining_label: remaining
     debt_payment: Debt payment
+    auto_post: Adds automatically
     paid_from: "from %{account}"
     amount_range: "ranges %{min} to %{max}"
     possible_duplicate: Possible duplicate

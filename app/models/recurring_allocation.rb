@@ -17,7 +17,7 @@ class RecurringAllocation < ApplicationRecord
 
   enum :state, { suggested: "suggested", confirmed: "confirmed" }, prefix: :allocation
   enum :source, { auto_matched: "auto_matched", user_confirmed: "user_confirmed",
-                  user_created: "user_created" }, prefix: :from
+                  user_created: "user_created", auto_posted: "auto_posted" }, prefix: :from
 
   validates :allocated_amount, presence: true, numericality: { greater_than: 0 }
   validates :currency, presence: true
@@ -25,6 +25,10 @@ class RecurringAllocation < ApplicationRecord
 
   scope :confirmed, -> { where(state: :confirmed) }
   scope :suggested, -> { where(state: :suggested) }
+
+  # All but the suggestions whose transaction was deleted: the FK nullifies
+  # their entry, which leaves nothing to confirm.
+  scope :naming_payment, -> { confirmed.or(where.not(entry_id: nil)) }
 
   before_validation :default_paid_on
 

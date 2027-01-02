@@ -214,6 +214,7 @@ class Family < ApplicationRecord
   before_validation :normalize_currency
   before_validation :normalize_enabled_currencies!
   after_create_commit :add_classifier_rules
+  after_update :restart_auto_posting, if: -> { saved_change_to_recurring_transactions_disabled?(to: false) }
 
   def primary_currency_code
     self.class.normalize_currency_code(currency) || "USD"
@@ -908,6 +909,11 @@ class Family < ApplicationRecord
   private_constant :INVALID_TIMEZONE_LOG_INTERVAL
 
   private
+    # What fell due while recurring was off is not booked when it is on again.
+    def restart_auto_posting
+      recurring_transactions.restart_auto_posting(local_date)
+    end
+
     # One scan of the family's entries instead of two separate aggregates.
     def entries_count_and_max_updated_at
       entries.pick(Arel.sql("count(*)"), Arel.sql('max("entries"."updated_at")'))

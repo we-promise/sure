@@ -1,7 +1,8 @@
 class RecurringTransaction
   # The full detection pipeline -- identify patterns, retire suggestions that
   # became transfers, materialize occurrence windows, repair provider-replaced
-  # entries, match payments, detect price changes -- in one place for its
+  # entries, match payments, detect price changes, post due auto-post
+  # occurrences -- in one place for its
   # three callers: the post-sync job, the Settings "Identify Patterns" button,
   # and the Bills page's detection action.
   #
@@ -29,10 +30,20 @@ class RecurringTransaction
         OccurrenceGenerator.new(series).generate!
       end
 
+      matched_at = Time.current
       matcher = Matcher.new(family)
       matcher.repair_orphans!
       matcher.run!
       PriceChangeDetector.new(family).detect!
+      # After matching, so a transaction already entered is linked rather
+      # than posted a second time.
+      # The date matching capped payments at, so a pass that crosses the
+      # family's midnight does not post what matching never looked for.
+      # Settings detection still runs with the family's recurring switch off;
+      # booking transactions is not part of that reach.
+      unless family.recurring_transactions_disabled?
+        AutoPoster.new(family).post_due!(as_of: family.local_date(matched_at), matched_at: matched_at)
+      end
 
       # Unconditional when asked: the backfiller is idempotent, so re-running
       # it reconstructs nothing twice.

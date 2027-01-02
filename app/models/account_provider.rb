@@ -22,6 +22,10 @@ class AccountProvider < ApplicationRecord
   # The Sure account and its holdings are untouched and carry on as manual.
   after_destroy :destroy_onchain_provider_account, if: :onchain_provider?
 
+  # What fell due while a provider kept the account is not booked afterwards.
+  # Still linked to another provider, the account takes no postings anyway.
+  after_destroy :restart_auto_posting
+
   # Linking an account the user ignored during setup is how they take it back.
   after_create :stop_ignoring_provider_account, if: -> { provider.respond_to?(:ignored?) }
 
@@ -37,6 +41,12 @@ class AccountProvider < ApplicationRecord
   end
 
   private
+
+    def restart_auto_posting
+      return if account.nil?
+
+      RecurringTransaction.where(account_id: account_id).restart_auto_posting(account.family.local_date)
+    end
 
     # Under the provider's row lock, which reloads it: an ignore! that committed
     # after the provider was loaded is seen, and one still running waits.

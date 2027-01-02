@@ -385,7 +385,7 @@ class Family::DataExporter
       end
 
       # Export recurring transactions after accounts and merchants so import can remap dependencies.
-      @family.recurring_transactions.includes(:account, :merchant).find_each do |recurring_transaction|
+      @family.recurring_transactions.includes(:merchant, account: :account_providers).find_each do |recurring_transaction|
         lines << {
           type: "RecurringTransaction",
           data: serialize_recurring_transaction_for_export(recurring_transaction)
@@ -763,6 +763,12 @@ class Family::DataExporter
         manual: recurring_transaction.manual,
         payment_url: recurring_transaction.payment_url,
         autopay: recurring_transaction.autopay,
+        # A restore lands every account without its provider link, so a
+        # series that cannot post here (its account is linked) is exported
+        # off rather than starting to post in the restored family. The same
+        # goes for the family's recurring switch, which is not exported.
+        auto_post: recurring_transaction.auto_post? && recurring_transaction.account&.manual? == true && !@family.recurring_transactions_disabled?,
+        auto_post_from: recurring_transaction.auto_post_from,
         notes: recurring_transaction.notes,
         expected_amount_min: recurring_transaction.expected_amount_min,
         expected_amount_max: recurring_transaction.expected_amount_max,
@@ -823,6 +829,7 @@ class Family::DataExporter
         snoozed_until: occurrence.snoozed_until,
         closed_at: occurrence.closed_at,
         closed_source: occurrence.closed_source,
+        auto_posted: occurrence.auto_posted,
         notes: occurrence.notes
       }
     end
