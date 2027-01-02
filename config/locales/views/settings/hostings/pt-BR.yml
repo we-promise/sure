@@ -17,6 +17,8 @@ pt-BR:
           open: Aberto
           closed: Fechado
           invite_only: Apenas convidados
+        ai_shared: Uma nova família pode usar os provedores de IA deste servidor, e o custo vai para as chaves deste servidor.
+        ai_limit_link: Definir um limite em IA do servidor
       demo_refresh_settings:
         description: Atualiza automaticamente apenas a família de demonstração selecionada. Todos os dados e logins dela serão removidos. As outras famílias não são afetadas. Requer um worker em execução com pelo menos 2 GiB de RAM. Primeiro crie uma família de demonstração descartável usando o gerador de demonstração e depois selecione-a aqui. Não escolha a família de um usuário real.
         none: Nenhuma família de demonstração selecionada

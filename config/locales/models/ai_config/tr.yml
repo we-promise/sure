@@ -9,12 +9,21 @@ tr:
         base_url: URL
         monthly_cost_cap: Aylık harcama limiti
         extra_headers: Ekstra başlıklar
+        server_key_headers: Yalnızca sunucunun anahtarı için başlıklar
+      ai_endpoint_credential:
+        extra_headers: Ekstra başlıklar
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: bulut uç noktası için https kullanılmalıdır; kendi ağınızdaki bir sunucu yerel olarak işaretlenebilir
+            extra_headers:
+              invalid_json: '{"X-Title": "Sure"} gibi bir JSON nesnesi olmalıdır'
+            server_key_headers:
+              invalid_json: '{"X-Title": "Sure"} gibi bir JSON nesnesi olmalıdır'
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: '{"X-Title": "Sure"} gibi bir JSON nesnesi olmalıdır'
         ai_route:

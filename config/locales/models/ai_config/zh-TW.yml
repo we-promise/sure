@@ -9,12 +9,21 @@ zh-TW:
         base_url: URL
         monthly_cost_cap: 每月消費限額
         extra_headers: 額外的標頭
+        server_key_headers: 僅用於伺服器金鑰的標頭
+      ai_endpoint_credential:
+        extra_headers: 額外的標頭
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: 必須對雲端點使用 https；您自己網路上的伺服器可以標記為本地
+            extra_headers:
+              invalid_json: '必須是 JSON 對象，例如 {"X-Title": "Sure"}'
+            server_key_headers:
+              invalid_json: '必須是 JSON 對象，例如 {"X-Title": "Sure"}'
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: '必須是 JSON 對象，例如 {"X-Title": "Sure"}'
         ai_route:

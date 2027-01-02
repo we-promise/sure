@@ -8,13 +8,22 @@ de:
       ai_endpoint:
         base_url: URL
         extra_headers: Zusätzliche Header
+        server_key_headers: Header nur für den Schlüssel des Servers
         monthly_cost_cap: Monatliches Ausgabenlimit
+      ai_endpoint_credential:
+        extra_headers: Zusätzliche Header
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: "muss für einen Cloud-Endpunkt https verwenden; ein Server im eigenen Netz kann als lokal markiert werden"
+            extra_headers:
+              invalid_json: "muss ein JSON-Objekt sein, etwa {\"X-Title\": \"Sure\"}"
+            server_key_headers:
+              invalid_json: "muss ein JSON-Objekt sein, etwa {\"X-Title\": \"Sure\"}"
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: "muss ein JSON-Objekt sein, etwa {\"X-Title\": \"Sure\"}"
         ai_route:

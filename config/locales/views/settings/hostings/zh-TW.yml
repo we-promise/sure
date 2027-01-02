@@ -16,6 +16,8 @@ zh-TW:
           open: 開放註冊
           closed: 關閉註冊
           invite_only: 僅限邀請
+        ai_shared: 新的家庭可以使用本伺服器的 AI 供應商，其費用計入本伺服器的金鑰。
+        ai_limit_link: 在伺服器 AI 上設定上限
       demo_refresh_settings:
         description: 僅自動更新所選的示範家庭。其所有資料與登入都會被移除，其他家庭不受影響。需要一個至少有 2 GiB RAM 的 worker 正在執行。請先使用示範產生器建立一個用完即棄的示範家庭，再在此選擇它。請勿選擇真實使用者的家庭。
         none: 尚未選擇示範家庭

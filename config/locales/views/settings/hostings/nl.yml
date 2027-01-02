@@ -16,6 +16,8 @@ nl:
           open: "Open"
           closed: "Gesloten"
           invite_only: "Alleen op uitnodiging"
+        ai_shared: Een nieuw huishouden kan de AI-aanbieders van deze server gebruiken, en hun kosten gaan naar de sleutels van deze server.
+        ai_limit_link: Stel een limiet in bij Server-AI
       demo_refresh_settings:
         description: "Vernieuw automatisch alleen het geselecteerde demohuishouden. Alle gegevens en logins ervan worden verwijderd. Andere huishoudens blijven ongemoeid. Vereist een draaiende worker met ten minste 2 GiB RAM. Maak eerst met de demogenerator een wegwerpdemohuishouden aan en selecteer het daarna hier. Kies niet het huishouden van een echte gebruiker."
         none: "Geen demohuishouden geselecteerd"
