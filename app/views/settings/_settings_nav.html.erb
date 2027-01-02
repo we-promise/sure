@@ -25,11 +25,12 @@ nav_sections = [
     ]
   },
   (
-    Current.user&.admin? ? {
+    Current.user&.admin? || connected_agents_shown? ? {
       header: t(".ai_section_title"),
       items: [
-        { label: t(".ai_features_label"), path: settings_ai_features_path, icon: "sparkles", searchable: true },
-        { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true },
+        { label: t(".ai_features_label"), path: settings_ai_features_path, icon: "sparkles", searchable: true, if: Current.user.admin? },
+        { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true, if: Current.user.admin? },
+        { label: t(".connected_agents_label"), path: settings_mcp_path, icon: "plug", searchable: true, if: connected_agents_shown? },
         { label: t(".ai_server_label"), path: settings_ai_server_path, icon: "server", searchable: true, if: Current.user.manages_instance_settings? }
       ]
     } : nil
@@ -39,7 +40,6 @@ nav_sections = [
       header: t(".advanced_section_title"),
       items: [
         { label: t(".api_keys_label"), path: settings_api_keys_path, icon: "key", searchable: true },
-        { label: t(".mcp_label"), path: settings_mcp_path, icon: "plug", searchable: true },
         { label: t(".debug_label", default: "Debug"), path: settings_debug_path, icon: "bug", if: Current.user&.super_admin? },
         { label: t(".background_jobs_label"), path: settings_background_jobs_path, icon: "list-checks", if: Current.user&.super_admin? },
         { label: t(".self_hosting_label"), path: settings_hosting_path, icon: "database", searchable: true, if: self_hosted? },
