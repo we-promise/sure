@@ -301,6 +301,12 @@ class Sync < ApplicationRecord
     end
   end
 
+  # SyncJob stamps last_attempted_at before it starts the sync, so a sync that
+  # failed without it never had a job run (fail_unqueued).
+  def refused_by_queue?
+    failed? && last_attempted_at.nil?
+  end
+
   # Requests cooperative cancellation of this sync tree. Only this sync
   # carries the flag: pending descendants are marked stale immediately (their
   # queued jobs no-op via the may_start? guard), while descendants whose jobs
