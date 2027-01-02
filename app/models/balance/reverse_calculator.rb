@@ -31,7 +31,7 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
           start_cash_balance = end_cash_balance
           start_non_cash_balance = end_non_cash_balance
           market_value_change = 0
-        elsif valuation && valuation.entryable.reconciliation?
+        elsif valuation && valuation.entryable.reconciliation? && !skip_reconciliation?(valuation, date)
           # Reconciliation waypoint: hard-reset the END-of-day balance to the
           # API-reported value, neutralizing any drift accumulated from missing
           # transactions between here and the next anchor. The START is still
@@ -90,6 +90,30 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
   end
 
   private
+
+    # A provider's reconciliation on a day whose provider price was stuck
+    # carries the provider's frozen total, so that day's balance is derived
+    # from cash and the repriced holdings instead (see
+    # Holding::StuckProviderPrices). One the user entered stands as typed. A row
+    # unlinked from its provider no longer speaks for the provider's feed.
+    def skip_reconciliation?(entry, date)
+      @stuck_price_dates ||= account.holdings.where.not(provider_price: nil).where.not(account_provider_id: nil)
+        .distinct.pluck(:date).to_set
+      @stuck_price_dates.include?(date) && provider_reconciliation?(entry)
+    end
+
+    # A reconciliation with no origin predates the marker. It is the
+    # provider's when it was created while the account's current link existed;
+    # an unlink deletes its link, so one from an earlier link, or from an
+    # account whose link went during this calculation, reads as the user's.
+    def provider_reconciliation?(entry)
+      return entry.entryable.origin == "provider" if entry.entryable.origin
+
+      first_link_at = account.account_providers.minimum(:created_at)
+      return false unless first_link_at
+
+      entry.created_at >= first_link_at
+    end
 
     # Negative entries amount on an "asset" account means, "account value has increased"
     # Negative entries amount on a "liability" account means, "account debt has decreased"

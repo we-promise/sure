@@ -20,6 +20,37 @@ class Account::ReconciliationManagerTest < ActiveSupport::TestCase
     assert_equal true, result.success?
   end
 
+  test "a reconciliation the user enters is marked as the user's" do
+    @account.create_reconciliation(balance: 1200, date: Date.current)
+
+    assert_equal "user", @account.entries.valuations.find_by!(date: Date.current).entryable.origin
+  end
+
+  test "a provider's reconciliation the user edits becomes the user's" do
+    entry = @account.entries.create!(name: "Test", amount: 1000, date: 1.day.ago.to_date, currency: @account.currency,
+      entryable: Valuation.new(kind: "reconciliation", origin: "provider"))
+
+    @account.update_reconciliation(entry, balance: 1200, date: entry.date)
+
+    assert_equal "user", entry.reload.entryable.origin
+  end
+
+  test "a reconciliation recorded without an origin is left unmarked" do
+    @manager.reconcile_balance(balance: 1200, date: Date.current)
+
+    assert_nil @account.entries.valuations.find_by!(date: Date.current).entryable.origin
+  end
+
+  test "a reconciliation updated without an origin keeps the one it has" do
+    entry = @account.entries.create!(name: "Test", amount: 1000, date: Date.current, currency: @account.currency,
+      entryable: Valuation.new(kind: "reconciliation", origin: "provider"))
+
+    @manager.reconcile_balance(balance: 1200, date: Date.current, existing_valuation_entry: entry)
+
+    assert_equal 1200, entry.reload.amount
+    assert_equal "provider", entry.entryable.origin
+  end
+
   test "updates existing reconciliation without date change" do
     create_balance(account: @account, date: Date.current, balance: 1000, cash_balance: 500)
 

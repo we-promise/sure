@@ -67,7 +67,7 @@ class PropertiesController < ApplicationController
       result = if @account.draft?
         purchase_value.save(balance_params[:balance].to_d)
       else
-        @account.set_current_balance(balance_params[:balance].to_d)
+        @account.set_current_balance(balance_params[:balance].to_d, origin: "user")
       end
       raise ActiveRecord::Rollback unless result.success?
     end
