@@ -236,6 +236,16 @@ class CashFlowScreenState extends State<CashFlowScreen> {
   /// The shell calls this when the destination is shown again.
   Future<void> refreshOnActivation() {
     _stale.addAll(_reports.keys);
+    // Invalidate every outstanding request, not just the current period's. A
+    // response for another period that was in flight before activation would
+    // otherwise pass its unchanged request-ID check and store a pre-edit
+    // report as fresh (clearing its stale marker), so switching to that period
+    // would show old figures without the Outdated label. Bumping the IDs makes
+    // those late responses drop; selecting the period then refetches.
+    for (final period in _inFlight.keys) {
+      _requestIds[period] = (_requestIds[period] ?? 0) + 1;
+    }
+    _inFlight.clear();
     return _load(force: true);
   }
 

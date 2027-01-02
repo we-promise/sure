@@ -415,6 +415,65 @@ void main() {
     expect(find.text(r'$3,500.00'), findsOneWidget);
   });
 
+  testWidgets('activation drops a pre-activation request for another period',
+      (tester) async {
+    usePhoneSurface(tester);
+    final pending = <Completer<http.Response>>[];
+    final slow = CashFlowService(
+      client: MockClient((request) {
+        final settings = familySettings(request);
+        if (settings != null) return Future.value(settings);
+        requests.add(request.url);
+        final completer = Completer<http.Response>();
+        pending.add(completer);
+        return completer.future;
+      }),
+    );
+    await tester.pumpWidget(harness(cashFlowService: slow));
+    await tester.pump();
+    await tester.pump();
+    // This month loads and is cached.
+    pending[0].complete(http.Response(cashFlowSankeyFixture, 200));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+
+    // Start a Last month request, then return to This month while it runs.
+    await tester.tap(find.byKey(const ValueKey('cashFlowPeriod_lastMonth')));
+    await tester.pump();
+    await tester.pump();
+    expect(requests, hasLength(2));
+    await tester.tap(find.byKey(const ValueKey('cashFlowPeriod_currentMonth')));
+    await tester.pump();
+    await tester.pump();
+    expect(requests, hasLength(2)); // This month is still cached.
+
+    // Returning to the screen: activation refreshes This month and must
+    // invalidate the still-running Last month request.
+    final state =
+        tester.state<CashFlowScreenState>(find.byType(CashFlowScreen));
+    state.refreshOnActivation();
+    await tester.pump();
+    await tester.pump();
+    expect(requests, hasLength(3)); // This month refetch.
+    pending[2].complete(http.Response(cashFlowSankeyFixture, 200));
+    await tester.pumpAndSettle();
+
+    // The superseded Last month response lands after activation; it must be
+    // dropped rather than cached as fresh.
+    pending[1].complete(http.Response(cashFlowSankeyFixture, 200));
+    await tester.pumpAndSettle();
+
+    // Selecting Last month therefore refetches instead of reusing the dropped
+    // response.
+    await tester.tap(find.byKey(const ValueKey('cashFlowPeriod_lastMonth')));
+    await tester.pump();
+    await tester.pump();
+    expect(requests, hasLength(4));
+    pending[3].complete(http.Response(cashFlowSankeyFixture, 200));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$3,500.00'), findsOneWidget);
+  });
+
   testWidgets('hides a cached report for an old range while it reloads',
       (tester) async {
     usePhoneSurface(tester);
