@@ -539,6 +539,29 @@ class PlaidAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ 1000, 100 ], [ account.balance, account.cash_balance ]
   end
 
+  test "a subtype the user chose stays when a cash management account becomes an investment account" do
+    @plaid_account.current_account.accountable.update!(subtype: "hsa", locked_attributes: { "subtype" => Time.current })
+    stub_cash_management_account
+
+    2.times { PlaidAccount::Processor.new(PlaidAccount.find(@plaid_account.id)).process }
+
+    account = Account.find(@plaid_account.current_account.id)
+    assert_equal [ "Investment", "hsa" ], [ account.accountable_type, account.subtype ]
+    assert account.tax_advantaged?
+  end
+
+  test "a holding without a price does not stop a cash management account's sync" do
+    stub_cash_management_account
+    payload = @plaid_account.raw_holdings_payload
+    payload["holdings"].first["institution_price"] = nil
+    @plaid_account.update!(raw_holdings_payload: payload)
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    account = Account.find(@plaid_account.current_account.id)
+    assert_equal [ "Investment", 1000, 1000 ], [ account.accountable_type, account.balance, account.cash_balance ]
+  end
+
   test "imports a new cash management account without holdings as a cash account" do
     Account.destroy_all
     stub_cash_management_account

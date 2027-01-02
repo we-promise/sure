@@ -50,6 +50,30 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     @importer.import
   end
 
+  test "processes the transactions just imported when a cash management connection has no investments" do
+    plaid_account = plaid_accounts(:one)
+    account = plaid_account.current_account
+    @plaid_item.update!(billed_products: %w[transactions investments], available_products: [])
+    raw_account = raw_plaid_account(account_id: plaid_account.plaid_id, persistent_account_id: "p")
+    raw_account.type = "depository"
+    raw_account.subtype = "cash management"
+    @importer.stubs(:fetch_and_import_item_data)
+    @mock_provider.stubs(:get_item_accounts).returns(OpenStruct.new(accounts: [ raw_account ]))
+    @mock_provider.stubs(:get_item_investments).raises(
+      Plaid::ApiError.new(code: 400, response_body: { "error_code" => "NO_INVESTMENT_ACCOUNTS" }.to_json)
+    )
+    purchase = Struct.new(:account_id, :transaction_id, :amount, :date, :merchant_name, :iso_currency_code)
+      .new(plaid_account.plaid_id, "purchase_1", 12, Date.current.to_s, "Coffee", "USD")
+
+    [ [ purchase ], [] ].each do |added|
+      @mock_provider.stubs(:get_transactions).returns(OpenStruct.new(added: added, modified: [], removed: [], cursor: "cursor"))
+      @importer.import
+      @plaid_item.process_accounts
+    end
+
+    assert_equal 1, account.entries.where(external_id: "purchase_1").count
+  end
+
   # At institutions with tokenized account numbers, such as Chase, re-consenting
   # through update mode can make Plaid issue a new account_id for an account it
   # already shares. persistent_account_id stays the same across that change.

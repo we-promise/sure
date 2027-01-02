@@ -93,6 +93,11 @@ class PlaidAccount::Processor
           account.accountable = map_accountable(plaid_type)
         end
 
+        # A subtype the user chose, such as HSA, stays when an investment account has it too.
+        if replaced_depository&.locked?(:subtype) && Investment::SUBTYPES.key?(replaced_depository.subtype)
+          account.accountable.assign_attributes(replaced_depository.slice(:subtype, :locked_attributes))
+        end
+
         # Holdings priced before the cash account's last anchor leave its cached
         # cash alone, and that is still the whole balance.
         account.cash_balance = cash_balance if replaced_depository

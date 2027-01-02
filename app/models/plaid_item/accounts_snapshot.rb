@@ -163,10 +163,12 @@ class PlaidItem::AccountsSnapshot
     end
 
     # False when only cash management accounts asked for investments and none has
-    # holdings stored, which skipping the data would leave stale.
+    # holdings stored, which skipping the data would leave stale. Read apart from
+    # plaid_item's association: loaded here, before the import, it would hand the
+    # processing that follows each account's previous transactions.
     def investments_expected?
       accounts.any? { |a| a.type == "investment" } ||
-        plaid_item.plaid_accounts.any? { |plaid_account| plaid_account.raw_holdings_payload&.dig("holdings").present? }
+        plaid_item.plaid_accounts.find_each.any? { |plaid_account| plaid_account.raw_holdings_payload&.dig("holdings").present? }
     end
 
     def log_account_without_balance(account)
