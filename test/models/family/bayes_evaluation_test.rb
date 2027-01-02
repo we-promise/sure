@@ -21,6 +21,9 @@ class Family::BayesEvaluationTest < ActiveSupport::TestCase
     # Still on a Bayes guess, so not a fair test row.
     guessed = create_transaction(account: @account, name: "Starbucks Coffee", date: Date.new(2026, 9, 5)).transaction
     guessed.enrich_attribute(:category_id, @coffee.id, source: "bayes")
+    # Nor is one still on a merchant-category fill.
+    filled = create_transaction(account: @account, name: "Starbucks Coffee", date: Date.new(2026, 9, 6)).transaction
+    filled.enrich_attribute(:category_id, @groceries.id, source: "merchant_category")
 
     result = nil
     assert_no_difference "DataEnrichment.count" do

@@ -367,7 +367,7 @@ nl:
           without: "Zonder bijlage"
         ai_filter:
           current: "AI"
-          current_description: "De categorie is nog steeds de automatisch toegewezen categorie (AI of Bayes)."
+          current_description: "De categorie is nog steeds de automatisch toegewezen categorie (AI, Bayes of handelaargeschiedenis)."
           history: "AI-geschiedenis"
           history_description: "Is automatisch gecategoriseerd, maar de categorie is sindsdien gewijzigd."
         type_filter:

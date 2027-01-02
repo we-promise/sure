@@ -474,7 +474,7 @@ class Family::BayesEvaluation
 
     # Categorized transactions whose category isn't an automatic guess.
     def tested_scope
-      family.transactions.where.not(category_id: nil).where.not(Transaction.category_from_sql("ai", "bayes")).joins(:entry)
+      family.transactions.where.not(category_id: nil).where.not(Transaction.category_from_sql(Transaction::AUTO_CATEGORY_SOURCES)).joins(:entry)
     end
 
     def category_names

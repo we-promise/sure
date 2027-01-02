@@ -202,7 +202,7 @@ nb:
           without: "Uten vedlegg"
         ai_filter:
           current: "AI"
-          current_description: "Kategorien er fortsatt den som ble tildelt automatisk (AI eller Bayes)."
+          current_description: "Kategorien er fortsatt den som ble tildelt automatisk (AI, Bayes eller forhandlerhistorikk)."
           history: "AI-historikk"
           history_description: "Ble kategorisert automatisk, men kategorien er endret siden."
       menu:

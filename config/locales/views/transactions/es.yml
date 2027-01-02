@@ -380,7 +380,7 @@ es:
           without: Sin adjunto
         ai_filter:
           current: IA
-          current_description: La categoría sigue siendo la asignada automáticamente (IA o Bayes).
+          current_description: La categoría sigue siendo la asignada automáticamente (IA, Bayes o historial del comercio).
           history: Historial de IA
           history_description: Se categorizó automáticamente, pero la categoría se ha cambiado después.
         type_filter:

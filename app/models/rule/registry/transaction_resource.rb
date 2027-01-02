@@ -29,6 +29,7 @@ class Rule::Registry::TransactionResource < Rule::Registry
     Rule::ActionExecutor::SendEmailNotification,
     Rule::ActionExecutor::FillSimilarMerchants,
     Rule::ActionExecutor::BayesCategorize,
+    Rule::ActionExecutor::FillMerchantCategory,
     Rule::ActionExecutor::AutoCategorize,
     Rule::ActionExecutor::AutoDetectMerchants
   ].freeze
