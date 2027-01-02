@@ -27,7 +27,7 @@ class Ai::Health::DocumentStore
   # OpenAI's endpoint, digested whole: a new URL, key or header is a store the check never saw.
   def self.identity
     endpoint = openai_endpoint if backend == :openai
-    Digest::SHA256.hexdigest([ endpoint.name, endpoint.base_url, endpoint.api_key, endpoint.extra_headers.sort ].to_json) if endpoint
+    Digest::SHA256.hexdigest([ endpoint.name, endpoint.base_url, endpoint.api_key, endpoint.headers.sort ].to_json) if endpoint
   end
 
   def self.check!

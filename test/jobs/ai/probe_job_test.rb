@@ -152,12 +152,16 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
 
   test "OpenAI's document store check is dropped once its endpoint changes" do
     use_ai_routes(vector_store_backend: :openai)
+    endpoint = ai_endpoint(name: "openai")
+    Ai::Health::DocumentStore.stubs(:openai_endpoint).returns(endpoint)
     Ai::Health::DocumentStore.any_instance.stubs(:call).returns(passing)
     Ai::ProbeJob.perform_now(store: true)
     assert Ai::Health::DocumentStore.last_check[:result].passing?
 
-    Ai::Health::DocumentStore.stubs(:openai_endpoint).returns(ai_endpoint(name: "openai", api_key: "sk-replacement"))
-    assert_nil Ai::Health::DocumentStore.last_check
+    [ { api_key: "sk-replacement" }, { extra_headers: { "X-Org" => "1" } }, { server_key_headers: { "X-Org" => "1" } } ].each do |change|
+      Ai::Health::DocumentStore.stubs(:openai_endpoint).returns(endpoint.with(**change))
+      assert_nil Ai::Health::DocumentStore.last_check, change.keys.first
+    end
   end
 
   test "a job on an AI queue runs inside the capsule; a job on any other queue doesn't" do
