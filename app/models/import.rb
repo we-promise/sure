@@ -781,7 +781,9 @@ class Import < ApplicationRecord
   # Result: array of { label:, format:, preview: } hashes.
   # Subclasses should override #raw_date_samples to provide date strings.
   def valid_date_formats_with_preview(current_format: nil)
-    samples = raw_date_samples.select(&:present?).first(50)
+    # Distinct samples, like detection: repeated dates must not use up
+    # the preview limit and hide a format only later records offer.
+    samples = raw_date_samples.select(&:present?).uniq.first(50)
 
     # A single bad sample (an invalid date, or one before the reasonable
     # range) must not hide every format when later samples parse fine, so
