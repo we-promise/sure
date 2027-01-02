@@ -433,8 +433,6 @@ de:
         one: "davon %{count} geplant"
         other: "davon %{count} geplant"
     transfer_match:
-      auto_matched: Automatisch zugeordnet
-      auto_matched_short: Auto
       auto_matched_tooltip_html: "%{amount} in %{account} am %{date}. Zum Prüfen klicken."
       auto_matched_tooltip_hidden: Eine Transaktion in einem Konto, das du nicht sehen kannst.
       confirm_match: Zuordnung bestätigen

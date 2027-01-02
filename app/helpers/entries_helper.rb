@@ -94,4 +94,15 @@ module EntriesHelper
       entry.name
     ].join(" • ")
   end
+
+  # The same details as a DS::Select item, its amount blurred in privacy mode.
+  def entry_select_item(entry)
+    label_html = safe_join([
+      entry.date,
+      tag.span(format_money(entry.amount_money), class: "privacy-sensitive inline-block"),
+      entry.account.name,
+      entry.name
+    ], " • ")
+    { value: entry.id, label: entry_name_detailed(entry), label_html: label_html, object: entry.account }
+  end
 end

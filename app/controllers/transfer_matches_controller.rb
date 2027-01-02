@@ -6,6 +6,9 @@ class TransferMatchesController < ApplicationController
     @accounts = Current.family.accounts.writable_by(Current.user).visible.alphabetically.where.not(id: @entry.account_id)
       .includes(:account_providers, logo_attachment: :blob)
     @candidate_entries = writable_candidate_entries
+    # Named in the form only when the dialog shows its other side.
+    suggestion = @entry.transaction.transfer
+    @suggestion = suggestion if suggestion&.pending? && @candidate_entries.any? { |entry| [ suggestion.inflow_transaction_id, suggestion.outflow_transaction_id ].include?(entry.entryable_id) }
   end
 
   def create
@@ -16,6 +19,7 @@ class TransferMatchesController < ApplicationController
 
     @transfer = build_transfer
     Transfer.transaction do
+      replace_suggestion!
       @transfer.save!
       @transfer.confirm!
     end
@@ -54,22 +58,51 @@ class TransferMatchesController < ApplicationController
 
     # Counterpart entries of the family-wide candidates, in candidate order and
     # limited to accounts the user can write to (create would reject the others
-    # anyway).
+    # anyway). The suggested one stays when its account has been disabled since,
+    # or the dialog would preselect another transaction in its place.
     def writable_candidate_entries
       counterpart_ids = @entry.transaction.transfer_match_candidates.map do |candidate|
         @entry.amount.negative? ? candidate.outflow_transaction_id : candidate.inflow_transaction_id
       end
 
-      entries_by_transaction_id = Entry
-        .where(entryable_type: "Transaction", entryable_id: counterpart_ids, account_id: @accounts.map(&:id))
+      transfer = @entry.transaction.transfer
+      suggested_ids = transfer&.pending? ? [ transfer.inflow_transaction_id, transfer.outflow_transaction_id ] : []
+      writable_ids = Current.family.accounts.writable_by(Current.user).where.not(id: @entry.account_id).select(:id)
+
+      candidates = Entry.where(entryable_type: "Transaction", entryable_id: counterpart_ids)
+      entries_by_transaction_id = candidates.where(account_id: @accounts.map(&:id))
+        .or(candidates.where(entryable_id: suggested_ids, account_id: writable_ids))
         .includes(account: [ :account_providers, { logo_attachment: :blob } ])
         .index_by(&:entryable_id)
 
       counterpart_ids.filter_map { |id| entries_by_transaction_id[id] }
     end
 
+    # Choosing another counterpart than the suggested one drops the suggestion,
+    # which holds this transaction. Not recorded as rejected, as the match made
+    # instead already keeps the pair from coming back. Locked before the legs,
+    # the order a confirm takes them. Only what the user added to it stops this:
+    # a sync gives some legs a kind of their own, such as a loan payment.
+    # A dialog that showed a suggestion names it, and is refused once that one
+    # was turned down, replaced or confirmed as another match meanwhile.
+    def replace_suggestion!
+      leg = @entry.transaction
+      current = Transfer.where(inflow_transaction_id: leg.id).or(Transfer.where(outflow_transaction_id: leg.id)).lock.first
+      reviewed_id = transfer_match_params[:suggested_transfer_id].presence
+      refuse_match!(:suggestion_changed) if reviewed_id && !(current&.id == reviewed_id && (current.pending? || current == @transfer))
+      return if current.nil? || current.confirmed? || current == @transfer
+
+      refuse_match!(:suggestion_edited) if current.notes.present? || current.fee_transactions.any?
+      current.destroy!
+    end
+
+    def refuse_match!(reason)
+      @transfer.errors.add(:base, reason)
+      raise ActiveRecord::RecordInvalid, @transfer
+    end
+
     def transfer_match_params
-      params.require(:transfer_match).permit(:method, :matched_entry_id, :target_account_id)
+      params.require(:transfer_match).permit(:method, :matched_entry_id, :target_account_id, :suggested_transfer_id)
     end
 
     def resolve_target_account

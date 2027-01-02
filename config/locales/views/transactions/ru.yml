@@ -390,8 +390,6 @@ ru:
       transfer_hint_dismiss: Это не перевод
       transfer_hint_tooltip: В другом счёте есть похожая встречная операция — нажмите, чтобы сопоставить их как перевод
     transfer_match:
-      auto_matched: Автоматически сопоставлено
-      auto_matched_short: А/С
       confirm_match: Подтвердить сопоставление
       payment_confirmed: Платеж подтвержден
       reject_match: Отклонить сопоставление

@@ -127,13 +127,13 @@ vi:
     split_parent_row:
       split_label: "Phân chia"
     transfer_match:
-      auto_matched: Tự động khớp
-      auto_matched_short: T/K
       confirm_match: Xác nhận khớp
       payment_confirmed: Thanh toán đã được xác nhận
       reject_match: Từ chối khớp
       transfer_confirmed: Chuyển khoản đã được xác nhận
     transaction:
+      transfer_hint: "Chuyển khoản?"
+      transfer_hint_dismiss: "Không phải chuyển khoản"
       pending: Đang chờ
       pending_tooltip: Giao dịch đang chờ — có thể thay đổi khi được đăng
       linked_with_provider: Liên kết với %{provider}

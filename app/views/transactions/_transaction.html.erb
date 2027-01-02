@@ -134,20 +134,15 @@
               <%= link_to new_transaction_transfer_match_path(entry),
                     class: "hover:opacity-80",
                     data: { turbo_frame: "modal" } do %>
-                <%= render DS::Pill.new(
-                  label: t("transactions.transaction.transfer_hint"),
-                  tone: :info,
-                  marker: false,
-                  icon: "refresh-cw",
-                  title: t("transactions.transaction.transfer_hint_tooltip")
-                ) %>
+                <%= render "transactions/transfer_pill", title: t("transactions.transaction.transfer_hint_tooltip") %>
               <% end %>
-              <%= button_to transaction_transfer_match_path(entry),
+              <%= render DS::Button.new(
+                    variant: :icon, size: :sm, icon: "x",
+                    href: transaction_transfer_match_path(entry),
                     method: :delete,
-                    class: "text-subdued hover:text-primary flex items-center justify-center cursor-pointer",
-                    title: t("transactions.transaction.transfer_hint_dismiss") do %>
-                <%= icon "x", size: "sm", color: "current" %>
-              <% end %>
+                    title: t("transactions.transaction.transfer_hint_dismiss"),
+                    aria: { label: t("transactions.transaction.transfer_hint_dismiss") }
+                  ) %>
             </span>
           <% elsif refund_suggestion %>
             <%= render "transactions/refund_suggestion_match", entry: entry, suggestion: refund_suggestion %>

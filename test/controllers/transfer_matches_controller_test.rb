@@ -40,6 +40,19 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=hidden][name='transfer_match[target_account_id]']:not([value=''])"
   end
 
+  test "new blurs the amounts in privacy mode, and shows the source in full" do
+    outflow_entry = create_transaction(amount: 100, account: accounts(:depository), name: "A <b>long</b> name")
+    inflow = create_transaction(amount: -100, account: accounts(:investment), name: "Broker inflow")
+
+    get new_transaction_transfer_match_path(outflow_entry)
+
+    assert_select "[role=option][data-value=?] .privacy-sensitive", inflow.id, text: "-$100.00"
+    assert_select "button[disabled] span.whitespace-normal", text: /A <b>long<\/b> name/ do
+      assert_select ".privacy-sensitive", text: "$100.00"
+    end
+    assert_select "button:not([disabled])[data-select-target=button] .truncate .privacy-sensitive", text: "-$100.00"
+  end
+
   test "new preselects an unrejected candidate over a closer rejected one" do
     outflow_entry = create_transaction(amount: 123.45, account: accounts(:depository), date: Date.current)
     rejected_inflow = create_transaction(amount: -123.45, account: accounts(:investment), date: Date.current, name: "Rejected inflow")
@@ -51,6 +64,176 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[role=option][data-value=?]", rejected_inflow.id
     assert_select "input[type=hidden][name='transfer_match[matched_entry_id]'][value=?]", open_inflow.id
+  end
+
+  test "new preselects a suggested match and still lists the others" do
+    outflow, wrong, right = suggested_match_with_alternative
+
+    [ [ outflow, wrong ], [ wrong, outflow ] ].each do |entry, suggested|
+      get new_transaction_transfer_match_path(entry)
+
+      assert_response :success
+      assert_select "input[type=hidden][name='transfer_match[matched_entry_id]'][value=?]", suggested.id
+    end
+    get new_transaction_transfer_match_path(outflow)
+    assert_select "[role=option][data-value=?]", right.id
+  end
+
+  test "new still preselects a suggested match whose counterpart was excluded" do
+    outflow, wrong, _right = suggested_match_with_alternative
+    wrong.update!(excluded: true)
+
+    get new_transaction_transfer_match_path(outflow)
+
+    assert_select "input[type=hidden][name='transfer_match[matched_entry_id]'][value=?]", wrong.id
+  end
+
+  test "new keeps a suggested match whose account was disabled, unless it is read-only" do
+    account = accounts(:investment)
+    outflow = create_transaction(amount: 100, account: accounts(:depository))
+    suggested = create_transaction(amount: -100, account: account, name: "Suggested")
+    other = create_transaction(amount: -100, account: accounts(:connected), name: "Other")
+    transfer = Transfer.create!(inflow_transaction: suggested.transaction, outflow_transaction: outflow.transaction, status: "pending")
+    account.update!(status: "disabled")
+
+    get new_transaction_transfer_match_path(outflow)
+    assert_select "input[name='transfer_match[matched_entry_id]'][value=?]", suggested.id
+    assert_select "[role=option][data-value=?]", other.id
+
+    account.update!(owner: users(:family_member))
+    account.account_shares.find_or_initialize_by(user: @user).update!(permission: "read_only")
+    get new_transaction_transfer_match_path(outflow)
+    assert_select "[role=option][data-value=?]", suggested.id, count: 0
+
+    account.update!(owner: @user)
+    post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: suggested.id } }
+    assert transfer.reload.confirmed?
+  end
+
+  test "submitting the suggested match confirms it" do
+    outflow, wrong, _right = suggested_match_with_alternative
+    transfer = outflow.transaction.transfer
+    transfer.update!(notes: "Keep me")
+
+    assert_no_difference "Transfer.count" do
+      post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: wrong.id } }
+    end
+
+    assert transfer.reload.confirmed?
+    assert_equal "Keep me", transfer.notes
+  end
+
+  test "choosing another transaction replaces the suggested match" do
+    outflow, wrong, right = suggested_match_with_alternative
+
+    assert_no_difference [ "Transfer.count", "RejectedTransfer.count" ] do
+      post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: right.id } }
+    end
+
+    transfer = outflow.transaction.reload.transfer
+    assert transfer.confirmed?
+    assert_equal right.transaction, transfer.inflow_transaction
+    assert_nil wrong.transaction.reload.transfer
+    assert_equal "standard", wrong.transaction.kind
+  end
+
+  test "a suggested match whose leg a sync classified can be replaced" do
+    outflow, wrong, right = suggested_match_with_alternative
+    wrong.transaction.update!(kind: "loan_payment")
+
+    post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: right.id } }
+
+    assert_equal right.transaction, outflow.transaction.reload.transfer.inflow_transaction
+    assert_equal "loan_payment", wrong.transaction.reload.kind
+  end
+
+  test "creating a new counterpart replaces the suggested match" do
+    outflow, wrong, _right = suggested_match_with_alternative
+
+    assert_difference "Entry.count", 1 do
+      post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "new", target_account_id: accounts(:investment).id } }
+    end
+
+    assert outflow.transaction.reload.transfer.confirmed?
+    assert_nil wrong.transaction.reload.transfer
+  end
+
+  test "a dialog whose suggestion was turned down meanwhile matches nothing" do
+    outflow, wrong, right = suggested_match_with_alternative
+    suggestion = outflow.transaction.transfer
+    get new_transaction_transfer_match_path(outflow)
+    assert_select "input[type=hidden][name='transfer_match[suggested_transfer_id]'][value=?]", suggestion.id
+    suggestion.reject!
+
+    [ wrong, right ].each do |match|
+      assert_no_difference "Transfer.count" do
+        post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: match.id, suggested_transfer_id: suggestion.id } }
+      end
+      assert_match(/has changed since you opened it/, flash[:alert])
+    end
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "new", target_account_id: accounts(:investment).id, suggested_transfer_id: suggestion.id } }
+    end
+  end
+
+  test "a dialog doesn't replace a newer suggestion than the one it showed" do
+    outflow, wrong, right = suggested_match_with_alternative
+    old_id = outflow.transaction.transfer.id
+    outflow.transaction.transfer.destroy!
+    newer = Transfer.create!(outflow_transaction: outflow.transaction.reload, inflow_transaction: right.transaction, status: "pending")
+
+    post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: wrong.id, suggested_transfer_id: old_id } }
+
+    assert_match(/has changed since you opened it/, flash[:alert])
+    assert newer.reload.pending?
+    assert_nil wrong.transaction.reload.transfer
+  end
+
+  test "the suggestion a dialog showed can be confirmed, twice too, or replaced" do
+    outflow, wrong, _right = suggested_match_with_alternative
+    suggestion = outflow.transaction.transfer
+    2.times do
+      post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: wrong.id, suggested_transfer_id: suggestion.id } }
+      assert_equal I18n.t("transfer_matches.create.success"), flash[:notice]
+    end
+    assert suggestion.reload.confirmed?
+
+    outflow, _wrong, right = suggested_match_with_alternative
+    post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: right.id, suggested_transfer_id: outflow.transaction.transfer.id } }
+    assert_equal right.transaction, outflow.transaction.reload.transfer.inflow_transaction
+    assert outflow.transaction.transfer.confirmed?
+  end
+
+  test "without a suggestion the dialog names none and matches by hand" do
+    outflow = create_transaction(amount: 100, account: accounts(:depository), name: "Savings")
+    inflow = create_transaction(amount: -100, account: accounts(:investment), name: "Deposit")
+    get new_transaction_transfer_match_path(outflow)
+    assert_select "input[name='transfer_match[suggested_transfer_id]']", count: 0
+
+    post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: inflow.id } }
+    assert outflow.transaction.reload.transfer.confirmed?
+  end
+
+  test "a suggested match with notes is kept, with the reason" do
+    outflow, wrong, right = suggested_match_with_alternative
+    outflow.transaction.transfer.update!(notes: "From the rent account")
+
+    post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: right.id } }
+
+    assert_match(/notes or a fee/, flash[:alert])
+    assert_equal wrong.transaction, outflow.transaction.reload.transfer.inflow_transaction
+    assert_nil right.transaction.reload.transfer
+  end
+
+  test "a match that fails keeps the suggested one" do
+    outflow, wrong, _right = suggested_match_with_alternative
+    other = create_transaction(amount: -5, account: accounts(:investment))
+
+    post transaction_transfer_match_path(outflow), params: { transfer_match: { method: "existing", matched_entry_id: other.id } }
+
+    assert flash[:alert].present?
+    assert outflow.transaction.reload.transfer.pending?
+    assert_equal wrong.transaction, outflow.transaction.transfer.inflow_transaction
   end
 
   test "new preloads account logo dependencies for every select option" do
@@ -222,4 +405,13 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
       delete transaction_transfer_match_path(outflow)
     end
   end
+
+  private
+    def suggested_match_with_alternative
+      outflow = create_transaction(amount: 100, account: accounts(:depository), name: "Savings")
+      wrong = create_transaction(amount: -100, account: accounts(:credit_card), name: "Wrong")
+      right = create_transaction(amount: -100, account: accounts(:investment), name: "Right", date: 2.days.ago.to_date)
+      Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: wrong.transaction, status: "pending")
+      [ outflow, wrong, right ].each { |entry| entry.transaction.reload }
+    end
 end

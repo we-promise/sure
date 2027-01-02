@@ -149,7 +149,10 @@ export default class extends Controller {
     wrapper.className = "flex items-center gap-2 min-w-0"
     const text = document.createElement("span")
     text.className = "truncate"
-    text.textContent = label
+    // A label with markup of its own, such as an amount blurred in privacy mode, keeps it.
+    const richLabel = selectedElement.querySelector("[data-select-label]")
+    if (richLabel) text.append(...richLabel.cloneNode(true).childNodes)
+    else text.textContent = label
     wrapper.append(logo.cloneNode(true), text)
     this.buttonTarget.replaceChildren(wrapper)
   }

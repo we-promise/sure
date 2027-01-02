@@ -39,6 +39,7 @@ en:
         one: 1 day apart
         other: "%{count} days apart"
       actions: Actions
+      review: Review
       separator: "·"
     bulk_actions:
       selected_label: selected

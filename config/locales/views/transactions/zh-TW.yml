@@ -185,8 +185,6 @@ zh-TW:
     split_parent_row:
       split_label: 拆分
     transfer_match:
-      auto_matched: 待確認配對
-      auto_matched_short: 待確認
       auto_matched_tooltip_html: '%{date} 在 %{account} 中的 %{amount}。點一下以檢視。'
       auto_matched_tooltip_hidden: 您無權檢視的帳戶中的一筆交易。
       confirm_match: 確認配對
