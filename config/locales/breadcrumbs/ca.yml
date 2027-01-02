@@ -41,6 +41,7 @@ ca:
     investments: Inversions
     invitations: Invitacions
     invite_codes: Codis d'invitació
+    bybit_items: Bybit
     kraken_items: Kraken
     llm_usage: Ús d'LLM
     llm_usages: Ús d'LLM

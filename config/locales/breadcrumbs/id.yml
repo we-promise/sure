@@ -44,6 +44,7 @@ id:
     investments: Investasi
     invitations: Undangan
     invite_codes: Kode undangan
+    bybit_items: Bybit
     kraken_items: Kraken
     llm_usage: Penggunaan LLM
     llm_usages: Penggunaan LLM

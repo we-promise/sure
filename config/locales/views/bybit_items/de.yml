@@ -1,0 +1,97 @@
+---
+de:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: Mit einem Bybit-Börsenkonto verknüpfen
+      name: Bybit - %{name}
+      description: Mit %{name} verknüpfen
+    create:
+      default_name: Bybit
+      success: Erfolgreich mit Bybit verbunden. Dein Börsenkonto wird synchronisiert.
+    update:
+      success: Bybit-Verbindung erfolgreich aktualisiert.
+    destroy:
+      success: Bybit-Verbindung zur Löschung vorgemerkt.
+    select_accounts:
+      select_connection: Wähl eine Bybit-Verbindung aus, bevor du Konten verknüpfst.
+      no_credentials_configured: Füg Bybit-API-Zugangsdaten hinzu, bevor du Konten einrichtest.
+    select_existing_account:
+      title: Bybit-Konto verknüpfen
+      no_accounts_found: Keine Bybit-Konten gefunden.
+      wait_for_sync: Warte, bis Bybit die Synchronisierung abgeschlossen hat.
+      check_provider_health: Prüf, ob deine Bybit-API-Zugangsdaten gültig sind.
+      link: Verknüpfen
+      cancel: Abbrechen
+    link_existing_account:
+      success: Erfolgreich mit Bybit-Konto verknüpft
+      select_connection: Wähl eine Bybit-Verbindung aus, bevor du Konten verknüpfst.
+      errors:
+        only_manual: Nur manuelle Krypto-Börsenkonten ohne bestehende Anbieterverknüpfung können mit Bybit verknüpft werden
+        invalid_bybit_account: Ungültiges Bybit-Konto
+        bybit_account_already_linked: Dieses Bybit-Konto ist bereits verknüpft
+    setup_accounts:
+      title: Bybit-Konto importieren
+      subtitle: Wähl das zu verfolgende Börsenkonto
+      instructions: Bybit importiert pro Verbindung ein kombiniertes Krypto-Börsenkonto mit den Wallets Unified Trading und Funding, Spot-Trades, Einzahlungen, Auszahlungen und Konvertierungen.
+      no_accounts: Alle Bybit-Konten wurden importiert.
+      accounts_count:
+        one: '%{count} Konto verfügbar'
+        other: '%{count} Konten verfügbar'
+      select_all: Alle auswählen
+      import_selected: Ausgewählte importieren
+      cancel: Abbrechen
+      creating: Importiere...
+    complete_account_setup:
+      success:
+        one: '%{count} Konto importiert'
+        other: '%{count} Konten importiert'
+      none_selected: Keine Konten ausgewählt
+      no_accounts: Keine Konten zum Import
+    bybit_item:
+      provider_name: Bybit
+      syncing: Synchronisiere...
+      reconnect: Zugangsdaten müssen aktualisiert werden
+      deletion_in_progress: Wird gelöscht...
+      sync_status:
+        no_accounts: Keine Konten gefunden
+        all_synced:
+          one: '%{count} Konto synchronisiert'
+          other: '%{count} Konten synchronisiert'
+        partial_sync: '%{linked_count} synchronisiert, %{unlinked_count} müssen eingerichtet werden'
+      status: Zuletzt synchronisiert vor %{timestamp}
+      status_with_summary: Zuletzt synchronisiert vor %{timestamp} – %{summary}
+      status_never: Noch nie synchronisiert
+      delete: Löschen
+      no_accounts_title: Keine Konten gefunden
+      no_accounts_message: Dein Bybit-Börsenkonto erscheint hier nach der Synchronisierung.
+      setup_needed: Konto bereit zum Import
+      setup_description: Importier diese Bybit-Verbindung als Krypto-Börsenkonto.
+      setup_action: Konto importieren
+      import_accounts_menu: Konto importieren
+      stale_rate_warning: Der Saldo ist ein Näherungswert, da der genaue Wechselkurs für %{date} nicht verfügbar war. Er wird bei der nächsten Synchronisierung aktualisiert.
+    syncer:
+      account_processing_failed:
+        one: '%{count} Bybit-Konto ist bei der Verarbeitung fehlgeschlagen.'
+        other: '%{count} Bybit-Konten sind bei der Verarbeitung fehlgeschlagen.'
+      account_sync_failed:
+        one: '%{count} Bybit-Kontosynchronisierung konnte nicht geplant werden.'
+        other: '%{count} Bybit-Kontosynchronisierungen konnten nicht geplant werden.'
+      accounts_failed:
+        one: '%{count} Bybit-Konto konnte nicht importiert werden.'
+        other: '%{count} Bybit-Konten konnten nicht importiert werden.'
+      accounts_need_setup:
+        one: '%{count} Konto muss eingerichtet werden...'
+        other: '%{count} Konten müssen eingerichtet werden...'
+      balances_failed: 'Konten, deren Saldo nicht aktualisiert werden konnte: %{count}'
+      calculating_balances: Salden werden berechnet...
+      checking_account_configuration: Kontokonfiguration wird geprüft...
+      credentials_invalid: Ungültige Bybit-API-Zugangsdaten. Prüfe API-Key, Secret und Website in den Anbietereinstellungen.
+      failed: Der Abgleich ist fehlgeschlagen. Versuch es noch einmal oder wende dich an den Support.
+      import_failed: Bybit-Import fehlgeschlagen.
+      import_failed_with_error: 'Bybit-Import: %{error}'
+      importing_accounts: Konten werden von Bybit importiert...
+      processing_transactions: Transaktionen werden verarbeitet...
+      transactions_failed:
+        one: '%{count} Bybit-Konto hatte Fehler beim Transaktionsimport.'
+        other: '%{count} Bybit-Konten hatten Fehler beim Transaktionsimport.'

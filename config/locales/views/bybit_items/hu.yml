@@ -1,0 +1,97 @@
+---
+hu:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: Kapcsolódás Bybit tőzsdei számlához
+      name: Bybit - %{name}
+      description: 'Kapcsolódás ehhez: %{name}'
+    create:
+      default_name: Bybit
+      success: Sikeresen csatlakoztatva a Bybithez. A tőzsdei számlád szinkronizálása folyamatban van.
+    update:
+      success: Bybit kapcsolat sikeresen frissítve.
+    destroy:
+      success: Bybit kapcsolat törlése ütemezve.
+    select_accounts:
+      select_connection: Válassz Bybit kapcsolatot a Szolgáltatói beállításokban.
+      no_credentials_configured: Add meg a Bybit API hitelesítő adatokat a számlák beállítása előtt.
+    select_existing_account:
+      title: Bybit számla összekapcsolása
+      no_accounts_found: Nem találhatók Bybit számlák.
+      wait_for_sync: Várd meg, amíg a Bybit befejezi a szinkronizálást.
+      check_provider_health: Ellenőrizd, hogy a Bybit API hitelesítő adataid érvényesek-e.
+      link: Összekapcsolás
+      cancel: Mégse
+    link_existing_account:
+      success: Sikeresen összekapcsolva Bybit számlával
+      select_connection: Válassz Bybit kapcsolatot a számlák összekapcsolása előtt.
+      errors:
+        only_manual: Csak olyan manuális kriptopiaci számlák kapcsolhatók a Bybithez, amelyekhez még nincs meglévő szolgáltatói kapcsolat
+        invalid_bybit_account: Érvénytelen Bybit számla
+        bybit_account_already_linked: Ez a Bybit számla már össze van kapcsolva
+    setup_accounts:
+      title: Bybit számla importálása
+      subtitle: Válaszd ki a nyomon követendő tőzsdei számlát
+      instructions: A Bybit kapcsolatonként egy összevont kriptotőzsde-számlát importál a Unified Trading és Funding tárcákkal, spot kereskedésekkel, befizetésekkel, kifizetésekkel és konverziókkal.
+      no_accounts: Minden Bybit számla importálva lett.
+      accounts_count:
+        one: '%{count} elérhető számla'
+        other: '%{count} elérhető számla'
+      select_all: Összes kijelölése
+      import_selected: Kijelöltek importálása
+      cancel: Mégse
+      creating: Importálás...
+    complete_account_setup:
+      success:
+        one: '%{count} számla importálva'
+        other: '%{count} számla importálva'
+      none_selected: Nincs kijelölt számla
+      no_accounts: Nincs importálható számla
+    bybit_item:
+      provider_name: Bybit
+      syncing: Szinkronizálás...
+      reconnect: A hitelesítő adatok frissítést igényelnek
+      deletion_in_progress: Törlés folyamatban...
+      sync_status:
+        no_accounts: Nem találhatók számlák
+        all_synced:
+          one: '%{count} számla szinkronizálva'
+          other: '%{count} számla szinkronizálva'
+        partial_sync: '%{linked_count} szinkronizálva, %{unlinked_count} beállítást igényel'
+      status: Utolsó szinkronizálás %{timestamp} ezelőtt
+      status_with_summary: Utolsó szinkronizálás %{timestamp} ezelőtt - %{summary}
+      status_never: Még nem szinkronizált
+      delete: Törlés
+      no_accounts_title: Nem találhatók számlák
+      no_accounts_message: A Bybit tőzsdei számlád szinkronizálás után jelenik meg itt.
+      setup_needed: Számla importálásra kész
+      setup_description: Importáld ezt a Bybit kapcsolatot kriptotőzsdei számlaként.
+      setup_action: Számla importálása
+      import_accounts_menu: Számla importálása
+      stale_rate_warning: Az egyenleg közelítő értékű, mert a(z) %{date} pontos árfolyama nem volt elérhető. A következő szinkronizáláskor frissül.
+    syncer:
+      account_processing_failed:
+        one: '%{count} Bybit számla feldolgozása sikertelen volt.'
+        other: '%{count} Bybit számla feldolgozása sikertelen volt.'
+      account_sync_failed:
+        one: '%{count} Bybit számla szinkronizálása nem ütemezható.'
+        other: '%{count} Bybit számla szinkronizálása nem ütemezható.'
+      accounts_failed:
+        one: '%{count} Bybit számla importálása sikertelen volt.'
+        other: '%{count} Bybit számla importálása sikertelen volt.'
+      accounts_need_setup:
+        one: '%{count} számla beállítást igényel...'
+        other: '%{count} számla beállítást igényel...'
+      balances_failed: 'Számlák, amelyek egyenlegét nem sikerült frissíteni: %{count}'
+      calculating_balances: Egyenlegek kiszámítása...
+      checking_account_configuration: Számlakonfiguráció ellenőrzése...
+      credentials_invalid: Érvénytelen Bybit API-hitelesítő adatok. Ellenőrizd az API-kulcsot, a titkos kulcsot és az oldalt a szolgáltatói beállításokban.
+      failed: A szinkronizálás sikertelen volt. Kérlek próbáld újra, vagy lépj kapcsolatba a támogatással.
+      import_failed: Bybit importálás sikertelen.
+      import_failed_with_error: 'Bybit-importálás: %{error}'
+      importing_accounts: Számlák importálása a Bybit-ből...
+      processing_transactions: Tranzakciók feldolgozása...
+      transactions_failed:
+        one: '%{count} Bybit számlánál tranzakciós importálási hibák léptek fel.'
+        other: '%{count} Bybit számlánál tranzakciós importálási hibák léptek fel.'

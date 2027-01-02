@@ -83,6 +83,7 @@ id:
         brex: Sinkronkan aktivitas kas dan kartu korporat Brex dengan akses baca-saja.
         coinbase: Impor kepemilikan kripto Coinbase Anda dan pantau kinerjanya.
         binance: Sinkronkan saldo spot Binance Anda menggunakan kunci API baca-saja.
+        bybit: Sinkronkan saldo, perdagangan spot, deposit, penarikan, dan konversi Bybit dengan kunci API hanya-baca.
         kraken: Sinkronkan saldo Kraken dan riwayat eksekusi perdagangan spot menggunakan kunci API baca-saja.
         coinspot: Sinkronkan saldo CoinSpot, nilai AUD, transfer, setoran, penarikan, dan riwayat pesanan menggunakan kunci API baca-saja.
         onchain_wallet: Pantau dompet Bitcoin, EVM, Solana, Cosmos, dan Polkadot yang dikelola sendiri dari alamat publiknya.
@@ -147,6 +148,38 @@ id:
         sync_start_date_help: "Pilih seberapa jauh ke belakang perdagangan historis akan diambil."
         disconnect: Putuskan koneksi
         disconnect_confirm: "Yakin ingin memutuskan koneksi Binance?"
+      bybit_panel:
+        step1_html: Buka manajemen API di <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> atau <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, sesuai tempat akun Anda.
+        step2: Buat kunci API yang dibuat sistem dengan izin hanya-baca.
+        step3: 'Pilih situs akun Anda: kunci hanya berfungsi dengan API situs yang menerbitkannya.'
+        read_only_title: Hanya sinkronisasi bursa baca-saja
+        read_only_body: Pilih hanya-baca saat membuat kunci. Sure hanya membaca saldo, perdagangan spot, deposit, penarikan, dan konversi; Sure tidak pernah berdagang, mentransfer, atau menarik dana.
+        default_connection_name: Bybit
+        add_connection: Tambah koneksi Bybit
+        update_connection: Perbarui koneksi
+        connection_name_label: Nama koneksi
+        connection_name_placeholder: Bybit Utama
+        api_key_label: Kunci API
+        api_key_placeholder: Tempel kunci API Bybit Anda
+        keep_api_key_placeholder: Biarkan kosong untuk mempertahankan kunci API yang ada
+        api_secret_label: API Secret
+        api_secret_placeholder: Tempel API secret Bybit atau kunci privat RSA Anda
+        keep_api_secret_placeholder: Kosongkan untuk mempertahankan secret yang ada
+        setup_accounts: Atur rekening
+        syncing: Menyinkronkan...
+        sync: Sinkronkan
+        disconnect: Putuskan koneksi
+        disconnect_confirm: Yakin ingin memutuskan koneksi %{name}?
+        step4: Tempel kunci API dan secret di bawah.
+        region_label: Situs Bybit
+        regions:
+          global: bybit.com (global)
+          eu: bybit.eu (Wilayah Ekonomi Eropa)
+          tr: bybit.tr (Turki)
+          kz: bybit.kz (Kazakhstan)
+          ge: bybitgeorgia.ge (Georgia)
+          ae: bybit.ae (Uni Emirat Arab)
+          id: bybit.id (Indonesia)
       kraken_panel:
         step1_html: 'Buka <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">pengaturan API Kraken</a>'
         step2: "Buat kunci API hanya dengan izin Query Funds dan Query Closed Orders & Trades."

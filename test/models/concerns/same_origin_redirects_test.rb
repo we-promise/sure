@@ -14,6 +14,7 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
   PROVIDER_CALLS = {
     "Akahu" => -> { Provider::Akahu.new(app_token: "a", user_token: "u").get_accounts },
     "Binance" => -> { Provider::Binance.new(api_key: "k", api_secret: "s").get_spot_account },
+    "Bybit" => -> { Provider::Bybit.new(api_key: "k", api_secret: "s").get_api_key_info },
     "Coinbase" => -> { Provider::Coinbase.new(api_key: "k", api_secret: OpenSSL::PKey::EC.generate("prime256v1").to_pem).get_user },
     "Coinspot" => -> { Provider::Coinspot.new(api_key: "k", api_secret: "s").get_balances },
     "Coinstats" => -> { raise Provider::Coinstats.new("k").get_blockchains.error },

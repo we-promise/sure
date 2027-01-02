@@ -1,0 +1,97 @@
+---
+ca:
+  bybit_items:
+    complete_account_setup:
+      no_accounts: No hi ha comptes per importar
+      none_selected: No s'ha seleccionat cap compte
+      success:
+        one: S'ha importat %{count} compte
+        other: S'han importat %{count} comptes
+    create:
+      default_name: Bybit
+      success: S'ha connectat correctament a Bybit. El teu compte de l'exchange s'està sincronitzant.
+    destroy:
+      success: S'ha programat la connexió Bybit per a la seva eliminació.
+    bybit_item:
+      delete: Elimina
+      deletion_in_progress: Eliminant...
+      import_accounts_menu: Importa compte
+      no_accounts_message: El teu compte de l'exchange Bybit apareixerà aquí després de sincronitzar.
+      no_accounts_title: No s'han trobat comptes
+      provider_name: Bybit
+      reconnect: Les credencials necessiten actualització
+      setup_action: Importa compte
+      setup_description: Importa aquesta connexió Bybit com a compte d'exchange de cripto.
+      setup_needed: Compte a punt per importar
+      stale_rate_warning: El saldo és aproximat perquè el tipus de canvi exacte per a %{date} no estava disponible. S'actualitzarà a la propera sincronització.
+      status: Darrera sincronització fa %{timestamp}
+      status_never: Mai sincronitzat
+      status_with_summary: Darrera sincronització fa %{timestamp} - %{summary}
+      sync_status:
+        all_synced:
+          one: '%{count} compte sincronitzat'
+          other: '%{count} comptes sincronitzats'
+        no_accounts: No s'han trobat comptes
+        partial_sync: '%{linked_count} sincronitzats, %{unlinked_count} necessiten configuració'
+      syncing: Sincronitzant...
+    link_existing_account:
+      errors:
+        invalid_bybit_account: Compte Bybit no vàlid
+        bybit_account_already_linked: Aquest compte Bybit ja està enllaçat
+        only_manual: Només els comptes manuals d'exchange de cripto sense un enllaç de proveïdor existent es poden enllaçar a Bybit
+      select_connection: Tria una connexió Bybit abans d'enllaçar comptes.
+      success: S'ha enllaçat correctament al compte Bybit
+    provider_connection:
+      default_description: Enllaça amb un compte de l'exchange Bybit
+      default_name: Bybit
+      description: Enllaça amb %{name}
+      name: Bybit - %{name}
+    select_accounts:
+      no_credentials_configured: Afegeix les credencials de l'API de Bybit abans de configurar els comptes.
+      select_connection: Tria una connexió Bybit a la configuració del proveïdor.
+    select_existing_account:
+      cancel: Cancel·la
+      check_provider_health: Comprova que les teves credencials de l'API de Bybit siguin vàlides.
+      link: Enllaça
+      no_accounts_found: No s'han trobat comptes Bybit.
+      title: Enllaça compte Bybit
+      wait_for_sync: Espera que Bybit acabi la sincronització.
+    setup_accounts:
+      accounts_count:
+        one: '%{count} compte disponible'
+        other: '%{count} comptes disponibles'
+      cancel: Cancel·la
+      creating: Important...
+      import_selected: Importa els seleccionats
+      instructions: Bybit importa un compte d'exchange de criptomonedes combinat per connexió, amb els moneders Unified Trading i Funding, les operacions spot, els dipòsits, les retirades i les conversions.
+      no_accounts: Tots els comptes Bybit s'han importat.
+      select_all: Selecciona-ho tot
+      subtitle: Selecciona el compte de l'exchange per fer-ne el seguiment
+      title: Importa compte Bybit
+    update:
+      success: La connexió Bybit s'ha actualitzat correctament.
+    syncer:
+      account_processing_failed:
+        one: '%{count} compte Bybit ha fallat durant el processament.'
+        other: '%{count} comptes Bybit han fallat durant el processament.'
+      account_sync_failed:
+        one: '%{count} sincronització de compte Bybit no s''ha pogut programar.'
+        other: '%{count} sincronitzacions de compte Bybit no s''han pogut programar.'
+      accounts_failed:
+        one: '%{count} compte Bybit no s''ha pogut importar.'
+        other: '%{count} comptes Bybit no s''han pogut importar.'
+      accounts_need_setup:
+        one: '%{count} compte necessita configuració...'
+        other: '%{count} comptes necessiten configuració...'
+      balances_failed: 'Comptes el saldo dels quals no s''ha pogut actualitzar: %{count}'
+      calculating_balances: Calculant saldos...
+      checking_account_configuration: Comprovant la configuració dels comptes...
+      credentials_invalid: Credencials de l'API de Bybit no vàlides. Revisa la clau API, el secret i el lloc a la configuració de proveïdors.
+      failed: La sincronització ha fallat. Torna-ho a provar o contacta amb el suport.
+      import_failed: La importació de Bybit ha fallat.
+      import_failed_with_error: 'Importació de Bybit: %{error}'
+      importing_accounts: Important comptes des de Bybit...
+      processing_transactions: Processant transaccions...
+      transactions_failed:
+        one: '%{count} compte Bybit ha tingut errors d''importació de transaccions.'
+        other: '%{count} comptes Bybit han tingut errors d''importació de transaccions.'

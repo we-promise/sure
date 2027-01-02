@@ -83,6 +83,7 @@ nl:
         brex: "Synchroniseer Brex-saldi en zakelijke creditcardtransacties met alleen-lezentoegang."
         coinbase: "Importeer uw Coinbase-cryptoposities en volg het rendement."
         binance: "Synchroniseer uw Binance-spotsaldi met een alleen-lezen API-sleutel."
+        bybit: Synchroniseer Bybit-saldi, spottrades, stortingen, opnames en conversies met een alleen-lezen API-sleutel.
         kraken: "Synchroniseer Kraken-saldi en uitgevoerde spottrades met een alleen-lezen API-sleutel."
         coinspot: "Synchroniseer CoinSpot-saldi, AUD-waarden, overboekingen, stortingen, opnames en ordergeschiedenis met een alleen-lezen API-sleutel."
         onchain_wallet: "Volg Bitcoin-, EVM-, Solana-, Cosmos- en Polkadot-wallets in eigen beheer via hun openbare adressen."
@@ -146,6 +147,38 @@ nl:
         sync_start_date_help: "Kies hoe ver terug historische trades moeten worden opgehaald."
         disconnect: "Loskoppelen"
         disconnect_confirm: "Weet u zeker dat u Binance wilt loskoppelen?"
+      bybit_panel:
+        step1_html: Ga naar API-beheer op <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> of <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, afhankelijk van waar je rekening staat.
+        step2: Maak een door het systeem gegenereerde API-sleutel met alleen-lezen-rechten.
+        step3: 'Kies de site van je rekening: een sleutel werkt alleen met de API van de site die hem uitgaf.'
+        read_only_title: Uitsluitend alleen-lezensynchronisatie van de beurs
+        read_only_body: Kies alleen-lezen bij het maken van de sleutel. Sure leest alleen saldi, spottrades, stortingen, opnames en conversies; het handelt, verplaatst of neemt nooit iets op.
+        default_connection_name: Bybit
+        add_connection: Bybit-koppeling toevoegen
+        update_connection: Koppeling bijwerken
+        connection_name_label: Naam van koppeling
+        connection_name_placeholder: Bybit (hoofd)
+        api_key_label: API-sleutel
+        api_key_placeholder: Plak uw Bybit-API-sleutel
+        keep_api_key_placeholder: Laat leeg om de bestaande API-sleutel te behouden
+        api_secret_label: API-secret
+        api_secret_placeholder: Plak je Bybit API-secret of je persoonlijke RSA-sleutel
+        keep_api_secret_placeholder: Laat leeg om het bestaande secret te behouden
+        setup_accounts: Account instellen
+        syncing: Synchroniseren...
+        sync: Synchroniseren
+        disconnect: Loskoppelen
+        disconnect_confirm: Weet u zeker dat u %{name} wilt loskoppelen?
+        step4: Plak hieronder de API-sleutel en het secret.
+        region_label: Bybit-site
+        regions:
+          global: bybit.com (wereldwijd)
+          eu: bybit.eu (Europese Economische Ruimte)
+          tr: bybit.tr (Turkije)
+          kz: bybit.kz (Kazachstan)
+          ge: bybitgeorgia.ge (Georgië)
+          ae: bybit.ae (Verenigde Arabische Emiraten)
+          id: bybit.id (Indonesië)
       kraken_panel:
         step1_html: "Ga naar <a href=\"https://pro.kraken.com/app/settings/api\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"underline\">Kraken API settings</a>"
         step2: "Maak een API-sleutel aan met alleen Query Funds en Query Closed Orders & Trades."

@@ -174,6 +174,38 @@ ca:
         token_placeholder_existing: Deixa en blanc per mantenir el Token actual
         token_placeholder_new: Introdueix el teu Token d'IBKR Flex Web Service
         update_configuration: Actualitza la configuració
+      bybit_panel:
+        add_connection: Afegeix connexió Bybit
+        api_key_label: Clau API
+        api_key_placeholder: Enganxa la teva clau API de Bybit
+        api_secret_label: Secret de l'API
+        api_secret_placeholder: Enganxa el secret de l'API de Bybit o la teva clau privada RSA
+        connection_name_label: Nom de la connexió
+        connection_name_placeholder: Bybit principal
+        default_connection_name: Bybit
+        disconnect: Desconnecta
+        disconnect_confirm: Segur que vols desconnectar %{name}?
+        keep_api_key_placeholder: Deixa en blanc per mantenir la clau API existent
+        keep_api_secret_placeholder: Deixa-ho en blanc per conservar el secret actual
+        read_only_body: Tria només lectura en crear la clau. Sure només llegeix saldos, operacions spot, dipòsits, retirades i conversions; mai no opera, transfereix ni retira fons.
+        read_only_title: Sincronització només de lectura amb l'exchange
+        setup_accounts: Configura compte
+        step1_html: Ves a la gestió d'API a <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> o a <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, segons on tinguis el compte.
+        step2: Crea una clau API generada pel sistema amb permisos de només lectura.
+        step3: 'Tria el lloc del teu compte: una clau només funciona amb l''API del lloc que la va emetre.'
+        sync: Sincronitza
+        syncing: Sincronitzant...
+        update_connection: Actualitza connexió
+        step4: Enganxa a sota la clau API i el secret.
+        region_label: Lloc de Bybit
+        regions:
+          global: bybit.com (global)
+          eu: bybit.eu (Espai Econòmic Europeu)
+          tr: bybit.tr (Turquia)
+          kz: bybit.kz (Kazakhstan)
+          ge: bybitgeorgia.ge (Geòrgia)
+          ae: bybit.ae (Emirats Àrabs Units)
+          id: bybit.id (Indonèsia)
       kraken_panel:
         add_connection: Afegeix connexió Kraken
         api_key_label: Clau API
@@ -276,6 +308,7 @@ ca:
           Flex Query.
         indexa_capital: Fes el seguiment de la teva cartera d'inversió automatitzada
           d'Indexa Capital.
+        bybit: Sincronitza saldos, operacions spot, dipòsits, retirades i conversions de Bybit amb una clau API de només lectura.
         kraken: Sincronitza saldos i operacions spot de Kraken utilitzant una clau
           API de només lectura.
         lunchflow: Connecta més de 20.000 bancs de més de 40 països (Regne Unit, UE,

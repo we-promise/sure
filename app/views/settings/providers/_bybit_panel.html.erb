@@ -1,0 +1,149 @@
+<div id="bybit-providers-panel" class="space-y-4">
+  <% items = local_assigns[:bybit_items] || @bybit_items || Current.family.bybit_items.active.ordered %>
+
+  <%= render DS::Alert.new(
+        variant: :warning,
+        title: t("settings.providers.bybit_panel.read_only_title"),
+        message: t("settings.providers.bybit_panel.read_only_body")
+      ) %>
+
+  <%= render "settings/providers/setup_steps",
+             steps: [
+               t("settings.providers.bybit_panel.step1_html").html_safe,
+               t("settings.providers.bybit_panel.step2"),
+               t("settings.providers.bybit_panel.step3"),
+               t("settings.providers.bybit_panel.step4")
+             ] %>
+
+  <% error_msg = local_assigns[:error_message] || @error_message %>
+  <% if error_msg.present? %>
+    <%= render DS::Alert.new(message: error_msg, variant: :error) %>
+  <% end %>
+
+  <% if items.any? %>
+    <div class="space-y-3">
+      <% items.each do |item| %>
+        <%= render DS::Disclosure.new(variant: :card) do |disclosure| %>
+          <% disclosure.with_summary_content do %>
+            <div class="flex items-center justify-between gap-3 w-full">
+              <div class="flex items-center gap-3 min-w-0">
+                <%= render ProviderLogo.new(provider_key: :bybit) %>
+                <div class="min-w-0">
+                  <p class="font-medium text-primary truncate"><%= item.name %></p>
+                  <p class="text-xs text-secondary">
+                    <% if item.syncing? %>
+                      <%= t("settings.providers.bybit_panel.syncing") %>
+                    <% else %>
+                      <%= item.sync_status_summary %>
+                    <% end %>
+                  </p>
+                </div>
+              </div>
+            </div>
+          <% end %>
+
+          <div class="mt-4 space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <%= render DS::Button.new(
+                text: t("settings.providers.bybit_panel.sync"),
+                icon: "refresh-cw",
+                variant: :outline,
+                size: :sm,
+                href: sync_bybit_item_path(item, source: "panel"),
+                method: :post,
+                disabled: item.syncing?
+              ) %>
+
+              <%= render DS::Link.new(
+                text: t("settings.providers.bybit_panel.setup_accounts"),
+                icon: "settings",
+                variant: "secondary",
+                href: setup_accounts_bybit_item_path(item),
+                frame: :modal
+              ) %>
+
+              <%= render DS::Button.new(
+                text: t("settings.providers.bybit_panel.disconnect"),
+                icon: "trash-2",
+                variant: :outline_destructive,
+                size: :sm,
+                href: bybit_item_path(item),
+                method: :delete,
+                data: { turbo_confirm: t("settings.providers.bybit_panel.disconnect_confirm", name: item.name) }
+              ) %>
+            </div>
+
+            <%= styled_form_with model: item,
+                                 url: bybit_item_path(item),
+                                 scope: :bybit_item,
+                                 method: :patch,
+                                 data: { turbo: true },
+                                 class: "space-y-3" do |form| %>
+              <%= form.text_field :name,
+                                  label: t("settings.providers.bybit_panel.connection_name_label"),
+                                  placeholder: t("settings.providers.bybit_panel.connection_name_placeholder") %>
+
+              <%= form.select :region,
+                                    options_for_select(BybitItem::REGIONS.map { |region| [ t("settings.providers.bybit_panel.regions.#{region}"), region ] }, item.region),
+                                    { label: t("settings.providers.bybit_panel.region_label") },
+                                    { class: "form-field__input" } %>
+
+              <%= form.text_field :api_key,
+                                  label: t("settings.providers.bybit_panel.api_key_label"),
+                                  placeholder: t("settings.providers.bybit_panel.keep_api_key_placeholder"),
+                                  type: :password,
+                                  value: nil %>
+
+              <%= form.text_field :api_secret,
+                                  label: t("settings.providers.bybit_panel.api_secret_label"),
+                                  placeholder: t("settings.providers.bybit_panel.keep_api_secret_placeholder"),
+                                  type: :password,
+                                  value: nil %>
+
+              <div class="flex justify-end">
+                <%= form.submit t("settings.providers.bybit_panel.update_connection") %>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% bybit_item = Current.family.bybit_items.build(name: t("settings.providers.bybit_panel.default_connection_name")) %>
+  <% if items.any? %>
+    <%= render "settings/providers/add_connection_heading", label: t("settings.providers.bybit_panel.add_connection") %>
+  <% end %>
+
+  <%= styled_form_with model: bybit_item,
+                       url: bybit_items_path,
+                       scope: :bybit_item,
+                       method: :post,
+                       data: { turbo: true },
+                       class: "space-y-3" do |form| %>
+    <%= form.text_field :name,
+                        label: t("settings.providers.bybit_panel.connection_name_label"),
+                        placeholder: t("settings.providers.bybit_panel.connection_name_placeholder") %>
+
+    <%= form.select :region,
+                  options_for_select(BybitItem::REGIONS.map { |region| [ t("settings.providers.bybit_panel.regions.#{region}"), region ] }, bybit_item.region),
+                  { label: t("settings.providers.bybit_panel.region_label") },
+                  { class: "form-field__input" } %>
+
+    <%= form.text_field :api_key,
+                        label: t("settings.providers.bybit_panel.api_key_label"),
+                        placeholder: t("settings.providers.bybit_panel.api_key_placeholder"),
+                        type: :password,
+                        value: nil %>
+
+    <%= form.text_field :api_secret,
+                        label: t("settings.providers.bybit_panel.api_secret_label"),
+                        placeholder: t("settings.providers.bybit_panel.api_secret_placeholder"),
+                        type: :password,
+                        value: nil %>
+
+    <div class="flex justify-end">
+      <%= form.submit t("settings.providers.bybit_panel.add_connection") %>
+    </div>
+  <% end %>
+</div>

@@ -1,0 +1,97 @@
+---
+nl:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: Koppelen aan een Bybit-beursaccount
+      name: Bybit - %{name}
+      description: Koppelen aan %{name}
+    create:
+      default_name: Bybit
+      success: Gekoppeld aan Bybit. Uw beursaccount wordt gesynchroniseerd.
+    update:
+      success: Bybit-koppeling succesvol bijgewerkt.
+    destroy:
+      success: Bybit-koppeling ingepland voor verwijdering.
+    select_accounts:
+      select_connection: Kies een Bybit-koppeling in de providerinstellingen.
+      no_credentials_configured: Voeg Bybit-API-inloggegevens toe voordat u accounts instelt.
+    select_existing_account:
+      title: Bybit-account koppelen
+      no_accounts_found: Geen Bybit-accounts gevonden.
+      wait_for_sync: Wacht tot Bybit klaar is met synchroniseren.
+      check_provider_health: Controleer of uw Bybit-API-inloggegevens geldig zijn.
+      link: Koppelen
+      cancel: Annuleren
+    link_existing_account:
+      success: Gekoppeld aan Bybit-account
+      select_connection: Kies een Bybit-koppeling voordat u accounts koppelt.
+      errors:
+        only_manual: Alleen handmatige crypto-beursaccounts zonder bestaande providerkoppeling kunnen aan Bybit worden gekoppeld
+        invalid_bybit_account: Ongeldig Bybit-account
+        bybit_account_already_linked: Dit Bybit-account is al gekoppeld
+    setup_accounts:
+      title: Bybit-account importeren
+      subtitle: Selecteer het beursaccount dat u wilt volgen
+      instructions: Bybit importeert per koppeling één gecombineerde crypto-exchangerekening, met de Unified Trading- en Funding-wallets, spottrades, stortingen, opnames en conversies.
+      no_accounts: Alle Bybit-accounts zijn geïmporteerd.
+      accounts_count:
+        one: '%{count} account beschikbaar'
+        other: '%{count} accounts beschikbaar'
+      select_all: Alles selecteren
+      import_selected: Selectie importeren
+      cancel: Annuleren
+      creating: Importeren...
+    complete_account_setup:
+      success:
+        one: '%{count} account geïmporteerd'
+        other: '%{count} accounts geïmporteerd'
+      none_selected: Geen accounts geselecteerd
+      no_accounts: Geen accounts om te importeren
+    bybit_item:
+      provider_name: Bybit
+      syncing: Synchroniseren...
+      reconnect: Inloggegevens moeten worden bijgewerkt
+      deletion_in_progress: Verwijderen...
+      sync_status:
+        no_accounts: Geen accounts gevonden
+        all_synced:
+          one: '%{count} account gesynchroniseerd'
+          other: '%{count} accounts gesynchroniseerd'
+        partial_sync: '%{linked_count} gesynchroniseerd, %{unlinked_count} moeten worden ingesteld'
+      status: Laatst gesynchroniseerd %{timestamp} geleden
+      status_with_summary: Laatst gesynchroniseerd %{timestamp} geleden - %{summary}
+      status_never: Nooit gesynchroniseerd
+      delete: Verwijderen
+      no_accounts_title: Geen accounts gevonden
+      no_accounts_message: Uw Bybit-beursaccount verschijnt hier na de synchronisatie.
+      setup_needed: Account klaar om te importeren
+      setup_description: Importeer deze Bybit-koppeling als een crypto-beursaccount.
+      setup_action: Account importeren
+      import_accounts_menu: Account importeren
+      stale_rate_warning: Het saldo is bij benadering omdat de exacte wisselkoers voor %{date} niet beschikbaar was. Wordt bijgewerkt bij de volgende synchronisatie.
+    syncer:
+      account_processing_failed:
+        one: '%{count} Bybit-account mislukte tijdens de verwerking.'
+        other: '%{count} Bybit-accounts mislukten tijdens de verwerking.'
+      account_sync_failed:
+        one: '%{count} Bybit-accountsynchronisatie kon niet worden ingepland.'
+        other: '%{count} Bybit-accountsynchronisaties konden niet worden ingepland.'
+      accounts_failed:
+        one: '%{count} Bybit-account kon niet worden geïmporteerd.'
+        other: '%{count} Bybit-accounts konden niet worden geïmporteerd.'
+      accounts_need_setup:
+        one: '%{count} account moet worden ingesteld...'
+        other: '%{count} accounts moeten worden ingesteld...'
+      balances_failed: 'Rekeningen waarvan het saldo niet kon worden bijgewerkt: %{count}'
+      calculating_balances: Saldi berekenen...
+      checking_account_configuration: Accountconfiguratie controleren...
+      credentials_invalid: Ongeldige Bybit API-gegevens. Controleer de API-sleutel, het secret en de site in de providerinstellingen.
+      failed: Synchronisatie mislukt. Probeer het opnieuw of neem contact op met de ondersteuning.
+      import_failed: Bybit-import mislukt.
+      import_failed_with_error: 'Bybit-import: %{error}'
+      importing_accounts: Accounts importeren vanuit Bybit...
+      processing_transactions: Transacties verwerken...
+      transactions_failed:
+        one: '%{count} Bybit-account had fouten bij het importeren van transacties.'
+        other: '%{count} Bybit-accounts hadden fouten bij het importeren van transacties.'

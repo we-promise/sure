@@ -41,6 +41,7 @@ it:
     investments: Investimenti
     invitations: Inviti
     invite_codes: Codici invito
+    bybit_items: Bybit
     kraken_items: Kraken
     llm_usage: Utilizzo LLM
     llm_usages: Utilizzo LLM

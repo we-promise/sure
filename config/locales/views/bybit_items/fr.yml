@@ -1,0 +1,97 @@
+---
+fr:
+  bybit_items:
+    complete_account_setup:
+      no_accounts: Aucun compte à importer
+      none_selected: Aucun compte sélectionné
+      success:
+        one: Compte %{count} importé
+        other: Comptes %{count} importés
+    create:
+      default_name: Bybit
+      success: Connexion réussie à Bybit. Votre compte Exchange est en cours de synchronisation.
+    destroy:
+      success: Connexion Bybit programmée pour suppression.
+    bybit_item:
+      delete: Supprimer
+      deletion_in_progress: Suppression...
+      import_accounts_menu: Compte d'importation
+      no_accounts_message: Votre compte d'échange Bybit apparaîtra ici après la synchronisation.
+      no_accounts_title: Aucun compte trouvé
+      provider_name: Bybit
+      reconnect: Les informations d'identification doivent être mises à jour
+      setup_action: Compte d'importation
+      setup_description: Importez cette connexion Bybit en tant que compte d'échange Crypto.
+      setup_needed: Compte prêt à importer
+      stale_rate_warning: Le solde est approximatif car le taux de change exact pour %{date} n'était pas disponible. Sera mis à jour lors de la prochaine synchronisation.
+      status: Dernière synchronisation il y a %{timestamp}
+      status_never: Jamais synchronisé
+      status_with_summary: Dernière synchronisation il y a %{timestamp} - %{summary}
+      sync_status:
+        all_synced:
+          one: Compte %{count} synchronisé
+          other: '%{count} comptes synchronisés'
+        no_accounts: Aucun compte trouvé
+        partial_sync: '%{linked_count} synchronisé, %{unlinked_count} doit être configuré'
+      syncing: Synchronisation...
+    link_existing_account:
+      errors:
+        invalid_bybit_account: Compte Bybit invalide
+        bybit_account_already_linked: Ce compte Bybit est déjà lié
+        only_manual: Seuls les comptes d'échange Crypto manuels sans lien de fournisseur existant peuvent être liés à Bybit
+      select_connection: Choisissez une connexion Bybit avant de lier des comptes.
+      success: Lié avec succès au compte Bybit
+    provider_connection:
+      default_description: Lien vers un compte d'échange Bybit
+      default_name: Bybit
+      description: Lien vers %{name}
+      name: Bybit-%{name}
+    select_accounts:
+      no_credentials_configured: Ajoutez les informations d'identification de l'API Bybit avant de configurer des comptes.
+      select_connection: Choisissez une connexion Bybit dans les paramètres du fournisseur.
+    select_existing_account:
+      cancel: Annuler
+      check_provider_health: Vérifiez que vos informations d'identification de l'API Bybit sont valides.
+      link: Lien
+      no_accounts_found: Aucun compte Bybit trouvé.
+      title: Associer un compte Bybit
+      wait_for_sync: Attendez que Bybit termine la synchronisation.
+    setup_accounts:
+      accounts_count:
+        one: Compte %{count} disponible
+        other: '%{count} comptes disponibles'
+      cancel: Annuler
+      creating: Importation...
+      import_selected: Importer la sélection
+      instructions: Bybit importe un compte d'exchange crypto combiné par connexion, avec les portefeuilles Unified Trading et Funding, les trades spot, les dépôts, les retraits et les conversions.
+      no_accounts: Tous les comptes Bybit ont été importés.
+      select_all: Tout sélectionner
+      subtitle: Sélectionnez le compte d'échange à suivre
+      title: Importer un compte Bybit
+    update:
+      success: Connexion Bybit mise à jour avec succès.
+    syncer:
+      account_processing_failed:
+        one: '%{count} Le compte Bybit a échoué lors du traitement.'
+        other: '%{count} Les comptes Bybit ont échoué lors du traitement.'
+      account_sync_failed:
+        one: '%{count} La synchronisation du compte Bybit n''a pas pu être planifiée.'
+        other: '%{count} Les synchronisations des comptes Bybit n''ont pas pu être planifiées.'
+      accounts_failed:
+        one: L'importation du compte Bybit %{count} a échoué.
+        other: '%{count} L''importation des comptes Bybit a échoué.'
+      accounts_need_setup:
+        one: Le compte %{count} doit être configuré...
+        other: Les comptes %{count} doivent être configurés...
+      balances_failed: 'Comptes dont le solde n''a pas pu être mis à jour : %{count}'
+      calculating_balances: Calcul des soldes...
+      checking_account_configuration: Vérification de la configuration du compte...
+      credentials_invalid: Identifiants d'API Bybit invalides. Vérifiez la clé API, le secret et le site dans les paramètres des fournisseurs.
+      failed: La synchronisation a échoué. Veuillez réessayer ou contacter l'assistance.
+      import_failed: L’importation Bybit a échoué.
+      import_failed_with_error: 'Import Bybit : %{error}'
+      importing_accounts: Importation de comptes depuis le Bybit...
+      processing_transactions: Traitement des transactions...
+      transactions_failed:
+        one: Le compte %{count} Bybit a connu des échecs d'importation de transactions.
+        other: '%{count} Les comptes Bybit ont connu des échecs d''importation de transactions.'

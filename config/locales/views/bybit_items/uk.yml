@@ -1,0 +1,113 @@
+---
+uk:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: Підключитися до рахунку біржі Bybit
+      name: Bybit - %{name}
+      description: Підключитися до %{name}
+    create:
+      default_name: Bybit
+      success: Успішно підключено до Bybit. Ваш рахунок біржі синхронізується.
+    update:
+      success: З'єднання Bybit успішно оновлено.
+    destroy:
+      success: Заплановано видалення з'єднання Bybit.
+    select_accounts:
+      select_connection: Виберіть з'єднання Bybit в налаштуваннях постачальника.
+      no_credentials_configured: Додайте облікові дані API Bybit перед налаштуванням рахунків.
+    select_existing_account:
+      title: Пов'язати рахунок Bybit
+      no_accounts_found: Рахунків Bybit не знайдено.
+      wait_for_sync: Зачекайте, поки Bybit завершить синхронізацію.
+      check_provider_health: Перевірте, чи дійсні ваші облікові дані API Bybit.
+      link: Пов'язати
+      cancel: Скасувати
+    link_existing_account:
+      success: Успішно пов'язано з рахунком Bybit
+      select_connection: Виберіть з'єднання Bybit перед пов'язуванням рахунків.
+      errors:
+        only_manual: Лише ручні рахунки криптовалютних бірж без існуючого посилання постачальника можуть бути пов'язані з Bybit
+        invalid_bybit_account: Недійсний рахунок Bybit
+        bybit_account_already_linked: Цей рахунок Bybit вже пов'язано
+    setup_accounts:
+      title: Імпортувати рахунок Bybit
+      subtitle: Виберіть рахунок біржі для відстеження
+      instructions: 'Bybit імпортує для кожного підключення один об''єднаний рахунок криптобіржі: гаманці Unified Trading і Funding, спотові угоди, поповнення, виведення та конвертації.'
+      no_accounts: Усі рахунки Bybit імпортовано.
+      accounts_count:
+        one: '%{count} доступний рахунок'
+        other: '%{count} доступних рахунків'
+        few: '%{count} доступні рахунки'
+        many: '%{count} доступних рахунків'
+      select_all: Вибрати все
+      import_selected: Імпортувати вибране
+      cancel: Скасувати
+      creating: Імпорт...
+    complete_account_setup:
+      success:
+        one: Імпортовано %{count} рахунок
+        other: Імпортовано %{count} рахунків
+        few: Імпортовано %{count} рахунки
+        many: Імпортовано %{count} рахунків
+      none_selected: Не вибрано жодного рахунку
+      no_accounts: Немає рахунків для імпорту
+    bybit_item:
+      provider_name: Bybit
+      syncing: Синхронізація...
+      reconnect: Потрібне оновлення облікових даних
+      deletion_in_progress: Видалення...
+      sync_status:
+        no_accounts: Рахунків не знайдено
+        all_synced:
+          one: '%{count} рахунок синхронізовано'
+          other: '%{count} рахунків синхронізовано'
+          few: '%{count} рахунки синхронізовано'
+          many: '%{count} рахунків синхронізовано'
+        partial_sync: '%{linked_count} синхронізовано, %{unlinked_count} потребують налаштування'
+      status: Остання синхронізація %{timestamp} тому
+      status_with_summary: Остання синхронізація %{timestamp} тому - %{summary}
+      status_never: Ніколи не синхронізовано
+      delete: Видалити
+      no_accounts_title: Рахунків не знайдено
+      no_accounts_message: Ваш рахунок біржі Bybit з'явиться тут після синхронізації.
+      setup_needed: Рахунок готовий до імпорту
+      setup_description: Імпортуйте це з'єднання Bybit як рахунок криптовалютної біржі.
+      setup_action: Імпортувати рахунок
+      import_accounts_menu: Імпортувати рахунок
+      stale_rate_warning: Баланс є приблизним, оскільки точний курс обміну для %{date} був недоступний. Оновиться під час наступної синхронізації.
+    syncer:
+      account_processing_failed:
+        one: '%{count} рахунок Bybit не вдалося обробити.'
+        other: '%{count} рахунків Bybit не вдалося обробити.'
+        few: '%{count} рахунки Bybit не вдалося обробити.'
+        many: '%{count} рахунків Bybit не вдалося обробити.'
+      account_sync_failed:
+        one: Не вдалося запланувати синхронізацію %{count} рахунку Bybit.
+        other: Не вдалося запланувати синхронізацію %{count} рахунків Bybit.
+        few: Не вдалося запланувати синхронізацію %{count} рахунків Bybit.
+        many: Не вдалося запланувати синхронізацію %{count} рахунків Bybit.
+      accounts_failed:
+        one: '%{count} рахунок Bybit не вдалося імпортувати.'
+        other: '%{count} рахунків Bybit не вдалося імпортувати.'
+        few: '%{count} рахунки Bybit не вдалося імпортувати.'
+        many: '%{count} рахунків Bybit не вдалося імпортувати.'
+      accounts_need_setup:
+        one: '%{count} рахунок потребує налаштування...'
+        other: '%{count} рахунків потребують налаштування...'
+        few: '%{count} рахунки потребують налаштування...'
+        many: '%{count} рахунків потребують налаштування...'
+      balances_failed: 'Рахунки, баланс яких не вдалося оновити: %{count}'
+      calculating_balances: Розрахунок балансів...
+      checking_account_configuration: Перевірка конфігурації рахунку...
+      credentials_invalid: Недійсні облікові дані API Bybit. Перевірте ключ API, секрет і сайт у налаштуваннях провайдерів.
+      failed: Синхронізація не вдалася. Будь ласка, спробуйте ще раз або зверніться до служби підтримки.
+      import_failed: Імпорт Bybit не вдався.
+      import_failed_with_error: 'Імпорт Bybit: %{error}'
+      importing_accounts: Імпортування рахунків з Bybit...
+      processing_transactions: Обробка транзакцій...
+      transactions_failed:
+        one: Під час імпорту транзакцій %{count} рахунку Bybit виникли помилки.
+        other: Під час імпорту транзакцій %{count} рахунків Bybit виникли помилки.
+        few: Під час імпорту транзакцій %{count} рахунків Bybit виникли помилки.
+        many: Під час імпорту транзакцій %{count} рахунків Bybit виникли помилки.

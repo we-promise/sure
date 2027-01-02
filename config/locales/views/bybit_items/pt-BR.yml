@@ -1,0 +1,97 @@
+---
+pt-BR:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: Vincular a uma conta da corretora Bybit
+      name: Bybit - %{name}
+      description: Vincular a %{name}
+    create:
+      default_name: Bybit
+      success: Conexão com a Bybit estabelecida com sucesso. Sua conta da corretora está sendo sincronizada.
+    update:
+      success: Conexão da Bybit atualizada com sucesso.
+    destroy:
+      success: Conexão da Bybit programada para exclusão.
+    select_accounts:
+      select_connection: Escolha uma conexão da Bybit nas Configurações do provedor.
+      no_credentials_configured: Adicione as credenciais da API da Bybit antes de configurar as contas.
+    select_existing_account:
+      title: Vincular conta da Bybit
+      no_accounts_found: Nenhuma conta da Bybit encontrada.
+      wait_for_sync: Aguarde a Bybit concluir a sincronização.
+      check_provider_health: Verifique se suas credenciais da API da Bybit são válidas.
+      link: Vincular
+      cancel: Cancelar
+    link_existing_account:
+      success: Vinculado com sucesso à conta da Bybit
+      select_connection: Escolha uma conexão da Bybit antes de vincular contas.
+      errors:
+        only_manual: Apenas contas manuais de corretora de criptomoedas sem um vínculo de provedor existente podem ser vinculadas à Bybit
+        invalid_bybit_account: Conta da Bybit inválida
+        bybit_account_already_linked: Esta conta da Bybit já está vinculada
+    setup_accounts:
+      title: Importar conta da Bybit
+      subtitle: Selecione a conta da corretora que você quer acompanhar
+      instructions: A Bybit importa uma conta de exchange de cripto combinada por conexão, com as carteiras Unified Trading e Funding, negociações spot, depósitos, saques e conversões.
+      no_accounts: Todas as contas da Bybit foram importadas.
+      accounts_count:
+        one: '%{count} conta disponível'
+        other: '%{count} contas disponíveis'
+      select_all: Selecionar todas
+      import_selected: Importar selecionadas
+      cancel: Cancelar
+      creating: Importando...
+    complete_account_setup:
+      success:
+        one: '%{count} conta importada'
+        other: '%{count} contas importadas'
+      none_selected: Nenhuma conta selecionada
+      no_accounts: Nenhuma conta para importar
+    bybit_item:
+      provider_name: Bybit
+      syncing: Sincronizando...
+      reconnect: As credenciais precisam ser atualizadas
+      deletion_in_progress: Excluindo...
+      sync_status:
+        no_accounts: Nenhuma conta encontrada
+        all_synced:
+          one: '%{count} conta sincronizada'
+          other: '%{count} contas sincronizadas'
+        partial_sync: '%{linked_count} sincronizadas, %{unlinked_count} precisam de configuração'
+      status: Sincronizado há %{timestamp}
+      status_with_summary: Sincronizado há %{timestamp} - %{summary}
+      status_never: Nunca sincronizado
+      delete: Excluir
+      no_accounts_title: Nenhuma conta encontrada
+      no_accounts_message: Sua conta da corretora Bybit aparecerá aqui após a sincronização.
+      setup_needed: Conta pronta para importar
+      setup_description: Importe esta conexão da Bybit como uma conta de corretora de criptomoedas.
+      setup_action: Importar conta
+      import_accounts_menu: Importar conta
+      stale_rate_warning: O saldo é aproximado porque a taxa de câmbio exata para %{date} não estava disponível. Será atualizado na próxima sincronização.
+    syncer:
+      account_processing_failed:
+        one: '%{count} conta da Bybit falhou durante o processamento.'
+        other: '%{count} contas da Bybit falharam durante o processamento.'
+      account_sync_failed:
+        one: Não foi possível agendar a sincronização de %{count} conta da Bybit.
+        other: Não foi possível agendar a sincronização de %{count} contas da Bybit.
+      accounts_failed:
+        one: Não foi possível importar %{count} conta da Bybit.
+        other: Não foi possível importar %{count} contas da Bybit.
+      accounts_need_setup:
+        one: '%{count} conta precisa de configuração...'
+        other: '%{count} contas precisam de configuração...'
+      balances_failed: 'Contas cujo saldo não pôde ser atualizado: %{count}'
+      calculating_balances: Calculando saldos...
+      checking_account_configuration: Verificando a configuração da conta...
+      credentials_invalid: Credenciais da API da Bybit inválidas. Verifique a chave de API, o segredo e o site nas configurações de provedores.
+      failed: A sincronização falhou. Tente novamente ou entre em contato com o suporte.
+      import_failed: A importação da Bybit falhou.
+      import_failed_with_error: 'Importação da Bybit: %{error}'
+      importing_accounts: Importando contas da Bybit...
+      processing_transactions: Processando transações...
+      transactions_failed:
+        one: '%{count} conta da Bybit teve falhas na importação de transações.'
+        other: '%{count} contas da Bybit tiveram falhas na importação de transações.'

@@ -62,6 +62,7 @@ uk:
         brex: Синхронізуйте операції за рахунками Brex Cash і корпоративними картками з доступом лише для читання.
         coinbase: Імпортуйте свої криптовалютні активи Coinbase та відстежуйте ефективність.
         binance: Синхронізуйте свої спотові баланси Binance за допомогою ключа API лише для читання.
+        bybit: Синхронізація балансів, спотових угод, поповнень, виведень і конвертацій Bybit за допомогою ключа API лише для читання.
         kraken: Синхронізуйте баланси Kraken та виконання спотових угод за допомогою ключа API лише для читання.
         snaptrade: Підключайте брокерські рахунки через агрегаційну мережу SnapTrade.
         ibkr: Синхронізуйте інвестиційні рахунки Interactive Brokers за допомогою імпорту Flex Query.
@@ -127,6 +128,38 @@ uk:
         sync_start_date_help: "Виберіть, наскільки далеко назад отримувати історичні угоди."
         disconnect: Відключити
         disconnect_confirm: "Ви впевнені, що хочете відключити Binance?"
+      bybit_panel:
+        step1_html: Відкрийте керування API на <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> або <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, залежно від того, де ваш акаунт.
+        step2: Створіть системний ключ API з правами лише на читання.
+        step3: 'Виберіть сайт вашого акаунта: ключ працює лише з API сайту, який його видав.'
+        read_only_title: Лише синхронізація біржі для читання
+        read_only_body: Під час створення ключа виберіть лише читання. Sure читає лише баланси, спотові угоди, поповнення, виведення та конвертації; він ніколи не торгує, не переказує і не виводить кошти.
+        default_connection_name: Bybit
+        add_connection: Додати з'єднання Bybit
+        update_connection: Оновити з'єднання
+        connection_name_label: Назва з'єднання
+        connection_name_placeholder: Основний Bybit
+        api_key_label: Ключ API
+        api_key_placeholder: Вставте свій ключ API Bybit
+        keep_api_key_placeholder: Залиште порожнім, щоб зберегти існуючий ключ API
+        api_secret_label: Секрет API
+        api_secret_placeholder: Вставте секрет API Bybit або ваш закритий ключ RSA
+        keep_api_secret_placeholder: Залиште порожнім, щоб зберегти поточний секрет
+        setup_accounts: Налаштувати рахунок
+        syncing: Синхронізація...
+        sync: Синхронізувати
+        disconnect: Відключити
+        disconnect_confirm: Ви впевнені, що хочете відключити %{name}?
+        step4: Вставте нижче ключ API та секрет.
+        region_label: Сайт Bybit
+        regions:
+          global: bybit.com (глобальний)
+          eu: bybit.eu (Європейська економічна зона)
+          tr: bybit.tr (Туреччина)
+          kz: bybit.kz (Казахстан)
+          ge: bybitgeorgia.ge (Грузія)
+          ae: bybit.ae (ОАЕ)
+          id: bybit.id (Індонезія)
       kraken_panel:
         step1_html: 'Перейдіть до <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">Налаштування API Kraken</a>'
         step2: "Створіть ключ API лише з Query Funds та Query Closed Orders & Trades."

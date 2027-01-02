@@ -3,7 +3,7 @@ class Crypto < ApplicationRecord
 
   # Subtypes differentiate how crypto is held:
   # - wallet: Self-custody or provider-synced wallets (CoinStats, etc.)
-  # - exchange: Centralized exchanges with trade history (Coinbase, Kraken, etc.)
+  # - exchange: Centralized exchanges with trade history (Coinbase, Kraken, Bybit, etc.)
   SUBTYPES = {
     "wallet" => { short: "Wallet", long: "Crypto Wallet" },
     "exchange" => { short: "Exchange", long: "Crypto Exchange" }

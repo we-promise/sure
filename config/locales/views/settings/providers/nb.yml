@@ -83,6 +83,7 @@ nb:
         brex: "Synkroniser Brex-konto- og firmakortaktivitet med kun lesetilgang."
         coinbase: "Importer kryptobeholdningene dine fra Coinbase og følg utviklingen."
         binance: "Synkroniser spot-saldoene dine hos Binance med en API-nøkkel med kun lesetilgang."
+        bybit: Synkroniser Bybit-saldoer, spothandler, innskudd, uttak og konverteringer med en skrivebeskyttet API-nøkkel.
         kraken: "Synkroniser Kraken-saldoer og utførte spothandler med en API-nøkkel med kun lesetilgang."
         coinspot: "Synkroniser CoinSpot-saldoer, AUD-verdier, overføringer, innskudd, uttak og ordrehistorikk med en API-nøkkel med kun lesetilgang."
         onchain_wallet: "Følg Bitcoin-, EVM-, Solana-, Cosmos- og Polkadot-lommebøker du selv forvalter, via de offentlige adressene."
@@ -147,6 +148,38 @@ nb:
         sync_start_date_help: "Velg hvor langt tilbake historiske handler skal hentes."
         disconnect: "Koble fra"
         disconnect_confirm: "Er du sikker på at du vil koble fra Binance?"
+      bybit_panel:
+        step1_html: Gå til API-administrasjon på <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> eller <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, avhengig av hvor kontoen din er.
+        step2: Opprett en systemgenerert API-nøkkel med skrivebeskyttede tillatelser.
+        step3: 'Velg nettstedet kontoen din er på: en nøkkel virker bare mot API-et til nettstedet som utstedte den.'
+        read_only_title: Bare synkronisering med lesetilgang
+        read_only_body: Velg skrivebeskyttet når du oppretter nøkkelen. Sure leser bare saldoer, spothandler, innskudd, uttak og konverteringer; den handler, overfører eller tar aldri ut midler.
+        default_connection_name: Bybit
+        add_connection: Legg til Bybit-tilkobling
+        update_connection: Oppdater tilkobling
+        connection_name_label: Navn på tilkobling
+        connection_name_placeholder: Bybit hovedkonto
+        api_key_label: API-nøkkel
+        api_key_placeholder: Lim inn Bybit-API-nøkkelen din
+        keep_api_key_placeholder: La stå tomt for å beholde den eksisterende API-nøkkelen
+        api_secret_label: API-hemmelighet
+        api_secret_placeholder: Lim inn Bybit API-hemmeligheten eller din private RSA-nøkkel
+        keep_api_secret_placeholder: La stå tomt for å beholde den eksisterende hemmeligheten
+        setup_accounts: Sett opp konto
+        syncing: Synkroniserer...
+        sync: Synkroniser
+        disconnect: Koble fra
+        disconnect_confirm: Er du sikker på at du vil koble fra %{name}?
+        step4: Lim inn API-nøkkelen og hemmeligheten nedenfor.
+        region_label: Bybit-nettsted
+        regions:
+          global: bybit.com (global)
+          eu: bybit.eu (Det europeiske økonomiske samarbeidsområdet)
+          tr: bybit.tr (Tyrkia)
+          kz: bybit.kz (Kasakhstan)
+          ge: bybitgeorgia.ge (Georgia)
+          ae: bybit.ae (De forente arabiske emirater)
+          id: bybit.id (Indonesia)
       kraken_panel:
         step1_html: "Gå til <a href=\"https://pro.kraken.com/app/settings/api\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"underline\">API-innstillingene i Kraken</a>"
         step2: "Opprett en API-nøkkel med bare Query Funds og Query Closed Orders & Trades."

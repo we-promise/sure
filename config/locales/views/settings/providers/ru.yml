@@ -181,6 +181,38 @@ ru:
         token_placeholder_existing: Оставьте пустым, чтобы сохранить текущий токен
         token_placeholder_new: Введите ваш токен веб-сервиса IBKR Flex
         update_configuration: Обновить конфигурацию
+      bybit_panel:
+        add_connection: Добавить подключение Bybit
+        api_key_label: API-ключ
+        api_key_placeholder: Вставьте ваш API-ключ Bybit
+        api_secret_label: Секрет API
+        api_secret_placeholder: Вставьте секрет API Bybit или ваш закрытый ключ RSA
+        connection_name_label: Название подключения
+        connection_name_placeholder: Основное Bybit
+        default_connection_name: Bybit
+        disconnect: Отключить
+        disconnect_confirm: Вы уверены, что хотите отключить %{name}?
+        keep_api_key_placeholder: Оставьте пустым, чтобы сохранить существующий API-ключ
+        keep_api_secret_placeholder: Оставьте пустым, чтобы сохранить текущий секрет
+        read_only_body: При создании ключа выберите только чтение. Sure читает только балансы, спотовые сделки, пополнения, выводы и конвертации; он никогда не торгует, не переводит и не выводит средства.
+        read_only_title: Только синхронизация биржи для чтения
+        setup_accounts: Настроить счёт
+        step1_html: Откройте управление API на <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.com</a> или <a href="https://www.bybit.eu/app/user/api-management" target="_blank" rel="noopener noreferrer" class="underline">bybit.eu</a>, в зависимости от того, где ваш аккаунт.
+        step2: Создайте системный ключ API с правами только на чтение.
+        step3: 'Выберите сайт вашего аккаунта: ключ работает только с API сайта, который его выдал.'
+        sync: Синхронизировать
+        syncing: Синхронизация...
+        update_connection: Обновить подключение
+        step4: Вставьте ниже ключ API и секрет.
+        region_label: Сайт Bybit
+        regions:
+          global: bybit.com (глобальный)
+          eu: bybit.eu (Европейская экономическая зона)
+          tr: bybit.tr (Турция)
+          kz: bybit.kz (Казахстан)
+          ge: bybitgeorgia.ge (Грузия)
+          ae: bybit.ae (ОАЭ)
+          id: bybit.id (Индонезия)
       kraken_panel:
         add_connection: Добавить подключение Kraken
         api_key_label: API-ключ
@@ -288,6 +320,7 @@ ru:
           Query импорт.
         indexa_capital: Отслеживайте ваш автоматизированный инвестиционный портфель
           Indexa Capital.
+        bybit: Синхронизация балансов, спотовых сделок, пополнений, выводов и конвертаций Bybit с помощью ключа API только для чтения.
         kraken: Синхронизируйте балансы Kraken и спотовые торговые операции с использованием
           API-ключа только для чтения.
         lunchflow: Подключите более 20 000 банков из более чем 40 стран (Великобритания,

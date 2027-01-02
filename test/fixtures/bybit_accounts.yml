@@ -1,0 +1,8 @@
+one:
+  bybit_item: one
+  name: Bybit
+  account_id: combined
+  account_type: combined
+  currency: USD
+  current_balance: 987.65
+  extra: {}

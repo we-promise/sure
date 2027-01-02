@@ -1,0 +1,97 @@
+---
+zh-CN:
+  bybit_items:
+    provider_connection:
+      default_name: Bybit
+      default_description: 连接到 Bybit 交易所账户
+      name: Bybit - %{name}
+      description: 连接到 %{name}
+    create:
+      default_name: Bybit
+      success: 已成功连接到 Bybit。您的交易所账户正在同步。
+    update:
+      success: Bybit 连接更新成功。
+    destroy:
+      success: Bybit 连接已安排删除。
+    select_accounts:
+      select_connection: 请在提供商设置中选择一个 Bybit 连接。
+      no_credentials_configured: 在设置账户之前，请先添加 Bybit API 凭据。
+    select_existing_account:
+      title: 关联 Bybit 账户
+      no_accounts_found: 未找到 Bybit 账户。
+      wait_for_sync: 等待 Bybit 完成同步。
+      check_provider_health: 检查您的 Bybit API 凭据是否有效。
+      link: 关联
+      cancel: 取消
+    link_existing_account:
+      success: 已成功关联到 Bybit 账户
+      select_connection: 在关联账户之前请选择一个 Bybit 连接。
+      errors:
+        only_manual: 只有没有现有提供商关联的手动加密交易所账户才能关联到 Bybit
+        invalid_bybit_account: 无效的 Bybit 账户
+        bybit_account_already_linked: 此 Bybit 账户已关联
+    setup_accounts:
+      title: 导入 Bybit 账户
+      subtitle: 选择要跟踪的交易所账户
+      instructions: Bybit 为每个连接导入一个合并的加密货币交易所账户，包括统一交易账户和资金账户、现货成交、充值、提现和闪兑。
+      no_accounts: 所有 Bybit 账户都已导入。
+      accounts_count:
+        one: 有 %{count} 个账户可用
+        other: 有 %{count} 个账户可用
+      select_all: 全选
+      import_selected: 导入所选
+      cancel: 取消
+      creating: 正在导入...
+    complete_account_setup:
+      success:
+        one: 已导入 %{count} 个账户
+        other: 已导入 %{count} 个账户
+      none_selected: 未选择账户
+      no_accounts: 没有可导入的账户
+    bybit_item:
+      provider_name: Bybit
+      syncing: 正在同步...
+      reconnect: 凭据需要更新
+      deletion_in_progress: 正在删除...
+      sync_status:
+        no_accounts: 未找到账户
+        all_synced:
+          one: 已同步 %{count} 个账户
+          other: 已同步 %{count} 个账户
+        partial_sync: 已同步 %{linked_count} 个，%{unlinked_count} 个需要设置
+      status: '%{timestamp} 前上次同步'
+      status_with_summary: '%{timestamp} 前上次同步 - %{summary}'
+      status_never: 从未同步
+      delete: 删除
+      no_accounts_title: 未找到账户
+      no_accounts_message: 您的 Bybit 交易所账户在同步后会显示在这里。
+      setup_needed: 账户已准备好导入
+      setup_description: 将此 Bybit 连接作为加密交易所账户导入。
+      setup_action: 导入账户
+      import_accounts_menu: 导入账户
+      stale_rate_warning: 余额为近似值，因为 %{date} 的准确汇率不可用。将在下次同步时更新。
+    syncer:
+      account_processing_failed:
+        one: '%{count} 个 Bybit 账户处理失败。'
+        other: '%{count} 个 Bybit 账户处理失败。'
+      account_sync_failed:
+        one: '%{count} 个 Bybit 账户同步无法安排。'
+        other: '%{count} 个 Bybit 账户同步无法安排。'
+      accounts_failed:
+        one: '%{count} 个 Bybit 账户导入失败。'
+        other: '%{count} 个 Bybit 账户导入失败。'
+      accounts_need_setup:
+        one: '%{count} 个账户需要设置...'
+        other: '%{count} 个账户需要设置...'
+      balances_failed: 余额未能更新的账户：%{count}
+      calculating_balances: 正在计算余额...
+      checking_account_configuration: 正在检查账户配置...
+      credentials_invalid: Bybit API 凭据无效。请在提供商设置中检查 API 密钥、密钥密文和站点。
+      failed: 同步失败。请重试或联系支持。
+      import_failed: Bybit 导入失败。
+      import_failed_with_error: Bybit 导入：%{error}
+      importing_accounts: 正在从 Bybit 导入账户...
+      processing_transactions: 正在处理交易...
+      transactions_failed:
+        one: '%{count} 个 Bybit 账户存在交易导入失败。'
+        other: '%{count} 个 Bybit 账户存在交易导入失败。'
