@@ -217,6 +217,25 @@ class Provider::Plaid
       end
 
       [ transactions, securities ]
+    rescue Plaid::ApiError => error
+      error_code = plaid_error_code(error)
+      raise unless error_code == "PRODUCT_NOT_READY"
+
+      # After Link, Plaid can fetch an Item's investment transaction history in
+      # the background and answer PRODUCT_NOT_READY until it fires
+      # INVESTMENTS_TRANSACTIONS: HISTORICAL_UPDATE. Holdings are already
+      # available, so they are kept; every sync asks for the full window, so a
+      # later one fetches the history.
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "info",
+        message: "Plaid investment transactions are not ready yet; importing holdings without them",
+        source: self.class.name,
+        provider_key: "plaid",
+        metadata: { error_code: error_code }
+      )
+
+      [ [], [] ]
     end
 
     # The primary Plaid product to request for a given Sure account type.

@@ -20,6 +20,10 @@ class PlaidItem::WebhookProcessor
       plaid_item.sync_later
     when [ "INVESTMENTS_TRANSACTIONS", "DEFAULT_UPDATE" ]
       plaid_item.sync_later
+    when [ "INVESTMENTS_TRANSACTIONS", "HISTORICAL_UPDATE" ]
+      # A running sync may already have been told the history isn't ready, and
+      # sync_later would only join it.
+      plaid_item.sync_later_with_follow_up
     when [ "HOLDINGS", "DEFAULT_UPDATE" ]
       plaid_item.sync_later
     when [ "ITEM", "ERROR" ]
