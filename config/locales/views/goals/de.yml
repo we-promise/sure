@@ -39,7 +39,7 @@ de:
       fields:
         color: Farbe
         earmark_for: Betrag für %{account} vormerken
-        earmark_hint: "Lass den Betrag leer, um den ganzen Saldo dieses Kontos zu verwenden, oder wähle einen Tag, damit nur Einzahlungen mit diesem Tag zählen."
+        earmark_hint: "Lass den Betrag leer, um den ganzen Saldo dieses Kontos zu verwenden, oder wähle einen Tag, damit nur Transaktionen mit diesem Tag zählen."
         funding_accounts: Konten, aus denen gespart wird
         funding_accounts_hint: Der Stand dieses Ziels ist der Saldo dieser Konten – oder der vorgemerkte Anteil davon.
         name: Name
@@ -95,8 +95,8 @@ de:
         prorata: "Deine Ziele auf diesem Konto summieren sich auf {total} bei einem Saldo von {balance} – sie kommen anteilig voran."
         whole_balance: "Dieses Konto trägt alles bei, was nach den anderen Vormerkungen übrig bleibt."
         whole_balance_alone: "Dieses Ziel verwendet den ganzen Saldo dieses Kontos."
-        tag_filled: "Einzahlungen mit diesem Tag füllen das Ziel: bisher {amount}."
-        tag_missing: "Einzahlungen in {currencies} zählen noch nicht mit, weil es dafür noch keinen Wechselkurs gibt."
+        tag_filled: "Einzahlungen mit diesem Tag füllen das Ziel, Ausgaben mit ihm werden abgezogen: bisher {amount}."
+        tag_missing: "Transaktionen in {currencies} zählen noch nicht mit, weil es dafür noch keinen Wechselkurs gibt."
         tag_empty: "Einzahlungen mit diesem Tag werden das Ziel füllen. Auf diesem Konto gibt es noch keine."
     goal_card:
       accounts:
@@ -352,6 +352,7 @@ de:
         body: "In der Rücklage liegen %{saved} von %{target}. Leg %{missing} dazu, um wieder auf den Zielsaldo zu kommen."
       tagged_transactions_cta: "Getaggte Transaktionen ansehen"
       tagged_transactions_on_cta: "Getaggte Transaktionen auf %{account} ansehen"
+      tagged_transactions_hint: "Tagge eine Ausgabe auf einem verknüpften Konto, um sie von diesem Ziel abzuziehen."
       set_aside:
         heading: "Zurückgelegtes Geld"
         body: "Es gibt keinen Zielbetrag. Dieses Geld bleibt von deinen übrigen Salden getrennt, bis du es verwendest."
@@ -407,6 +408,7 @@ de:
         exceeds_earmark: "Das ist mehr, als das Ziel auf diesem Konto vorgemerkt hat."
         transaction_already_claimed: "Diese Abbuchung ist bereits zugeordnet."
         transaction_not_found: "Diese Abbuchung lässt sich nicht mehr zuordnen."
+        tag_filled: "Dieses Konto wird per Tag gefüllt. Tagge die Ausgabe selbst, dann wird sie vom Ziel abgezogen."
         no_linked_account: "Diesem Ziel ist kein Konto mehr zugeordnet, aus dem gespart wird."
     unattributed_outflows:
       heading: "Geld ist von diesen Konten abgeflossen"

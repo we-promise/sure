@@ -126,6 +126,7 @@ en:
         exceeds_earmark: That is more than the goal has earmarked on this account.
         transaction_already_claimed: That outflow has already been attributed.
         transaction_not_found: That outflow is no longer available to attribute.
+        tag_filled: "This account is filled by a tag. Tag the expense itself and it comes off the goal."
         no_linked_account: This goal has no funding account left.
     unattributed_outflows:
       heading: Money left these accounts
@@ -270,6 +271,7 @@ en:
         body_tag_filled: "Tag a deposit on a linked account and it will count toward this goal."
       tagged_transactions_cta: "See tagged transactions"
       tagged_transactions_on_cta: "See tagged transactions on %{account}"
+      tagged_transactions_hint: "Tag an expense on a linked account to take it off this goal."
       set_aside:
         heading: "Money set aside"
         body: "There's no target to reach. This money is kept apart from the rest of your accounts until you use it."
@@ -375,8 +377,8 @@ en:
         prorata: "Your goals on this account come to {total} for a balance of {balance} — they will progress pro rata."
         whole_balance: This account will fund whatever is left after the other earmarks.
         whole_balance_alone: "This goal will use this account's whole balance."
-        tag_filled: "Deposits with this tag fill the goal: {amount} so far."
-        tag_missing: "Deposits in {currencies} aren't counted yet because there's no exchange rate for them."
+        tag_filled: "Deposits with this tag fill the goal and expenses with it are taken off: {amount} so far."
+        tag_missing: "Transactions in {currencies} aren't counted yet because there's no exchange rate for them."
         tag_empty: "Deposits with this tag will fill the goal. There are none on this account yet."
       fields:
         target_mode: How the target balance is set
@@ -401,7 +403,7 @@ en:
         funding_accounts_hint: This goal's balance is the balance (or earmarked portion) of these accounts.
         whole_balance: "Blank: whole balance"
         earmark_for: Earmark amount for %{account}
-        earmark_hint: "Leave an amount blank to dedicate that account's whole balance, or pick a tag to count only the deposits that carry it."
+        earmark_hint: "Leave an amount blank to dedicate that account's whole balance, or pick a tag to count only the transactions that carry it."
         currency_conversion_hint: "Accounts can use different currencies. Totals are converted to %{currency}; account earmarks stay in each account's currency."
         target_amount_hint: "Optional. Leave it blank to just set money aside."
         target_amount_placeholder: "No target"

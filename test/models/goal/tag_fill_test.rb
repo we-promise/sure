@@ -13,14 +13,16 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     @link = @goal.goal_accounts.sole
   end
 
-  test "counts tagged deposits on the linked account only" do
+  test "counts tagged deposits less tagged expenses, on the linked account only" do
     deposit 300
     deposit 200
     deposit 50, tags: []
     deposit 70, account: create_account("Elsewhere", 1_000)
-    create_transaction(account: @account, amount: 40, tags: [ @tag ])
+    spend 40
+    spend 25, tags: []
+    spend 30, account: create_account("Card", 0)
 
-    assert_equal 500, balance
+    assert_equal 460, balance
   end
 
   test "follows an edited amount, a removed tag and a deleted transaction without a callback" do
@@ -120,14 +122,85 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     assert_equal 300, balance
   end
 
-  test "a spend comes off the fill and cannot exceed it" do
+  test "a tagged expense counts as spent on the goal" do
+    @goal.update!(target_amount: 500)
     deposit 300
-    @goal.consume!(120)
-    assert_equal 180, balance
-    assert_equal 120, @goal.reload.consumed_amount
+    entry = spend(120)
 
-    error = assert_raises(Goal::ConsumptionRefused) { @goal.consume!(181) }
-    assert_equal :exceeds_earmark, error.reason
+    goal = Goal.find(@goal.id)
+    assert_equal [ 180, 120, 300, 200, 60 ],
+                 [ goal.current_balance, goal.total_consumed_amount, goal.progress_amount, goal.remaining_amount, goal.progress_percent ]
+
+    entry.destroy!
+    assert_equal [ 300, 0 ], Goal.find(@goal.id).then { |fresh| [ fresh.current_balance, fresh.total_consumed_amount ] }
+  end
+
+  test "expenses past the deposits were paid with other money" do
+    deposit 300
+    spend 500
+
+    assert_equal [ 0, 300 ], Goal.find(@goal.id).then { |goal| [ goal.current_balance, goal.total_consumed_amount ] }
+  end
+
+  test "an expense draws a reserve down and is not progress" do
+    @goal.update!(kind: "maintained", target_amount: 300)
+    deposit 300
+    spend 100
+
+    assert_equal [ 200, 0, 100 ], Goal.find(@goal.id).then { |goal| [ goal.current_balance, goal.total_consumed_amount, goal.remaining_amount ] }
+  end
+
+  test "a spend is not recorded beside the tagged expenses" do
+    deposit 300
+
+    error = assert_raises(Goal::ConsumptionRefused) { @goal.consume!(100) }
+    assert_equal :tag_filled, error.reason
+    assert_empty Goal::WithdrawalDetector.new(@goal).unattributed_outflows
+  end
+
+  test "a spend from another account leaves room for the tagged expenses" do
+    other = create_account("Elsewhere", 1_000)
+    @goal.goal_accounts.create!(account: other, allocated_amount: 400)
+    @goal.update!(target_amount: 500)
+    deposit 300
+    spend 200
+
+    error = assert_raises(Goal::ConsumptionRefused) { Goal.find(@goal.id).consume!(301, account: other) }
+    assert_equal :exceeds_target, error.reason
+    Goal.find(@goal.id).consume!(300, account: other)
+    assert_equal 500, Goal.find(@goal.id).total_consumed_amount
+  end
+
+  test "a spend locks the account's claims before any row" do
+    rest = create_goal("Rest")
+    locks = capture_sql { rest.consume!(100) }.grep(/pg_advisory_xact_lock|FOR UPDATE/)
+
+    assert_match "pg_advisory_xact_lock", locks.first
+  end
+
+  test "deposits and expenses follow the account into another currency" do
+    store_rate "USD", "EUR", 0.5
+    deposit 100
+    spend 20
+    @account.update!(currency: "EUR")
+
+    fill = Goal::TagFill.for_links(GoalAccount.where(id: @link.id))[@link.id]
+    assert_equal [ 40, 10 ], [ fill.amount, fill.spent ]
+  end
+
+  test "completing the goal freezes what was spent" do
+    @goal.update!(target_amount: 500)
+    deposit 300
+    spend 100
+    goal = Goal.find(@goal.id)
+    assert goal.complete!
+
+    spend 200
+    goal = Goal.find(@goal.id)
+    assert_equal [ 200, 100, 300 ], [ goal.current_balance, goal.total_consumed_amount, goal.progress_amount ]
+
+    assert goal.reopen!
+    assert_equal [ 0, 300 ], Goal.find(@goal.id).then { |fresh| [ fresh.current_balance, fresh.total_consumed_amount ] }
   end
 
   test "a family page reads every fill in one query, and every pace in another" do
@@ -145,7 +218,7 @@ class Goal::TagFillTest < ActiveSupport::TestCase
 
     deposit 900
     deposit 500, date: 100.days.ago.to_date
-    @goal.reload.consume!(300)
+    spend 300
     assert_equal 300, Goal.find(@goal.id).pace
     assert_equal 300, Goal.prepared_for(@family, scope: @family.goals.where(id: @goal.id)).sole.pace
   end
@@ -175,28 +248,34 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     assert_equal 200, rest.reload.consumed_amount
   end
 
-  test "deleting the tag keeps the amount as a fixed one" do
+  test "deleting the tag keeps the amount as a fixed one and what was spent" do
+    @goal.update!(target_amount: 500)
     deposit 300
-    @goal.consume!(100)
+    spend 100
     @tag.destroy!
 
     @link.reload
     assert_nil @link.fill_tag_id
     assert_equal 200, @link.allocated_amount
-    assert_equal 200, balance
+    assert_equal [ 200, 100, 300 ], Goal.find(@goal.id).then { |goal| [ goal.current_balance, goal.total_consumed_amount, goal.progress_amount ] }
   end
 
-  test "a spend recorded while the tag is being deleted is not lost" do
+  test "what is kept of a deleted tag's expenses stays within the target" do
+    @goal.update!(target_amount: 100)
     deposit 300
-    # Commits just before the deletion takes its lock on the link.
-    GoalAccount.where(id: @link.id).update_all(fill_released_amount: 100)
-    @tag.filled_goal_accounts.load
-    locked = capture_sql { @tag.destroy! }
+    spend 200
+    @tag.destroy!
 
-    lock = locked.index { |sql| sql.include?("goal_accounts") && sql.include?("FOR UPDATE") }
-    read = locked.index { |sql| sql.include?("INNER JOIN taggings") }
-    assert lock && read && lock < read, "the fill was read before its link was locked"
-    assert_equal 200, @link.reload.allocated_amount
+    assert_equal 100, @goal.reload.consumed_amount
+    assert @goal.update(name: "Renamed")
+  end
+
+  test "deleting the tag locks the account's claims, then the goals, then the links" do
+    deposit 300
+    locks = capture_sql { @tag.destroy! }.grep(/pg_advisory_xact_lock|FOR UPDATE/)
+
+    assert_match "pg_advisory_xact_lock", locks.first
+    assert_operator locks.index { |sql| sql.start_with?('SELECT "goals"') }, :<, locks.index { |sql| sql.start_with?('SELECT "goal_accounts"') }
   end
 
   test "a tag is not deleted while one of its deposits cannot be converted" do
@@ -235,14 +314,6 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     end
   end
 
-  test "a spend past a partial fill names the missing rate" do
-    without_rates
-    deposit 100, currency: "GBP"
-
-    error = assert_raises(Goal::ConsumptionRefused) { @goal.consume!(50) }
-    assert_equal :missing_exchange_rate, error.reason
-  end
-
   test "replacing the tag moves the goal to the replacement" do
     deposit 300
     replacement = @family.tags.create!(name: "Travel")
@@ -259,14 +330,26 @@ class Goal::TagFillTest < ActiveSupport::TestCase
     assert_equal 0, balance
   end
 
-  test "picking another tag forgets what was spent under the previous one" do
+  test "picking another tag and coming back counts the same spending" do
     deposit 300
-    @goal.consume!(100)
+    spend 100
     other = @family.tags.create!(name: "Other")
     deposit 50, tags: [ other ]
-    @link.reload.update!(fill_tag: other)
 
-    assert_equal 50, balance
+    @link.update!(fill_tag: other)
+    assert_equal [ 50, 0 ], Goal.find(@goal.id).then { |goal| [ goal.current_balance, goal.total_consumed_amount ] }
+
+    @link.update!(fill_tag: @tag)
+    assert_equal [ 200, 100 ], Goal.find(@goal.id).then { |goal| [ goal.current_balance, goal.total_consumed_amount ] }
+  end
+
+  test "clearing the tag checks the assumed return again" do
+    Goal.stubs(:balance_pace_for).returns({ balance: { @account.id => { market_flows: 0.to_d } }, dormant: Set.new })
+    @goal.update!(target_amount: 9_000, target_date: 1.year.from_now.to_date, expected_annual_return: 0.05)
+
+    @goal.goal_accounts.to_a.sole.assign_attributes(fill_tag: nil, allocated_amount: 100)
+    assert_not @goal.save
+    assert @goal.errors.added?(:expected_annual_return, :growth_in_balance_trend)
   end
 
   test "a tag fills one goal per account" do
@@ -344,9 +427,10 @@ class Goal::TagFillTest < ActiveSupport::TestCase
   test "preview lists what each tag would fill on each account" do
     without_rates
     deposit 300
+    spend 120
     deposit 100, currency: "GBP"
 
-    fill = Goal::TagFill::Amount.new(amount: 300, missing_currencies: [ "GBP" ])
+    fill = Goal::TagFill::Amount.new(deposited: 300, withdrawn: 120, missing_currencies: [ "GBP" ])
     assert_equal({ @account.id => { @tag.id => fill } }, Goal::TagFill.preview([ @account ]))
   end
 
@@ -357,6 +441,14 @@ class Goal::TagFillTest < ActiveSupport::TestCase
 
     def deposit(amount, account: @account, tags: [ @tag ], **options)
       create_transaction(account: account, amount: -amount, tags: tags, **options)
+    end
+
+    def spend(amount, account: @account, tags: [ @tag ], **options)
+      create_transaction(account: account, amount: amount, tags: tags, **options)
+    end
+
+    def store_rate(from, to, rate, date: Date.current)
+      ExchangeRate.create!(from_currency: from, to_currency: to, date: date, rate: rate)
     end
 
     def create_account(name, balance)

@@ -178,6 +178,7 @@
                   icon: "tag"
                 ) %>
               <% end %>
+              <p class="text-xs text-subdued"><%= t(".tagged_transactions_hint") %></p>
             </div>
           <% else %>
             <%= render DS::Link.new(

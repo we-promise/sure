@@ -403,7 +403,7 @@ class GoalsController < ApplicationController
     # its earmark — the figures moving afterwards saying how much was in it.
     def eligible_consumption_accounts
       @eligible_consumption_accounts ||= begin
-        linked = @goal.linked_accounts
+        linked = @goal.consumable_accounts
         visible_ids = Current.user.accessible_accounts.where(id: linked.map(&:id)).pluck(:id).to_set
         linked.select { |account| visible_ids.include?(account.id) }
       end

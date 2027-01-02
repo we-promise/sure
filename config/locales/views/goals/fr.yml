@@ -52,8 +52,8 @@ fr:
         prorata: "Vos objectifs sur ce compte totalisent {total} pour un solde de {balance} : ils progresseront au prorata."
         whole_balance: Ce compte financera le solde restant après les autres affectations.
         whole_balance_alone: "Cet objectif utilisera tout le solde de ce compte."
-        tag_filled: "Les dépôts portant cette étiquette alimentent l'objectif : {amount} jusqu'ici."
-        tag_missing: "Les dépôts en {currencies} ne sont pas encore comptés, faute de taux de change."
+        tag_filled: "Les dépôts portant cette étiquette alimentent l'objectif, et les dépenses qui la portent en sont déduites : {amount} jusqu'ici."
+        tag_missing: "Les transactions en {currencies} ne sont pas encore comptées, faute de taux de change."
         tag_empty: "Les dépôts portant cette étiquette alimenteront l'objectif. Il n'y en a pas encore sur ce compte."
       fields:
         expected_annual_return_placeholder: "0"
@@ -65,7 +65,7 @@ fr:
         target_months_hint: Recalculé le 1er de chaque mois à partir de vos dépenses mensuelles médianes.
         color: Couleur
         earmark_for: Affecter un montant pour %{account}
-        earmark_hint: "Laissez le montant vide pour dédier la totalité du solde de ce compte, ou choisissez une étiquette pour ne compter que les dépôts qui la portent."
+        earmark_hint: "Laissez le montant vide pour dédier la totalité du solde de ce compte, ou choisissez une étiquette pour ne compter que les transactions qui la portent."
         funding_accounts: Comptes de financement
         funding_accounts_hint: Le solde de cet objectif correspond au solde (ou à la part affectée) de ces comptes.
         name: Nom
@@ -235,6 +235,7 @@ fr:
         exceeds_earmark: "C'est plus que ce que l'objectif a affecté sur ce compte."
         transaction_already_claimed: Cette sortie a déjà été attribuée.
         transaction_not_found: Cette sortie n'est plus disponible.
+        tag_filled: "Ce compte est alimenté par une étiquette. Étiquetez la dépense elle-même et elle sera déduite de l'objectif."
         no_linked_account: Cet objectif n'a plus de compte de financement.
         missing_exchange_rate: 'Aucun taux de change n''est encore disponible pour la devise de ce compte : cette dépense ne peut donc pas être enregistrée.'
       goal_currency_hint: Saisissez le montant en %{currency}. Pour un compte dans une autre devise, il est converti au taux du jour avant d'être déduit de l'affectation de ce compte.
@@ -381,6 +382,7 @@ fr:
       unarchive: Restaurer
       tagged_transactions_cta: "Voir les transactions étiquetées"
       tagged_transactions_on_cta: "Voir les transactions étiquetées sur %{account}"
+      tagged_transactions_hint: "Étiquetez une dépense sur un compte lié pour la déduire de cet objectif."
       set_aside:
         heading: "Argent mis de côté"
         body: "Il n'y a pas de cible à atteindre. Cet argent reste à part de vos autres soldes jusqu'à ce que vous l'utilisiez."

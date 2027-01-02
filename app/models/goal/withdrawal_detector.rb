@@ -26,7 +26,8 @@ class Goal::WithdrawalDetector
   # backed by an account private to another family member, and its outflows are
   # that member's business — surfacing them here would name the account, its
   # spending and roughly its size to someone with no access to it. Defaults to
-  # every linked account for callers with no viewer to speak for (jobs, tests).
+  # every account a spend can be recorded against, for callers with no viewer to
+  # speak for (jobs, tests).
   def initialize(goal, accounts: nil)
     @goal = goal
     @accounts = accounts
@@ -51,7 +52,7 @@ class Goal::WithdrawalDetector
     attr_reader :goal
 
     def accounts
-      @accounts ||= goal.linked_accounts
+      @accounts ||= goal.consumable_accounts
     end
 
     def candidates

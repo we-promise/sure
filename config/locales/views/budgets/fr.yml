@@ -70,7 +70,7 @@ fr:
       goals_link: Voir les objectifs
       free_unknown: "Inconnu"
       currency_warning: Les soldes en %{currencies} ne sont pas inclus, car aucun taux de change vers %{currency} n'est encore disponible.
-      earmark_warning: "Des dépôts étiquetés en %{currencies} ne peuvent pas encore être convertis : vos objectifs ont peut-être réservé plus que le montant affiché."
+      earmark_warning: "Des transactions étiquetées en %{currencies} ne peuvent pas encore être converties : vos objectifs ont peut-être réservé plus que le montant affiché."
     switcher:
       aria_label: "Changer de budget"
       household: "Commun"

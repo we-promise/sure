@@ -1186,12 +1186,12 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 120, link.allocated_amount
   end
 
-  test "a tag-filled goal shows what is left after a spend and links to the transactions behind it" do
+  test "a tag-filled goal shows what is left after a tagged expense and links to the transactions behind it" do
     account = unclaimed_account("Spent Pot")
     tag = families(:dylan_family).tags.create!(name: "Spent")
     account.entries.create!(name: "Pay", date: Date.current, amount: -300, currency: account.currency, entryable: Transaction.new(tags: [ tag ]))
     goal = families(:dylan_family).goals.create!(name: "Trip", currency: account.currency) { |g| g.goal_accounts.build(account: account, fill_tag: tag) }
-    goal.consume!(100)
+    account.entries.create!(name: "Train", date: Date.current, amount: 100, currency: account.currency, entryable: Transaction.new(tags: [ tag ]))
 
     get edit_goal_url(goal)
     fills = css_select("[data-tag-fills]").map { |row| JSON.parse(row["data-tag-fills"])[tag.id] }.compact
@@ -1199,6 +1199,23 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
 
     get goal_url(goal)
     assert_select "a[href='#{transactions_path(q: { tags: [ "Spent" ], account_ids: [ account.id ] })}']"
+    assert_select "a[href='#{consume_goal_path(goal)}']", count: 0
+    assert_match ERB::Util.html_escape(I18n.t("goals.show.ring.used_so_far", amount: goal.consumed_amount_money.format(precision: 0))), response.body
+
+    post consume_goal_url(goal), params: { amount: 50 }
+    assert_equal I18n.t("goals.consume.errors.account_not_linked"), flash[:alert]
+    assert_equal 0, goal.reload.consumed_amount
+  end
+
+  test "a goal whose tagged deposits are all spent does not read as having none" do
+    account = unclaimed_account("Emptied Pot")
+    tag = families(:dylan_family).tags.create!(name: "Emptied")
+    [ -300, 300 ].each { |amount| account.entries.create!(name: "Move", date: Date.current, amount: amount, currency: account.currency, entryable: Transaction.new(tags: [ tag ])) }
+    goal = families(:dylan_family).goals.create!(name: "Trip", currency: account.currency) { |g| g.goal_accounts.build(account: account, fill_tag: tag) }
+
+    get goal_url(goal)
+    assert_no_match I18n.t("goals.show.empty.heading"), response.body
+    assert_match I18n.t("goals.show.set_aside.heading"), response.body
   end
 
   # The form does not submit an amount beside a tag, so ignoring the tag would
@@ -1247,7 +1264,7 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
       g.goal_accounts.build(account: disabled, fill_tag: tag)
       g.goal_accounts.build(account: open, allocated_amount: 10)
     end
-    goal.consume!(100, account: disabled)
+    disabled.entries.create!(name: "Train", date: Date.current, amount: 100, currency: disabled.currency, entryable: Transaction.new(tags: [ tag ]))
     disabled.update!(status: "disabled")
 
     patch goal_url(goal), params: { goal: { name: "Renamed", account_ids: [ open.id ] } }

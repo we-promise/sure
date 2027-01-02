@@ -113,20 +113,23 @@ converted to the goal's currency at request time.
 
 An earmark is either typed in or filled by a tag. With
 `goal_accounts.fill_tag_id` set, `Goal::TagFill` reads the earmark live: the
-deposits on that account carrying the tag, minus `fill_released_amount` (what
-was recorded as spent). Nothing is stored when a transaction is tagged, edited
+deposits on that account carrying the tag, minus the expenses there carrying it.
+Those expenses count as consumed (`Goal#total_consumed_amount`), so `consume!`
+is refused on such a link. Nothing is stored when a transaction is tagged, edited
 or deleted, so there is no callback to keep in step. Excluded, pending and
-future entries and split parents do not count, and neither do tagged expenses.
+future entries and split parents do not count. A tagged refund, or a transfer
+tagged on both sides between two accounts of the goal, counts as a new deposit.
 Such a link stores `allocated_amount` 0, never NULL: NULL is a whole-account
 claim. Read earmarks through `Goal.pooled_allocations_for` or
 `Account#goal_earmarked_total`, not the raw column. Deleting the tag keeps the
-amount reached as a typed earmark; replacing it moves the link to the new tag.
+amount reached as a typed earmark and adds what was spent to `consumed_amount`,
+as completing the goal does; replacing it moves the link to the new tag.
 One tag fills at most one unreleased goal per account, or both would count the
 same deposits: writing the link, restoring the goal and replacing the tag all
 check it through `Goal#tag_fill_conflict_on`. A deposit carrying two tags that
 fill two goals does count in full for each, so the account's free amount is
 understated by it; that is left to whoever tags the deposit.
-A deposit without an exchange rate is left out and reported, so anything that
+A transaction without an exchange rate is left out and reported, so anything that
 makes the amount final (deleting the tag, completing the goal) is refused until
 the rate is available.
 
@@ -173,7 +176,7 @@ with different currencies cannot double-count the same account.
 with a request-scoped rate cache shared by prepared goals. Current backing, pace
 and funding inflows use today's rate (pace is an estimate, and a rate per entry
 date would reach the provider on every render); consumption and pledge matches
-use the entry date. Tag fills convert each deposit as the account's balance
+use the entry date. Tag fills convert each transaction as the account's balance
 does: at the rate stored on the transaction, else the one of its date. Budget
 cash reservations convert native earmarks directly to budget currency rather
 than going through an intermediate goal currency. Consumption converts the

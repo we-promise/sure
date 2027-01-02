@@ -111,28 +111,35 @@ class Tag < ApplicationRecord
     end
 
     # Deleting a label must not take back money set aside for a goal: each link
-    # keeps what the tag had put in it, as a fixed amount. That amount is final,
-    # so a deposit that cannot be converted yet stops the deletion.
+    # keeps what the tag had put in it, as a fixed amount, and what was spent
+    # stays counted on the goal. Both are final, so a transaction that cannot be
+    # converted yet stops the deletion.
     def keep_filled_goal_amounts
       # The whole family is going, its goals included.
       return if destroyed_by_association
 
-      # Locked before the fills are read, so a spend being recorded is either in
-      # them or waits and finds the fixed amount.
-      link_ids = filled_goal_accounts.order(:id).lock.pluck(:id)
-      fills = Goal::TagFill.for_links(GoalAccount.where(id: link_ids))
+      # In the order a goal being saved or spent from takes them.
+      filled_goal_accounts.distinct.pluck(:account_id).sort.each { |account_id| Goal.lock_whole_account_claims!(account_id) }
+      goals = Goal.where(id: filled_goal_accounts.select(:goal_id)).order(:id).lock.index_by(&:id)
+      links = filled_goal_accounts.includes(:account).order(:id).lock.to_a
+      fills = Goal::TagFill.for_links(GoalAccount.where(id: links.map(&:id)))
 
       missing = fills.values.flat_map(&:missing_currencies).uniq
-      if missing.any?
-        errors.add(:base, :missing_exchange_rate, currencies: missing.to_sentence)
-        throw :abort
-      end
+      return refuse_deletion_without_rate(missing) if missing.any?
 
-      fills.each do |id, fill|
-        GoalAccount.where(id: id).update_all(
-          allocated_amount: fill.amount, fill_tag_id: nil, fill_released_amount: 0, updated_at: Time.current
-        )
+      links.group_by(&:goal_id).each do |goal_id, goal_links|
+        goals.fetch(goal_id).record_tag_spending!(goal_links.to_h { |link| [ link.account, fills.fetch(link.id) ] })
       end
+      links.each do |link|
+        link.update_columns(allocated_amount: fills.fetch(link.id).amount, fill_tag_id: nil, updated_at: Time.current)
+      end
+    rescue Money::ConversionError => e
+      refuse_deletion_without_rate([ e.from_currency ])
+    end
+
+    def refuse_deletion_without_rate(currencies)
+      errors.add(:base, :missing_exchange_rate, currencies: currencies.to_sentence)
+      throw :abort
     end
 
     # Skips objects that already carry the replacement: moving their row would

@@ -194,7 +194,7 @@ class Goal < ApplicationRecord
     # leaving one changes the date and needs no check of its own on kind.
     will_save_change_to_expected_annual_return? || will_save_change_to_target_date? ||
       will_save_change_to_progress_basis? ||
-      goal_accounts.any?(&:will_save_change_to_account_id?)
+      goal_accounts.any? { |link| link.will_save_change_to_account_id? || link.will_save_change_to_fill_tag_id? }
   end
   private :return_inputs_changing?
 
@@ -248,7 +248,7 @@ class Goal < ApplicationRecord
   }
 
   # Family-wide map of live goal earmarks, grouped by account_id:
-  # { account_id => [{ goal_id:, allocated_amount:, missing_currencies: }, ...] },
+  # { account_id => [{ goal_id:, allocated_amount:, fill:, missing_currencies: }, ...] },
   # a tag-filled link reporting what its tag has put in it. The controller
   # assigns this to each goal on index (goal.pooled_allocations = ...) so the
   # shared-pool backing math runs ONE query for the whole page instead of one
@@ -263,7 +263,7 @@ class Goal < ApplicationRecord
     rows.group_by(&:first).transform_values do |account_rows|
       account_rows.map do |(_, goal_id, amount, link_id, _)|
         fill = fills[link_id]
-        { goal_id: goal_id, allocated_amount: fill ? fill.amount : amount, missing_currencies: fill&.missing_currencies || [] }
+        { goal_id: goal_id, allocated_amount: fill ? fill.amount : amount, fill: fill, missing_currencies: fill&.missing_currencies || [] }
       end
     end
   end
@@ -834,7 +834,34 @@ class Goal < ApplicationRecord
   def remaining_amount
     return 0.to_d unless targeted?
 
-    @remaining_amount ||= [ target_amount - current_balance - consumed_amount.to_d, 0 ].max
+    @remaining_amount ||= [ target_amount - current_balance - total_consumed_amount, 0 ].max
+  end
+
+  # What was spent on the thing this goal was for: recorded through #consume!,
+  # or read from the expenses carrying the tag of a tag-filled link. Closing the
+  # goal moves the latter into the recorded figure.
+  # A reserve is drawn down rather than spent, so its expenses only lower it.
+  def total_consumed_amount
+    return consumed_amount.to_d if completed_amount.present? || maintained?
+
+    consumed_amount.to_d + linked_accounts.sum(0.to_d) do |account|
+      convert_money(Money.new(tag_fill_on(account)&.spent.to_d, account.currency)).amount
+    end
+  end
+
+  # Adds what was spent from `fills` ({ account => TagFill::Amount }) to the
+  # recorded figure, when it can no longer be read from the tag. Capped at the
+  # target, which the recorded figure may not pass.
+  def record_tag_spending!(fills)
+    return if completed_amount.present?
+
+    update_columns(consumed_amount: consumed_amount_with(fills))
+  end
+
+  # Accounts a spend can be recorded against. One filled by a tag already counts
+  # its tagged expenses, so recording one there would take it off twice.
+  def consumable_accounts
+    linked_accounts.reject { |account| tag_filled_link_on(account) }
   end
 
   # Records that `amount` was spent on the thing this goal was for.
@@ -874,22 +901,22 @@ class Goal < ApplicationRecord
     # same old value, both pass the target check, and both add to it — the
     # goal ending up consumed past its target with neither request at fault.
     # The checks below therefore run under the lock, on freshly read values.
-    with_lock do
+    #
+    # The account claims come first, before any row: saving a goal and replacing
+    # a tag take them in that order, and the reverse would deadlock with them.
+    self.class.transaction do
+      lock_whole_account_claims_in_order
+      lock!
       raise ConsumptionRefused.new(:not_active) unless active?
-      raise ConsumptionRefused.new(:exceeds_target) if targeted? && consumed_amount.to_d + amount > target_amount.to_d
+      raise ConsumptionRefused.new(:exceeds_target) if targeted? && total_consumed_amount + amount > target_amount.to_d
 
       link.lock!
+      # Its tagged expenses count already.
+      raise ConsumptionRefused.new(:tag_filled) if link.tag_filled?
+
       stamp_consumption!(transaction) if transaction
 
-      if link.tag_filled?
-        fill = TagFill.for_links(GoalAccount.where(id: link.id))[link.id]
-        if native_amount > fill.amount
-          raise ConsumptionRefused.new(fill.missing_currencies.any? ? :missing_exchange_rate : :exceeds_earmark)
-        end
-
-        # The deposits keep their tag, so the spend is taken off beside them.
-        link.update!(fill_released_amount: link.fill_released_amount + native_amount)
-      elsif link.allocated_amount.present?
+      if link.allocated_amount.present?
         # Refused rather than clamped. Clamping released only what the link
         # held while `consumed_amount` took the full figure, so the two sides
         # silently disagreed: money counted as spent that was never released,
@@ -929,7 +956,7 @@ class Goal < ApplicationRecord
         # Without a target there is nothing left to reach to cap it at, so the
         # link goes on taking whatever the account holds.
         if targeted?
-          still_needed = target_amount.to_d - consumed_amount.to_d - amount
+          still_needed = target_amount.to_d - total_consumed_amount - amount
           link.update!(allocated_amount: [ backed, still_needed / rate ].min)
         end
       end
@@ -964,7 +991,7 @@ class Goal < ApplicationRecord
   def progress_amount
     return current_balance.to_d unless targeted?
 
-    current_balance.to_d + consumed_amount.to_d
+    current_balance.to_d + total_consumed_amount
   end
 
   def progress_amount_money
@@ -972,14 +999,14 @@ class Goal < ApplicationRecord
   end
 
   def consumed_amount_money
-    @consumed_amount_money ||= Money.new(consumed_amount.to_d, currency)
+    @consumed_amount_money ||= Money.new(total_consumed_amount, currency)
   end
 
   # Only a goal that has actually recorded a spend says anything about it: the
   # overwhelming majority never do, and a permanent "0 used" line would be
   # noise on every card.
   def any_consumption?
-    consumed_amount.to_d.positive?
+    total_consumed_amount.positive?
   end
 
   def progress_percent
@@ -992,7 +1019,7 @@ class Goal < ApplicationRecord
     elsif remaining_amount.to_d.zero?
       100
     else
-      (((current_balance.to_d + consumed_amount.to_d) / target_amount.to_d) * 100).floor.clamp(0, 99)
+      (((current_balance.to_d + total_consumed_amount) / target_amount.to_d) * 100).floor.clamp(0, 99)
     end
   end
 
@@ -1090,7 +1117,7 @@ class Goal < ApplicationRecord
         next 0.to_d if recent.nil?
 
         missing_exchange_rate_currencies.merge(recent.missing_currencies)
-        convert_money(Money.new(recent.amount, account.currency)).amount
+        convert_money(Money.new(recent.deposited, account.currency)).amount
       end
       ((from_tags - net.to_d) / 3 + from_balances).round(2)
     end
@@ -1662,17 +1689,35 @@ class Goal < ApplicationRecord
     # This goal's own earmark on `account` (a BigDecimal, or nil for a
     # whole-balance link). Read from the loaded goal_accounts association so it
     # is correct even for archived goals, which are excluded from the pool.
-    #
-    # A tag-filled link's amount comes from the pool, which already worked it
-    # out for the whole page; a released goal is not in it and reads its own.
     def own_allocation_for(account)
       link = goal_accounts.find { |ga| ga.account_id == account.id }
       return link&.allocated_amount unless link&.tag_filled?
 
+      fill = tag_fill_on(account)
+      missing_exchange_rate_currencies.merge(fill.missing_currencies) if fill
+      fill&.amount.to_d
+    end
+
+    # nil unless the link on `account` is filled by a tag. Read from the pool,
+    # which already worked it out for the whole page; a released goal is not in
+    # it and reads its own.
+    def tag_fill_on(account)
+      link = tag_filled_link_on(account)
+      return if link.nil?
+
       row = (pooled_allocations[account.id] || []).find { |r| r[:goal_id] == id }
-      amount, missing = row ? row.values_at(:allocated_amount, :missing_currencies) : own_tag_fills[link.id]&.then { |fill| [ fill.amount, fill.missing_currencies ] }
-      missing_exchange_rate_currencies.merge(missing) if missing.present?
-      amount.to_d
+      row ? row[:fill] : own_tag_fills[link.id]
+    end
+
+    def consumed_amount_with(fills)
+      return consumed_amount.to_d if maintained?
+
+      total = consumed_amount.to_d + fills.sum(0.to_d) { |account, fill| convert_money!(Money.new(fill.spent, account.currency)).amount }
+      targeted? ? [ total, target_amount.to_d ].min : total
+    end
+
+    def tag_fills_by_account
+      linked_accounts.index_with { |account| tag_fill_on(account) }.compact
     end
 
     def own_tag_fills
@@ -1727,6 +1772,7 @@ class Goal < ApplicationRecord
 
     def prepare_completion_conversion
       linked_accounts.each { |account| convert_money!(account_native_backing(account)) }
+      consumed_amount_with(tag_fills_by_account)
       errors.add(:base, :missing_exchange_rate) if tag_fills_incomplete?
     rescue Money::ConversionError
       errors.add(:base, :missing_exchange_rate)
@@ -1752,7 +1798,7 @@ class Goal < ApplicationRecord
         # balance — so spending the money would walk the finished goal back
         # down and rewrite its own history.
         closing_balance = linked_accounts.sum { |account| convert_money!(account_native_backing(account)).amount }
-        update_columns(completed_amount: closing_balance, completed_at: Time.current)
+        update_columns(consumed_amount: consumed_amount_with(tag_fills_by_account), completed_amount: closing_balance, completed_at: Time.current)
       elsif previous_state.in?(RELEASED_STATES) && !next_state.in?(RELEASED_STATES)
         thaw_completed_amount!
       end

@@ -44,7 +44,7 @@ class GoalsFormTest < ApplicationSystemTestCase
     end
 
     assert_text "$250.00 so far"
-    assert_text "Deposits in GBP aren't counted yet"
+    assert_text "Transactions in GBP aren't counted yet"
     assert_no_field "goal[allocations][#{account.id}]", disabled: :all
 
     click_on I18n.t("goals.form.create")

@@ -65,11 +65,9 @@ module GoalsHelper
 
   # What each tag would put into the goal from `account`, formatted for the hint
   # under the account while a tag is being picked, with the currencies it leaves
-  # out for want of a rate. What was spent comes off the current tag only:
-  # picking another one starts afresh.
-  def goal_tag_fill_amounts(account, fills, link)
+  # out for want of a rate.
+  def goal_tag_fill_amounts(account, fills)
     (fills[account.id] || {}).to_h do |tag_id, fill|
-      fill = fill.less(link.fill_released_amount) if tag_id == link&.fill_tag_id
       [ tag_id, { amount: Money.new(fill.amount, account.currency).format, missing: fill.missing_currencies.to_sentence.presence }.compact ]
     end
   end

@@ -170,7 +170,7 @@
               <div class="px-3 py-2.5 hover:bg-surface-hover <%= "border-t border-subdued" if idx > 0 %>"
                    data-balance="<%= account.balance.to_d %>"
                    data-currency="<%= account.currency %>"
-                   data-tag-fills="<%= goal_tag_fill_amounts(account, tag_fills, linked_ga).to_json %>"
+                   data-tag-fills="<%= goal_tag_fill_amounts(account, tag_fills).to_json %>"
                    data-rate="<%= earmark_conversion_rate(goal, account, goal_currency) %>"
                    data-earmarked-by-others="<%= earmarked_by_other_goals(account, pooled: pooled_allocations, current_goal: goal) %>"
                    data-whole-account-claimed="<%= whole_account_claimed_by_other_goals?(account, pooled: pooled_allocations, current_goal: goal) %>">

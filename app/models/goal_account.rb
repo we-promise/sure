@@ -3,11 +3,10 @@ class GoalAccount < ApplicationRecord
   belongs_to :account
   belongs_to :fill_tag, class_name: "Tag", optional: true
 
-  # The deposits carrying the tag are the amount, so a typed one has no meaning
-  # beside it. What was spent under a previous tag is not owed by the new one.
+  # The transactions carrying the tag are the amount, so a typed one has no
+  # meaning beside it.
   before_validation if: :will_save_change_to_fill_tag_id? do
     self.allocated_amount = 0 if tag_filled?
-    self.fill_released_amount = 0
   end
 
   validates :account_id, uniqueness: { scope: :goal_id }
@@ -28,7 +27,7 @@ class GoalAccount < ApplicationRecord
     allocated_amount.nil? && !tag_filled?
   end
 
-  # Filled by the deposits on the account that carry `fill_tag` (Goal::TagFill).
+  # Filled by the transactions on the account that carry `fill_tag` (Goal::TagFill).
   def tag_filled?
     fill_tag_id.present?
   end

@@ -47,7 +47,7 @@ en:
       goals_link: View goals
       free_unknown: "Unknown"
       currency_warning: "%{currencies} balances aren't included because no exchange rate to %{currency} is available yet."
-      earmark_warning: "Some tagged deposits in %{currencies} can't be converted yet, so your goals may have set aside more than shown."
+      earmark_warning: "Some tagged transactions in %{currencies} can't be converted yet, so your goals may have set aside more than shown."
     show:
       categories:
         amount: Amount

@@ -28,7 +28,7 @@ class Goals::LifecyclePanelComponent < ApplicationComponent
     return :inactive if goal.archived? || goal.paused?
     return :celebration if goal.completed? || goal.status == :reached || goal.status == :funded
     return :reserve_shortfall if goal.maintained?
-    return :empty if goal.current_balance.to_d.zero? && (deposits_only? || goal.pace.to_d.zero?)
+    return :empty if goal.current_balance.to_d.zero? && (deposits_only? ? !goal.any_consumption? : goal.pace.to_d.zero?)
     return :set_aside unless goal.targeted?
 
     :projection

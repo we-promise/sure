@@ -295,7 +295,7 @@ en:
       whole_balance: "Everything left on the account"
       fixed: "Fixed amount"
       over_reserved: "Your goals claim more than this account holds, so each one counts its share."
-      missing_rate: "Some tagged deposits in %{currencies} can't be converted yet, so they're missing from these amounts."
+      missing_rate: "Some tagged transactions in %{currencies} can't be converted yet, so they're missing from these amounts."
       unknown: "Unknown"
 
   email_confirmations:

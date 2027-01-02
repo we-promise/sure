@@ -6,7 +6,7 @@ de:
         tag:
           attributes:
             base:
-              missing_exchange_rate: "Dieser Tag füllt ein Ziel mit Einzahlungen in %{currencies}, für die es noch keinen Wechselkurs gibt. Weise stattdessen einen anderen Tag zu oder versuche es später erneut."
+              missing_exchange_rate: "Dieser Tag füllt ein Ziel mit Transaktionen in %{currencies}, für die es noch keinen Wechselkurs gibt. Weise stattdessen einen anderen Tag zu oder versuche es später erneut."
               replacement_fills_goal: "„%{tag_name}“ füllt bereits „%{goal_name}“ aus demselben Konto, beide Ziele würden also dieselben Einzahlungen zählen. Weise stattdessen einen anderen Tag zu."
   models:
     tag:
