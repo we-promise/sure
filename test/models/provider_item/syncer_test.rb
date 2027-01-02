@@ -71,6 +71,30 @@ class ProviderItem::SyncerTest < ActiveSupport::TestCase
     assert_equal [ message ], sync.reload.sync_stats["errors"].map { |sync_error| sync_error["message"] }
   end
 
+  test "an account whose balance sync could not be scheduled fails the sync only for a provider that needs complete transactions" do
+    @item.stubs(:import_latest_lunchflow_data).returns(success: true)
+    @item.stubs(:process_accounts).returns([])
+    complete_class = Class.new(LunchflowItem::Syncer) do
+      def requires_complete_transactions? = true
+    end
+    message = I18n.t("lunchflow_items.syncer.account_sync_failed", count: 1)
+
+    @item.stubs(:schedule_account_syncs).returns([ { success: true }, { success: false } ])
+    sync = Sync.create!(syncable: @item)
+    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { complete_class.new(@item).perform_sync(sync) }
+    assert_equal message, error.message
+    assert_equal [ [ message, "account_sync_error" ] ], sync.reload.sync_stats["errors"].map { |sync_error| sync_error.values_at("message", "category") }
+
+    sync = Sync.create!(syncable: @item)
+    LunchflowItem::Syncer.new(@item).perform_sync(sync)
+    assert_equal [ message ], sync.reload.sync_stats["errors"].map { |sync_error| sync_error["message"] }
+
+    @item.stubs(:schedule_account_syncs).returns([ { success: true }, { success: true } ])
+    sync = Sync.create!(syncable: @item)
+    complete_class.new(@item).perform_sync(sync)
+    assert_equal 0, sync.reload.sync_stats["total_errors"]
+  end
+
   test "an awaiting-setup scope narrows the unlinked count" do
     @item.lunchflow_accounts.create!(account_id: "dismissed-1", name: "Dismissed", currency: "USD")
     @item.lunchflow_accounts.create!(account_id: "awaiting-1", name: "Awaiting", currency: "USD")

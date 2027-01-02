@@ -52,6 +52,31 @@ class AutoSyncTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a page loads when the queue refuses the auto-sync, and a later one syncs again" do
+    travel_to Time.current.noon
+    SyncJob.queue_adapter.stubs(:enqueue).raises(RedisClient::OutOfMemoryError, "OOM command not allowed")
+    Sentry.expects(:capture_exception).with(instance_of(RedisClient::OutOfMemoryError)).once
+
+    get root_path
+
+    assert_response :success
+    assert_predicate @family.syncs.sole, :refused_by_queue?
+    SyncJob.queue_adapter.unstub(:enqueue)
+
+    assert_no_difference("Sync.count") { get root_path }
+
+    travel AutoSync::REFUSED_SYNC_RETRY_AFTER + 1.second
+    assert_enqueued_with(job: SyncJob) { get root_path }
+    assert_predicate @family.syncs.ordered.first, :pending?
+  end
+
+  test "a sync that ran and failed today is not repeated" do
+    travel_to Time.current.noon
+    Sync.create!(syncable: @family, created_at: 1.hour.ago, status: "failed", last_attempted_at: 1.hour.ago)
+
+    assert_no_difference("Sync.count") { get root_path }
+  end
+
   test "login-triggered sync does not request Plaid refresh by default" do
     with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
       controller_class = Class.new do

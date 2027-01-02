@@ -3,6 +3,8 @@
 require "test_helper"
 
 class UpItem::SyncerTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @family = families(:empty)
     @item = UpItem.create!(family: @family, name: "Test Up", access_token: "up-sync-token")
@@ -63,6 +65,57 @@ class UpItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "account_processing_error", sync.sync_stats.dig("errors", 0, "category")
   end
 
+  test "an account whose balance sync could not be scheduled fails the sync and leaves the others running" do
+    link_second_account
+    last_sync = @item.syncs.create!(status: :completed, created_at: 2.days.ago, completed_at: 2.days.ago).reload
+    UpItem::Importer.any_instance.stubs(:import).returns(success: true)
+    @item.stubs(:process_accounts).returns([])
+    SyncJob.stubs(:perform_later).raises(ActiveRecord::LockWaitTimeout, "lock timeout").then.returns(true)
+
+    sync = @item.syncs.create!.tap(&:perform)
+    assert_equal 1, sync.reload.children.count
+    sync.children.each(&:perform)
+
+    assert_predicate sync.reload, :failed?
+    assert_equal [ "completed" ], sync.children.map(&:status)
+    assert_equal I18n.t("up_items.syncer.account_sync_failed", count: 1), @item.reload.sync_error
+    assert_equal last_sync.completed_at, @item.last_synced_at
+
+    SyncJob.stubs(:perform_later).returns(true)
+    retried = @item.syncs.create!.tap(&:perform)
+    retried.reload.children.each(&:perform)
+
+    assert_predicate retried.reload, :completed?
+    assert_equal 2, retried.children.count
+    assert_operator @item.reload.last_synced_at, :>, last_sync.completed_at
+  end
+
+  # Jobs are enqueued after commit, so a queue outage leaves an account sync that
+  # no job will run; neither this sync nor the next one may wait for it.
+  test "an account sync the job queue refused fails the sync, and a retry at once schedules a new one" do
+    last_sync = @item.syncs.create!(status: :completed, created_at: 2.days.ago, completed_at: 2.days.ago).reload
+    UpItem::Importer.any_instance.stubs(:import).returns(success: true)
+    UpItem.any_instance.stubs(:process_accounts).returns([])
+    UpItem.any_instance.expects(:broadcast_sync_complete).twice
+    SyncJob.queue_adapter.stubs(:enqueue).raises(RedisClient::CannotConnectError, "queue down")
+
+    sync = @item.syncs.create!.tap(&:perform).reload
+
+    assert_equal [ "failed" ], sync.children.map(&:status)
+    assert_predicate sync, :failed?
+    assert_equal I18n.t("up_items.syncer.account_sync_failed", count: 1), sync.error
+
+    SyncJob.queue_adapter.unstub(:enqueue)
+    assert_not @item.reload.syncing?
+    retried = @item.sync_later
+    assert_enqueued_jobs(1, only: SyncJob) { retried.perform }
+
+    assert_equal last_sync.completed_at, @item.reload.last_synced_at
+    retried.reload.children.sole.perform
+    assert_predicate retried.reload, :completed?
+    assert_operator @item.reload.last_synced_at, :>, last_sync.completed_at
+  end
+
   test "an account the user skipped is not awaiting setup" do
     UpItem::Importer.any_instance.stubs(:import).returns(success: true)
     @item.stubs(:process_accounts).returns([])
@@ -119,4 +172,11 @@ class UpItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "Could not sync Up connection", I18n.t("up_items.syncer.failed", locale: :en)
     assert_equal "Die Up-Verbindung ließ sich nicht abgleichen", I18n.t("up_items.syncer.failed", locale: :de)
   end
+
+  private
+    def link_second_account
+      savings = @item.up_accounts.create!(account_id: "up_savings", name: "Savings", currency: "AUD")
+      account = @family.accounts.create!(name: "Savings", balance: 0, currency: "AUD", accountable: Depository.new)
+      AccountProvider.create!(account: account, provider: savings)
+    end
 end
