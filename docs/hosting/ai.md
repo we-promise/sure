@@ -342,10 +342,10 @@ counted.
   server's models** goes back. A feature whose last model is removed stops: it never moves to the
   server's models by itself, which may send data somewhere the household didn't choose.
 - **Add our key** to any outside provider the server lists (not one on your own network, or an
-  agent). Every call the household makes to it then uses that key, and it pays for them. A saved key
-  is checked on an AI worker. The household can then add models of its own there, picked from the
-  provider's list; they always run on its key. **Edit** corrects a model's price or what it can do,
-  and keeps its place in lists.
+  agent). Every call the household makes to it then uses that key, document search included, and it
+  pays for them. A saved key is checked on an AI worker. The household can then add models of its own
+  there, picked from the provider's list; they always run on its key. **Edit** corrects a model's price
+  or what it can do, and keeps its place in lists.
 - Set **our limit** on what its own keys may spend each month.
 
 **With one household**, these are the server's own settings, so AI features shows the server's models
