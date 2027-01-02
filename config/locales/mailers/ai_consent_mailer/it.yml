@@ -1,0 +1,12 @@
+---
+it:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Le funzionalità IA ora vengono eseguite sulle transazioni del tuo nucleo familiare in %{product_name}
+      greeting: Ciao %{name},
+      intro: "%{admin} ha attivato in %{product} funzionalità IA che vengono eseguite in background sulle transazioni del tuo nucleo familiare, incluse le tue. Vengono eseguite senza che nessuno lo chieda, per questo ti avvisiamo."
+      an_admin: Un amministratore della famiglia
+      sends: 'Invia al modello di IA:'
+      own_switch: Le funzionalità IA che avvii tu stesso, come la chat, seguono comunque la tua impostazione IA.
+      settings_button: Le tue impostazioni IA
+      footer_note: Un amministratore della famiglia può disattivare queste funzionalità in Impostazioni → Funzionalità IA.

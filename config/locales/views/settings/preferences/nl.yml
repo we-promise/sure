@@ -69,3 +69,10 @@ nl:
         theme_subtitle: "Kies een voorkeurstema voor de app"
         theme_system: "Systeem"
         theme_title: "Thema"
+        ai_title: AI
+        ai_subtitle: Je eigen AI-instelling. Die verandert die van anderen niet.
+        ai_enabled: AI gebruiken
+        ai_enabled_hint: Voor chat, rekeningen en documentzoeken. Ze sturen je berichten, transacties en documenten naar de AI-aanbieder van deze server zonder ze te anonimiseren. AI-functies die een gezinsbeheerder voor het huishouden heeft aangezet blijven draaien.
+        household_ai: Je huishouden heeft aan
+        household_ai_none: Geen AI-functies
+        household_ai_sends: Wat elk ervan stuurt

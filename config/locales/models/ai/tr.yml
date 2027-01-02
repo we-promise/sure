@@ -1,12 +1,20 @@
 ---
 tr:
   ai:
+    prompts_logged: "Yapay zekaya gönderilenler ve yanıtları, finansal veriler dahil, %{host} adresindeki Langfuse'a da kaydedilebilir. Bu sunucuyu yöneten kişi bunları orada okuyabilir."
     spend_limits:
       endpoint: Sunucunun %{name} için sınırı
       operator_family: Bu hane için sunucu yöneticinizin sınırı
       own: Hanenizin kendi sınırı
     availability:
+      blocked_by_admin:
+        member: Aile yöneticiniz sizin için yapay zekayı kapattı.
       cost_cap_reached:
         admin: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). %{feature}, ücretli modeller yeniden çalışana kadar, yani %{resets_on} tarihine kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.'
         member: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). %{feature}, ücretli modeller yeniden çalışana kadar, yani %{resets_on} tarihine kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.'
         without_detail: Yapay zeka harcama sınırına ulaşıldı. %{feature}, sınır sıfırlanana kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.
+      consent_outdated:
+        admin: "%{feature} duraklatıldı: artık hanenizin onayladığından fazlasını gönderiyor. Ayarlar → Yapay zeka özellikleri bölümünde gözden geçirin."
+        member: "%{feature}, bir aile yöneticisi artık neyi gönderdiğini gözden geçirene kadar duraklatıldı."
+      no_family_consent:
+        admin: "%{feature} hanenizde kapalı. Ayarlar → Yapay zeka özellikleri bölümünden açın."

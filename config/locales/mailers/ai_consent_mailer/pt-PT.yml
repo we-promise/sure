@@ -1,0 +1,12 @@
+---
+pt-PT:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: As funcionalidades de IA agora correm nas transações do seu agregado em %{product_name}
+      greeting: Olá %{name},
+      intro: "%{admin} ativou no %{product} funcionalidades de IA que correm em segundo plano nas transações do seu agregado, incluindo as suas. Correm sem que ninguém peça, por isso estamos a avisá-lo."
+      an_admin: Um administrador da família
+      sends: 'Isto envia ao modelo de IA:'
+      own_switch: As funcionalidades de IA que inicia, como o chat, continuam a seguir a sua própria definição de IA.
+      settings_button: As suas definições de IA
+      footer_note: Um administrador da família pode desativar estas funcionalidades em Definições → Funcionalidades de IA.

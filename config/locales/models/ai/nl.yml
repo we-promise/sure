@@ -1,12 +1,20 @@
 ---
 nl:
   ai:
+    prompts_logged: "Wat er naar AI gaat en de antwoorden, inclusief financiële gegevens, kunnen ook worden vastgelegd in Langfuse op %{host}. Wie deze server beheert, kan ze daar lezen."
     spend_limits:
       endpoint: de limiet van de server voor %{name}
       operator_family: de limiet van je serverbeheerder voor dit huishouden
       own: de eigen limiet van je huishouden
     availability:
+      blocked_by_admin:
+        member: Je gezinsbeheerder heeft AI voor jou uitgeschakeld.
       cost_cap_reached:
         admin: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). %{feature} is gepauzeerd tot %{resets_on}, wanneer betaalde modellen weer werken; gratis modellen blijven werken.'
         member: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). %{feature} is gepauzeerd tot %{resets_on}, wanneer betaalde modellen weer werken; gratis modellen blijven werken.'
         without_detail: AI-uitgavenlimiet bereikt. %{feature} is gepauzeerd tot de limiet wordt gereset; gratis modellen blijven werken.
+      consent_outdated:
+        admin: "%{feature} is gepauzeerd: het stuurt nu meer dan je huishouden heeft toegestaan. Bekijk het onder Instellingen → AI-functies."
+        member: "%{feature} is gepauzeerd tot een gezinsbeheerder bekijkt wat het nu stuurt."
+      no_family_consent:
+        admin: "%{feature} is uit voor je huishouden. Zet het aan onder Instellingen → AI-functies."

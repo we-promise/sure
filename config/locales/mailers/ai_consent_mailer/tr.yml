@@ -1,0 +1,12 @@
+---
+tr:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Yapay zeka özellikleri artık %{product_name} içinde hanenizin işlemlerinde çalışıyor
+      greeting: Merhaba %{name},
+      intro: "%{admin}, %{product} içinde hanenizin işlemleri (sizin işlemleriniz dahil) üzerinde arka planda çalışan yapay zeka özelliklerini açtı. Bunlar kimse istemeden çalıştığı için sizi bilgilendiriyoruz."
+      an_admin: Bir aile yöneticisi
+      sends: 'Yapay zeka modeline şunlar gönderilir:'
+      own_switch: Sohbet gibi kendiniz başlattığınız yapay zeka özellikleri yine kendi yapay zeka ayarınıza uyar.
+      settings_button: Yapay zeka ayarlarınız
+      footer_note: Bir aile yöneticisi bu özellikleri Ayarlar → Yapay zeka özellikleri bölümünden kapatabilir.

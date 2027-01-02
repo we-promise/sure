@@ -1,6 +1,7 @@
 ---
 it:
   ai:
+    prompts_logged: "I messaggi inviati all'IA e le sue risposte, compresi i dati finanziari, possono essere registrati anche in Langfuse, su %{host}. Chi gestisce questo server può leggerli lì."
     spend_limits:
       endpoint: "il limite del server per %{name}"
       operator_family: "il limite dell'amministratore del tuo server per questa famiglia"
@@ -10,3 +11,10 @@ it:
         admin: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
         member: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
         without_detail: Limite di spesa IA raggiunto. %{feature} è in pausa fino al reset; i modelli gratuiti continuano a funzionare.
+      blocked_by_admin:
+        member: L'amministratore della tua famiglia ha disattivato l'IA per te.
+      consent_outdated:
+        admin: "%{feature} è in pausa: ora invia più di quanto la tua famiglia ha approvato. Controllala in Impostazioni → Funzionalità IA."
+        member: "%{feature} è in pausa finché un amministratore della famiglia non verifica cosa invia ora."
+      no_family_consent:
+        admin: 'Disattivato per la tua famiglia: %{feature}. Attivalo in Impostazioni → Funzionalità IA.'
