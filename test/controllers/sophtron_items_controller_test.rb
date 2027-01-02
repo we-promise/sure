@@ -65,6 +65,300 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, 'name="connect_new_institution"'
   end
 
+  test "the card links to the institution search, or to account setup once a bank is connected" do
+    get accounts_url
+    assert_select "#{card} a[href='#{select_accounts_sophtron_items_path(return_to: accounts_path, sophtron_item_id: @item.id)}'][data-turbo-frame=modal]", text: "Connect Sophtron Institution"
+    assert_select "#{card} a[href='#{setup_accounts_sophtron_item_path(@item)}']", count: 0
+    @item.update!(user_institution_id: "ui-1", status: :good)
+    get accounts_url
+    assert_select "#{card} a[href='#{setup_accounts_sophtron_item_path(@item)}']", text: "Set Up New Accounts"
+    assert_select "#{card} a[href^='#{select_accounts_sophtron_items_path}']", count: 0
+  end
+
+  test "a login in progress is resumed from the card and keeps its job and linking choices" do
+    stub_sophtron.expects(:create_user_institution).never
+    [ [ nil, "bank-b" ], %w[bank-a bank-a], %w[bank-a bank-b] ].each do |waiting, submitted|
+      @item.update!(institution_id: waiting, institution_name: "Bank A", user_institution_id: ("ui-1" if waiting), current_job_id: "job-1", status: :good)
+      get accounts_url
+      assert_select "#{card} a[href='#{connection_status_sophtron_item_path(@item, return_to: accounts_path)}'][data-turbo-frame=modal]", text: "Continue Connecting"
+      assert_select "#{card} a[href^='#{select_accounts_sophtron_items_path}']", count: 0
+      assert_no_difference "SophtronItem.count" do
+        post connect_institution_sophtron_item_url(@item), params: { institution_id: submitted, bank_username: "u", bank_password: "p", account_id: "x", accountable_type: "Loan", return_to: accounts_path }
+      end
+      assert_equal "job-1", @item.reload.current_job_id
+      next assert_redirected_to(connection_status_sophtron_item_path(@item, account_id: "x", accountable_type: "Loan", return_to: accounts_path)) unless waiting && waiting != submitted
+      assert_response :unprocessable_entity
+      assert_includes response.body, "Bank A is still connecting"
+      assert_select "a[data-turbo-frame=modal][href='#{connection_status_sophtron_item_path(@item, return_to: accounts_path)}']", text: "Continue Connecting"
+    end
+  end
+
+  test "of two logins started at the same moment only the first reaches the bank" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    other_tab = open_session.tap { |tab| tab.post sessions_path, params: { email: @user.email, password: user_password_test } }
+    login = ->(tab) { tab.post connect_institution_sophtron_item_path(@item), params: { institution_id: "inst-1", institution_name: "Bank A", bank_username: "u", bank_password: "p", account_id: "x" } }
+    logins = 0
+    provider = stub_sophtron
+    provider.define_singleton_method(:create_user_institution) do |**|
+      login.call(other_tab) if (logins += 1) == 1
+      { JobID: "job-#{logins}", UserInstitutionID: "ui-1" }
+    end
+    login.call(self)
+    assert_equal [ 1, "job-1" ], [ logins, @item.reload.current_job_id ]
+    assert_equal 422, other_tab.response.status
+    assert_includes other_tab.response.body, "Bank A is still connecting"
+    assert_includes other_tab.response.body, connection_status_sophtron_item_path(@item, account_id: "x")
+    # A tab that read the connection just before the first login was saved.
+    @item.update!(current_job_id: nil, customer_id: nil, user_institution_id: nil)
+    item = @item
+    provider.define_singleton_method(:list_customers) { SophtronItem.find(item.id).update!(current_job_id: "job-9") && [ { CustomerID: "sure-family-#{item.family_id}" } ] }
+    login.call(self)
+    assert_equal [ 1, "job-9" ], [ logins, @item.reload.current_job_id ]
+    # The first login finished just then: the second bank gets its own connection.
+    @item.update!(current_job_id: nil, customer_id: nil, user_institution_id: nil)
+    provider.define_singleton_method(:list_customers) { SophtronItem.find(item.id).update!(institution_id: "inst-9", user_institution_id: "ui-9") && [ { CustomerID: "sure-family-#{item.family_id}" } ] }
+    assert_difference("SophtronItem.count") { login.call(self) }
+    assert_equal [ 2, nil, "ui-9" ], [ logins, @item.reload.current_job_id, @item.user_institution_id ]
+    [ 3, 4 ].each do |number|
+      @item.update!(status: :requires_update)
+      Rails.cache.stubs(:write).returns(false) if number == 4
+      login.call(self)
+      assert_equal [ number, "job-#{number}" ], [ logins, @item.reload.current_job_id ]
+    end
+  end
+
+  test "a dead login that keeps asking for a code can be replaced after an answer" do
+    job = { JobID: "job-1", SuccessFlag: false, TokenSentFlag: true, LastStep: "TokenInput", LastStatus: "Timeout" }
+    provider = stub_sophtron(get_job_information: job)
+    [ -> { provider.stubs(:update_job_token_input).raises(Provider::Sophtron::Error.new("Bad request", :bad_request)) }, -> { provider.stubs(:update_job_token_input).returns({}) } ].each do |answer|
+      @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good, job_status: "Timeout", raw_job_payload: job)
+      answer.call
+      post submit_mfa_sophtron_item_url(@item), params: { mfa_type: "token_input", token_input: "123456" }
+      follow_redirect!
+      assert_includes response.body, "Verification code"
+      refute @item.reload.connection_in_progress?
+    end
+  end
+
+  test "a timed-out login that still wants a code stays resumable, also after choosing how to get it" do
+    asked = { JobID: "job-1", SuccessFlag: false, TokenMethod: "[\"SMS\"]", LastStatus: "Timeout" }
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good, raw_job_payload: asked)
+    stub_sophtron(get_job_information: asked.except(:TokenMethod).merge(TokenSentFlag: true))
+    [ true, false ].each do |post_mfa|
+      get connection_status_sophtron_item_url(@item, post_mfa: post_mfa)
+      assert @item.reload.connection_in_progress?
+    end
+    @item.update!(raw_job_payload: asked.except(:TokenMethod))
+    refute @item.connection_in_progress?
+  end
+
+  test "only a job Sophtron no longer knows ends a login, not accounts that can't be loaded" do
+    gone = Provider::Sophtron::Error.new("Sophtron resource not found", :not_found)
+    provider = stub_sophtron
+    provider.stubs(:get_accounts).raises(gone)
+    [ [ { SuccessFlag: true }, nil ], [ { TokenInput: "1", LastStep: "TokenInput", LastStatus: "Completed" }, "job-1" ] ].each do |job, job_id|
+      provider.stubs(:get_job_information).returns(job)
+      @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
+      get connection_status_sophtron_item_url(@item, post_mfa: true)
+      assert_equal [ job_id, "good" ], [ @item.reload.current_job_id, @item.status ]
+    end
+    provider.stubs(:get_job_information).raises(gone)
+    @item.update!(current_job_id: "job-1")
+    get connection_status_sophtron_item_url(@item)
+    refute @item.reload.connection_in_progress?
+  end
+
+  test "a late answer about a finished or replaced job leaves the item and the open dialog alone" do
+    item_id = @item.id
+    answers = [ Provider::Sophtron::Error.new("gone", :not_found), { SuccessFlag: true }, { SuccessFlag: false, LastStatus: "Failed" }, { LastStatus: "Started" } ]
+    [ nil, "job-2" ].product([ :get_job_information, :job_success? ], answers).each do |job, moment, answer|
+      next if moment == :job_success? && answer.is_a?(Exception)
+      @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good, raw_job_payload: { LastStatus: "Started" }, job_status: nil)
+      replace = -> { SophtronItem.find(item_id).update!(user_institution_id: "ui-2", current_job_id: job, status: :good, raw_job_payload: nil, job_status: nil) }
+      stub_sophtron.define_singleton_method(:get_job_information) do |_job_id|
+        replace.call if moment == :get_job_information
+        answer.is_a?(Hash) ? answer : raise(answer)
+      end
+      succeeded = Provider::Sophtron.method(:job_success?).unbind.bind(Provider::Sophtron)
+      Provider::Sophtron.stub(:job_success?, ->(payload) { replace.call if moment == :job_success?; succeeded.call(payload) }) do
+        get connection_status_sophtron_item_url(@item, account_id: accounts(:depository).id, poll_attempt: [ 15, SophtronItemsController::CONNECTION_STATUS_MAX_POLLS ].max)
+      end
+      assert_response :no_content if answer.is_a?(Hash)
+      assert_equal [ job, "ui-2", "good" ], [ @item.reload.current_job_id, @item.user_institution_id, @item.status ]
+    end
+  end
+
+  test "a login replaced while its accounts load or its question repeats leaves the new one alone" do
+    done = { TokenInput: "1", LastStep: "TokenInput", LastStatus: "Completed" }
+    asked = { SuccessFlag: false, TokenSentFlag: true, LastStatus: "Timeout" }
+    replace = ->(*) { SophtronItem.find(@item.id).update!(user_institution_id: "ui-2", current_job_id: "job-2") }
+    failed = Provider::Sophtron.method(:job_failed?).unbind.bind(Provider::Sophtron)
+    last_poll = [ 15, SophtronItemsController::CONNECTION_STATUS_MAX_POLLS ].max
+    [ [ done, [ [ "a", "Late", "900" ] ], 1 ], [ done, [], 1 ], [ done, [], last_poll ], [ asked, [], 1 ] ].each do |job, rows, attempt|
+      @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", raw_job_payload: asked)
+      accounts = remote_accounts(*rows)
+      stub_sophtron(get_job_information: job).define_singleton_method(:get_accounts) { |_| replace.call && accounts }
+      Provider::Sophtron.stub(:job_failed?, ->(payload) { replace.call if payload == asked; failed.call(payload) }) do
+        get connection_status_sophtron_item_url(@item, post_mfa: true, poll_attempt: attempt)
+      end
+      assert_response :no_content
+      assert_equal [ "job-2", "good", 0 ], [ @item.reload.current_job_id, @item.status, @item.sophtron_accounts.count ]
+    end
+  end
+
+  test "a dialog of a replaced login neither polls nor answers the new one" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
+    stub_sophtron(get_job_information: { LastStatus: "Started" })
+    get connection_status_sophtron_item_url(@item, account_id: "x")
+    assert_select "[data-polling-url-value*='job_id=job-1']"
+    @item.update!(current_job_id: "job-2")
+    provider = stub_sophtron
+    provider.expects(:get_job_information).never
+    provider.expects(:update_job_token_input).never
+    get connection_status_sophtron_item_url(@item, manual_sync: true, job_id: "job-1")
+    @item.update!(manual_sync: true)
+    post sync_sophtron_item_url(@item)
+    assert_redirected_to connection_status_sophtron_item_path(@item, return_to: accounts_path)
+    post submit_mfa_sophtron_item_url(@item), params: { mfa_type: "token_input", token_input: "1", job_id: "job-1", account_id: "x" }
+    follow_redirect!
+    assert_select "[data-polling-url-value]", count: 0
+    assert_select "a[href='#{select_accounts_sophtron_items_path(account_id: "x", sophtron_item_id: @item.id)}']", text: "Try connecting again"
+    assert @item.reload.connection_in_progress?
+    # A manual sync goes from one account's job to the next in the same dialog.
+    stub_sophtron(get_job_information: { LastStatus: "Started" })
+    @item.update!(current_job_sophtron_account: @item.sophtron_accounts.create!(account_id: "a", name: "A", currency: "USD", balance: 1))
+    get connection_status_sophtron_item_url(@item, manual_sync: true, job_id: "job-1")
+    assert_select "[data-polling-url-value*='job_id=job-2']"
+  end
+
+  test "connecting without an account type ends in account setup, or in linking the chosen account" do
+    get select_accounts_sophtron_items_url(return_to: accounts_path)
+    assert_select "input[name=accountable_type]:not([value])"
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
+    stub_sophtron(get_job_information: { LastStatus: "Started" })
+    get connection_status_sophtron_item_url(@item, accountable_type: "")
+    assert_select "[data-polling-url-value]:not([data-polling-url-value*='accountable_type=Depository'])", count: 1
+    [ { SuccessFlag: true, LastStatus: "Completed" }, { TokenInput: "123456", LastStep: "TokenInput", LastStatus: "Completed" } ].each do |job|
+      @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", raw_job_payload: nil, job_status: nil)
+      stub_sophtron(get_job_information: job, get_accounts: remote_accounts([ "acct-1", "Visa", "42.00" ]))
+      get connection_status_sophtron_item_url(@item, accountable_type: "", return_to: accounts_path)
+      assert_redirected_to setup_accounts_sophtron_item_path(@item, account_ids: [ "acct-1" ])
+      assert_nil @item.reload.current_job_id
+      get select_accounts_sophtron_items_url(return_to: accounts_path)
+      assert_redirected_to setup_accounts_sophtron_item_path(@item, account_ids: [ "acct-1" ])
+    end
+    @item.update!(current_job_id: "job-1")
+    get connection_status_sophtron_item_url(@item, accountable_type: "", account_id: accounts(:depository).id)
+    assert_select "form[action='#{link_existing_account_sophtron_items_path}']"
+  end
+
+  test "account setup after a login offers and creates only accounts the bank sent whole" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
+    rows = %w[linked gone nameless visa].index_with { |id| @item.sophtron_accounts.create!(account_id: id, name: "Old #{id}", currency: "USD", balance: 900) }
+    AccountProvider.create!(account: accounts(:depository), provider: rows["linked"])
+    provider = stub_sophtron(get_job_information: { SuccessFlag: true }, get_accounts: remote_accounts([ "nameless", "", "10" ], [ "visa", "Visa", "42" ]))
+    get connection_status_sophtron_item_url(@item)
+    follow_redirect!
+    assert_select "select[name^='account_types']", count: 1
+    assert_equal [ "visa" ], css_select("input[name='account_ids[]']").map { |input| input["value"] }
+    # Submitted later: the bank is asked again, and every row it doesn't send whole is skipped.
+    provider.stubs(:get_accounts).returns(remote_accounts([ "nameless", "", "10" ], [ "visa", "Visa", "55" ]))
+    post complete_account_setup_sophtron_item_url(@item), params: { account_types: rows.values.to_h { |row| [ row.id, "Depository" ] }, account_ids: %w[nameless visa] }
+    assert_equal [ nil, nil, 55 ], rows.values_at("gone", "nameless", "visa").map { |row| row.reload.current_account&.balance }
+    [ -> { provider.stubs(:get_accounts).returns(remote_accounts) }, -> { provider.stubs(:get_accounts).raises(Provider::Sophtron::Error.new("down", :api_error)) } ].zip(%w[gone nameless]) do |answer, id|
+      answer.call
+      post complete_account_setup_sophtron_item_url(@item), params: { account_types: { rows[id].id => "Depository" }, account_ids: [ id ] }
+      assert_equal 900, rows[id].reload.current_account.balance
+    end
+    # Nothing could be saved: the list says that the name is missing.
+    @item.reload.update!(current_job_id: "job-1")
+    provider.stubs(:get_accounts).returns(remote_accounts([ "other", "", "10" ]))
+    get connection_status_sophtron_item_url(@item)
+    assert_includes response.body, I18n.t("sophtron_items.select_accounts.configure_name_in_sophtron")
+    # A named account without a balance can't be linked either: checking again is offered instead.
+    provider.stubs(:get_accounts).returns(remote_accounts([ "other", "Other", nil ]))
+    get select_accounts_sophtron_items_url(return_to: accounts_path)
+    assert_select "input[type=checkbox]", count: 0
+    assert_select "a[data-turbo-frame=modal][href='#{select_accounts_sophtron_items_path(return_to: accounts_path, sophtron_item_id: @item.id)}']", text: "Check again"
+  end
+
+  test "account setup creates debt accounts with the sign a sync gives them" do
+    { "CreditCard" => 42.25, "Loan" => 42.25, "Depository" => -42.25 }.each do |type, balance|
+      remote = @item.sophtron_accounts.create!(account_id: type, name: type, currency: "USD", balance: -42.25)
+      post complete_account_setup_sophtron_item_url(@item), params: { account_types: { remote.id => type } }
+      assert_equal balance, remote.reload.current_account.balance
+    end
+  end
+
+  test "a second bank gets its own connection, saved only once its login starts, also from a form left open" do
+    # The address was saved before the allow-list existed; the app falls back to the default one for it.
+    @item.update_columns(institution_id: "inst-1", user_institution_id: "ui-1", base_url: "https://sophtron.example.com/api")
+    AccountProvider.create!(account: accounts(:depository), provider: @item.sophtron_accounts.create!(account_id: "a", name: "A", currency: "USD", balance: 1))
+    counts_during_calls = []
+    stub_sophtron.define_singleton_method(:create_user_institution) do |institution_id:, **|
+      counts_during_calls << SophtronItem.count
+      raise Provider::Sophtron::Error.new("down", :api_error) if institution_id == "inst-fail"
+      { JobID: "job-2", UserInstitutionID: "ui-2" }
+    end
+    # The first bank again, from a form left open, leads to its accounts.
+    post connect_institution_sophtron_item_url(@item), params: { institution_id: "inst-1", bank_username: "u", bank_password: "p" }
+    assert_redirected_to setup_accounts_sophtron_item_path(@item)
+    # Such a form does not ask for a new connection. Its bank may not replace one whose refresh failed either.
+    [ [ true, %w[inst-ok inst-fail] ], [ true, %w[inst-fail inst-ok] ], [ nil, %w[inst-ok] ], [ nil, %w[inst-ok], "Failed" ] ].each do |new_connection, order, refresh|
+      @item.reload.update!(job_status: refresh, raw_job_payload: { SuccessFlag: !refresh })
+      SophtronItem.where.not(id: @item.id).destroy_all
+      counts_during_calls.clear
+      counts_before = order.map do |institution_id|
+        SophtronItem.count.tap { post connect_institution_sophtron_item_url(@item), params: { bank_username: "u", bank_password: "p", connect_new_institution: new_connection, institution_id: institution_id } }
+      end
+      assert_equal counts_before, counts_during_calls
+      assert_equal [ [ "ui-1", @item.base_url ], [ "ui-2", nil ] ], SophtronItem.where(family: @item.family).order(:created_at).pluck(:user_institution_id, :base_url)
+    end
+  end
+
+  test "every step of a dialog stays with its connection and chosen account when another bank is added" do
+    account = accounts(:depository)
+    @item.update!(institution_id: "inst-1", user_institution_id: "ui-1")
+    @item.dup.update!(institution_id: "inst-2", user_institution_id: "ui-2", created_at: 1.minute.from_now)
+    provider = stub_sophtron
+    provider.stubs(:get_accounts).with("ui-1").returns(remote_accounts([ "a", "Bank A checking", nil ]))
+    provider.stubs(:get_accounts).with("ui-2").returns(remote_accounts([ "b", "Bank B checking", "2" ]))
+    own = { sophtron_item_id: @item.id }
+    get select_accounts_sophtron_items_url(own)
+    assert_select "a[href='#{select_accounts_sophtron_items_path(own)}']", text: "Check again"
+    get select_accounts_sophtron_items_url(own.merge(accountable_type: "Loan"))
+    assert_select "form input[name=sophtron_item_id][value='#{@item.id}']"
+    # Its login was finished by another tab: go on with this connection's accounts.
+    get connection_status_sophtron_item_url(@item, job_id: "job-1", account_id: account.id)
+    assert_redirected_to select_accounts_sophtron_items_path(account_id: account.id, **own)
+    # A login to a third bank that fails is tried again, not offered this bank's accounts.
+    provider.stubs(:create_user_institution).raises(Provider::Sophtron::Error.new("bad password", :api_error))
+    [ "", "p" ].each do |password|
+      post connect_institution_sophtron_item_url(@item), params: { institution_id: "inst-3", bank_username: "u", bank_password: password, account_id: account.id }
+      assert_redirected_to select_accounts_sophtron_items_path(account_id: account.id, connect_new_institution: "retry", **own)
+    end
+    follow_redirect!
+    assert_select "form[action='#{select_accounts_sophtron_items_path}'] input[name=sophtron_item_id][value='#{@item.id}']"
+    assert_select "input[name=account_id][value='#{account.id}']"
+    # That retry, or a form left open, submits the bank the connection has by now: it is reused.
+    provider.stubs(:get_accounts).with("ui-1").returns(remote_accounts([ "a", "Bank A checking", "1" ]))
+    [ nil, css_select("input[name=connect_new_institution]").first["value"] ].each do |retrying|
+      post connect_institution_sophtron_item_url(@item), params: { institution_id: "inst-1", bank_username: "u", bank_password: "p", account_id: account.id, connect_new_institution: retrying }
+      2.times { follow_redirect! }
+      assert_includes response.body, "Bank A checking"
+    end
+    link = css_select("form[action='#{link_existing_account_sophtron_items_path}'] input[type=hidden]").to_h { |input| [ input["name"], input["value"] ] }
+    post link_existing_account_sophtron_items_url, params: link.merge(sophtron_account_id: "a")
+    assert_equal @item, account.reload.account_providers.sole.provider.sophtron_item
+    # A connection being deleted, or of another family, is no connection, and no other one takes its place.
+    @item.update!(scheduled_for_deletion: true)
+    [ @item, families(:empty).sophtron_items.create!(name: "Other", user_id: "u", access_key: "k") ].each do |item|
+      post link_accounts_sophtron_items_url, params: { sophtron_item_id: item.id, account_ids: [ "a" ] }
+      follow_redirect!
+      assert_no_match(/Connect Sophtron|Bank [AB] checking/, response.body)
+    end
+  end
+
   test "member cannot access Sophtron account selection" do
     sign_in users(:family_member)
 
@@ -552,7 +846,7 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
 
     SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
 
-    get connection_status_sophtron_item_url(@item, poll_attempt: 5, post_mfa: true)
+    get connection_status_sophtron_item_url(@item, poll_attempt: 5, post_mfa: true, accountable_type: "Depository")
 
     assert_response :success
     assert_includes response.body, "Sophtron Checking"
@@ -619,7 +913,7 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Unable to connect to the institution"
     assert_includes response.body, "Bank credentials"
     assert_includes response.body, "Verification code"
-    assert_includes response.body, "Try connecting again"
+    assert_select "a[data-turbo-frame=modal]:not([data-turbo=false])", text: "Try connecting again"
     assert_not_includes response.body, "Check Provider Settings"
     @item.reload
     assert_equal "requires_update", @item.status
@@ -1069,4 +1363,15 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "SophtronAccount", account.account_providers.first.provider_type
     assert_redirected_to accounts_path
   end
+
+  private
+
+    def card = "##{ActionView::RecordIdentifier.dom_id(@item)}"
+    def stub_sophtron(**answers)
+      stub(**answers).tap { |provider| SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider) }
+    end
+
+    def remote_accounts(*accounts)
+      { accounts: accounts.map { |id, name, balance| { id: id, account_id: id, account_name: name, balance: balance, currency: "USD" }.with_indifferent_access }, total: accounts.size }
+    end
 end

@@ -151,11 +151,18 @@
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_accounts_description") %></p>
+            <% action_text, action_icon, action_path = if sophtron_item.connected_to_institution?
+                 [ t(".setup_action"), "settings", setup_accounts_sophtron_item_path(sophtron_item) ]
+               elsif sophtron_item.connection_in_progress?
+                 [ t(".continue_connection"), "refresh-cw", connection_status_sophtron_item_path(sophtron_item, return_to: accounts_path) ]
+               else
+                 [ t("sophtron_items.connect.title"), "plus", select_accounts_sophtron_items_path(return_to: accounts_path, sophtron_item_id: sophtron_item.id) ]
+               end %>
             <%= render DS::Link.new(
-              text: t(".setup_action"),
-              icon: "settings",
+              text: action_text,
+              icon: action_icon,
               variant: "primary",
-              href: setup_accounts_sophtron_item_path(sophtron_item),
+              href: action_path,
               frame: :modal
             ) %>
           </div>

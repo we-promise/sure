@@ -4,3 +4,4 @@
 <%= hidden_field_tag :manual_sync, @manual_sync_flow if @manual_sync_flow.present? %>
 <%= hidden_field_tag :sync_id, @manual_sync_id if @manual_sync_id.present? %>
 <%= hidden_field_tag :sophtron_account_id, @manual_sync_sophtron_account_id if @manual_sync_sophtron_account_id.present? %>
+<%= hidden_field_tag :job_id, @sophtron_item.current_job_id %>

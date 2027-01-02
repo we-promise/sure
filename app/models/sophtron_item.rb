@@ -220,6 +220,14 @@ class SophtronItem < ApplicationRecord
     user_institution_id.present? && current_job_id.blank? && good? && !failed_connection_job?
   end
 
+  # A login or verification Sophtron is still working on, such as a pending MFA step.
+  def connection_in_progress?
+    return false unless current_job_id.present? && good?
+
+    # Sophtron can report a failure while it still waits for a verification code.
+    Provider::Sophtron.job_requires_input?(raw_job_payload || {}) || !failed_connection_job?
+  end
+
   def failed_connection_job?
     payload = raw_job_payload || {}
     payload = payload.with_indifferent_access if payload.respond_to?(:with_indifferent_access)
@@ -251,21 +259,28 @@ class SophtronItem < ApplicationRecord
     cached = Rails.cache.read(cache_key)
     return cached if cached.present? && !force
 
-    accounts_data = Provider::Sophtron.response_data!(sophtron_provider.get_accounts(user_institution_id))
+    bank_login = user_institution_id
+    accounts_data = Provider::Sophtron.response_data!(sophtron_provider.get_accounts(bank_login))
     accounts = accounts_data[:accounts] || []
     Rails.cache.write(cache_key, accounts, expires_in: 5.minutes)
-    persist_remote_sophtron_accounts(accounts)
+    @saved_account_ids = []
+    # Locked, so the accounts of a login that was replaced during the call don't land on the new one.
+    with_lock { persist_remote_sophtron_accounts(accounts) if user_institution_id == bank_login }
     accounts
   end
 
+  # The IDs of the accounts the last fetch saved. One sent without a name or balance is not in it.
+  attr_reader :saved_account_ids
+
   def persist_remote_sophtron_accounts(accounts)
-    Array(accounts).each do |account_data|
+    @saved_account_ids = Array(accounts).filter_map do |account_data|
       account_data = account_data.with_indifferent_access
       next if account_data[:account_name].blank?
 
-      upsert_sophtron_account(account_data)
+      upsert_sophtron_account(account_data).account_id
     rescue ActiveRecord::RecordInvalid => e
       Rails.logger.warn("Skipping Sophtron account #{self.class.external_account_id(account_data)}: #{e.message}")
+      nil
     end
   end
 

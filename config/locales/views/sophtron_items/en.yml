@@ -75,6 +75,7 @@ en:
     connect_institution:
       api_error: "Sophtron connection failed: %{message}"
       missing_parameters: Select an institution and enter your bank login credentials.
+      other_login_in_progress: "%{institution} is still connecting, so this bank was not started. Finish that login first, then connect this bank."
     connection_status:
       api_error: "API connection error: %{message}"
       attempt: "Attempt %{attempt} of %{max}"
@@ -98,6 +99,7 @@ en:
     sophtron_item:
       accounts_need_setup: Accounts need setup
       automatic_sync: Use automatic sync
+      continue_connection: Continue Connecting
       delete: Delete connection
       deletion_in_progress: deletion in progress...
       error: Error
@@ -134,6 +136,7 @@ en:
       description: Select the accounts you want to link to your %{product_name} account.
       link_accounts: Link selected accounts
       no_accounts_found: No accounts found. Please check your API key configuration.
+      no_balance: The bank has not sent a balance for these accounts yet, so they can't be added. Check again in a moment.
       no_access_key: Sophtron Access key is not configured. Please configure it in Settings.
       no_user_id: Sophtron User ID is not configured. Please configure it in Settings.
       no_credentials_configured: "Please configure your Sophtron API User ID and Access Key first in Provider Settings."
