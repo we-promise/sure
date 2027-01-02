@@ -113,7 +113,9 @@ class Trade::CreateFormTest < ActiveSupport::TestCase
 
   test "a dividend after-save failure surfaces as-is and keeps the saved entry" do
     Security.stubs(:search_provider).returns([])
-    Entry.any_instance.stubs(:lock_saved_attributes!).raises(StandardError, "after-save boom")
+    # The attribute locks commit with the entry; scheduling the sync is the
+    # step that runs after it.
+    Account.any_instance.stubs(:sync_later).raises(StandardError, "after-save boom")
 
     assert_difference "Entry.count", 1 do
       error = assert_raises(StandardError) do

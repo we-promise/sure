@@ -104,10 +104,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
     @entry = account.entries.new(entry_params_for_create)
 
-    if @entry.save
-      @entry.lock_saved_attributes!
-      @entry.transaction.lock_attr!(:tag_ids) if @entry.transaction.tags.any?
-      @entry.mark_user_modified! if @user_modified
+    if @entry.save_and_lock_attributes(user_modified: @user_modified, lock_tags: :if_any) { @entry.save }
       @entry.sync_account_later
       @entry.apply_immediate_rules_later
 
@@ -165,12 +162,18 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     updated = false
 
     Entry.transaction do
-      # The tag picker and bulk edit lock the transaction before writing tags or
-      # the entry. Take the same lock first, so they cannot deadlock with this.
-      @entry.transaction.lock! if tags_provided?
+      # Lock the transaction before the entry, as the tag picker and bulk edit do.
+      # Reload the transaction for tag edits so the association reflects prior writes.
+      if tags_provided?
+        @entry.lock_with_entryable!
+      else
+        @entry.reload_locked_attributes_for_update
+      end
 
       if @entry.update(entry_params_for_update)
         sync_needed = @entry.saved_changes_affect_balances?
+        # Before the tag save below, which replaces the saved changes this reads.
+        @entry.lock_saved_attributes!
 
         # Handle tags separately - only when explicitly provided in the request
         # This allows clearing tags with tag_ids: [] while preserving tags when not specified
@@ -184,7 +187,6 @@ class Api::V1::TransactionsController < Api::V1::BaseController
         end
 
         @entry.sync_account_later if sync_needed
-        @entry.lock_saved_attributes!
         @entry.mark_user_modified! if @user_modified
 
         @transaction = @entry.transaction
