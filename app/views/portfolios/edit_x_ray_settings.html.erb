@@ -13,7 +13,7 @@
         <div class="space-y-3" data-portfolio-x-ray-rule="<%= rule.key %>">
           <%= render DS::SettingRow.new(label: t("portfolios.x_ray.rules.#{rule.key}.name")) do |row| %>
             <%= render DS::Toggle.new(id: "x_ray_#{rule.key}_enabled", name: "x_ray[#{rule.key}][enabled]",
-                  checked: typed.key?("enabled") ? typed["enabled"] == "1" : @settings.enabled?(rule),
+                  checked: Portfolio::XRay::Settings::ENABLED_VALUES.fetch(typed["enabled"], @settings.enabled?(rule)),
                   "aria-labelledby": row.label_id) %>
           <% end %>
 

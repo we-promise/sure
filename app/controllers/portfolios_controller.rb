@@ -94,10 +94,8 @@ class PortfoliosController < ApplicationController
   def update_x_ray_settings
     known = Portfolio::XRay::RULES.to_h { |rule| [ rule.key.to_sym, [ :enabled, *rule::DEFAULTS.keys, *rule::ID_SETTINGS ] ] }
     @submitted = params.expect(x_ray: [ known ]).to_h
-    settings = Portfolio::XRay::Settings.new(Current.user)
 
-    if settings.accepts?(@submitted)
-      settings.update!(@submitted)
+    if Portfolio::XRay::Settings.new(Current.user).save(@submitted)
       redirect_to_page_under(edit_x_ray_settings_portfolio_path, notice: t(".success"))
     else
       load_x_ray_form

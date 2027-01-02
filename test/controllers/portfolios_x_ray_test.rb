@@ -235,6 +235,34 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a check sent as true stays on when its limit is refused and then corrected" do
+    settings.update!("liquidity" => { "enabled" => false })
+    patch update_x_ray_settings_portfolio_path, params: { x_ray: { liquidity: { enabled: true, min_share: 101 } } }, as: :json, headers: { "Accept" => "text/html" }
+
+    assert_response :unprocessable_entity
+    assert_includes enabled_checks, "liquidity"
+    assert_equal({ "liquidity" => { "enabled" => false } }, @user.reload.portfolio_x_ray_preferences)
+
+    toggle = css_select("form input[name='x_ray[liquidity][enabled]']").select { |input| input["type"] == "hidden" || input["checked"] }.last
+    patch update_x_ray_settings_portfolio_path, params: { x_ray: { liquidity: { enabled: toggle["value"], min_share: "10" } } }
+
+    assert_redirected_to portfolio_path
+    assert_equal({ "enabled" => true, "min_share" => 10 }, @user.reload.portfolio_x_ray_preferences["liquidity"])
+  end
+
+  test "a limit that no longer fits the range saved since the user was loaded is refused" do
+    settings.update!("asset_class_range" => { "equity_min" => 40, "equity_max" => 80 })
+    stale = User.find(@user.id)
+    settings.update!("asset_class_range" => { "equity_min" => 70 })
+    Current.stubs(:user).returns(stale)
+
+    patch update_x_ray_settings_portfolio_path, params: { x_ray: { asset_class_range: { equity_max: "60" } } }
+
+    assert_response :unprocessable_entity
+    assert_equal [ "70", "60" ], form_limits.values_at("asset_class_range[equity_min]", "asset_class_range[equity_max]")
+    assert_equal({ "equity_min" => 70, "equity_max" => 80 }, @user.reload.portfolio_x_ray_preferences["asset_class_range"])
+  end
+
   test "a minimum equal to its maximum, and both ends of the scale, are stored" do
     patch update_x_ray_settings_portfolio_path, params: { x_ray: { asset_class_range: { equity_min: "80", equity_max: "80", fixed_income_min: "0", fixed_income_max: "100" } } }
 

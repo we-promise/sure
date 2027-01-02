@@ -125,6 +125,19 @@ class Portfolio::XRay::SettingsTest < ActiveSupport::TestCase
     assert_equal 60.0, stored.dig("account_concentration", "max_share")
   end
 
+  test "of two saves that cross a range, the second is refused in either order" do
+    low, high = { "equity_min" => 70 }, { "equity_max" => 60 }
+
+    { [ low, high ] => [ 70, 80 ], [ high, low ] => [ 40, 60 ] }.each do |changes, range|
+      @user.update_columns(preferences: { "portfolio_x_ray" => { "asset_class_range" => { "equity_min" => 40, "equity_max" => 80 } } })
+      first, second = Array.new(2) { Portfolio::XRay::Settings.new(User.find(@user.id)) }
+
+      assert first.save("asset_class_range" => changes.first)
+      assert_not second.save("asset_class_range" => changes.last)
+      assert_equal range, @user.reload.preferences.dig("portfolio_x_ray", "asset_class_range").values_at("equity_min", "equity_max")
+    end
+  end
+
   test "a goal id is stored, kept by a malformed one and by other changes, and cleared by a blank" do
     rule = Portfolio::XRay::Rules::EmergencyFund
     id = SecureRandom.uuid
