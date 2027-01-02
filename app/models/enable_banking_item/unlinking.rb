@@ -30,10 +30,11 @@ module EnableBankingItem::Unlinking
             Holding.where(account_provider_id: link_ids).update_all(account_provider_id: nil)
           end
 
-          # Destroy all provider links
-          links.each do |ap|
-            ap.destroy!
-          end
+          # Destroy all provider links. Tombstones stay: they belong to
+          # the Sure account, not the connection, and relinking replays
+          # the bank's history — clearing them would bring back rows the
+          # user deleted. The FK cascade removes them with the account.
+          links.each(&:destroy!)
         end
       rescue => e
         Rails.logger.warn(

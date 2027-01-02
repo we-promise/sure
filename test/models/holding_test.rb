@@ -12,6 +12,35 @@ class HoldingTest < ActiveSupport::TestCase
     @amzn, @nvda = load_holdings
   end
 
+  test "deleting a holding tombstones its provider trades so they stay deleted on re-import" do
+    adapter = Account::ProviderImportAdapter.new(@account)
+    entry = adapter.import_trade(
+      external_id: "trade_republic_amzn_1",
+      security: @amzn.security,
+      quantity: 15,
+      price: 216.00,
+      amount: 3240.00,
+      currency: "USD",
+      date: Date.current,
+      source: "trade_republic"
+    )
+    assert entry.persisted?
+
+    @amzn.destroy_holding_and_entries!
+
+    assert ProviderImportTombstone.tombstoned?(account: @account, source: "trade_republic", external_id: "trade_republic_amzn_1")
+    assert_nil adapter.import_trade(
+      external_id: "trade_republic_amzn_1",
+      security: @amzn.security,
+      quantity: 15,
+      price: 216.00,
+      amount: 3240.00,
+      currency: "USD",
+      date: Date.current,
+      source: "trade_republic"
+    )
+  end
+
   test "calculates portfolio weight" do
     expected_amzn_weight = 3240.0 / @account.balance * 100
     expected_nvda_weight = 3720.0 / @account.balance * 100

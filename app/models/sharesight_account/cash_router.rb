@@ -190,11 +190,17 @@ class SharesightAccount::CashRouter
         extra: { sharesight: { settles: unit.key } }
       )
 
+      # The offset entry was deleted by the user and tombstoned, so the
+      # adapter skipped it. Nothing to link, and booking a counterpart
+      # would resurrect the other side of a deleted settlement.
+      return nil if leg.nil?
+
       if unit.bank_entry
         link_transfer!(leg, unit.bank_entry)
         nil
       elsif unit.target && !bank_fed?(unit.target)
         counterpart = book_counterpart(unit)
+        return nil if counterpart.nil?
         # A target that isn't bank-fed is a manual account by definition
         # (manual? is just !linked?), so no extra check is needed here.
         @touched_accounts << unit.target

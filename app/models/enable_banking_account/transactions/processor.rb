@@ -109,9 +109,19 @@ class EnableBankingAccount::Transactions::Processor
                                   .compact
                                   .to_set
 
-      claims_by_id = auto_claims.group_by(&:first).except(*manually_merged_ids, *superseded_ids)
+      # 4. Deleted: entries the user deleted. Their external_ids (and retired
+      #    aliases) were tombstoned on destroy, so a re-walked stored payload
+      #    must not resurrect them. Scoped to this provider, so another
+      #    provider's tombstones never suppress this account's rows.
+      tombstoned_ids = ProviderImportTombstone.external_ids_for(
+        enable_banking_account.current_account, source: "enable_banking"
+      )
 
-      manually_merged_ids | auto_claimed_ids | superseded_ids
+      # Tombstoned ids are also dropped from the auto-claims map, so the
+      # own-booking bypass below can never resurrect a deleted entry.
+      claims_by_id = auto_claims.group_by(&:first).except(*manually_merged_ids, *superseded_ids, *tombstoned_ids)
+
+      manually_merged_ids | auto_claimed_ids | superseded_ids | tombstoned_ids
     else
       claims_by_id = {}
       Set.new
