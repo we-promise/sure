@@ -142,6 +142,8 @@ class Setting < RailsSettings::Base
   field :realie_api_key, type: :string, default: ENV["REALIE_API_KEY"]
   field :chimnie_api_key, type: :string, default: ENV["CHIMNIE_API_KEY"]
   field :terrascoutx_api_key, type: :string, default: ENV["TERRASCOUTX_API_KEY"]
+  # DVF needs no key; this opts in to calling the French open-data endpoints.
+  field :dvf_enabled, type: :boolean, default: ENV.fetch("DVF_ENABLED", "false") == "true"
 
   # Browser push (VAPID). WebPush::Client prefers the environment variables and
   # falls back to these, so self-hosters can configure push without a console.
