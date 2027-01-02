@@ -74,7 +74,7 @@ class Settings::McpControllerTest < ActionDispatch::IntegrationTest
     assert_select "li", text: /Sure Mobile/, count: 0
   end
 
-  # A token Doorkeeper's refresh grant issued from a mobile app token has no
+  # A token the authorization-code grant issued to the mobile client has no
   # device, so signing in again on the phone does not revoke it. Its Revoke
   # button here is the way to end it.
   test "lists a mobile app token without a device so it can be revoked" do
