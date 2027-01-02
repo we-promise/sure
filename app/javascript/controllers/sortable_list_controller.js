@@ -99,6 +99,10 @@ export default class extends Controller {
       });
     }
     document.removeEventListener("turbo:morph", this.refreshSavedOrder);
+    // A row held here is gone with the list, but a move still being saved
+    // keeps prefetching paused until it settles.
+    this.keyboardGrabbedElement = null;
+    this.#allowPrefetchWhenIdle();
     this.stopAutoscroll();
     this.cancelHold();
   }
@@ -395,6 +399,7 @@ export default class extends Controller {
     }
 
     this.keyboardGrabbedElement = section;
+    this.#blockPrefetch();
     section.setAttribute("aria-grabbed", "true");
     section.classList.add("ring-2", "ring-primary", "ring-offset-2");
   }
@@ -438,6 +443,29 @@ export default class extends Controller {
       this.element.insertBefore(nextSibling, section);
       this.keyboardFocusElement?.focus();
     }
+  }
+
+  // A page Turbo prefetches on hover while a row is held, or before a move
+  // (by keyboard, mouse or touch) is saved, would show the order from before
+  // the move, even after saveBeforeVisit waited for the save. Any link on the
+  // page can show the sidebar, so prefetching pauses everywhere until then.
+  #blockPrefetch() {
+    if (this.preventPrefetch) return;
+    this.preventPrefetch = (event) => event.preventDefault();
+    document.addEventListener("turbo:before-prefetch", this.preventPrefetch);
+  }
+
+  // Another row can be grabbed, or another move saved, before this save
+  // settles; prefetching stays paused until none is.
+  #allowPrefetchWhenIdle() {
+    if (this.keyboardGrabbedElement || this.pendingSaves > 0) return;
+    this.#allowPrefetch();
+  }
+
+  #allowPrefetch() {
+    if (!this.preventPrefetch) return;
+    document.removeEventListener("turbo:before-prefetch", this.preventPrefetch);
+    this.preventPrefetch = null;
   }
 
   get itemSelector() {
@@ -582,7 +610,18 @@ export default class extends Controller {
     const queue = this.mirrorListsValue ? this.mirrorOrder(order) : this;
     queue.pendingOrder = order;
     if (!queue.saving) queue.savesFinished = queue.flushSaves();
+    this.#pausePrefetchUntil(queue.savesFinished);
     return queue.savesFinished;
+  }
+
+  #pausePrefetchUntil(saved) {
+    this.pendingSaves = (this.pendingSaves || 0) + 1;
+    this.#blockPrefetch();
+    const settle = () => {
+      this.pendingSaves -= 1;
+      this.#allowPrefetchWhenIdle();
+    };
+    Promise.resolve(saved).then(settle, settle);
   }
 
   // Applies the order to the other copies of this list and returns the
