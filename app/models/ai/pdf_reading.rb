@@ -236,7 +236,7 @@ class Ai::PdfReading
         rescue Ai::Error::Cancelled
           raise   # a cancellation ends the whole import, not just this way
         rescue *NEXT_WAY => error
-          attempts << { way:, error: error.is_a?(Ai::Error::Unavailable) ? error.reason : error.class.name.demodulize }
+          attempts << { way:, error: attempt_reason(error) }
         rescue DocumentFile::Error => error
           # The pages couldn't be rendered (pdftoppm missing, a page too large): another way may
           # still read the file, and an extraction in hand is kept.
@@ -245,7 +245,7 @@ class Ai::PdfReading
         rescue Ai::Error::Base => error
           raise unless keep.call
 
-          attempts << { way:, error: error.class.name.demodulize }
+          attempts << { way:, error: attempt_reason(error) }
           break
         end
       end
@@ -271,6 +271,16 @@ class Ai::PdfReading
     end
 
     def render_reason(code) = RENDER_REASONS.fetch(code, :render_failed)
+
+    # The user's message names the kind of failure, so an answer that isn't JSON reads as any other
+    # unusable answer (PdfImport.unavailable_message).
+    def attempt_reason(error)
+      case error
+      when Ai::Error::Unavailable then error.reason
+      when Ai::Error::InvalidOutput then "InvalidOutput"
+      else error.class.name.demodulize
+      end
+    end
 
     def reason_for(way)
       case way

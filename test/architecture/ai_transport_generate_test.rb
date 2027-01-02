@@ -204,10 +204,33 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     assert_equal 1, requests.size
   end
 
-  test "an answer that never parses is InvalidOutput" do
+  test "an answer that never parses is NotJson, a kind of InvalidOutput" do
     stub_chat(answer("no"), answer("nope"))
 
-    assert_raises(Ai::Error::InvalidOutput) { generate(json_mode: :strict) }
+    assert_raises(Ai::Error::NotJson) { generate(json_mode: :strict) }
+  end
+
+  # A bare value answers no item, so halving the batch gets the same back.
+  test "a bare JSON value is NotJson too" do
+    stub_chat(answer("null"))
+
+    error = assert_raises(Ai::Error::NotJson) { generate(json_mode: :strict) }
+    assert_equal "the answer has no JSON object or list (strict)", error.message
+  end
+
+  # Two answers in one reply are a wrong shape, not prose: halving can recover them.
+  test "more than one complete JSON object is InvalidOutput, not NotJson" do
+    stub_chat(answer("#{FULL.to_json}\n#{FULL.to_json}"))
+
+    error = assert_raises(Ai::Error::InvalidOutput) { generate(json_mode: :strict) }
+    assert_not_kind_of Ai::Error::NotJson, error
+  end
+
+  test "more than one complete JSON list is InvalidOutput, not NotJson" do
+    stub_chat(answer("[1]\n[2]"))
+
+    error = assert_raises(Ai::Error::InvalidOutput) { generate(json_mode: :strict) }
+    assert_not_kind_of Ai::Error::NotJson, error
   end
 
   test "the Responses API takes the strict schema and the effort as reasoning.effort" do

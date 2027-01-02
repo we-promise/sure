@@ -219,12 +219,66 @@ class Ai::Transport::Base
       outer = [ text[/\{[\s\S]*\}/m], text[/\[[\s\S]*\]/m] ].compact.sort_by { text.index(_1) }
 
       [ text, *fenced, unclosed, *outer ].compact.each do |candidate|
-        parsed = JSON.parse(candidate)
-        return parsed if parsed.is_a?(Hash) || parsed.is_a?(Array)
-      rescue JSON::ParserError
-        next
+        parsed = parse_json_value(candidate)
+        return parsed if parsed
       end
       nil
+    end
+
+    # Two or more complete JSON objects or lists in one answer: a batch answer in the wrong
+    # shape, not prose. A route can still recover it by halving, where prose comes back the same.
+    def multiple_json_values?(text)
+      return false if text.blank?
+
+      json_spans(text).count { |span| parse_json_value(span) } > 1
+    end
+
+    def parse_json_value(candidate)
+      parsed = JSON.parse(candidate)
+      parsed if parsed.is_a?(Hash) || parsed.is_a?(Array)
+    rescue JSON::ParserError
+      nil
+    end
+
+    # The top-level {...} and [...] spans in `text`, ignoring prose around them. A span may still
+    # be malformed; the caller parses it.
+    def json_spans(text)
+      spans = []
+      start = nil
+      depth = 0
+      in_string = false
+      escaped = false
+
+      text.each_char.with_index do |char, index|
+        if in_string
+          if escaped
+            escaped = false
+          elsif char == "\\"
+            escaped = true
+          elsif char == '"'
+            in_string = false
+          end
+          next
+        end
+
+        case char
+        when '"'
+          in_string = true if depth.positive?
+        when "{", "["
+          start = index if depth.zero?
+          depth += 1
+        when "}", "]"
+          next if depth.zero?
+
+          depth -= 1
+          if depth.zero?
+            spans << text[start..index]
+            start = nil
+          end
+        end
+      end
+
+      spans
     end
 
     # RubyLLM's finish reasons for "stopped at the output limit": :length on the OpenAI
