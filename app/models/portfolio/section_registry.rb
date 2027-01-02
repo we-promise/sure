@@ -83,7 +83,7 @@ class Portfolio::SectionRegistry
           key: "kpis",
           title: "portfolios.sections.kpis",
           partial: "portfolios/kpi_row",
-          locals: shared_locals.merge(kpis: kpis),
+          locals: shared_locals.merge(kpis: kpis, zen: zen?),
           visible: true,
           collapsible: true
         },
@@ -168,7 +168,7 @@ class Portfolio::SectionRegistry
           key: "holdings",
           title: "portfolios.sections.holdings",
           partial: "portfolios/holdings",
-          locals: shared_locals.merge(rows: holdings_rows, sort: holdings_sort.first, dir: holdings_sort.last),
+          locals: shared_locals.merge(rows: holdings_rows, sort: holdings_sort.first, dir: holdings_sort.last, zen: zen?),
           visible: holdings_rows.any?,
           collapsible: true
         },
@@ -625,6 +625,12 @@ class Portfolio::SectionRegistry
 
     def filtered?
       !statement.equal?(whole_statement)
+    end
+
+    # Zen mode leaves day-scale movement out of the KPI row and the holdings
+    # table.
+    def zen?
+      user&.zen_mode? || false
     end
 
     def shared_locals
