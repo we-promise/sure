@@ -20,10 +20,16 @@ class Balance::Materializer
       # them serialise in one lock order rather than deadlocking on each other's
       # holding rows.
       account.lock!
+      if scoped_forward_run?
+        @scope_reaches_today = balance_past_holdings?
+        @behind_today = @scope_reaches_today ? security_ids_behind_today : []
+      end
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings
       materialize_holdings
+      rebuild_behind_today(@behind_today) if @behind_today.present?
+      materialize_holdings_behind_today
       calculate_balances
 
       Rails.logger.info("Persisting #{@balances.size} balances")
@@ -42,6 +48,103 @@ class Balance::Materializer
   end
 
   private
+    # A forward run scoped to some securities writes rows through today for
+    # those only, and balances sum every row on a date. If another security's
+    # rows stop before today (the last full sync was an earlier day), the total
+    # would drop it, so the run takes those securities in too. It stays a scoped
+    # run: purging stale holdings is left to a full one.
+    # A purchase saved before its first sync has no rows yet, while the day's
+    # cash already has it taken out, so it is taken in as well.
+    # A run that adds no later balance day leaves the totals as they were.
+    def security_ids_behind_today
+      held = account.holdings.select(:security_id)
+      traded = account.trades.where(entries: { date: ..Date.current }).select(:security_id)
+      current = account.holdings.where(date: Date.current..).select(:security_id)
+
+      Security.where(id: held).or(Security.where(id: traded))
+        .where.not(id: security_ids)
+        .where.not(id: current)
+        .pluck(:id)
+    end
+
+    # The holdings calculator writes a row for a traded security on every day it
+    # has a price, held or not, so a scoped security whose only trade is still
+    # to come can get a row for today after all. That gives today a balance, so
+    # the securities behind today are rebuilt through today as well.
+    def materialize_holdings_behind_today
+      return unless scoped_forward_run? && !@scope_reaches_today
+      return unless @holdings.any? { |holding| holding.date >= Date.current }
+
+      behind = security_ids_behind_today
+      return if behind.empty?
+
+      rebuild_behind_today(behind)
+    end
+
+    # The other securities are rebuilt without asking the exchange rate
+    # provider: each price converts at the stored rate the app would show, and
+    # one with no usable stored rate at all is kept at 1:1 and marked. Their
+    # trade costs and locked figures convert the same way, unless a trade
+    # carries its own rate. For a foreign-currency trade entered since the
+    # last sync that can be the nearest stored rate rather than the trade
+    # day's, and with no stored rate its cost is unknown, until the next full
+    # sync converts it on its own day.
+    # This applies to every day the rebuild rewrites, which can be before
+    # the last stored day.
+    # Their rows up to the last sync stand, so the rebuild writes from the
+    # earliest of their last stored days on, or from the first earlier day
+    # whose stored row writing would change, whatever changed it.
+    def rebuild_behind_today(ids)
+      ExchangeRate.with_stored_rates_only do
+        Holding::Materializer.new(account, strategy: :forward, security_ids: ids,
+                                  holdings_from: rebuild_from(ids)).materialize_holdings
+      end
+    end
+
+    # The first day the rebuild writes, or nil for every day. A traded
+    # security with rows gives its last stored day. A traded security with no
+    # rows yet, such as a purchase saved before its first sync, gives the
+    # earlier of its first stored price and its first trade that moves units,
+    # since its first row can come no sooner. A security that has neither
+    # through today gets no row from the calculator, and nor does a held
+    # security with no trades, so neither gives a day.
+    def rebuild_from(ids)
+      traded = account.trades.where(security_id: ids).distinct.pluck(:security_id)
+      last_days = account.holdings.where(security_id: traded, account_provider_id: nil).group(:security_id).maximum(:date)
+      unrowed = traded - last_days.keys
+      first_days = if unrowed.any?
+        priced = Security::Price.where(security_id: unrowed, date: account.start_date..Date.current).group(:security_id).minimum(:date)
+        moved = account.trades.where(security_id: unrowed, entries: { date: ..Date.current }).where.not(qty: 0)
+          .group(:security_id).minimum("entries.date")
+        priced.merge(moved) { |_, price_day, trade_day| [ price_day, trade_day ].min }
+      else
+        {}
+      end
+
+      [ *last_days.values, *first_days.values ].min
+    end
+
+    def scoped_forward_run?
+      strategy == :forward && !security_ids.nil?
+    end
+
+    # Whether this run gives a day after the last holding rows a balance.
+    # Balances run through the latest entry or holding row. A security in
+    # scope traded on or before today gets a row for today from this run. The
+    # exception is one with no price whose trades move no units, such as
+    # income alone. It is counted anyway, which only rebuilds the others
+    # through today, as a full sync would. An entry after the last rows also
+    # gives a later day a balance.
+    def balance_past_holdings?
+      last_row = account.holdings.maximum(:date)
+      return false unless last_row
+
+      # A trade dated after today gives its security no row for today.
+      account.trades.where(security_id: security_ids, entries: { date: ..Date.current }).exists? ||
+        last_row >= Date.current ||
+        account.entries.excluding_pending.where(date: last_row.next_day..Date.current).exists?
+    end
+
     # The reverse holdings calculator works back from a provider's holdings
     # snapshot. A linked account whose provider sends balances but no positions
     # has none, so its recorded trades would never become holdings. Those come
