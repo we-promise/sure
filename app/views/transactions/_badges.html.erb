@@ -10,6 +10,15 @@
   <%= render DS::Pill.new(label: t("transactions.transaction.scheduled"), tone: :neutral, marker: false, icon: "calendar") %>
   <%= render DS::Tooltip.new(text: t("transactions.transaction.scheduled_tooltip"), as: :span) %>
 <% end %>
+<%# Reconciled only: cleared would badge nearly every synced row. Icon-only so
+    it can't squeeze the truncating name column. Default as: :button keeps it
+    keyboard-reachable, since the row's link is a sibling, not an ancestor. %>
+<% if entry.statement_reconciled? %>
+  <%= render DS::Tooltip.new(
+    text: t("transactions.transaction.reconciled_tooltip"),
+    trigger_content: tag.span(icon("circle-check", size: "sm", color: "current"), class: "text-success")
+  ) %>
+<% end %>
 <% if show_pending && transaction.pending? %>
   <%= render DS::Pill.new(label: t("transactions.transaction.pending"), tone: :neutral, marker: false, icon: "clock", title: t("transactions.transaction.pending_tooltip")) %>
 <% end %>
