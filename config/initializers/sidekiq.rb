@@ -78,6 +78,9 @@ Sidekiq.configure_server do |config|
   config.on(:startup) do
     AutoSyncScheduler.sync!
     Rails.logger.info("[AutoSyncScheduler] Initialized sync_all_accounts cron job")
+  rescue *CronScheduler::DATABASE_UNAVAILABLE => e
+    Rails.logger.warn("[AutoSyncScheduler] Database not available yet, will retry: #{e.message}")
+    AutoSyncScheduler.sync_when_database_is_up
   rescue => e
     Rails.logger.error("[AutoSyncScheduler] Failed to initialize: #{e.message}")
   end
@@ -86,6 +89,11 @@ Sidekiq.configure_server do |config|
   config.on(:startup) do
     MarketDataScheduler.sync!
     Rails.logger.info("[MarketDataScheduler] Initialized import_market_data cron job")
+  rescue *CronScheduler::DATABASE_UNAVAILABLE => e
+    Rails.logger.warn("[MarketDataScheduler] Database not available yet, will retry: #{e.message}")
+    MarketDataScheduler.sync_when_database_is_up do |error|
+      MarketDataScheduler.capture_sync_failure(error, source: "Sidekiq startup")
+    end
   rescue => e
     Rails.logger.error("[MarketDataScheduler] Failed to initialize: #{e.message}")
     MarketDataScheduler.capture_sync_failure(e, source: "Sidekiq startup")
