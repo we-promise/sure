@@ -1,0 +1,16 @@
+{
+  "name": "sure",
+  "description": "Agent skills and an MCP connection for Sure, the open-source personal finance app: self-hosting, the MCP financial tools, and the REST API.",
+  "owner": {
+    "name": "Sure contributors",
+    "url": "https://github.com/we-promise/sure"
+  },
+  "plugins": [
+    {
+      "name": "sure",
+      "source": "./plugins/sure",
+      "description": "Agent skills and an MCP connection for Sure, the open-source personal finance app: self-hosting, the MCP financial tools, and the REST API.",
+      "version": "1.0.0"
+    }
+  ]
+}
