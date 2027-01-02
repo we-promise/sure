@@ -1,0 +1,9 @@
+# The live evals (ai-live.yml): the Vercel AI Gateway, which the OPENAI_ACCESS_TOKEN repository
+# secret is a key for. No models or routes: each run names its model (EVAL_MODEL) and prompt
+# (EVAL_PROMPT), and Eval::ProviderFactory uses this, the only endpoint.
+endpoints:
+- name: vercel
+  protocol: compatible
+  base_url: https://ai-gateway.vercel.sh/v1
+  api_key: "${AI_KEY_VERCEL}"
+  models: []

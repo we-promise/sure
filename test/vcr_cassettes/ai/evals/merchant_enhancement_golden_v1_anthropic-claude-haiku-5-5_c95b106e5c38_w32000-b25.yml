@@ -1,0 +1,755 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.kilo.ai/api/gateway/v1/chat/completions
+    body:
+      encoding: UTF-8
+      string: '{"model":"anthropic/claude-haiku-5.5","messages":[{"role":"system","content":"Identify
+        business websites from merchant names. Return JSON only.\n\nRules:\n1. Match
+        merchant_id exactly from input\n2. Return the business website URL without
+        \"www.\" prefix\n3. Return \"null\" if uncertain, generic, or a local business\n4.
+        Only return values if 80%+ confident\n\nExample output format:\n{\"merchants\":
+        [{\"merchant_id\": \"id_001\", \"business_url\": \"amazon.com\"}]}\n"},{"role":"user","content":"MERCHANTS
+        TO IDENTIFY:\n- ID: 015faaf9-85a7-5e79-babc-2963d26ade43, Name: \"NETFLIX.COM\"\n-
+        ID: 04b02933-00aa-5a7f-9ac3-995061efc789, Name: \"IRS USATAXPYMT\"\n- ID:
+        057cf9fb-ebc8-5277-83c7-a74e67213b2c, Name: \"Microsoft\"\n- ID: 08b2395b-1021-500c-98ef-846cac1410e9,
+        Name: \"Wikimedia Foundation\"\n- ID: 0ce5788a-5e5f-59f9-9646-ece27c88dcfd,
+        Name: \"ATM WITHDRAWAL\"\n- ID: 0d0c6452-71b1-518b-bbba-e2a38a52bd04, Name:
+        \"Amazon Web Services\"\n- ID: 0e05d4b2-0f4d-5401-9413-eca899517f89, Name:
+        \"Gemeinde Beispieldorf\"\n- ID: 13945941-e2c5-5ae9-a65b-88755ec9a7b7, Name:
+        \"Careem\"\n- ID: 146f0cf3-7556-5063-b7a2-31cfa88726a7, Name: \"Transferencia\"\n-
+        ID: 16799c82-5b6f-5ed8-9116-944f42131550, Name: \"McDonald''s\"\n- ID: 1a3aead0-e4f4-5cb8-89df-b402c7514098,
+        Name: \"AMZN Mktp DE\"\n- ID: 1a5d5f72-2d7f-5922-8b5d-00fc93c0ad05, Name:
+        \"Bonifico\"\n- ID: 1ab71b75-097d-52ec-8ede-b5ce748f1344, Name: \"Migros\"\n-
+        ID: 1cc5c290-f6f3-5b65-ab9a-f84cb08f79e6, Name: \"Boulangerie du Coin\"\n-
+        ID: 2045f799-139d-5ccf-8ed3-e9038cc5a88b, Name: \"Google Workspace\"\n- ID:
+        247ddba9-3165-5e59-9af4-788d61867d52, Name: \"Mary Sample MD\"\n- ID: 2de423ba-6bcc-55c9-a118-48f2e6a97ff0,
+        Name: \"Rakuten\"\n- ID: 3227dde8-8629-5a8f-b847-eb090e036177, Name: \"Jumia\"\n-
+        ID: 32c6b61a-88fe-5827-8a6f-efe81677bd04, Name: \"SNCF\"\n- ID: 32e884e8-f822-565b-a97f-c14372e89514,
+        Name: \"POS PURCHASE\"\n- ID: 37f10d02-abe4-508f-afcf-dca18da9c7df, Name:
+        \"TFL TRAVEL CH\"\n- ID: 3bd682db-c6f0-50ca-81d3-e3601b695d4c, Name: \"Mohammed
+        Al Example\"\n- ID: 3d9e996e-550b-5b27-be17-8f2b55ba77a6, Name: \"Hotelgruppecom
+        m\"\n- ID: 3f69c66e-951d-5326-a4cd-bf851219055d, Name: \"APPLE.COM/BILL\"\n-
+        ID: 41529a17-ace4-5949-848a-f30b798cd2f0, Name: \"Klarna*Zalando\"\n\nEXAMPLES
+        of correct website detection:\n- \"Amazon\" → business_url: \"amazon.com\"\n-
+        \"Starbucks\" → business_url: \"starbucks.com\"\n- \"Netflix\" → business_url:
+        \"netflix.com\"\n- \"Local Diner\" → business_url: \"null\" (generic/unknown)\n-
+        \"ATM Withdrawal\" → business_url: \"null\" (generic)\n\nIMPORTANT:\n- Return
+        \"null\" (as a string) if you cannot confidently identify the business website\n-
+        Don''t include \"www.\" in URLs\n\nRespond with ONLY this JSON format (no
+        other text):\n{\"merchants\": [{\"merchant_id\": \"...\", \"business_url\":
+        \"...\"}]}\n"}],"stream":false,"response_format":{"type":"json_schema","json_schema":{"name":"enhance_provider_merchants","schema":{"type":"object","properties":{"merchants":{"type":"array","description":"An
+        array of merchant website detections","items":{"type":"object","properties":{"merchant_id":{"type":"string","description":"The
+        internal ID of the merchant","enum":["015faaf9-85a7-5e79-babc-2963d26ade43","04b02933-00aa-5a7f-9ac3-995061efc789","057cf9fb-ebc8-5277-83c7-a74e67213b2c","08b2395b-1021-500c-98ef-846cac1410e9","0ce5788a-5e5f-59f9-9646-ece27c88dcfd","0d0c6452-71b1-518b-bbba-e2a38a52bd04","0e05d4b2-0f4d-5401-9413-eca899517f89","13945941-e2c5-5ae9-a65b-88755ec9a7b7","146f0cf3-7556-5063-b7a2-31cfa88726a7","16799c82-5b6f-5ed8-9116-944f42131550","1a3aead0-e4f4-5cb8-89df-b402c7514098","1a5d5f72-2d7f-5922-8b5d-00fc93c0ad05","1ab71b75-097d-52ec-8ede-b5ce748f1344","1cc5c290-f6f3-5b65-ab9a-f84cb08f79e6","2045f799-139d-5ccf-8ed3-e9038cc5a88b","247ddba9-3165-5e59-9af4-788d61867d52","2de423ba-6bcc-55c9-a118-48f2e6a97ff0","3227dde8-8629-5a8f-b847-eb090e036177","32c6b61a-88fe-5827-8a6f-efe81677bd04","32e884e8-f822-565b-a97f-c14372e89514","37f10d02-abe4-508f-afcf-dca18da9c7df","3bd682db-c6f0-50ca-81d3-e3601b695d4c","3d9e996e-550b-5b27-be17-8f2b55ba77a6","3f69c66e-951d-5326-a4cd-bf851219055d","41529a17-ace4-5949-848a-f30b798cd2f0"]},"business_url":{"type":["string","null"],"description":"The
+        website URL of the business, or `null` if uncertain"}},"required":["merchant_id","business_url"],"additionalProperties":false}}},"required":["merchants"],"additionalProperties":false},"strict":true}}}'
+    headers:
+      X-Kilocode-Organizationid:
+      - "<KILO_X_KILOCODE_ORGANIZATIONID>"
+      User-Agent:
+      - Faraday v2.15.1
+      Authorization:
+      - Bearer <KILO_API_KEY>
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Access-Control-Allow-Headers:
+      - Authorization, Content-Type, Accept, X-KiloCode-OrganizationId, *
+      Access-Control-Allow-Methods:
+      - GET, POST, OPTIONS
+      Access-Control-Allow-Origin:
+      - "*"
+      Access-Control-Expose-Headers:
+      - Retry-After, retry-after-ms, WWW-Authenticate, x-should-retry, x-request-id,
+        request-id, x-kilo-resolved-model
+      Access-Control-Max-Age:
+      - '86400'
+      Cache-Control:
+      - no-cache, no-transform
+      Content-Type:
+      - application/json
+      Cross-Origin-Embedder-Policy-Report-Only:
+      - require-corp
+      Cross-Origin-Opener-Policy:
+      - same-origin
+      Cross-Origin-Resource-Policy:
+      - same-origin
+      Date:
+      - Wed, 23 Dec 2026 22:04:44 GMT
+      Permissions-Policy:
+      - geolocation=(self), camera=(), microphone=()
+      Referrer-Policy:
+      - no-referrer
+      Server:
+      - Vercel
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains
+      X-Content-Type-Options:
+      - nosniff
+      X-Matched-Path:
+      - "/api/v1/[...path]"
+      X-Vercel-Cache:
+      - MISS
+      X-Vercel-Id:
+      - syd1:syd1:syd1::sfo1::fk5l5-1798063474761-d64e79b81dc0
+      X-Xss-Protection:
+      - '0'
+      Transfer-Encoding:
+      - chunked
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"01a2a4ef-48c4-75ac-a0e7-f3d66935fb9c","object":"chat.completion","created":1798063484,"model":"anthropic/claude-haiku-5.5","choices":[{"index":0,"message":{"role":"assistant","content":"{\"merchants\":
+        [{\"merchant_id\": \"015faaf9-85a7-5e79-babc-2963d26ade43\", \"business_url\":
+        \"netflix.com\"}, {\"merchant_id\": \"04b02933-00aa-5a7f-9ac3-995061efc789\",
+        \"business_url\": \"irs.gov\"}, {\"merchant_id\": \"057cf9fb-ebc8-5277-83c7-a74e67213b2c\",
+        \"business_url\": \"microsoft.com\"}, {\"merchant_id\": \"08b2395b-1021-500c-98ef-846cac1410e9\",
+        \"business_url\": \"wikimedia.org\"}, {\"merchant_id\": \"0ce5788a-5e5f-59f9-9646-ece27c88dcfd\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"0d0c6452-71b1-518b-bbba-e2a38a52bd04\",
+        \"business_url\": \"aws.amazon.com\"}, {\"merchant_id\": \"0e05d4b2-0f4d-5401-9413-eca899517f89\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"13945941-e2c5-5ae9-a65b-88755ec9a7b7\",
+        \"business_url\": \"careem.com\"}, {\"merchant_id\": \"146f0cf3-7556-5063-b7a2-31cfa88726a7\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"16799c82-5b6f-5ed8-9116-944f42131550\",
+        \"business_url\": \"mcdonalds.com\"}, {\"merchant_id\": \"1a3aead0-e4f4-5cb8-89df-b402c7514098\",
+        \"business_url\": \"amazon.de\"}, {\"merchant_id\": \"1a5d5f72-2d7f-5922-8b5d-00fc93c0ad05\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"1ab71b75-097d-52ec-8ede-b5ce748f1344\",
+        \"business_url\": \"migros.ch\"}, {\"merchant_id\": \"1cc5c290-f6f3-5b65-ab9a-f84cb08f79e6\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"2045f799-139d-5ccf-8ed3-e9038cc5a88b\",
+        \"business_url\": \"workspace.google.com\"}, {\"merchant_id\": \"247ddba9-3165-5e59-9af4-788d61867d52\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"2de423ba-6bcc-55c9-a118-48f2e6a97ff0\",
+        \"business_url\": \"rakuten.com\"}, {\"merchant_id\": \"3227dde8-8629-5a8f-b847-eb090e036177\",
+        \"business_url\": \"jumia.com\"}, {\"merchant_id\": \"32c6b61a-88fe-5827-8a6f-efe81677bd04\",
+        \"business_url\": \"sncf.com\"}, {\"merchant_id\": \"32e884e8-f822-565b-a97f-c14372e89514\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"37f10d02-abe4-508f-afcf-dca18da9c7df\",
+        \"business_url\": \"tfl.gov.uk\"}, {\"merchant_id\": \"3bd682db-c6f0-50ca-81d3-e3601b695d4c\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"3d9e996e-550b-5b27-be17-8f2b55ba77a6\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"3f69c66e-951d-5326-a4cd-bf851219055d\",
+        \"business_url\": \"apple.com\"}, {\"merchant_id\": \"41529a17-ace4-5949-848a-f30b798cd2f0\",
+        \"business_url\": \"zalando.de\"}]}","reasoning_details":[{"type":"reasoning.text","text":"","signature":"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","format":"anthropic-claude-v1","index":0}]},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":2635,"completion_tokens":1895,"total_tokens":4530,"cost":0.001277,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.001276775,"upstream_inference_prompt_cost":0,"upstream_inference_completions_cost":0},"completion_tokens_details":{"reasoning_tokens":665,"image_tokens":0},"cache_creation_input_tokens":2631},"system_fingerprint":"fp_vrumhfutup"}'
+  recorded_at: Wed, 23 Dec 2026 22:04:45 GMT
+- request:
+    method: post
+    uri: https://api.kilo.ai/api/gateway/v1/chat/completions
+    body:
+      encoding: UTF-8
+      string: '{"model":"anthropic/claude-haiku-5.5","messages":[{"role":"system","content":"Identify
+        business websites from merchant names. Return JSON only.\n\nRules:\n1. Match
+        merchant_id exactly from input\n2. Return the business website URL without
+        \"www.\" prefix\n3. Return \"null\" if uncertain, generic, or a local business\n4.
+        Only return values if 80%+ confident\n\nExample output format:\n{\"merchants\":
+        [{\"merchant_id\": \"id_001\", \"business_url\": \"amazon.com\"}]}\n"},{"role":"user","content":"MERCHANTS
+        TO IDENTIFY:\n- ID: 430b1eca-fc93-598f-bca7-c2c07812635d, Name: \"Mag. Eva
+        Probst, BA\"\n- ID: 444c746f-8509-5409-94ba-0fdcdb0ef1b9, Name: \"GRAB* A-8XKD2LQ\"\n-
+        ID: 45cf057f-7eee-50ff-9caa-c99b05346c2b, Name: \"Tim Hortons\"\n- ID: 4bd266e0-c631-52b3-aedd-0c3ee85895da,
+        Name: \"Apple iCloud\"\n- ID: 523d6edf-247c-535c-8466-d0116d3d8808, Name:
+        \"Google Cloud EMEA Limited\"\n- ID: 53208294-d392-584a-a8d9-9ecf05990d5f,
+        Name: \"Costco\"\n- ID: 533fdb86-bbfc-5cb5-9f1e-0f4092b5fdd6, Name: \"Nubank\"\n-
+        ID: 5441223a-242f-535d-b62a-01687158d48c, Name: \"YAMADA TARO\"\n- ID: 56137a4b-6a5c-5d09-8267-361a22e60a1f,
+        Name: \"Netflix\"\n- ID: 5a20cd38-76b7-55d7-a7cf-ec8735c69ceb, Name: \"Panadería
+        La Esquina\"\n- ID: 5dce38fb-9cbe-5962-baae-9bc03fbdcae4, Name: \"Virement
+        SEPA\"\n- ID: 5ee644f4-71a5-52eb-9ef0-c79004e84f23, Name: \"Jane and John
+        Example\"\n- ID: 62605349-7b8a-5017-8bf6-91203548dc0e, Name: \"The Red Lion
+        Pub\"\n- ID: 67465cb0-b2f8-5732-9983-48ba1c719653, Name: \"STANDING ORDER
+        RENT\"\n- ID: 685402f1-faac-5339-8f97-ac78be9c17a7, Name: \"Bausparkasse Schwäbisch
+        Hall AG\"\n- ID: 6a00c62d-9cac-560f-adfb-506386187482, Name: \"Example Fee
+        Service GmbH (FN 123456a)\"\n- ID: 6c589307-31de-5933-9ff9-94674a0eab73, Name:
+        \"SALARY\"\n- ID: 6d74c565-3596-55d7-ba96-e2fdb5138290, Name: \"PAYPAL *SPOTIFY\"\n-
+        ID: 6ea2ea5d-b059-5cca-9776-7bc9d7be6901, Name: \"Flipkart\"\n- ID: 76a9729f-68e6-536d-8aae-e8f7137c4994,
+        Name: \"Amazon\"\n- ID: 7c832e4e-c2e2-56f5-af02-89d29bd9b742, Name: \"Bäckerei
+        Müller\"\n- ID: 7f3c2d37-2682-5c99-b649-e8310d8143b1, Name: \"Mr J. Example\"\n-
+        ID: 846491ce-e465-5ed6-97e4-f98dd82a6a94, Name: \"FA Österreich - Beispielstadt\"\n-
+        ID: 87694084-789f-5417-b636-4e9378f0a2f2, Name: \"Mercado Libre\"\n- ID: 887de53b-1e37-58d1-b21f-b91ce37b57de,
+        Name: \"Albert Heijn\"\n\nEXAMPLES of correct website detection:\n- \"Amazon\"
+        → business_url: \"amazon.com\"\n- \"Starbucks\" → business_url: \"starbucks.com\"\n-
+        \"Netflix\" → business_url: \"netflix.com\"\n- \"Local Diner\" → business_url:
+        \"null\" (generic/unknown)\n- \"ATM Withdrawal\" → business_url: \"null\"
+        (generic)\n\nIMPORTANT:\n- Return \"null\" (as a string) if you cannot confidently
+        identify the business website\n- Don''t include \"www.\" in URLs\n\nRespond
+        with ONLY this JSON format (no other text):\n{\"merchants\": [{\"merchant_id\":
+        \"...\", \"business_url\": \"...\"}]}\n"}],"stream":false,"response_format":{"type":"json_schema","json_schema":{"name":"enhance_provider_merchants","schema":{"type":"object","properties":{"merchants":{"type":"array","description":"An
+        array of merchant website detections","items":{"type":"object","properties":{"merchant_id":{"type":"string","description":"The
+        internal ID of the merchant","enum":["430b1eca-fc93-598f-bca7-c2c07812635d","444c746f-8509-5409-94ba-0fdcdb0ef1b9","45cf057f-7eee-50ff-9caa-c99b05346c2b","4bd266e0-c631-52b3-aedd-0c3ee85895da","523d6edf-247c-535c-8466-d0116d3d8808","53208294-d392-584a-a8d9-9ecf05990d5f","533fdb86-bbfc-5cb5-9f1e-0f4092b5fdd6","5441223a-242f-535d-b62a-01687158d48c","56137a4b-6a5c-5d09-8267-361a22e60a1f","5a20cd38-76b7-55d7-a7cf-ec8735c69ceb","5dce38fb-9cbe-5962-baae-9bc03fbdcae4","5ee644f4-71a5-52eb-9ef0-c79004e84f23","62605349-7b8a-5017-8bf6-91203548dc0e","67465cb0-b2f8-5732-9983-48ba1c719653","685402f1-faac-5339-8f97-ac78be9c17a7","6a00c62d-9cac-560f-adfb-506386187482","6c589307-31de-5933-9ff9-94674a0eab73","6d74c565-3596-55d7-ba96-e2fdb5138290","6ea2ea5d-b059-5cca-9776-7bc9d7be6901","76a9729f-68e6-536d-8aae-e8f7137c4994","7c832e4e-c2e2-56f5-af02-89d29bd9b742","7f3c2d37-2682-5c99-b649-e8310d8143b1","846491ce-e465-5ed6-97e4-f98dd82a6a94","87694084-789f-5417-b636-4e9378f0a2f2","887de53b-1e37-58d1-b21f-b91ce37b57de"]},"business_url":{"type":["string","null"],"description":"The
+        website URL of the business, or `null` if uncertain"}},"required":["merchant_id","business_url"],"additionalProperties":false}}},"required":["merchants"],"additionalProperties":false},"strict":true}}}'
+    headers:
+      X-Kilocode-Organizationid:
+      - "<KILO_X_KILOCODE_ORGANIZATIONID>"
+      User-Agent:
+      - Faraday v2.15.1
+      Authorization:
+      - Bearer <KILO_API_KEY>
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Access-Control-Allow-Headers:
+      - Authorization, Content-Type, Accept, X-KiloCode-OrganizationId, *
+      Access-Control-Allow-Methods:
+      - GET, POST, OPTIONS
+      Access-Control-Allow-Origin:
+      - "*"
+      Access-Control-Expose-Headers:
+      - Retry-After, retry-after-ms, WWW-Authenticate, x-should-retry, x-request-id,
+        request-id, x-kilo-resolved-model
+      Access-Control-Max-Age:
+      - '86400'
+      Cache-Control:
+      - no-cache, no-transform
+      Content-Type:
+      - application/json
+      Cross-Origin-Embedder-Policy-Report-Only:
+      - require-corp
+      Cross-Origin-Opener-Policy:
+      - same-origin
+      Cross-Origin-Resource-Policy:
+      - same-origin
+      Date:
+      - Wed, 23 Dec 2026 22:04:55 GMT
+      Permissions-Policy:
+      - geolocation=(self), camera=(), microphone=()
+      Referrer-Policy:
+      - no-referrer
+      Server:
+      - Vercel
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains
+      X-Content-Type-Options:
+      - nosniff
+      X-Matched-Path:
+      - "/api/v1/[...path]"
+      X-Vercel-Cache:
+      - MISS
+      X-Vercel-Id:
+      - syd1:syd1:syd1::sfo1::hqj26-1798063485499-e2a70c95fb1d
+      X-Xss-Protection:
+      - '0'
+      Transfer-Encoding:
+      - chunked
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"01a2a4ef-7326-77fe-a0ec-5bd670a07cd4","object":"chat.completion","created":1798063495,"model":"anthropic/claude-haiku-5.5","choices":[{"index":0,"message":{"role":"assistant","content":"{\"merchants\":
+        [{\"merchant_id\": \"430b1eca-fc93-598f-bca7-c2c07812635d\", \"business_url\":
+        \"null\"}, {\"merchant_id\": \"444c746f-8509-5409-94ba-0fdcdb0ef1b9\", \"business_url\":
+        \"grab.com\"}, {\"merchant_id\": \"45cf057f-7eee-50ff-9caa-c99b05346c2b\",
+        \"business_url\": \"timhortons.com\"}, {\"merchant_id\": \"4bd266e0-c631-52b3-aedd-0c3ee85895da\",
+        \"business_url\": \"apple.com\"}, {\"merchant_id\": \"523d6edf-247c-535c-8466-d0116d3d8808\",
+        \"business_url\": \"cloud.google.com\"}, {\"merchant_id\": \"53208294-d392-584a-a8d9-9ecf05990d5f\",
+        \"business_url\": \"costco.com\"}, {\"merchant_id\": \"533fdb86-bbfc-5cb5-9f1e-0f4092b5fdd6\",
+        \"business_url\": \"nubank.com.br\"}, {\"merchant_id\": \"5441223a-242f-535d-b62a-01687158d48c\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"56137a4b-6a5c-5d09-8267-361a22e60a1f\",
+        \"business_url\": \"netflix.com\"}, {\"merchant_id\": \"5a20cd38-76b7-55d7-a7cf-ec8735c69ceb\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"5dce38fb-9cbe-5962-baae-9bc03fbdcae4\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"5ee644f4-71a5-52eb-9ef0-c79004e84f23\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"62605349-7b8a-5017-8bf6-91203548dc0e\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"67465cb0-b2f8-5732-9983-48ba1c719653\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"685402f1-faac-5339-8f97-ac78be9c17a7\",
+        \"business_url\": \"bausparkasse.de\"}, {\"merchant_id\": \"6a00c62d-9cac-560f-adfb-506386187482\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"6c589307-31de-5933-9ff9-94674a0eab73\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"6d74c565-3596-55d7-ba96-e2fdb5138290\",
+        \"business_url\": \"spotify.com\"}, {\"merchant_id\": \"6ea2ea5d-b059-5cca-9776-7bc9d7be6901\",
+        \"business_url\": \"flipkart.com\"}, {\"merchant_id\": \"76a9729f-68e6-536d-8aae-e8f7137c4994\",
+        \"business_url\": \"amazon.com\"}, {\"merchant_id\": \"7c832e4e-c2e2-56f5-af02-89d29bd9b742\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"7f3c2d37-2682-5c99-b649-e8310d8143b1\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"846491ce-e465-5ed6-97e4-f98dd82a6a94\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"87694084-789f-5417-b636-4e9378f0a2f2\",
+        \"business_url\": \"mercadolibre.com\"}, {\"merchant_id\": \"887de53b-1e37-58d1-b21f-b91ce37b57de\",
+        \"business_url\": \"ah.nl\"}]}","reasoning_details":[{"type":"reasoning.text","text":"","signature":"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","format":"anthropic-claude-v1","index":0}]},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":2651,"completion_tokens":1942,"total_tokens":4593,"cost":0.001302,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.001302275,"upstream_inference_prompt_cost":0,"upstream_inference_completions_cost":0},"completion_tokens_details":{"reasoning_tokens":737,"image_tokens":0},"cache_creation_input_tokens":2647},"system_fingerprint":"fp_y31za2l391"}'
+  recorded_at: Wed, 23 Dec 2026 22:04:55 GMT
+- request:
+    method: post
+    uri: https://api.kilo.ai/api/gateway/v1/chat/completions
+    body:
+      encoding: UTF-8
+      string: '{"model":"anthropic/claude-haiku-5.5","messages":[{"role":"system","content":"Identify
+        business websites from merchant names. Return JSON only.\n\nRules:\n1. Match
+        merchant_id exactly from input\n2. Return the business website URL without
+        \"www.\" prefix\n3. Return \"null\" if uncertain, generic, or a local business\n4.
+        Only return values if 80%+ confident\n\nExample output format:\n{\"merchants\":
+        [{\"merchant_id\": \"id_001\", \"business_url\": \"amazon.com\"}]}\n"},{"role":"user","content":"MERCHANTS
+        TO IDENTIFY:\n- ID: 896c0343-40d1-58d6-a29d-e8f0cc96aca6, Name: \"TV Licensing\"\n-
+        ID: 8d08d26c-8218-5a96-9866-e6803e622666, Name: \"Klarna\"\n- ID: 8d6acf1d-1859-5840-ab75-fd821ef6933c,
+        Name: \"DIRECT DEBIT\"\n- ID: 959760d7-906b-5a24-bdb8-7ec66cbbccdb, Name:
+        \"Carrefour\"\n- ID: 964a8394-123d-570c-8cc0-c9e80f95020e, Name: \"Booking.com\"\n-
+        ID: 9b6be889-2826-516c-a429-d83a6f20c9dd, Name: \"M. Jean Exemple\"\n- ID:
+        a5b8b83f-e0c6-5df5-8c5c-e7f4e1896840, Name: \"Taobao\"\n- ID: a9bdeee6-e129-53f9-95e8-8d8ba42996c1,
+        Name: \"Shell\"\n- ID: aab848a4-10e7-508f-b3ee-88eb3cde47df, Name: \"ARD ZDF
+        Deutschlandradio Beitragsservice\"\n- ID: acad5ba0-5613-50ad-99f2-e36912f139f2,
+        Name: \"Mozilla Foundation\"\n- ID: ae5071da-f263-5fc9-829c-cecc5853f594,
+        Name: \"Deutsche Bahn\"\n- ID: ae93acf3-cc25-59b3-80ae-f8d8914bb124, Name:
+        \"WANG XIAOMING\"\n- ID: b2836417-16f2-5b84-9d65-00b52f6f3e6b, Name: \"Grab\"\n-
+        ID: b296a336-53a1-59dc-b24b-c107d26dca4b, Name: \"Dr. Lena Testerin\"\n- ID:
+        b54c0579-3cad-514a-ab32-021f64413d5c, Name: \"SQ *JOES FOOD TRUCK\"\n- ID:
+        bbcd1dbc-2448-5ee7-9ca6-a517d980d98f, Name: \"PayPal\"\n- ID: bcf11a80-b9c8-58e2-be2b-a9669efe4fe6,
+        Name: \"H\\u0026M\"\n- ID: c183135c-ad70-504b-8f30-d29c19d160ad, Name: \"Uber\"\n-
+        ID: c6e6c0db-2578-5d20-b493-040e67093fea, Name: \"Woolworths\"\n- ID: c8d4c7fd-48d4-5f06-9e47-28873b6cbc18,
+        Name: \"Lidl\"\n- ID: cafdcd11-d9a1-5bf1-ae8d-594e4607a693, Name: \"GOOGLE
+        *YouTube Premium\"\n- ID: cc2dd2aa-8db6-5697-bee2-41e26fde7550, Name: \"Ravi
+        Kumar Sample\"\n- ID: cc3f90df-384c-5899-9f81-c53f222e6957, Name: \"John Example\"\n-
+        ID: cc84ad2e-be79-5d4c-951f-8e2110671554, Name: \"noon\"\n- ID: cdf72f9a-8b04-5b4e-809d-6d11e03dba99,
+        Name: \"Allegro\"\n\nEXAMPLES of correct website detection:\n- \"Amazon\"
+        → business_url: \"amazon.com\"\n- \"Starbucks\" → business_url: \"starbucks.com\"\n-
+        \"Netflix\" → business_url: \"netflix.com\"\n- \"Local Diner\" → business_url:
+        \"null\" (generic/unknown)\n- \"ATM Withdrawal\" → business_url: \"null\"
+        (generic)\n\nIMPORTANT:\n- Return \"null\" (as a string) if you cannot confidently
+        identify the business website\n- Don''t include \"www.\" in URLs\n\nRespond
+        with ONLY this JSON format (no other text):\n{\"merchants\": [{\"merchant_id\":
+        \"...\", \"business_url\": \"...\"}]}\n"}],"stream":false,"response_format":{"type":"json_schema","json_schema":{"name":"enhance_provider_merchants","schema":{"type":"object","properties":{"merchants":{"type":"array","description":"An
+        array of merchant website detections","items":{"type":"object","properties":{"merchant_id":{"type":"string","description":"The
+        internal ID of the merchant","enum":["896c0343-40d1-58d6-a29d-e8f0cc96aca6","8d08d26c-8218-5a96-9866-e6803e622666","8d6acf1d-1859-5840-ab75-fd821ef6933c","959760d7-906b-5a24-bdb8-7ec66cbbccdb","964a8394-123d-570c-8cc0-c9e80f95020e","9b6be889-2826-516c-a429-d83a6f20c9dd","a5b8b83f-e0c6-5df5-8c5c-e7f4e1896840","a9bdeee6-e129-53f9-95e8-8d8ba42996c1","aab848a4-10e7-508f-b3ee-88eb3cde47df","acad5ba0-5613-50ad-99f2-e36912f139f2","ae5071da-f263-5fc9-829c-cecc5853f594","ae93acf3-cc25-59b3-80ae-f8d8914bb124","b2836417-16f2-5b84-9d65-00b52f6f3e6b","b296a336-53a1-59dc-b24b-c107d26dca4b","b54c0579-3cad-514a-ab32-021f64413d5c","bbcd1dbc-2448-5ee7-9ca6-a517d980d98f","bcf11a80-b9c8-58e2-be2b-a9669efe4fe6","c183135c-ad70-504b-8f30-d29c19d160ad","c6e6c0db-2578-5d20-b493-040e67093fea","c8d4c7fd-48d4-5f06-9e47-28873b6cbc18","cafdcd11-d9a1-5bf1-ae8d-594e4607a693","cc2dd2aa-8db6-5697-bee2-41e26fde7550","cc3f90df-384c-5899-9f81-c53f222e6957","cc84ad2e-be79-5d4c-951f-8e2110671554","cdf72f9a-8b04-5b4e-809d-6d11e03dba99"]},"business_url":{"type":["string","null"],"description":"The
+        website URL of the business, or `null` if uncertain"}},"required":["merchant_id","business_url"],"additionalProperties":false}}},"required":["merchants"],"additionalProperties":false},"strict":true}}}'
+    headers:
+      X-Kilocode-Organizationid:
+      - "<KILO_X_KILOCODE_ORGANIZATIONID>"
+      User-Agent:
+      - Faraday v2.15.1
+      Authorization:
+      - Bearer <KILO_API_KEY>
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Access-Control-Allow-Headers:
+      - Authorization, Content-Type, Accept, X-KiloCode-OrganizationId, *
+      Access-Control-Allow-Methods:
+      - GET, POST, OPTIONS
+      Access-Control-Allow-Origin:
+      - "*"
+      Access-Control-Expose-Headers:
+      - Retry-After, retry-after-ms, WWW-Authenticate, x-should-retry, x-request-id,
+        request-id, x-kilo-resolved-model
+      Access-Control-Max-Age:
+      - '86400'
+      Cache-Control:
+      - no-cache, no-transform
+      Content-Type:
+      - application/json
+      Cross-Origin-Embedder-Policy-Report-Only:
+      - require-corp
+      Cross-Origin-Opener-Policy:
+      - same-origin
+      Cross-Origin-Resource-Policy:
+      - same-origin
+      Date:
+      - Wed, 23 Dec 2026 22:05:07 GMT
+      Permissions-Policy:
+      - geolocation=(self), camera=(), microphone=()
+      Referrer-Policy:
+      - no-referrer
+      Server:
+      - Vercel
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains
+      X-Content-Type-Options:
+      - nosniff
+      X-Matched-Path:
+      - "/api/v1/[...path]"
+      X-Vercel-Cache:
+      - MISS
+      X-Vercel-Id:
+      - syd1:syd1:syd1::sfo1::zs9gr-1798063498119-163d89aa8937
+      X-Xss-Protection:
+      - '0'
+      Transfer-Encoding:
+      - chunked
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"01a2a4ef-a3e9-714b-810c-b2233bc22fec","object":"chat.completion","created":1798063507,"model":"anthropic/claude-haiku-5.5","choices":[{"index":0,"message":{"role":"assistant","content":"{\"merchants\":
+        [{\"merchant_id\": \"896c0343-40d1-58d6-a29d-e8f0cc96aca6\", \"business_url\":
+        \"tvlicensing.co.uk\"}, {\"merchant_id\": \"8d08d26c-8218-5a96-9866-e6803e622666\",
+        \"business_url\": \"klarna.com\"}, {\"merchant_id\": \"8d6acf1d-1859-5840-ab75-fd821ef6933c\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"959760d7-906b-5a24-bdb8-7ec66cbbccdb\",
+        \"business_url\": \"carrefour.com\"}, {\"merchant_id\": \"964a8394-123d-570c-8cc0-c9e80f95020e\",
+        \"business_url\": \"booking.com\"}, {\"merchant_id\": \"9b6be889-2826-516c-a429-d83a6f20c9dd\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"a5b8b83f-e0c6-5df5-8c5c-e7f4e1896840\",
+        \"business_url\": \"taobao.com\"}, {\"merchant_id\": \"a9bdeee6-e129-53f9-95e8-8d8ba42996c1\",
+        \"business_url\": \"shell.com\"}, {\"merchant_id\": \"aab848a4-10e7-508f-b3ee-88eb3cde47df\",
+        \"business_url\": \"rundfunkbeitrag.de\"}, {\"merchant_id\": \"acad5ba0-5613-50ad-99f2-e36912f139f2\",
+        \"business_url\": \"mozilla.org\"}, {\"merchant_id\": \"ae5071da-f263-5fc9-829c-cecc5853f594\",
+        \"business_url\": \"bahn.de\"}, {\"merchant_id\": \"ae93acf3-cc25-59b3-80ae-f8d8914bb124\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"b2836417-16f2-5b84-9d65-00b52f6f3e6b\",
+        \"business_url\": \"grab.com\"}, {\"merchant_id\": \"b296a336-53a1-59dc-b24b-c107d26dca4b\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"b54c0579-3cad-514a-ab32-021f64413d5c\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"bbcd1dbc-2448-5ee7-9ca6-a517d980d98f\",
+        \"business_url\": \"paypal.com\"}, {\"merchant_id\": \"bcf11a80-b9c8-58e2-be2b-a9669efe4fe6\",
+        \"business_url\": \"hm.com\"}, {\"merchant_id\": \"c183135c-ad70-504b-8f30-d29c19d160ad\",
+        \"business_url\": \"uber.com\"}, {\"merchant_id\": \"c6e6c0db-2578-5d20-b493-040e67093fea\",
+        \"business_url\": \"woolworths.com.au\"}, {\"merchant_id\": \"c8d4c7fd-48d4-5f06-9e47-28873b6cbc18\",
+        \"business_url\": \"lidl.com\"}, {\"merchant_id\": \"cafdcd11-d9a1-5bf1-ae8d-594e4607a693\",
+        \"business_url\": \"youtube.com\"}, {\"merchant_id\": \"cc2dd2aa-8db6-5697-bee2-41e26fde7550\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"cc3f90df-384c-5899-9f81-c53f222e6957\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"cc84ad2e-be79-5d4c-951f-8e2110671554\",
+        \"business_url\": \"noon.com\"}, {\"merchant_id\": \"cdf72f9a-8b04-5b4e-809d-6d11e03dba99\",
+        \"business_url\": \"allegro.pl\"}]}","reasoning_details":[{"type":"reasoning.text","text":"","signature":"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","format":"anthropic-claude-v1","index":0}]},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":2629,"completion_tokens":1866,"total_tokens":4495,"cost":0.001262,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.001261525,"upstream_inference_prompt_cost":0,"upstream_inference_completions_cost":0},"completion_tokens_details":{"reasoning_tokens":616,"image_tokens":0},"cache_creation_input_tokens":2625},"system_fingerprint":"fp_n79p9euly0"}'
+  recorded_at: Wed, 23 Dec 2026 22:05:08 GMT
+- request:
+    method: post
+    uri: https://api.kilo.ai/api/gateway/v1/chat/completions
+    body:
+      encoding: UTF-8
+      string: '{"model":"anthropic/claude-haiku-5.5","messages":[{"role":"system","content":"Identify
+        business websites from merchant names. Return JSON only.\n\nRules:\n1. Match
+        merchant_id exactly from input\n2. Return the business website URL without
+        \"www.\" prefix\n3. Return \"null\" if uncertain, generic, or a local business\n4.
+        Only return values if 80%+ confident\n\nExample output format:\n{\"merchants\":
+        [{\"merchant_id\": \"id_001\", \"business_url\": \"amazon.com\"}]}\n"},{"role":"user","content":"MERCHANTS
+        TO IDENTIFY:\n- ID: d6380906-2385-577c-8fbe-c510c52e693e, Name: \"Shopee\"\n-
+        ID: de04646a-1102-5848-84e6-075ad2d8a92f, Name: \"Abrechnung Amazon Visa Kreditkarte
+        Rechnungsnr 12345\"\n- ID: dec0ee51-87a4-5588-b1b5-298e608cf39a, Name: \"Sig.
+        Mario Esempio\"\n- ID: e0a93b10-58f5-5f7d-a847-2a9060506d54, Name: \"Sra.
+        Ana Ejemplo\"\n- ID: e7741a47-073a-55a9-8022-8fa23fde269a, Name: \"IKEA\"\n-
+        ID: e83a69d0-45c3-5a47-b2c0-f58585b56d93, Name: \"UBER *TRIP\"\n- ID: e9b30fe9-508d-594b-953b-24b92d5bfbf0,
+        Name: \"Joe''s Diner\"\n- ID: ec3e0abb-1a43-5492-bbba-bd085d7aa674, Name:
+        \"SEPA Lastschrift\"\n- ID: ec47116f-afee-5af3-bd63-7d986590bc49, Name: \"AMAZON.CO.UK*2K4LP7X93\"\n-
+        ID: edb4754c-b29d-5057-b881-9656104c1077, Name: \"Spotify\"\n- ID: f08b46d4-f73b-5104-95f1-15c66726aebd,
+        Name: \"SumUp *Cafe am Eck\"\n- ID: f3339b17-c098-544f-a070-058127fee3dd,
+        Name: \"Max Mustermann\"\n- ID: f476db47-51a2-50c3-8a0e-459c785b3428, Name:
+        \"Mercadona\"\n- ID: fb782e00-0187-5b23-9fae-b3cb2c128904, Name: \"Huber Josef
+        oder Maria\"\n- ID: fbd2f8bc-585f-590e-91d9-a3a58dc98186, Name: \"Starbucks\"\n-
+        ID: fed6f776-b19d-55d2-bc54-51a0c3b6105b, Name: \"Tesco\"\n- ID: feeaefd5-53a3-58ab-a545-3475bae373ad,
+        Name: \"BANK TRANSFER\"\n\nEXAMPLES of correct website detection:\n- \"Amazon\"
+        → business_url: \"amazon.com\"\n- \"Starbucks\" → business_url: \"starbucks.com\"\n-
+        \"Netflix\" → business_url: \"netflix.com\"\n- \"Local Diner\" → business_url:
+        \"null\" (generic/unknown)\n- \"ATM Withdrawal\" → business_url: \"null\"
+        (generic)\n\nIMPORTANT:\n- Return \"null\" (as a string) if you cannot confidently
+        identify the business website\n- Don''t include \"www.\" in URLs\n\nRespond
+        with ONLY this JSON format (no other text):\n{\"merchants\": [{\"merchant_id\":
+        \"...\", \"business_url\": \"...\"}]}\n"}],"stream":false,"response_format":{"type":"json_schema","json_schema":{"name":"enhance_provider_merchants","schema":{"type":"object","properties":{"merchants":{"type":"array","description":"An
+        array of merchant website detections","items":{"type":"object","properties":{"merchant_id":{"type":"string","description":"The
+        internal ID of the merchant","enum":["d6380906-2385-577c-8fbe-c510c52e693e","de04646a-1102-5848-84e6-075ad2d8a92f","dec0ee51-87a4-5588-b1b5-298e608cf39a","e0a93b10-58f5-5f7d-a847-2a9060506d54","e7741a47-073a-55a9-8022-8fa23fde269a","e83a69d0-45c3-5a47-b2c0-f58585b56d93","e9b30fe9-508d-594b-953b-24b92d5bfbf0","ec3e0abb-1a43-5492-bbba-bd085d7aa674","ec47116f-afee-5af3-bd63-7d986590bc49","edb4754c-b29d-5057-b881-9656104c1077","f08b46d4-f73b-5104-95f1-15c66726aebd","f3339b17-c098-544f-a070-058127fee3dd","f476db47-51a2-50c3-8a0e-459c785b3428","fb782e00-0187-5b23-9fae-b3cb2c128904","fbd2f8bc-585f-590e-91d9-a3a58dc98186","fed6f776-b19d-55d2-bc54-51a0c3b6105b","feeaefd5-53a3-58ab-a545-3475bae373ad"]},"business_url":{"type":["string","null"],"description":"The
+        website URL of the business, or `null` if uncertain"}},"required":["merchant_id","business_url"],"additionalProperties":false}}},"required":["merchants"],"additionalProperties":false},"strict":true}}}'
+    headers:
+      X-Kilocode-Organizationid:
+      - "<KILO_X_KILOCODE_ORGANIZATIONID>"
+      User-Agent:
+      - Faraday v2.15.1
+      Authorization:
+      - Bearer <KILO_API_KEY>
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Access-Control-Allow-Headers:
+      - Authorization, Content-Type, Accept, X-KiloCode-OrganizationId, *
+      Access-Control-Allow-Methods:
+      - GET, POST, OPTIONS
+      Access-Control-Allow-Origin:
+      - "*"
+      Access-Control-Expose-Headers:
+      - Retry-After, retry-after-ms, WWW-Authenticate, x-should-retry, x-request-id,
+        request-id, x-kilo-resolved-model
+      Access-Control-Max-Age:
+      - '86400'
+      Cache-Control:
+      - no-cache, no-transform
+      Content-Type:
+      - application/json
+      Cross-Origin-Embedder-Policy-Report-Only:
+      - require-corp
+      Cross-Origin-Opener-Policy:
+      - same-origin
+      Cross-Origin-Resource-Policy:
+      - same-origin
+      Date:
+      - Wed, 23 Dec 2026 22:05:15 GMT
+      Permissions-Policy:
+      - geolocation=(self), camera=(), microphone=()
+      Referrer-Policy:
+      - no-referrer
+      Server:
+      - Vercel
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains
+      X-Content-Type-Options:
+      - nosniff
+      X-Matched-Path:
+      - "/api/v1/[...path]"
+      X-Vercel-Cache:
+      - MISS
+      X-Vercel-Id:
+      - syd1:syd1:syd1::sfo1::hqj26-1798063508305-f8be2ed3a038
+      X-Xss-Protection:
+      - '0'
+      Transfer-Encoding:
+      - chunked
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"01a2a4ef-cc08-700a-b70a-16fcbe807c58","object":"chat.completion","created":1798063515,"model":"anthropic/claude-haiku-5.5","choices":[{"index":0,"message":{"role":"assistant","content":"{\"merchants\":
+        [{\"merchant_id\": \"d6380906-2385-577c-8fbe-c510c52e693e\", \"business_url\":
+        \"shopee.com\"}, {\"merchant_id\": \"de04646a-1102-5848-84e6-075ad2d8a92f\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"dec0ee51-87a4-5588-b1b5-298e608cf39a\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"e0a93b10-58f5-5f7d-a847-2a9060506d54\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"e7741a47-073a-55a9-8022-8fa23fde269a\",
+        \"business_url\": \"ikea.com\"}, {\"merchant_id\": \"e83a69d0-45c3-5a47-b2c0-f58585b56d93\",
+        \"business_url\": \"uber.com\"}, {\"merchant_id\": \"e9b30fe9-508d-594b-953b-24b92d5bfbf0\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"ec3e0abb-1a43-5492-bbba-bd085d7aa674\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"ec47116f-afee-5af3-bd63-7d986590bc49\",
+        \"business_url\": \"amazon.co.uk\"}, {\"merchant_id\": \"edb4754c-b29d-5057-b881-9656104c1077\",
+        \"business_url\": \"spotify.com\"}, {\"merchant_id\": \"f08b46d4-f73b-5104-95f1-15c66726aebd\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"f3339b17-c098-544f-a070-058127fee3dd\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"f476db47-51a2-50c3-8a0e-459c785b3428\",
+        \"business_url\": \"mercadona.es\"}, {\"merchant_id\": \"fb782e00-0187-5b23-9fae-b3cb2c128904\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"fbd2f8bc-585f-590e-91d9-a3a58dc98186\",
+        \"business_url\": \"starbucks.com\"}, {\"merchant_id\": \"fed6f776-b19d-55d2-bc54-51a0c3b6105b\",
+        \"business_url\": \"tesco.com\"}, {\"merchant_id\": \"feeaefd5-53a3-58ab-a545-3475bae373ad\",
+        \"business_url\": \"null\"}]}","reasoning_details":[{"type":"reasoning.text","text":"","signature":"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","format":"anthropic-claude-v1","index":0}]},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":2028,"completion_tokens":1254,"total_tokens":3282,"cost":0.00088,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.0008804,"upstream_inference_prompt_cost":0,"upstream_inference_completions_cost":0},"completion_tokens_details":{"reasoning_tokens":443,"image_tokens":0},"cache_creation_input_tokens":2024},"system_fingerprint":"fp_gob7fq6vj9"}'
+  recorded_at: Wed, 23 Dec 2026 22:05:15 GMT
+- request:
+    method: post
+    uri: https://api.kilo.ai/api/gateway/v1/chat/completions
+    body:
+      encoding: UTF-8
+      string: '{"model":"anthropic/claude-haiku-5.5","messages":[{"role":"system","content":"Identify
+        business websites from merchant names. Return JSON only.\n\nRules:\n1. Match
+        merchant_id exactly from input\n2. Return the business website URL without
+        \"www.\" prefix\n3. Return \"null\" if uncertain, generic, or a local business\n4.
+        Only return values if 80%+ confident\n\nExample output format:\n{\"merchants\":
+        [{\"merchant_id\": \"id_001\", \"business_url\": \"amazon.com\"}]}\n"},{"role":"user","content":"MERCHANTS
+        TO IDENTIFY:\n- ID: d6380906-2385-577c-8fbe-c510c52e693e, Name: \"Shopee\"\n-
+        ID: de04646a-1102-5848-84e6-075ad2d8a92f, Name: \"Abrechnung Amazon Visa Kreditkarte
+        Rechnungsnr 12345\"\n- ID: dec0ee51-87a4-5588-b1b5-298e608cf39a, Name: \"Sig.
+        Mario Esempio\"\n- ID: e0a93b10-58f5-5f7d-a847-2a9060506d54, Name: \"Sra.
+        Ana Ejemplo\"\n- ID: e7741a47-073a-55a9-8022-8fa23fde269a, Name: \"IKEA\"\n-
+        ID: e83a69d0-45c3-5a47-b2c0-f58585b56d93, Name: \"UBER *TRIP\"\n- ID: e9b30fe9-508d-594b-953b-24b92d5bfbf0,
+        Name: \"Joe''s Diner\"\n- ID: ec3e0abb-1a43-5492-bbba-bd085d7aa674, Name:
+        \"SEPA Lastschrift\"\n- ID: ec47116f-afee-5af3-bd63-7d986590bc49, Name: \"AMAZON.CO.UK*2K4LP7X93\"\n-
+        ID: edb4754c-b29d-5057-b881-9656104c1077, Name: \"Spotify\"\n- ID: f08b46d4-f73b-5104-95f1-15c66726aebd,
+        Name: \"SumUp *Cafe am Eck\"\n- ID: f3339b17-c098-544f-a070-058127fee3dd,
+        Name: \"Max Mustermann\"\n- ID: f476db47-51a2-50c3-8a0e-459c785b3428, Name:
+        \"Mercadona\"\n- ID: fb782e00-0187-5b23-9fae-b3cb2c128904, Name: \"Huber Josef
+        oder Maria\"\n- ID: fbd2f8bc-585f-590e-91d9-a3a58dc98186, Name: \"Starbucks\"\n-
+        ID: fed6f776-b19d-55d2-bc54-51a0c3b6105b, Name: \"Tesco\"\n- ID: feeaefd5-53a3-58ab-a545-3475bae373ad,
+        Name: \"BANK TRANSFER\"\n\nEXAMPLES of correct website detection:\n- \"Amazon\"
+        → business_url: \"amazon.com\"\n- \"Starbucks\" → business_url: \"starbucks.com\"\n-
+        \"Netflix\" → business_url: \"netflix.com\"\n- \"Local Diner\" → business_url:
+        \"null\" (generic/unknown)\n- \"ATM Withdrawal\" → business_url: \"null\"
+        (generic)\n\nIMPORTANT:\n- Return \"null\" (as a string) if you cannot confidently
+        identify the business website\n- Don''t include \"www.\" in URLs\n\nRespond
+        with ONLY this JSON format (no other text):\n{\"merchants\": [{\"merchant_id\":
+        \"...\", \"business_url\": \"...\"}]}\n"}],"stream":false,"response_format":{"type":"json_object"}}'
+    headers:
+      X-Kilocode-Organizationid:
+      - "<KILO_X_KILOCODE_ORGANIZATIONID>"
+      User-Agent:
+      - Faraday v2.15.1
+      Authorization:
+      - Bearer <KILO_API_KEY>
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Access-Control-Allow-Headers:
+      - Authorization, Content-Type, Accept, X-KiloCode-OrganizationId, *
+      Access-Control-Allow-Methods:
+      - GET, POST, OPTIONS
+      Access-Control-Allow-Origin:
+      - "*"
+      Access-Control-Expose-Headers:
+      - Retry-After, retry-after-ms, WWW-Authenticate, x-should-retry, x-request-id,
+        request-id, x-kilo-resolved-model
+      Access-Control-Max-Age:
+      - '86400'
+      Cache-Control:
+      - no-cache, no-transform
+      Content-Type:
+      - application/json
+      Cross-Origin-Embedder-Policy-Report-Only:
+      - require-corp
+      Cross-Origin-Opener-Policy:
+      - same-origin
+      Cross-Origin-Resource-Policy:
+      - same-origin
+      Date:
+      - Wed, 23 Dec 2026 22:05:20 GMT
+      Permissions-Policy:
+      - geolocation=(self), camera=(), microphone=()
+      Referrer-Policy:
+      - no-referrer
+      Server:
+      - Vercel
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains
+      X-Content-Type-Options:
+      - nosniff
+      X-Matched-Path:
+      - "/api/v1/[...path]"
+      X-Vercel-Cache:
+      - MISS
+      X-Vercel-Id:
+      - syd1:syd1:syd1::sfo1::4bp97-1798063515730-00645245390d
+      X-Xss-Protection:
+      - '0'
+      Transfer-Encoding:
+      - chunked
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"01a2a4ef-e8f2-7188-b9fd-712c221d799d","object":"chat.completion","created":1798063520,"model":"anthropic/claude-haiku-5.5","choices":[{"index":0,"message":{"role":"assistant","content":"{\"merchants\":
+        [{\"merchant_id\": \"d6380906-2385-577c-8fbe-c510c52e693e\", \"business_url\":
+        \"shopee.com\"}, {\"merchant_id\": \"de04646a-1102-5848-84e6-075ad2d8a92f\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"dec0ee51-87a4-5588-b1b5-298e608cf39a\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"e0a93b10-58f5-5f7d-a847-2a9060506d54\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"e7741a47-073a-55a9-8022-8fa23fde269a\",
+        \"business_url\": \"ikea.com\"}, {\"merchant_id\": \"e83a69d0-45c3-5a47-b2c0-f58585b56d93\",
+        \"business_url\": \"uber.com\"}, {\"merchant_id\": \"e9b30fe9-508d-594b-953b-24b92d5bfbf0\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"ec3e0abb-1a43-5492-bbba-bd085d7aa674\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"ec47116f-afee-5af3-bd63-7d986590bc49\",
+        \"business_url\": \"amazon.co.uk\"}, {\"merchant_id\": \"edb4754c-b29d-5057-b881-9656104c1077\",
+        \"business_url\": \"spotify.com\"}, {\"merchant_id\": \"f08b46d4-f73b-5104-95f1-15c66726aebd\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"f3339b17-c098-544f-a070-058127fee3dd\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"f476db47-51a2-50c3-8a0e-459c785b3428\",
+        \"business_url\": \"mercadona.es\"}, {\"merchant_id\": \"fb782e00-0187-5b23-9fae-b3cb2c128904\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"fbd2f8bc-585f-590e-91d9-a3a58dc98186\",
+        \"business_url\": \"starbucks.com\"}, {\"merchant_id\": \"fed6f776-b19d-55d2-bc54-51a0c3b6105b\",
+        \"business_url\": \"tesco.com\"}, {\"merchant_id\": \"feeaefd5-53a3-58ab-a545-3475bae373ad\",
+        \"business_url\": \"null\"}]}","reasoning_details":[{"type":"reasoning.text","text":"","signature":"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","format":"anthropic-claude-v1","index":0}]},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":1161,"completion_tokens":1273,"total_tokens":2434,"cost":0.000782,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.000781525,"upstream_inference_prompt_cost":0,"upstream_inference_completions_cost":0},"completion_tokens_details":{"reasoning_tokens":462,"image_tokens":0},"cache_creation_input_tokens":1157},"system_fingerprint":"fp_85voqsy5ts"}'
+  recorded_at: Wed, 23 Dec 2026 22:05:20 GMT
+- request:
+    method: post
+    uri: https://api.kilo.ai/api/gateway/v1/chat/completions
+    body:
+      encoding: UTF-8
+      string: '{"model":"anthropic/claude-haiku-5.5","messages":[{"role":"system","content":"Identify
+        business websites from merchant names. Return JSON only.\n\nRules:\n1. Match
+        merchant_id exactly from input\n2. Return the business website URL without
+        \"www.\" prefix\n3. Return \"null\" if uncertain, generic, or a local business\n4.
+        Only return values if 80%+ confident\n\nExample output format:\n{\"merchants\":
+        [{\"merchant_id\": \"id_001\", \"business_url\": \"amazon.com\"}]}\n"},{"role":"user","content":"MERCHANTS
+        TO IDENTIFY:\n- ID: d6380906-2385-577c-8fbe-c510c52e693e, Name: \"Shopee\"\n-
+        ID: de04646a-1102-5848-84e6-075ad2d8a92f, Name: \"Abrechnung Amazon Visa Kreditkarte
+        Rechnungsnr 12345\"\n- ID: dec0ee51-87a4-5588-b1b5-298e608cf39a, Name: \"Sig.
+        Mario Esempio\"\n- ID: e0a93b10-58f5-5f7d-a847-2a9060506d54, Name: \"Sra.
+        Ana Ejemplo\"\n- ID: e7741a47-073a-55a9-8022-8fa23fde269a, Name: \"IKEA\"\n-
+        ID: e83a69d0-45c3-5a47-b2c0-f58585b56d93, Name: \"UBER *TRIP\"\n- ID: e9b30fe9-508d-594b-953b-24b92d5bfbf0,
+        Name: \"Joe''s Diner\"\n- ID: ec3e0abb-1a43-5492-bbba-bd085d7aa674, Name:
+        \"SEPA Lastschrift\"\n- ID: ec47116f-afee-5af3-bd63-7d986590bc49, Name: \"AMAZON.CO.UK*2K4LP7X93\"\n-
+        ID: edb4754c-b29d-5057-b881-9656104c1077, Name: \"Spotify\"\n- ID: f08b46d4-f73b-5104-95f1-15c66726aebd,
+        Name: \"SumUp *Cafe am Eck\"\n- ID: f3339b17-c098-544f-a070-058127fee3dd,
+        Name: \"Max Mustermann\"\n- ID: f476db47-51a2-50c3-8a0e-459c785b3428, Name:
+        \"Mercadona\"\n- ID: fb782e00-0187-5b23-9fae-b3cb2c128904, Name: \"Huber Josef
+        oder Maria\"\n- ID: fbd2f8bc-585f-590e-91d9-a3a58dc98186, Name: \"Starbucks\"\n-
+        ID: fed6f776-b19d-55d2-bc54-51a0c3b6105b, Name: \"Tesco\"\n- ID: feeaefd5-53a3-58ab-a545-3475bae373ad,
+        Name: \"BANK TRANSFER\"\n\nEXAMPLES of correct website detection:\n- \"Amazon\"
+        → business_url: \"amazon.com\"\n- \"Starbucks\" → business_url: \"starbucks.com\"\n-
+        \"Netflix\" → business_url: \"netflix.com\"\n- \"Local Diner\" → business_url:
+        \"null\" (generic/unknown)\n- \"ATM Withdrawal\" → business_url: \"null\"
+        (generic)\n\nIMPORTANT:\n- Return \"null\" (as a string) if you cannot confidently
+        identify the business website\n- Don''t include \"www.\" in URLs\n\nRespond
+        with ONLY this JSON format (no other text):\n{\"merchants\": [{\"merchant_id\":
+        \"...\", \"business_url\": \"...\"}]}\n"}],"stream":false}'
+    headers:
+      X-Kilocode-Organizationid:
+      - "<KILO_X_KILOCODE_ORGANIZATIONID>"
+      User-Agent:
+      - Faraday v2.15.1
+      Authorization:
+      - Bearer <KILO_API_KEY>
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Access-Control-Allow-Headers:
+      - Authorization, Content-Type, Accept, X-KiloCode-OrganizationId, *
+      Access-Control-Allow-Methods:
+      - GET, POST, OPTIONS
+      Access-Control-Allow-Origin:
+      - "*"
+      Access-Control-Expose-Headers:
+      - Retry-After, retry-after-ms, WWW-Authenticate, x-should-retry, x-request-id,
+        request-id, x-kilo-resolved-model
+      Access-Control-Max-Age:
+      - '86400'
+      Cache-Control:
+      - no-cache, no-transform
+      Content-Type:
+      - application/json
+      Cross-Origin-Embedder-Policy-Report-Only:
+      - require-corp
+      Cross-Origin-Opener-Policy:
+      - same-origin
+      Cross-Origin-Resource-Policy:
+      - same-origin
+      Date:
+      - Wed, 23 Dec 2026 22:05:25 GMT
+      Permissions-Policy:
+      - geolocation=(self), camera=(), microphone=()
+      Referrer-Policy:
+      - no-referrer
+      Server:
+      - Vercel
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains
+      X-Content-Type-Options:
+      - nosniff
+      X-Matched-Path:
+      - "/api/v1/[...path]"
+      X-Vercel-Cache:
+      - MISS
+      X-Vercel-Id:
+      - syd1:syd1:syd1::sfo1::hqj26-1798063520538-3fb21052e680
+      X-Xss-Protection:
+      - '0'
+      Transfer-Encoding:
+      - chunked
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"01a2a4ef-fb8a-752d-a45d-079ece1ff6ed","object":"chat.completion","created":1798063525,"model":"anthropic/claude-haiku-5.5","choices":[{"index":0,"message":{"role":"assistant","content":"{\"merchants\":
+        [{\"merchant_id\": \"d6380906-2385-577c-8fbe-c510c52e693e\", \"business_url\":
+        \"shopee.com\"}, {\"merchant_id\": \"de04646a-1102-5848-84e6-075ad2d8a92f\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"dec0ee51-87a4-5588-b1b5-298e608cf39a\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"e0a93b10-58f5-5f7d-a847-2a9060506d54\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"e7741a47-073a-55a9-8022-8fa23fde269a\",
+        \"business_url\": \"ikea.com\"}, {\"merchant_id\": \"e83a69d0-45c3-5a47-b2c0-f58585b56d93\",
+        \"business_url\": \"uber.com\"}, {\"merchant_id\": \"e9b30fe9-508d-594b-953b-24b92d5bfbf0\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"ec3e0abb-1a43-5492-bbba-bd085d7aa674\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"ec47116f-afee-5af3-bd63-7d986590bc49\",
+        \"business_url\": \"amazon.co.uk\"}, {\"merchant_id\": \"edb4754c-b29d-5057-b881-9656104c1077\",
+        \"business_url\": \"spotify.com\"}, {\"merchant_id\": \"f08b46d4-f73b-5104-95f1-15c66726aebd\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"f3339b17-c098-544f-a070-058127fee3dd\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"f476db47-51a2-50c3-8a0e-459c785b3428\",
+        \"business_url\": \"mercadona.es\"}, {\"merchant_id\": \"fb782e00-0187-5b23-9fae-b3cb2c128904\",
+        \"business_url\": \"null\"}, {\"merchant_id\": \"fbd2f8bc-585f-590e-91d9-a3a58dc98186\",
+        \"business_url\": \"starbucks.com\"}, {\"merchant_id\": \"fed6f776-b19d-55d2-bc54-51a0c3b6105b\",
+        \"business_url\": \"tesco.com\"}, {\"merchant_id\": \"feeaefd5-53a3-58ab-a545-3475bae373ad\",
+        \"business_url\": \"null\"}]}","reasoning_details":[{"type":"reasoning.text","text":"","signature":"CAQS2goKEggkEAEYAjgBQgh0aGlua2luZxIMG6J8voGwsQxFrICXGgysxE5+cEIG+9AfvO0iMIzzYISerzIv4wZmz33lDpTG7N1fC6VkzAmIKIfkSsjZbg+xu29tW4ftWicWIVYq8Sr1Cf8FFj1bUi0zrne3EWOhYHz24z95NpZgqRghjS8HXnCAwEwsSlLv4Zh2iuZda2Hale1+sLSwmA9vhBEJVgsghmlUDbUavMe/WoBZFYgmhI5Re/MQNskNWwk38uOzSHnQq8msfa/trmaHHPvYgFDo/q+xY8oeAz0DmjRIVIzRdBYhBDyXLGmRRHrKxuzg9jXwjxpx89Am6Ix04YPXl3lH1n1XFLCwRRUOr77Ays7DUFjwXbKhZboJ8cSjoISKnKAJ6G9bf4jGj2FWf0QhNJkCWGa6gSmFwAEd1temLmdQoUDNmZvIqwo9zBrv9W6shkUsu1u0q060D1+CNr6qRr7dhO4yVJtMrCJa4Zgy2rx1aQ5GWfBtw53YCzOy/viplnQEWyZ41NK2X4LbtIqitKIaNprbigl60Rz2xl+6O5lLJatHTCjX8LHQ+9PIFQpRzKYcLFDp5slZpTbLhGB/xPi/hYd69Js+9DM9917bi3yoB4FHfQBuDH37rMa4GhJtjGLrsI5U2IMNpPE85uI2Covyzq3KlXgUtBPLeezBiipxZXpd6vJcudLi9pp0RMlPCOSdzXBzCwu5XT/+60+aG1ivi4t7WhsdKcVCXFnioiHNS2xqpwewd9IFn4GA0r6oNZw4S1hkX+KNpq2I9bOCe/vJv5EZrzIjv0fx4Piw1BXfbcgALYT6maMeCz5XRTndI4OYWAbXdxW0CEFqJ/LHQ8upeiuDtN6Yb8U8oPaNaMcQvSd9cnQBm0MA3fkGybIGBXjKsNW8fPI43lfAaaiY5/TjU9Zm+7u53M6ig33A7xnrwAODe9w5jAqCTNfj4jmgL2CoTywduPkYNzcAIp8SPvpEYZrXfy8I4QQqnyAVUfh7C1bj5AIneHxq8i22s1hAIUjCmT9nbRuqRW4p6nXTjJ3fuLqPzg7Zy0WIPO8Awkqms2lBESUlxXT4zpjCISUlMaeEcn3u+N6pj7z7JNbAKQ3bUosot7zYEm6o7BPoyVi7qjR3wb03dPuLVXzeaun1WMQgYYI5IzN1w2BdWD/oJ48IlmKk3AdK/VbVoUdsyQN9z3lmn7Hru7adwZTVVg0yF+66Q8Ad8pqHRSrTYtLrGTGL3asB/fixJYI7228iEa5CXgMTdgudf/lJBWR/+Xmc8lySeLw/45IgX04aNQyWdqbnB0qdWlj/4q4yZrmnABGGehHgnYe1pyrXbQzU4OGFgkpcUEUk0CU4KzYjmBQLzn3SoyjTDMMQzDrxSdKJ7SFJnA0FNrVE0Li7FCH4Df4toG+35yvk7HmWjZbrE80A7chBEPs9al7huWPUsSK6XQrDCRyetClYmr7viXESub4Ougxxv58ycffxXZATLi9rXqAZ6kNIqHCO/n5G6d7zMCWwGak8PqYibOAlAUD+I18PPKtRVM1hrUnHizJ9aGpC7+pDOpxCtti0GL6JQCzMEmEQjgYM2dyv2IYRByXqWELwJXbPWyuC5Z6djB68wm+nLwZbuA9gzSyq3ecZmrq+mt4GywzuiQz3gN7VXZ8TJ40BxENSKO/JTRv8aRkSCWCKMa40nsFVtpPwDIwm88LJKLd/kgfzjUZ65ZQJCX7O22+rMMCf3VD6w3mSvd4X3ZBzQE3GD5S1fD52ME+KDvNdqrrT+2JmWoShlU+DDq7wB3I5uOGkMBLwIweQtzWsDn3ytv2qdBX6AGHKNhgB","format":"anthropic-claude-v1","index":0}]},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":1161,"completion_tokens":1201,"total_tokens":2362,"cost":0.000612,"is_byok":false,"prompt_tokens_details":{"cached_tokens":1157,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.00061247,"upstream_inference_prompt_cost":0,"upstream_inference_completions_cost":0},"completion_tokens_details":{"reasoning_tokens":390,"image_tokens":0},"cache_creation_input_tokens":0},"system_fingerprint":"fp_0uzeybkt1d"}'
+  recorded_at: Wed, 23 Dec 2026 22:05:25 GMT
+recorded_with: VCR 6.3.1

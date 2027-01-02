@@ -19,8 +19,16 @@ class AiE2eCategorizeTest < ActiveSupport::TestCase
     assert_no_ai_errors
   end
 
+  test "Kilo categorizes through the deprecated AI ENV" do
+    with_legacy_live_ai { categorize }
+
+    assert_categorized
+    assert_ai_usage(@family, :categorize)
+    assert_no_ai_errors
+  end
+
   test "Jev categorizes the family's transactions through the job" do
-    with_live_ai(jev: true) do
+    with_live_ai(:jev) do
       assert Ai::Config.current.routes_for(:categorize).first.judge?, "categorize isn't routed to Jev"
       categorize
     end
@@ -30,11 +38,7 @@ class AiE2eCategorizeTest < ActiveSupport::TestCase
   end
 
   test "a shadow run on Jev compares, and writes nothing to the transactions" do
-    with_live_ai(jev: true, CATEGORIZATION_PROVIDER: "llm") do
-      Setting.ai_shadow_rates = { "categorize" => 1.0 }
-      Ai::Config.expire
-      perform_enqueued_jobs { categorize }
-    end
+    with_live_ai(:jev_shadow) { perform_enqueued_jobs { categorize } }
     comparisons = Ai::Comparison.where(family: @family, feature: "categorize").index_by(&:subject_id)
     assert_equal @transactions.map(&:id).sort, comparisons.keys.sort
     # Each transaction holds the primary's answer (Kilo), whatever Jev said.

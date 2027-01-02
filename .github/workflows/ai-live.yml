@@ -1,8 +1,9 @@
 name: AI live
 
-# What a maintainer runs by adding the `ai-live` label, with keys from repository secrets:
+# What a maintainer runs by adding the `ai-live` label, and what every release tag runs, with keys
+# from repository secrets:
 # - the eval datasets against live models, with the accuracy posted as a PR comment: the gate
-#   for prompt changes;
+#   for prompt changes (on a tag, the results stay in the job log);
 # - the transport tests' live mode (AI_LIVE=1), required before merging a transport change or a
 #   bump of an LLM client gem. A preset with no secret is skipped and listed.
 #
@@ -11,6 +12,9 @@ name: AI live
 on:
   pull_request:
     types: [ labeled, synchronize ]
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
@@ -27,7 +31,7 @@ env:
 jobs:
   live:
     name: Live evals and transport tests
-    if: contains(github.event.pull_request.labels.*.name, 'ai-live')
+    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ai-live')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -85,13 +89,14 @@ jobs:
           JEV_LIVE_API_KEY: public   # OpenCode Zen's anonymous key for its free Jev, not a secret
         run: bin/rails test test/models/ai/live
 
-      # Without the key, says so in the log and the PR comment, rather than skipping in silence.
+      # Without the key, a PR says so in the log and its comment. A release tag has no comment, so
+      # its job fails.
       - name: Evals, live
         id: evals
         env:
-          # A Vercel AI Gateway key, so the gateway's URL and its provider-prefixed model name.
-          OPENAI_ACCESS_TOKEN: ${{ secrets.OPENAI_ACCESS_TOKEN }}
-          OPENAI_URI_BASE: https://ai-gateway.vercel.sh/v1
+          # A Vercel AI Gateway key, so the gateway's AI config file and its provider-prefixed model name.
+          AI_CONFIG: test/support/ai_configs/evals/vercel.yml
+          AI_KEY_VERCEL: ${{ secrets.OPENAI_ACCESS_TOKEN }}
           EVAL_MODEL: openai/gpt-6-luna
         shell: bash
         run: |
@@ -99,6 +104,10 @@ jobs:
           : > tmp/ai-live-evals.md
           if [ "${HAS_OPENAI_KEY}" != "true" ]; then
             message="Evals skipped: the repository has no OPENAI_ACCESS_TOKEN secret."
+            if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+              echo "::error::${message}"
+              exit 1
+            fi
             echo "::warning::${message}"
             echo "${message}" > tmp/ai-live-evals.md
             exit 0

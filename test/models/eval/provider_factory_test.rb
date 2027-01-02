@@ -14,6 +14,44 @@ class Eval::ProviderFactoryTest < ActiveSupport::TestCase
     assert_equal [ 700, 7, 9000 ], [ model.max_output_tokens, model.batch_size, model.context_window ]
   end
 
+  test "a run uses the installed endpoint that lists its model, whatever the endpoint's name" do
+    kilo = ai_model(endpoint: ai_endpoint(name: "kilo", base_url: "https://kilo.example.test/v1", api_key: "kilo-key"), name: "haiku")
+    other = ai_model(endpoint: ai_endpoint(name: "openai", base_url: "https://api.openai.com/v1", api_key: "openai-key"), name: "gpt-4.1")
+
+    client = Ai::Config.with(AiTestHelper.build_ai_config([ other, kilo ], {})) { Eval::ProviderFactory.build(provider: "openai", model: "haiku") }
+
+    assert_equal "kilo", client.ai_config(:categorize).endpoints.sole.name
+  end
+
+  test "a run that names an installed server uses that server's key, whoever else lists its model" do
+    gateway = ai_model(endpoint: ai_endpoint(name: "gateway", base_url: "https://gateway.example.test/v1", api_key: "gateway-key"), name: "gpt-4.1")
+    openai = ai_model(endpoint: ai_endpoint(name: "openai", base_url: "https://api.openai.com/v1", api_key: "openai-key"), name: "other")
+
+    client = Ai::Config.with(AiTestHelper.build_ai_config([ gateway, openai ], {})) do
+      Eval::ProviderFactory.build(provider: "openai", model: "gpt-4.1", config: { uri_base: "https://api.openai.com/v1" })
+    end
+
+    assert_equal "openai-key", client.ai_config(:categorize).endpoints.sole.api_key
+  end
+
+  test "a run that names one tenant of a gateway never gets another tenant's key" do
+    a, b = %w[a b].map { |tenant| ai_model(endpoint: ai_endpoint(name: tenant, base_url: "https://gateway.example.test/v1?tenant=#{tenant}", api_key: "key-#{tenant}"), name: "m") }
+
+    client = Ai::Config.with(AiTestHelper.build_ai_config([ a, b ], {})) do
+      Eval::ProviderFactory.build(provider: "openai", model: "m", config: { uri_base: "https://gateway.example.test/v1?tenant=b" })
+    end
+
+    assert_equal "key-b", client.ai_config(:categorize).endpoints.sole.api_key
+  end
+
+  test "a run on a model no endpoint lists uses the install's only compatible endpoint" do
+    gateway = ai_model(endpoint: ai_endpoint(name: "vercel", base_url: "https://gateway.example.test/v1", api_key: "gateway-key"), name: "listed")
+
+    client = Ai::Config.with(AiTestHelper.build_ai_config([ gateway ], {})) { Eval::ProviderFactory.build(provider: "openai", model: "openai/gpt-4.1-mini") }
+
+    assert_equal "https://gateway.example.test/v1", client.ai_config(:categorize).endpoints.sole.base_url
+  end
+
   test "a run on another server without its own token is refused, so the install's key never reaches it" do
     endpoint = ai_endpoint(name: "openai_compatible", base_url: "https://gateway.example.test/v1", api_key: "installed-key")
 

@@ -1,8 +1,9 @@
 name: AI e2e
 
 # On every release tag (alphas and stable): the AI features end to end against free live models,
-# configured through the AI ENV a self-hoster sets — Kilo's free router (`kilo-auto/free`) as the
-# LLM and OpenCode Zen's free Jev as the judge:
+# configured through AI config files a self-hoster could write (test/support/ai_configs/e2e/), and
+# once through the deprecated AI ENV — Kilo's free router (`kilo-auto/free`) as the LLM and
+# OpenCode Zen's free Jev as the judge:
 # - test/e2e/ai: categorize (Kilo, Jev, and a Jev shadow run), merchant detection, bill setup,
 #   PDF import, documents and a chat round-trip in the browser, through the jobs and pages users hit;
 # - the free legs of the transport tests' live mode (test/models/ai/live).

@@ -21,30 +21,39 @@ class AiE2eHelperTest < ActiveSupport::TestCase
   test "with_live_ai enables the network for its scope without AI_LIVE in the environment" do
     with_env_overrides("AI_LIVE" => nil, "RECORD_CASSETTES" => nil) do
       assert_equal "1", with_live_ai { ENV["AI_LIVE"] }
-      assert_equal "1", with_live_ai(jev: true) { ENV["AI_LIVE"] }
+      assert_equal "1", with_live_ai(:jev) { ENV["AI_LIVE"] }
       assert_nil ENV["AI_LIVE"], "the caller's AI_LIVE was restored"
     end
   end
 
-  test "a Kilo run ignores the host's stored Jev key while a Jev run keeps it" do
+  test "the deprecated-ENV run ignores the host's stored Jev key" do
     with_env_overrides("JEV_API_KEY" => nil) do
       Setting.stubs(:jev_api_key).returns("host-key")
 
-      with_live_ai { assert_not Ai::LegacyEnvConfig::Jev.configured? }
-      with_live_ai(jev: true) { assert Ai::LegacyEnvConfig::Jev.configured? }
+      with_legacy_live_ai { assert_not Ai::LegacyEnvConfig::Jev.configured? }
     end
   end
 
-  test "with_live_ai routes AI through the Kilo gateway and, with jev: true, categorizes through Jev" do
-    with_env_overrides("KILO_BASE_URL" => "https://gateway.example.test/v1") do
-      with_live_ai { assert_equal "https://gateway.example.test/v1", Ai::Config.current.routes_for(:chat).first.endpoint.base_url }
-      with_live_ai(jev: true) { assert_equal :jev, Ai::Config.current.routes_for(:categorize).first.endpoint.protocol }
+  test "each setup's config file loads, routed as its name says" do
+    with_env_overrides("KILO_BASE_URL" => "https://gateway.example.test/v1", "KILO_ORG_ID" => nil, COHERE_KEY => "test") do
+      with_live_ai { assert_equal "https://gateway.example.test/v1", route(:chat).endpoint.base_url }
+      with_live_ai(:jev) do
+        assert_equal :jev, route(:categorize).endpoint.protocol
+        assert_equal "kilo", route(:shadow_categorize).endpoint.name
+      end
+      with_live_ai(:jev_shadow) do
+        assert_equal "kilo", route(:categorize).endpoint.name
+        assert_equal :jev, route(:shadow_categorize).endpoint.protocol
+        assert_equal 1.0, Ai::Config.current.shadow_rates.with_indifferent_access[:categorize]
+      end
+      with_live_ai(:cohere) { assert_equal "cohere", route(:embed).endpoint.name }
+      with_legacy_live_ai { assert_equal "https://gateway.example.test/v1", route(:chat).endpoint.base_url }
     end
   end
 
-  test "the Kilo gateway URL can be overridden for both live suites" do
-    with_env_overrides("KILO_BASE_URL" => "https://gateway.example.test/v1") do
-      assert_equal "https://gateway.example.test/v1", send(:kilo_env)[:OPENAI_URI_BASE]
+  test "KILO_ORG_ID adds Kilo's organization header" do
+    with_env_overrides("KILO_ORG_ID" => "org-1") do
+      with_live_ai { assert_equal({ "X-KiloCode-OrganizationId" => "org-1" }, route(:chat).endpoint.extra_headers) }
     end
   end
 
@@ -56,4 +65,7 @@ class AiE2eHelperTest < ActiveSupport::TestCase
       assert_nil system_test.send(:reset_viewport)
     end
   end
+
+  private
+    def route(feature) = Ai::Config.current.routes_for(feature).first
 end
