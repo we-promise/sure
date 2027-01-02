@@ -29,37 +29,12 @@ class Rule::ActionExecutor::SetInvestmentActivityLabel < Rule::ActionExecutor
     end
 
     count_modified_resources(scope, on_modified:) do |txn|
-      modified = txn.enrich_attribute(
+      txn.enrich_attribute(
         :investment_activity_label,
         value,
         source: "rule",
         ignore_locks: ignore_attribute_locks
       )
-
-      if !modified && txn.persisted? && txn.errors.empty? &&
-          txn.investment_activity_label == value &&
-          (ignore_attribute_locks || !txn.locked?(:investment_activity_label))
-        self.class.record_provenance(txn, value)
-      end
-
-      modified
     end
-  end
-
-  # Keep rule ownership visible when a rule assigns the label a row already holds
-  # without counting an unchanged row as modified.
-  def self.record_provenance(txn, value)
-    enrichment = DataEnrichment.find_or_create_by(
-      enrichable: txn,
-      attribute_name: "investment_activity_label",
-      source: "rule"
-    )
-    enrichment.update(value: value) unless enrichment.value == value
-  rescue ActiveRecord::RecordNotUnique
-    DataEnrichment.find_by(
-      enrichable: txn,
-      attribute_name: "investment_activity_label",
-      source: "rule"
-    )&.update(value: value)
   end
 end

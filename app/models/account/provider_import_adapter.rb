@@ -225,27 +225,20 @@ class Account::ProviderImportAdapter
         date
       end
 
-      # Check legacy SnapTrade rule ownership before financial or name updates
-      # can change the stored fields an active rule matches on.
-      snaptrade_other_rule_ownership = :none
-      if source == "snaptrade" && snaptrade_replay && entry.entryable.is_a?(Transaction) &&
-          (investment_activity_label.nil? || [ "Exchange", "Sweep In", "Sweep Out" ].include?(investment_activity_label))
-        transaction = entry.transaction
-        if transaction.investment_activity_label == "Other" &&
-            !transaction.locked?(:investment_activity_label) &&
-            !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
-          snaptrade_other_rule_ownership = snaptrade_other_rule_ownership_for(transaction)
-        end
-      end
-
       # A date or amount the user changed without marking the entry user_modified
       # (an API PATCH, for example) is still locked by lock_saved_attributes!.
       # Respect that lock the way enrich_attribute does for name and category.
       # Amount and currency only make sense together, so a lock on either keeps both.
+      # Don't flip the sign of a replayed SnapTrade leg that already sits in a
+      # Transfer, or the transfer's opposite-amounts invariant would break.
       financial_attributes = { amount: amount, currency: currency, date: effective_date }
       if entry.persisted?
         financial_attributes.delete(:date) if entry.locked?(:date)
-        financial_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
+        if entry.locked?(:amount) || entry.locked?(:currency) ||
+            (snaptrade_replay && entry.entryable.is_a?(Transaction) &&
+             entry.amount.to_d * amount.to_d < 0 && entry.transaction.transfer.present?)
+          financial_attributes.except!(:amount, :currency)
+        end
       end
       entry.assign_attributes(financial_attributes)
 
@@ -276,7 +269,6 @@ class Account::ProviderImportAdapter
 
       # Older SnapTrade imports labelled exchanges and sweeps Other. Only
       # replace that fallback, and don't derive a new kind from a rejected label.
-      persist_other_rule_provenance = false
       if source == "snaptrade" && [ "Exchange", "Sweep In", "Sweep Out" ].include?(detected_label)
         transaction = entry.transaction
         # After a claim the next sync sees a direct ID match. Keep the
@@ -285,11 +277,10 @@ class Account::ProviderImportAdapter
           transaction.lock_attr!(:investment_activity_label)
         end
 
-        persist_other_rule_provenance = snaptrade_other_rule_ownership == :matched
         legacy_movement = snaptrade_replay && transaction.investment_activity_label == "Other" &&
           !transaction.locked?(:investment_activity_label) &&
-          snaptrade_other_rule_ownership == :none &&
-          !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
+          !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule") &&
+          !family_has_active_other_label_rule?
         if transaction.investment_activity_label.present? && transaction.investment_activity_label != detected_label && !legacy_movement
           detected_label = nil
         end
@@ -345,9 +336,6 @@ class Account::ProviderImportAdapter
 
       entry.save!
       entry.transaction.save! if entry.transaction.changed?
-      if persist_other_rule_provenance
-        Rule::ActionExecutor::SetInvestmentActivityLabel.record_provenance(entry.transaction, "Other")
-      end
 
       # Auto-resolve any open Goal pledges on this account whose tolerance
       # window matches the posted transaction. Idempotent via the partial-unique
@@ -1330,66 +1318,16 @@ class Account::ProviderImportAdapter
       @account_linked_to_any_goal = account.linked_to_goal?
     end
 
-    # Legacy SnapTrade rows already held "Other" before no-op label rules logged
-    # provenance, so walk active rules in runner order (respecting stop_processing
-    # and top-rule-wins label claims) against stored fields without executing
-    # earlier mutating actions during sync. Pre-existing rules already updated
-    # stored rows on prior runs.
-    def snaptrade_other_rule_ownership_for(transaction)
-      return :none unless transaction.persisted?
-      return :none if label_ownership_rules.empty?
+    # No-op rules assigning "Other" don't write DataEnrichment rows, so skip
+    # legacy "Other" label upgrades when the family has an active "Other" rule.
+    def family_has_active_other_label_rule?
+      return @family_has_active_other_label_rule if defined?(@family_has_active_other_label_rule)
 
-      label_ownership_rules.each do |rule|
-        matched = begin
-          rule.matching_scope(only_id: transaction.id).exists?
-        rescue Rule::SafeRegex::TimeoutError
-          return :timeout if rule_sets_other_label?(rule)
-
-          next
-        end
-        next unless matched
-
-        label_action = actionable_label_action(rule)
-        if label_action
-          return label_action.value == "Other" ? :matched : :none
-        end
-        return :none if rule.stop_processing?
-      end
-
-      :none
-    end
-
-    def label_ownership_rules
-      @label_ownership_rules ||= begin
-        has_other_rule = account.family.rules
-          .where(active: true, resource_type: "transaction")
-          .joins(:actions)
-          .where(rule_actions: { action_type: "set_investment_activity_label", value: "Other" })
-          .exists?
-
-        if has_other_rule
-          ordered = account.family.rules
-            .where(active: true, resource_type: "transaction")
-            .ordered
-            .includes(:actions, conditions: :sub_conditions)
-            .to_a
-          last_other_index = ordered.rindex { |rule| rule_sets_other_label?(rule) }
-          last_other_index ? ordered[0..last_other_index].select { |rule| rule.stop_processing? || actionable_label_action(rule) } : []
-        else
-          []
-        end
-      end
-    end
-
-    def actionable_label_action(rule)
-      rule.actions.find do |action|
-        action.action_type == "set_investment_activity_label" &&
-          Transaction::ACTIVITY_LABELS.include?(action.value)
-      end
-    end
-
-    def rule_sets_other_label?(rule)
-      actionable_label_action(rule)&.value == "Other"
+      @family_has_active_other_label_rule = account.family.rules
+        .where(active: true, resource_type: "transaction")
+        .joins(:actions)
+        .where(rule_actions: { action_type: "set_investment_activity_label", value: "Other" })
+        .exists?
     end
 
     # Writes provider-owned metadata onto the transaction.

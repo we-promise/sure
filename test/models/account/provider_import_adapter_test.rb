@@ -1603,65 +1603,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "standard", entry.transaction.kind
   end
 
-  test "SnapTrade replay preserves a no-op rule assigning Other to a legacy exchange" do
-    attributes = { external_id: "legacy_fx_rule", source: "snaptrade", amount: 12, currency: "USD", date: Date.current, name: "Keep FX Other" }
-    entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
-    rule = @account.family.rules.create!(
-      name: "Keep FX Other",
-      resource_type: "transaction",
-      active: true,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Keep FX Other" } ],
-      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
-    )
-
-    assert_equal 0, rule.apply
-    rule.update!(active: false)
-
-    @adapter.import_transaction(**attributes, investment_activity_label: "Exchange")
-
-    assert_equal "Other", entry.reload.transaction.investment_activity_label
-    assert_equal "standard", entry.transaction.kind
-  end
-
-  test "SnapTrade replay preserves a legacy sweep matched by an active Other rule without prior enrichment" do
-    attributes = { external_id: "legacy_sweep_active_rule", source: "snaptrade", amount: 20, currency: "USD", date: Date.current, name: "Keep Sweep Other" }
-    entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
-    @account.family.rules.create!(
-      name: "Keep Sweep Other",
-      resource_type: "transaction",
-      active: true,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Keep Sweep Other" } ],
-      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
-    )
-
-    assert_not entry.transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
-
-    @adapter.import_transaction(**attributes, investment_activity_label: "Sweep Out")
-
-    assert_equal "Other", entry.reload.transaction.investment_activity_label
-    assert_equal "standard", entry.transaction.kind
-  end
-
-  test "SnapTrade replay still repairs a legacy exchange when an active Other rule does not match" do
-    attributes = { external_id: "legacy_fx_unmatched_rule", source: "snaptrade", amount: 15, currency: "USD", date: Date.current, name: "Unmatched FX" }
-    entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
-    @account.family.rules.create!(
-      name: "Other Rule For Different Entry",
-      resource_type: "transaction",
-      active: true,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Different Name" } ],
-      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
-    )
-
-    @adapter.import_transaction(**attributes, investment_activity_label: "Exchange")
-
-    assert_equal "Exchange", entry.reload.transaction.investment_activity_label
-    assert_equal "funds_movement", entry.transaction.kind
-  end
-
-  test "SnapTrade replay keeps Other across repeated syncs when amount sign and name change" do
+  test "SnapTrade replay preserves legacy Other labels and still fixes signs when the family has an active Other rule" do
     entry = @adapter.import_transaction(
-      external_id: "legacy_fx_sign_flip_rule",
+      external_id: "legacy_fx_active_other_rule",
       source: "snaptrade",
       amount: 20,
       currency: "USD",
@@ -1670,13 +1614,10 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       investment_activity_label: "Other"
     )
     @account.family.rules.create!(
-      name: "Keep Expense FX Other",
+      name: "Assign Other Label",
       resource_type: "transaction",
       active: true,
-      conditions_attributes: [
-        { condition_type: "transaction_type", operator: "=", value: "expense" },
-        { condition_type: "transaction_name", operator: "=", value: "Other" }
-      ],
+      conditions_attributes: [ { condition_type: "transaction_type", operator: "=", value: "expense" } ],
       actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
     )
 
@@ -1684,7 +1625,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
     2.times do
       @adapter.import_transaction(
-        external_id: "legacy_fx_sign_flip_rule",
+        external_id: "legacy_fx_active_other_rule",
         source: "snaptrade",
         amount: -20,
         currency: "USD",
@@ -1696,28 +1637,17 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       assert_equal "Other", entry.reload.transaction.investment_activity_label
       assert_equal "standard", entry.transaction.kind
       assert_equal BigDecimal("-20"), entry.amount
-      assert entry.transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
     end
   end
 
-  test "SnapTrade replay ignores a later Other rule blocked by an earlier stop_processing rule" do
-    attributes = { external_id: "legacy_fx_stopped_rule", source: "snaptrade", amount: 18, currency: "USD", date: Date.current, name: "Stopped FX" }
+  test "SnapTrade replay still repairs legacy Other labels when the Other rule is inactive" do
+    attributes = { external_id: "legacy_fx_inactive_rule", source: "snaptrade", amount: 15, currency: "USD", date: Date.current, name: "FX" }
     entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
     @account.family.rules.create!(
-      name: "Stop Processing First",
+      name: "Inactive Other Rule",
       resource_type: "transaction",
-      active: true,
-      stop_processing: true,
-      position: 1,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Stopped FX" } ],
-      actions_attributes: [ { action_type: "set_transaction_notes", value: "Stopped" } ]
-    )
-    @account.family.rules.create!(
-      name: "Unreachable Other Rule",
-      resource_type: "transaction",
-      active: true,
-      position: 2,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Stopped FX" } ],
+      active: false,
+      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "FX" } ],
       actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
     )
 
@@ -1727,76 +1657,43 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "funds_movement", entry.transaction.kind
   end
 
-  test "SnapTrade replay repairs a legacy exchange after an earlier rename rule ran through Rule::Runner" do
-    entry = @adapter.import_transaction(
-      external_id: "legacy_fx_renamed_rule",
+  test "SnapTrade replay does not flip the sign of a legacy row sitting in a Transfer" do
+    other_account = accounts(:investment)
+    outflow = @adapter.import_transaction(
+      external_id: "legacy_sweep_in_transfer",
       source: "snaptrade",
-      amount: 18,
+      amount: 50,
       currency: "USD",
       date: Date.current,
-      name: "FX",
+      name: "Sweep",
       investment_activity_label: "Other"
     )
-    rename_rule = @account.family.rules.create!(
-      name: "Rename FX",
-      resource_type: "transaction",
-      active: true,
-      position: 1,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "FX" } ],
-      actions_attributes: [ { action_type: "set_transaction_name", value: "Renamed" } ]
+    inflow = other_account.entries.create!(
+      date: Date.current,
+      amount: -50,
+      currency: "USD",
+      name: "Sweep In",
+      entryable: Transaction.new
     )
-    other_rule = @account.family.rules.create!(
-      name: "Other Only When FX",
-      resource_type: "transaction",
-      active: true,
-      position: 2,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "FX" } ],
-      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
+    transfer = Transfer.create!(
+      outflow_transaction: outflow.transaction,
+      inflow_transaction: inflow.transaction,
+      status: "confirmed"
     )
-
-    Rule::Runner.new(@account.family, rules: [ rename_rule, other_rule ], execution_type: "manual").run
-    assert_equal "Renamed", entry.reload.name
-    assert_not entry.transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
+    assert transfer.valid?
 
     @adapter.import_transaction(
-      external_id: "legacy_fx_renamed_rule",
+      external_id: "legacy_sweep_in_transfer",
       source: "snaptrade",
-      amount: -18,
+      amount: -50,
       currency: "USD",
       date: Date.current,
-      name: "Renamed",
-      investment_activity_label: "Exchange"
+      name: "Sweep In",
+      investment_activity_label: "Sweep In"
     )
 
-    assert_equal "Exchange", entry.reload.transaction.investment_activity_label
-    assert_equal "funds_movement", entry.transaction.kind
-    assert_not entry.transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
-  end
-
-  test "SnapTrade replay ignores a later Other rule overridden by an earlier label rule" do
-    attributes = { external_id: "legacy_fx_higher_label_rule", source: "snaptrade", amount: 18, currency: "USD", date: Date.current, name: "Higher Label FX" }
-    entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
-    @account.family.rules.create!(
-      name: "Higher Priority Dividend Rule",
-      resource_type: "transaction",
-      active: true,
-      position: 1,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Higher Label FX" } ],
-      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Dividend" } ]
-    )
-    @account.family.rules.create!(
-      name: "Lower Priority Other Rule",
-      resource_type: "transaction",
-      active: true,
-      position: 2,
-      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Higher Label FX" } ],
-      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
-    )
-
-    @adapter.import_transaction(**attributes, investment_activity_label: "Exchange")
-
-    assert_equal "Exchange", entry.reload.transaction.investment_activity_label
-    assert_equal "funds_movement", entry.transaction.kind
+    assert_equal BigDecimal("50"), outflow.reload.amount
+    assert transfer.reload.valid?
   end
 
   test "only SnapTrade exchange and sweep replays replace Other" do
