@@ -1,0 +1,8 @@
+# llama-server. An OCR model needs --special, or its table tags are dropped with the special tokens.
+name: llama.cpp
+protocol: compatible
+location: local
+timeout_seconds: 300
+model_defaults:
+  capabilities: [streaming, structured_output]
+  batch_size: 10

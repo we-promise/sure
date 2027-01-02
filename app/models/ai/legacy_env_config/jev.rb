@@ -22,13 +22,13 @@ module Ai::LegacyEnvConfig::Jev
   module_function
 
   # Deliberately not OPENROUTER_API_KEY: a key set for another purpose mustn't turn Jev on.
-  def api_key = ENV["JEV_API_KEY"].presence || Setting.jev_api_key.presence
+  def api_key(inputs = Ai::LegacyEnvConfig::Inputs.live) = inputs.value("JEV_API_KEY", :jev_api_key)
 
-  def configured? = api_key.present?
+  def configured?(inputs = Ai::LegacyEnvConfig::Inputs.live) = api_key(inputs).present?
 
-  def effective_model = (ENV["JEV_MODEL"].presence || Setting.jev_model).presence || DEFAULT_MODEL
+  def effective_model(inputs = Ai::LegacyEnvConfig::Inputs.live) = inputs.value("JEV_MODEL", :jev_model) || DEFAULT_MODEL
 
-  def effective_endpoint = (ENV["JEV_ENDPOINT"].presence || Setting.jev_endpoint).presence || DEFAULT_ENDPOINT
+  def effective_endpoint(inputs = Ai::LegacyEnvConfig::Inputs.live) = inputs.value("JEV_ENDPOINT", :jev_endpoint) || DEFAULT_ENDPOINT
 
   # https anywhere; http is a server on the operator's own network, their call. Named explicitly,
   # because URI::HTTPS subclasses URI::HTTP.

@@ -31,7 +31,6 @@ nb:
         cancelled: "Avbrutt"
         no_usage_data: "Fant ingen bruksdata for valgt periode"
         cost_estimates_title: "Om kostnadsestimatene"
-        cost_estimates_description: "Kostnadene er estimert ut fra leverandørenes publiserte priser, sist kontrollert %{date}. De faktiske kostnadene kan avvike. Prisene gjelder per 1 million tokens og varierer etter modell. Egendefinerte eller selvhostede modeller vises som «N/A» og tas ikke med i kostnadssummene."
       requests:
         summary:
           one: "%{count} forespørsel"

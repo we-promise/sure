@@ -1,7 +1,8 @@
 require "test_helper"
 
-# The deprecated ENV path resolves every supported setup to the routes the code not yet on the
-# router would use, so moving a feature onto the router changes nothing unless it means to.
+# The deprecated ENV path, loaded into the ai_* tables as an AI worker loads it, resolves every
+# supported setup to the routes the code not yet on the router would use, so moving a feature
+# onto the router changes nothing unless it means to. Every process reads those rows.
 class AiConfigTest < ActiveSupport::TestCase
   include AiLegacySetups
 
@@ -72,6 +73,7 @@ class AiConfigTest < ActiveSupport::TestCase
 
     with_env_overrides(CONTROLLED.index_with { nil }.merge(broken)) do
       assert_raises(Provider::Error) { Assistant.builtin_provider }   # stops at the broken preferred provider
+      load_legacy_ai_config!
       (LLM_FEATURES + %i[categorize]).each { |feature| assert_nil Ai.plan(feature, family: @family, user: @user), feature }
     end
   end
@@ -81,20 +83,31 @@ class AiConfigTest < ActiveSupport::TestCase
 
     in_ai_setup("M3", family: @family) do
       with_env_overrides("VECTOR_STORE_PROVIDER" => "pgvector") do
+        load_legacy_ai_config!
         assert_equal "https://gateway.example.test/v1", VectorStore.embedding_uri_base
         assert_equal "sk-setting", VectorStore.embedding_access_token
       end
     end
   end
 
-  test "the web and a worker build the same snapshot from the same ENV and settings" do
+  test "the web and a worker read the same snapshot from the same rows, whatever their own ENV" do
     in_ai_setup("M2", family: @family) do
-      first = Ai::LegacyEnvConfig.build
-      second = Ai::LegacyEnvConfig.build
+      worker = Ai::Config::Structure.from_config(Ai::Config.current)
 
-      assert_equal first.endpoints, second.endpoints
-      assert_equal first.routes, second.routes
+      # The web container has none of the AI variables, or other ones: it never loads them.
+      with_env_overrides(CONTROLLED.index_with { nil }.merge("OPENAI_ACCESS_TOKEN" => "sk-web", "AI_CONFIG" => "/nowhere.yml")) do
+        Ai::Config.instance_variable_set(:@snapshot, nil)
+        assert_equal worker, Ai::Config::Structure.from_config(Ai::Config.current)
+      end
     end
+  end
+
+  test "a reload elsewhere reaches this process at its next request or job" do
+    Ai::Config.current
+    AiModel.where(name: "qwen3-8b").update_all(context_window: 1234)
+    Ai::Config.expire
+
+    assert_equal 1234, Ai::Config.current.models.find { _1.name == "qwen3-8b" }.context_window
   end
 
   private

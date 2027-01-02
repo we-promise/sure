@@ -118,7 +118,6 @@ ca:
               message: L'endpoint d'embeddings ha retornat un vector la longitud del qual no coincideix amb EMBEDDING_DIMENSIONS. Defineix EMBEDDING_MODEL i EMBEDDING_DIMENSIONS amb la mida de vector documentada del model, reinicia Sure perquè l'entorn es mantingui i, després, modifica o torna a crear la columna/taula d'embeddings de pgvector i torna a generar els embeddings dels documents si les dades existents feien servir una altra mida.
             embedding_probe_timeout:
               title: La comprovació en directe dels embeddings ha excedit el temps d'espera
-              message: L'endpoint d'embeddings no ha respost abans d'AI_HEALTH_PROBE_TIMEOUT. Augmenta aquest temps d'espera de la comprovació si el proveïdor és lent i reinicia Sure perquè l'entorn es mantingui en tots els processos. Si les crides normals al xat d'IA també excedeixen el temps d'espera, augmenta OPENAI_REQUEST_TIMEOUT per separat.
             embedding_probe_failed:
               title: La comprovació en directe dels embeddings ha fallat
               message: Sure no ha pogut crear un embedding breu de prova amb l'endpoint i el model configurats. Comprova EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN i els registres del proveïdor d'embeddings. L'error s'ha registrat a Configuració → Registres de depuració i a Rails.logger.

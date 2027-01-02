@@ -30,7 +30,8 @@ class AiE2eCategorizeTest < ActiveSupport::TestCase
   end
 
   test "a shadow run on Jev compares, and writes nothing to the transactions" do
-    with_live_ai(jev: true, CATEGORIZATION_PROVIDER: "llm", CATEGORIZATION_SHADOW_RATE: "1") do
+    @family.update!(categorization_shadow_rate: 1)
+    with_live_ai(jev: true, CATEGORIZATION_PROVIDER: "llm") do
       perform_enqueued_jobs { categorize }
     end
     comparisons = Ai::Comparison.where(family: @family, feature: "categorize").index_by(&:subject_id)

@@ -1,0 +1,28 @@
+# OpenAI's own API. Every key in a preset is an endpoint field (Ai::Config::Endpoint), except
+# name (shown when an admin picks a preset), models, model_defaults, default_routes (the UI's
+# starting routes), schema_dialect and pdf_limits.
+name: OpenAI
+protocol: compatible
+location: cloud
+responses_api: true
+vector_store: true
+pdf_limits: { bytes: 33554432, pages: 100 }
+models:
+  - name: gpt-6.2-sol
+    capabilities: [tools, vision, documents, thinking, streaming, structured_output]
+    context_window: 1050000
+    max_output_tokens: 128000
+  - name: gpt-6-luna
+    capabilities: [tools, vision, documents, thinking, streaming, structured_output]
+    context_window: 1050000
+    max_output_tokens: 128000
+  - name: text-embedding-3-small
+    capabilities: [embedding]
+    embedding_dimensions: 1536
+default_routes:
+  chat: gpt-6.2-sol
+  bill_setup: gpt-6.2-sol
+  extract_pdf: gpt-6.2-sol
+  categorize: gpt-6-luna
+  detect_merchants: gpt-6-luna
+  enhance_merchants: gpt-6-luna

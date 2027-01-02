@@ -41,6 +41,24 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal Ai::LegacyEnvConfig::VECTOR_STORE_MODEL, first_model(config, :embed).name
   end
 
+  test "an Anthropic timeout the tables refuse takes the default, and doesn't keep OpenAI from loading" do
+    env = AI_VARIABLES.index_with { nil }.merge("OPENAI_ACCESS_TOKEN" => "sk-test", "ANTHROPIC_API_KEY" => "sk-ant", "ANTHROPIC_REQUEST_TIMEOUT" => "0")
+
+    with_env_overrides(env) { Ai::ConfigLoader.load!(Ai::LegacyEnvConfig.structure, source: :legacy_env) }
+
+    assert_equal 600, AiEndpoint.find_by!(name: "anthropic").timeout_seconds
+    assert_equal "openai", Ai::Config.from_tables.routes_for(:categorize).first.endpoint.name
+  end
+
+  test "a Jev timeout the tables refuse takes the default, and doesn't keep OpenAI from loading" do
+    env = AI_VARIABLES.index_with { nil }.merge("OPENAI_ACCESS_TOKEN" => "sk-test", "JEV_API_KEY" => "jev-test", "JEV_REQUEST_TIMEOUT" => "0")
+
+    with_env_overrides(env) { Ai::ConfigLoader.load!(Ai::LegacyEnvConfig.structure, source: :legacy_env) }
+
+    assert_equal 30, AiEndpoint.find_by!(name: "jev").timeout_seconds
+    assert_equal "openai", Ai::Config.from_tables.routes_for(:chat).first.endpoint.name
+  end
+
   test "documents only on OpenAI's own API and Anthropic, vision as today" do
     openai = first_model(build("OPENAI_ACCESS_TOKEN" => "sk-test"), :extract_pdf)
     assert openai.capable?(:vision, :documents)
@@ -319,11 +337,14 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal "http://ollama:11434", first_model(written, :embed).endpoint.base_url
   end
 
-  test "a new response timeout reaches the external assistant's endpoint within the same job" do
+  test "a saved response timeout reaches the external assistant's endpoint once an AI worker reloads" do
     with_env_overrides("EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token", "AI_RESPONSE_TIMEOUT" => nil) do
       Setting.stubs(:ai_response_timeout).returns(nil)
+      load_legacy_ai_config!
       Ai::Config.current
-      Setting.stubs(:ai_response_timeout).returns(1_200)
+      Setting.unstub(:ai_response_timeout)
+      Setting.ai_response_timeout = 1_200
+      Ai::ConfigReloadJob.perform_now
 
       assert_equal 1_200, Ai::Config.current.routes_for(:chat).last.endpoint.timeout_seconds
     end

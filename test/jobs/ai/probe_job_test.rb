@@ -126,7 +126,7 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     assert_includes error.message, "Ai::Routes.queue_for"
     assert_equal :sent, job.set(queue: Ai::Routes::QUEUES.fetch(:prompt)).perform_now
     assert_equal :sent, job.set(queue: "default").perform_now(true), "evals and the console opt out"
-    assert_equal :sent, transport.send(:attempt) { :sent }, "a call outside any job waits for PR 3d's check"
+    assert_equal :sent, transport.send(:attempt) { :sent }, "a call outside any job isn't blocked"
 
     Rails.env.stubs(:local?).returns(false)
     Rails.logger.expects(:warn).with(includes("outside the AI queues"))
@@ -185,6 +185,6 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     end
 
     def with_openai_token(&block)
-      ClimateControl.modify(AI_ENVIRONMENT.merge("OPENAI_ACCESS_TOKEN" => "sk-secret"), &block)
+      with_legacy_ai_env(AI_ENVIRONMENT.merge("OPENAI_ACCESS_TOKEN" => "sk-secret"), &block)
     end
 end

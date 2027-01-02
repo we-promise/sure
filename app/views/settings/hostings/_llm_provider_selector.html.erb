@@ -1,6 +1,6 @@
 <%
   active = Setting.llm_provider.to_s.downcase == "anthropic" ? "anthropic" : "openai"
-  locked = ENV["LLM_PROVIDER"].present?
+  locked = Ai::LegacyEnvConfig.set?("LLM_PROVIDER")
   providers = [ [ "openai", t(".provider_openai") ], [ "anthropic", t(".provider_anthropic") ] ]
   active_configured = active == "anthropic" ? Provider::Anthropic.configured? : Provider::Openai.configured?
 %>
@@ -66,7 +66,7 @@
                           placeholder: "25",
                           value: ENV["LLM_MAX_ITEMS_PER_CALL"].present? ? Ai::LegacyEnvConfig.batch_size : Setting.llm_max_items_per_call,
                           min: 1,
-                          disabled: ENV["LLM_MAX_ITEMS_PER_CALL"].present?,
+                          disabled: Ai::LegacyEnvConfig.set?("LLM_MAX_ITEMS_PER_CALL"),
                           data: { "auto-submit-form-target": "auto" } %>
     <p class="text-xs text-secondary mt-1"><%= t(".max_items_per_call_help") %></p>
   <% end %>

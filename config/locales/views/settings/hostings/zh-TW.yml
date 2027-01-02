@@ -88,7 +88,6 @@ zh-TW:
         external_status: 外部助手端點
         external_configured: 已設定
         external_not_configured: 尚未設定。請在下方輸入網址與 Token，或設定 EXTERNAL_ASSISTANT_URL 與 EXTERNAL_ASSISTANT_TOKEN 環境變數。
-        env_notice: 助手類型已透過 ASSISTANT_TYPE 環境變數鎖定為「%{type}」。
         env_configured_external: 已透過環境變數成功設定。
         url_label: 端點網址
         url_placeholder: https://your-agent-host/v1/chat
@@ -193,10 +192,8 @@ zh-TW:
         data_retention_proxied: 交易描述、金額與您的分類名稱會傳送到 %{host}。它是否會再轉傳、以及轉傳給誰，取決於其營運者。在真實資料上啟用之前，請先查看該營運者的資料保留政策。
         confidence_threshold_label: 最低信心水準（0–1）
         confidence_threshold_help: 低於此信心水準時不會套用分類，交易會保持未分類，讓後續執行可以再試。沒有任何資料會被丟棄。設定為 0 可套用每個答案。
-        confidence_threshold_env_notice: 已由 CATEGORIZATION_CONFIDENCE_THRESHOLD 環境變數鎖定。
         shadow_rate_label: 影子比較率（0–1）
         shadow_rate_help: 在執行您選擇的供應商的同時，也執行您未選擇的供應商，記錄兩者不一致之處，但不變更任何分類。每次被抽樣到的分類執行，API 費用都會加倍。設定為 0 可關閉。
-        shadow_rate_env_notice: 已由 CATEGORIZATION_SHADOW_RATE 環境變數鎖定。
         unsupported_env_endpoint: 此 Jev 端點不受支援，會被忽略（它必須以 /v1/systemone 或 /alpha/decisions 結尾）。修正之前，分類會繼續使用 AI 供應商。
       categorization_shadow_results:
         shadow_results_heading: 影子比較
