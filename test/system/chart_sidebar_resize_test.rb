@@ -173,14 +173,15 @@ class ChartSidebarResizeTest < ApplicationSystemTestCase
     page.execute_script(%(document.querySelector("#{bar}").scrollIntoView({ block: "center" })))
     wait_until_settled
 
-    # Twelve months, so the step from full labels ("Jan 2026") to short ones
+    # Twelve months, so the step from full labels ("Jan 26") to short ones
     # ("Jan") falls inside the range the sidebar toggle moves this chart
-    # through. Set as the chart's data attribute; a size change draws it.
+    # through. A four-digit year only fits in a narrow font such as Liberation
+    # Sans. Set as the chart's data attribute; a size change draws it.
     page.execute_script(<<~JS)
       const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
       window.__months = months;
       const element = document.querySelector("#{bar}");
-      element.setAttribute("data-bar-chart-data-value", JSON.stringify(months.map((m, i) => ({ label: `${m} 2026`, short_label: m, income: 1000 + i * 50, expense: 800 + i * 40, highlighted: i === 11 }))));
+      element.setAttribute("data-bar-chart-data-value", JSON.stringify(months.map((m, i) => ({ label: `${m} 26`, short_label: m, income: 1000 + i * 50, expense: 800 + i * 40, highlighted: i === 11 }))));
       element.style.width = `${element.clientWidth - 1}px`;
       // Held long enough to settle (and draw) before going back.
       setTimeout(() => { element.style.width = ""; }, 400);
