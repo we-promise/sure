@@ -192,7 +192,11 @@ de:
       uk: Vereinigtes Königreich
       ca: Kanada
       au: Australien
-      eu: Europa
+      fr: Frankreich
+      de: Deutschland
+      ch: Schweiz
+      se: Schweden
+      pl: Polen
       generic: Generisch
       in: Indien
     tax_treatments:

@@ -209,7 +209,11 @@ nb:
       uk: Storbritannia
       ca: Canada
       au: Australia
-      eu: Europa
+      fr: Frankrike
+      de: Tyskland
+      ch: Sveits
+      se: Sverige
+      pl: Polen
       in: India
       generic: Generelt
     confirm_unlink:

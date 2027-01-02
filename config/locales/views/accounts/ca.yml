@@ -181,7 +181,11 @@ ca:
     subtype_regions:
       au: Austràlia
       ca: Canadà
-      eu: Europa
+      fr: França
+      de: Alemanya
+      ch: Suïssa
+      se: Suècia
+      pl: Polònia
       generic: General
       in: Índia
       uk: Regne Unit
