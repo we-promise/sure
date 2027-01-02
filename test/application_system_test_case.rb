@@ -210,7 +210,7 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     # DS::Select renders as a button + listbox — not a native <select> — so
     # Capybara's built-in `select(value, from:)` does not work with it.
     def select_ds(label_text, record)
-      field_label = find("label", exact_text: label_text)
+      field_label = find("label", text: /\A#{Regexp.escape(label_text)}\*?\z/)
       container = field_label.ancestor("div.relative")
       container.find("button").click
       if container.has_selector?("input[type='search']", visible: true)

@@ -1,6 +1,8 @@
 require "test_helper"
 
 class StyledFormBuilderTest < ActionView::TestCase
+  include ApplicationHelper
+
   setup do
     @builder = StyledFormBuilder.new(:account_statement, nil, self, {})
   end

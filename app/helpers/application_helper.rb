@@ -40,6 +40,12 @@ module ApplicationHelper
     form_with(**options, &block)
   end
 
+  # The asterisk after a required field's label: builder fields, money fields
+  # and DS::Select all draw this one.
+  def required_marker
+    tag.span("*", class: "text-destructive ml-0.5")
+  end
+
   # Masks a sensitive identifier (IBAN, account number, ...) down to its last
   # 4 characters for display, e.g. "•••1234". Returns nil for blank input.
   def mask_last4(value)

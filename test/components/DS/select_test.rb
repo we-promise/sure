@@ -47,6 +47,24 @@ class DS::SelectTest < ViewComponent::TestCase
     assert_not select.child?(blank_item)
   end
 
+  test "marks the label of a required select, whatever form builder renders it" do
+    form = ActionView::Helpers::FormBuilder.new(:entry, nil, vc_test_controller.view_context, {})
+
+    render_inline DS::Select.new(form: form, method: :account_id, items: [ accounts(:depository) ],
+                                 label: "Account", html_options: { required: true })
+
+    assert_selector "label#account_id_label", exact_text: "Account*"
+    assert_selector "label#account_id_label span.text-destructive", exact_text: "*"
+  end
+
+  test "leaves the label of an optional select unmarked" do
+    form = ActionView::Helpers::FormBuilder.new(:entry, nil, vc_test_controller.view_context, {})
+
+    render_inline DS::Select.new(form: form, method: :category_id, items: [ categories(:food_and_drink) ], label: "Category")
+
+    assert_selector "label#category_id_label", exact_text: "Category"
+  end
+
   test "the logo variant shows the selected item's logo on the closed trigger" do
     Setting.stubs(:brand_fetch_client_id).returns("test-client")
     account = accounts(:depository)
