@@ -6,6 +6,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
   TAGGED_MONTH = Date.new(2021, 3, 1)
   BIGGEST_MONTH = Date.new(2020, 6, 1)
+  BREAKDOWN_MONTH = Date.new(2020, 9, 1)
 
   setup do
     sign_in @user = users(:family_admin)
@@ -1462,9 +1463,9 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     get reports_path(period_type: :monthly, start_date: start_date, end_date: end_date)
     assert_response :ok
 
-    expense_href = transactions_path(q: { categories: [ expense_category.name ], start_date: start_date, end_date: end_date })
-    income_href = transactions_path(q: { categories: [ income_category.name ], start_date: start_date, end_date: end_date })
-    uncategorized_href = transactions_path(q: { categories: [ Category.uncategorized.filter_value ], start_date: start_date, end_date: end_date })
+    expense_href = transactions_path(q: { categories: [ expense_category.name ], status: [ "confirmed" ], start_date: start_date, end_date: Date.current })
+    income_href = transactions_path(q: { categories: [ income_category.name ], status: [ "confirmed" ], start_date: start_date, end_date: Date.current })
+    uncategorized_href = transactions_path(q: { categories: [ Category.uncategorized.filter_value ], status: [ "confirmed" ], start_date: start_date, end_date: Date.current })
 
     assert_select "tr[data-category='category-#{expense_category.id}'] a[href=?]", expense_href, text: /#{Regexp.escape(expense_category.name)}/
     assert_select "tr[data-category='category-#{income_category.id}'] a[href=?]", income_href, text: /#{Regexp.escape(income_category.name)}/
@@ -1496,7 +1497,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     get reports_path(period_type: :monthly, start_date: start_date, end_date: end_date)
     assert_response :ok
 
-    href = transactions_path(q: { categories: [ Category::UNCATEGORIZED_FILTER_VALUE ], start_date: start_date, end_date: end_date })
+    href = transactions_path(q: { categories: [ Category::UNCATEGORIZED_FILTER_VALUE ], status: [ "confirmed" ], start_date: start_date, end_date: Date.current })
     assert_select "tr[data-category='category-uncategorized'] a[href=?]", href, text: /#{Regexp.escape(localized_name)}/
   end
 
@@ -1579,8 +1580,9 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     create_income_trade(account: brokerage, label: "Dividend", amount: -42.17)
     create_income_trade(account: brokerage, label: "Interest", amount: -13.37)
     create_income_trade(account: brokerage, label: "Fee", amount: 7.77)
+    create_income_trade(account: brokerage, label: "Dividend", amount: -500, date: Date.current + 1)
 
-    get reports_path(period_type: :monthly)
+    get reports_path(period_type: :custom, start_date: Date.current.beginning_of_month, end_date: Date.current + 1)
     assert_response :ok
 
     rows = css_select("tr[data-category='category-other_investments']").map(&:text).join
@@ -1669,6 +1671,60 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
                                          start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
     assert_response :ok
     assert_no_match(/Zero Auth Streaming/, @response.body)
+  end
+
+  test "the breakdown, printed report and export leave out pending and future-dated transactions, as the totals do" do
+    travel_to BREAKDOWN_MONTH + 14 do
+      category = @family.categories.create!(name: "Settled Groceries", color: "#111111")
+      { 1 => Date.current, 10 => Date.current + 1 }.each do |times, date|
+        create_transaction(name: "Groceries", amount: 150 * times, date: date, category: category)
+        create_transaction(name: "Salary", amount: -200 * times, date: date, category: category)
+      end
+      create_transaction(name: "Card hold", amount: 70, category: category)
+        .entryable.update!(extra: { "simplefin" => { "pending" => true } })
+      create_transaction(name: "Settled hold", amount: 5, category: category)
+        .entryable.update!(extra: { "simplefin" => { "pending" => false } })
+      period = { period_type: :monthly, start_date: BREAKDOWN_MONTH, end_date: BREAKDOWN_MONTH.end_of_month }
+
+      get reports_path(period)
+      assert_equal [ "$200.00", "$155.00" ], [ summary_value("Total Income"), summary_value("Total Expenses") ]
+      assert_equal [ "$200.00", "$155.00" ], css_select("tr[data-category='category-#{category.id}'] td:nth-child(2)").map { |cell| cell.text.strip }
+
+      get print_reports_path(period)
+      spending = css_select("section").find { |node| node.text.include?(I18n.t("reports.print.spending.title")) }
+      assert_equal [ "$200.00", "$155.00" ], spending.css("h3 span").map { |total| total.text.strip }
+
+      get export_transactions_reports_path(period.merge(format: :csv))
+      rows = CSV.parse(@response.body).index_by(&:first)
+      assert_equal [ "$200.00", "$155.00" ], [ rows["TOTAL INCOME"].last, rows["TOTAL EXPENSES"].last ]
+    end
+  end
+
+  test "the export leaves out tomorrow by the family's time zone, signed in or with an API key" do
+    @family.update!(timezone: "America/Los_Angeles")
+    category = @family.categories.create!(name: "Zoned Groceries", color: "#111111")
+    create_transaction(name: "Today", amount: 150, date: BREAKDOWN_MONTH + 14, category: category)
+    create_transaction(name: "Tomorrow", amount: 900, date: BREAKDOWN_MONTH + 15, category: category)
+    key = ApiKey.create!(user: @user, name: "Zoned export", display_key: "zoned_#{SecureRandom.hex(4)}", scopes: [ "read" ])
+    period = { format: :csv, start_date: BREAKDOWN_MONTH, end_date: BREAKDOWN_MONTH.end_of_month }
+
+    travel_to Time.utc(2020, 9, 16, 3) do # the evening of the 15th in Los Angeles
+      [ {}, { "X-Api-Key" => key.plain_key } ].each do |headers|
+        get export_transactions_reports_path(period), headers: headers
+        assert_response :ok
+        assert_equal "$150.00", CSV.parse(@response.body).index_by(&:first)["TOTAL EXPENSES"].last
+      end
+    end
+  end
+
+  test "a breakdown row in a past period links to the whole period" do
+    create_transaction(name: "Groceries", amount: 42, date: BREAKDOWN_MONTH, category: categories(:food_and_drink))
+
+    get reports_path(period_type: :monthly, start_date: BREAKDOWN_MONTH, end_date: BREAKDOWN_MONTH.end_of_month)
+
+    href = transactions_path(q: { categories: [ categories(:food_and_drink).name ], status: [ "confirmed" ],
+                                  start_date: BREAKDOWN_MONTH, end_date: BREAKDOWN_MONTH.end_of_month })
+    assert_select "tr[data-category='category-#{categories(:food_and_drink).id}'] a[href=?]", href
   end
 
   test "the export leaves out an expense in a currency with no rate" do
@@ -1861,7 +1917,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     { malicious => 42.00, malicious_income => -500.00 }.each do |name, amount|
       account.entries.create!(
         name: "Payee",
-        date: Date.current.beginning_of_month + 3.days,
+        date: Date.current,
         amount: amount,
         currency: "USD",
         entryable: Transaction.new(category: @family.categories.create!(name: name, color: "#123456"), kind: "standard")
@@ -2568,7 +2624,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
     get reports_path(period_type: :monthly, start_date: start_date, end_date: end_date, filter_tag_ids: [ tag.id ])
 
-    href = transactions_path(q: { categories: [ category.name ], start_date: start_date, end_date: end_date, tags: [ tag.name ] })
+    href = transactions_path(q: { categories: [ category.name ], status: [ "confirmed" ], start_date: start_date, end_date: Date.current, tags: [ tag.name ] })
     assert_select "tr[data-category='category-#{category.id}'] a[href=?]", href
   end
 
@@ -2898,8 +2954,8 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
     # A cash-only trade, as Trade::CreateForm#create_income_trade records a
     # manually entered dividend, interest payment or fee.
-    def create_income_trade(account:, label:, amount:)
-      account.entries.create!(name: label, date: Date.current, amount: amount, currency: "USD",
+    def create_income_trade(account:, label:, amount:, date: Date.current)
+      account.entries.create!(name: label, date: date, amount: amount, currency: "USD",
                               entryable: Trade.new(qty: 0, price: 0, currency: "USD", security: securities(:aapl),
                                                    investment_activity_label: label))
     end

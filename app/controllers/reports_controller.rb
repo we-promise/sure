@@ -4,7 +4,7 @@ class ReportsController < ApplicationController
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
   # Bump when the body's markup or figures change, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 9
+  REPORT_BODY_CACHE_VERSION = 10
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -21,6 +21,9 @@ class ReportsController < ApplicationController
   # Note: We run authentication_for_export which handles both session and API key auth
   skip_authentication only: :export_transactions
   before_action :authenticate_for_export, only: :export_transactions
+  # Localize ran before this sign-in, without the family's time zone. A block,
+  # since naming switch_timezone here would replace it for every other action.
+  around_action(only: :export_transactions) { |_controller, export| switch_timezone(&export) }
 
   helper_method :filter_tags
 
@@ -675,13 +678,17 @@ class ReportsController < ApplicationController
     end
 
     # The period's reportable transactions with every Reports filter applied
-    # (finance account scoping, tax-advantaged exclusion, tags, ...).
+    # (finance account scoping, tax-advantaged exclusion, tags, ...). Pending
+    # and future-dated rows are left out, as the income statement leaves them
+    # out of its totals.
     def report_transactions_scope(excluded_kinds:)
       transactions = Transaction
         .joins(:entry)
         .joins(entry: :account)
         .where(accounts: { family_id: Current.family.id, status: [ "draft", "active" ] })
         .merge(Account.included_in_reports)
+        .excluding_pending
+        .merge(Entry.excluding_scheduled)
         .where(entries: { entryable_type: "Transaction", excluded: false, date: @period.date_range })
         .where.not(kind: excluded_kinds)
         .includes(entry: :account, category: :parent)
@@ -698,12 +705,8 @@ class ReportsController < ApplicationController
       family_currency = Current.family.currency
       # Loan payments and investment contributions are expenses whatever their
       # sign (some importers store them negative), as in the income statement.
-      # Pending and future-dated rows are left out, as the income statement
-      # leaves them out of spending.
       expenses = report_transactions_scope(excluded_kinds: Current.family.analytics_excluded_kinds - [ "one_time" ])
         .where("entries.amount > 0 OR (entries.amount < 0 AND transactions.kind IN (?))", SIGN_AGNOSTIC_EXPENSE_KINDS)
-        .excluding_pending
-        .merge(Entry.excluding_scheduled)
       expense_amount_sql = Arel.sql(ActiveRecord::Base.sanitize_sql_array([
         "CASE WHEN transactions.kind IN (?) THEN ABS(entries.amount) ELSE entries.amount END DESC", SIGN_AGNOSTIC_EXPENSE_KINDS
       ]))
@@ -738,6 +741,7 @@ class ReportsController < ApplicationController
           Portfolio::FlowClassifier::INTERNAL_LABELS + Portfolio::FlowClassifier::EXTERNAL_LABELS + [ Portfolio::FlowClassifier::TRANSFER_LABEL ]
         )
         .where(entries: { entryable_type: "Trade", excluded: false, date: @period.date_range })
+        .merge(Entry.excluding_scheduled)
         .includes(entry: :account, category: :parent)
       trades = exclude_tax_advantaged_accounts(trades)
 
@@ -1206,19 +1210,8 @@ class ReportsController < ApplicationController
         current_month = current_month.next_month
       end
 
-      # Get all transactions in the period
       # Exclude transfers, one-time, and CC payments (matching income_statement logic)
-      transactions = Transaction
-        .joins(:entry)
-        .joins(entry: :account)
-        .where(accounts: { family_id: Current.family.id, status: [ "draft", "active" ] })
-        .merge(Account.included_in_reports)
-        .where(entries: { entryable_type: "Transaction", excluded: false, date: @period.date_range })
-        .where.not(kind: Current.family.analytics_excluded_kinds)
-        .includes(entry: :account, category: [])
-      transactions = exclude_tax_advantaged_accounts(transactions)
-
-      transactions = apply_transaction_filters(transactions)
+      transactions = report_transactions_scope(excluded_kinds: Current.family.analytics_excluded_kinds)
 
       # Group by category, type, and month
       breakdown = {}
