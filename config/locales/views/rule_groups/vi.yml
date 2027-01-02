@@ -1,0 +1,23 @@
+---
+vi:
+  rule_groups:
+    new:
+      title: Nhóm quy tắc mới
+    edit:
+      title: Đổi tên nhóm "%{name}"
+    form:
+      name_label: Tên
+      name_placeholder: vd. Thực phẩm
+      hint: Nhóm chỉ sắp xếp danh sách quy tắc. Quy tắc vẫn chạy từ trên xuống dưới.
+    create:
+      success: Đã tạo nhóm
+    update:
+      success: Đã đổi tên nhóm
+    destroy:
+      success: Nhóm đã xóa. Các quy tắc của nó ở lại tại chỗ mà không có nhóm.
+    activation:
+      activated: Mọi quy tắc trong "%{name}" đang bật
+      deactivated: Mọi quy tắc trong "%{name}" đang tắt
+      partially_switched:
+        one: 1 quy tắc không chuyển được. Mở nó để xem lý do.
+        other: "%{count} quy tắc không chuyển được. Mở chúng để xem lý do."

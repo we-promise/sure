@@ -15,6 +15,9 @@ vi:
       brokerage:
         short: Brokerage
         long: Brokerage
+      cash_management:
+        short: CMA
+        long: Tài khoản quản lý tiền mặt
       401k:
         short: 401(k)
         long: 401(k)
@@ -54,6 +57,9 @@ vi:
       utma:
         short: UTMA
         long: Tài khoản ủy thác UTMA
+      stock_plan:
+        short: Kế hoạch cổ phiếu
+        long: Kế hoạch cổ phiếu nhân viên (RSU, quyền chọn)
       # United Kingdom
       isa:
         short: ISA
@@ -101,6 +107,12 @@ vi:
         short: Riester
         long: Riester-Rente
       # India
+      ike:
+        short: IKE
+        long: Tài khoản Hưu trí Cá nhân (IKE)
+      ikze:
+        short: IKZE
+        long: Tài khoản Chứng khoán Hưu trí Cá nhân (IKZE)
       nps:
         short: NPS
         long: Hệ thống lương hưu quốc gia
@@ -119,6 +131,9 @@ vi:
       life_insurance:
         short: Bảo hiểm nhân thọ
         long: Bảo hiểm nhân thọ
+      epf:
+        short: EPF
+        long: Quỹ dự phòng nhân viên
       ppf:
         short: PPF
         long: Quỹ tiết kiệm công cộng
@@ -192,5 +207,7 @@ vi:
     value_tooltip:
       cash: Tiền mặt
       holdings: Danh mục nắm giữ
+      projected: Số dư dự phóng
+      scheduled: Đã lên lịch
       total: Số dư danh mục
       total_value_tooltip: Tổng số dư danh mục là tổng tiền mặt tại sàn giao dịch (có sẵn để giao dịch) và giá trị thị trường hiện tại của các tài sản nắm giữ.

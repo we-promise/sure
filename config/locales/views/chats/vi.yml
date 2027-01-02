@@ -4,6 +4,11 @@ vi:
     demo_banner_title: "Chế độ Demo đang hoạt động"
     demo_banner_message: "Token LLM miễn phí do Vercel AI Gateway cung cấp. Kết quả có thể thay đổi vì chúng tôi thường xuyên thay đổi trọng số mô hình để thử nghiệm. Hãy tham khảo tài liệu của Vercel để biết các cuộc trò chuyện của bạn được gửi đến đâu! 🤖"
     thinking: "Đang xử lý ..."
+    waiting_in_line: Đang chờ xếp hàng ...
+    reservation:
+      ready_html: "Tôi đã hoãn một số tác vụ nền để có thể vào thẳng tin nhắn của bạn. Chúng sẽ lẻn trở lại sau %{countdown} giây, nên cứ gõ tiếp!"
+      busy: "Chỉ đang hoàn tất một tác vụ nền, rồi tôi là của bạn. Cứ gõ tiếp!"
+    worker_unhealthy_warning: "Phản hồi AI có thể không được giao lúc này — worker nền có vẻ đang ngừng hoặc bị tồn đọng. Kiểm tra worker Sidekiq của bạn đang chạy."
     ai_greeting:
       greeting: "Xin chào %{name}! Tôi là một AI/mô hình ngôn ngữ lớn có thể hỗ trợ bạn về tài chính. Tôi có quyền truy cập internet và dữ liệu tài khoản của bạn."
       there: "bạn"
@@ -27,6 +32,8 @@ vi:
     index:
       chats: "Cuộc trò chuyện"
       new_chat: "Cuộc trò chuyện mới"
+    new:
+      default_title: "Chat mới %{timestamp}"
     update:
       success: "Cuộc trò chuyện đã được cập nhật"
     ai_consent:
@@ -34,8 +41,8 @@ vi:
       available_description: "Trò chuyện AI có thể trả lời các câu hỏi tài chính và cung cấp thông tin dựa trên dữ liệu của bạn. Để sử dụng tính năng này, bạn cần bật nó một cách rõ ràng."
       unavailable_description_html: "Để sử dụng trợ lý AI, bạn cần đặt biến môi trường <code class=\"bg-surface-inset px-1 py-0.5 rounded font-mono text-xs\">OPENAI_ACCESS_TOKEN</code> hoặc cấu hình nó trong phần Cài đặt Self-Hosting của phiên bản của bạn."
       enable_button: "Bật Trò chuyện AI"
-      disable_note: "Tắt bất kỳ lúc nào. Thao tác này bật AI cho trò chuyện, hóa đơn và tìm kiếm tài liệu, các tính năng này gửi tin nhắn, giao dịch và tài liệu của bạn đến nhà cung cấp AI của phiên bản này mà không ẩn danh hóa."
-      family_note: "Với tư cách quản trị viên gia đình, thao tác này cũng bật phân loại bằng AI và nhận diện người bán cho gia đình bạn, các tính năng này gửi tên giao dịch, ghi chú, số tiền, tên người bán, mỗi giao dịch là thu nhập hay chi tiêu, và tên danh mục của bạn."
+      disable_note: Tắt bất kỳ lúc nào. Thao tác này bật AI cho trò chuyện, hóa đơn và tìm kiếm tài liệu, các tính năng này gửi tin nhắn, giao dịch và tài liệu của bạn đến nhà cung cấp AI của phiên bản này mà không ẩn danh hóa.
+      family_note: Với tư cách quản trị viên gia đình, thao tác này cũng bật phân loại bằng AI và nhận diện người bán cho gia đình bạn, các tính năng này gửi tên giao dịch, ghi chú, số tiền, tên người bán, mỗi giao dịch là thu nhập hay chi tiêu, và tên danh mục của bạn.
   assistant_messages:
     assistant_message:
       assistant_reasoning: "Lý luận của trợ lý"

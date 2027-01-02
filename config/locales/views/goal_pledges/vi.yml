@@ -1,0 +1,20 @@
+---
+vi:
+  goal_pledges:
+    new:
+      helper_transfer: Sure sẽ tìm một khoản gửi khớp trong tài khoản liên kết của bạn. Cam kết ở trạng thái chờ tối đa 7 ngày và tự xác nhận ngay khi Sure phát hiện khoản gửi khớp.
+      helper_manual: Sure chỉ xác nhận đóng góp khi lần sửa số dư thủ công của bạn ghi nhận khoản tăng khớp với cam kết này.
+      amount_label: Số tiền
+      account_label: Vào tài khoản
+      submit: Ghi cam kết
+      preview_zero: "Hiện {current} trong {target} đã tiết kiệm."
+      preview_nonzero: "Đạt {percent}%, {newTotal} trong {target}."
+      preview_reached: "Đạt mục tiêu {target} của bạn. Đã đạt mục tiêu."
+    create:
+      success: Đã ghi cam kết. Sure sẽ xác nhận nó khi khoản đóng góp khớp được ghi nhận.
+    renew:
+      success: Đã gia hạn cửa sổ cam kết 7 ngày.
+      not_open: Chỉ cam kết đang mở mới gia hạn được.
+    destroy:
+      success: Đã hủy cam kết.
+      not_open: Chỉ cam kết đang mở mới hủy được.

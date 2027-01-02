@@ -1,0 +1,19 @@
+---
+vi:
+  activemodel:
+    attributes:
+      portfolio/rebalance_plan:
+        cash: Tiền mặt mới
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: cho %{class_name} phải là số từ 0 đến 100
+              total: phải cộng lại thành 100, không phải %{total}
+              unknown_class: nêu tên một loại tài sản không xác định, %{class_name}
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              missing_rates: Không có tỷ giá hối đoái cho %{currencies}, nên kế hoạch sẽ bỏ sót các khoản nắm giữ
+              no_targets: Trước tiên hãy đặt mục tiêu phân bổ cộng lại thành 100%

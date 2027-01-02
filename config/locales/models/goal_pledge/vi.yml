@@ -1,0 +1,20 @@
+---
+vi:
+  activerecord:
+    attributes:
+      goal_pledge:
+        amount: Số tiền
+        currency: Tiền tệ
+        account: Tài khoản
+        kind: Loại
+        status: Trạng thái
+        expires_at: Hết hạn lúc
+    errors:
+      models:
+        goal_pledge:
+          attributes:
+            account:
+              must_be_linked_to_goal: Chọn một trong các tài khoản liên kết của mục tiêu.
+            currency:
+              must_match_goal: Tiền tệ của khoản cam kết phải khớp với tiền tệ của mục tiêu.
+          duplicate_open_pledge: Bạn đã có một cam kết đang mở cho số tiền này trên tài khoản này. Hủy hoặc gia hạn cam kết hiện có trước khi ghi thêm một cam kết khác.

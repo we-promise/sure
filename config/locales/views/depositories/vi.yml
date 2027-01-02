@@ -9,6 +9,9 @@ vi:
     new:
       title: Nhập số dư tài khoản
     subtypes:
+      cash:
+        long: Tiền mặt
+        short: Tiền mặt
       cd:
         long: Chứng chỉ tiền gửi
         short: CD

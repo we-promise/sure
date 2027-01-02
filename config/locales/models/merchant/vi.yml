@@ -1,0 +1,13 @@
+---
+vi:
+  models:
+    merchant:
+      no_merchant: Không có nhà cung cấp
+  activerecord:
+    errors:
+      models:
+        family_merchant:
+          attributes:
+            logo:
+              invalid_content_type: phải là hình ảnh JPEG, PNG hoặc WebP
+              invalid_file_size: kích thước tệp phải nhỏ hơn %{max_megabytes}MB

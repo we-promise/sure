@@ -1,3 +1,4 @@
+---
 vi:
   activerecord:
     attributes:
@@ -48,8 +49,8 @@ vi:
         confidential: 'Bảo mật?'
         actions: 'Hành động'
         confidentiality:
-          'yes': 'Có'
-          'no': 'Không'
+          "yes": 'Có'
+          "no": 'Không'
       new:
         title: 'Ứng dụng mới'
       show:

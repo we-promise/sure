@@ -8,6 +8,10 @@ vi:
       success: Đã cập nhật cấu hình Coinbase thành công.
     destroy:
       success: Đã lên lịch xóa kết nối Coinbase.
+    select_accounts:
+      connection_unavailable: Kết nối Coinbase đó không khả dụng. Chọn một cái trong Cài đặt nhà cung cấp.
+      no_credentials_configured: Kết nối Coinbase trong Cài đặt nhà cung cấp trước khi thêm ví của nó.
+      select_connection: Chọn một kết nối Coinbase trong Cài đặt nhà cung cấp.
     setup_accounts:
       title: Nhập ví Coinbase
       subtitle: Chọn ví muốn theo dõi

@@ -1,0 +1,10 @@
+---
+vi:
+  activerecord:
+    attributes:
+      family:
+        ai_prompt_chat_system: "Prompt hệ thống trò chuyện"
+        ai_prompt_categorizer_openai: "Prompt phân loại giao dịch (OpenAI)"
+        ai_prompt_categorizer_anthropic: "Prompt phân loại giao dịch (Anthropic)"
+        ai_prompt_merchant_openai: "Prompt phát hiện nhà cung cấp (OpenAI)"
+        ai_prompt_merchant_anthropic: "Prompt phát hiện nhà cung cấp (Anthropic)"

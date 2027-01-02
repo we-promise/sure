@@ -1,0 +1,224 @@
+---
+vi:
+  providers:
+    akahu:
+      name: Akahu
+      description: Kết nối tài khoản ngân hàng New Zealand qua Akahu
+  family:
+    akahu:
+      create_akahu_item:
+        default_name: Kết nối Akahu
+  akahu_account:
+    fallback: Tài khoản Akahu
+  akahu_entry:
+    notes:
+      reference: Tham chiếu
+      particulars: Chi tiết
+      code: Mã
+      other_account: Tài khoản khác
+  akahu_item:
+    errors:
+      account_processing_failed: Không thể đồng bộ tài khoản Akahu
+      account_sync_schedule_failed: Không thể lên lịch đồng bộ tài khoản Akahu
+      pending_transactions_failed: Không thể lấy giao dịch đang chờ của Akahu
+      transactions_failed: Không thể lấy giao dịch Akahu
+    sync_status:
+      no_accounts: Không tìm thấy tài khoản nào
+      all_synced:
+        one: Đã đồng bộ 1 tài khoản
+        other: "Đã đồng bộ %{count} tài khoản"
+      partial: "Đã đồng bộ %{linked}, %{unlinked} cần thiết lập"
+    institution_summary:
+      none: Chưa kết nối tổ chức nào
+      one: 1 tổ chức
+      count:
+        one: 1 tổ chức
+        other: "%{count} tổ chức"
+  akahu_items:
+    default_connection_name: Kết nối Akahu
+    api_error:
+      common_issues: 'Các vấn đề thường gặp:'
+      expired_credentials: Tạo token người dùng mới trong Akahu.
+      expired_credentials_label: 'Token đã bị thu hồi:'
+      heading: Không thể kết nối tới Akahu
+      invalid_token: Kiểm tra token ứng dụng và token người dùng Akahu của bạn trong Cài đặt nhà cung cấp.
+      invalid_token_label: 'Token không hợp lệ:'
+      network: Kiểm tra kết nối internet của bạn.
+      network_label: 'Sự cố mạng:'
+      permissions: Đảm bảo token người dùng thuộc về tài khoản Akahu bạn muốn liên kết.
+      permissions_label: 'Sai tài khoản:'
+      service: API Akahu có thể tạm thời không khả dụng.
+      service_label: 'Dịch vụ gián đoạn:'
+      settings_link: Kiểm tra Cài đặt nhà cung cấp
+      title: Lỗi kết nối Akahu
+    setup_required:
+      description: Trước khi bạn có thể liên kết tài khoản Akahu, bạn cần thêm token ứng dụng và token người dùng Akahu của mình.
+      heading: Token Akahu chưa được cấu hình
+      settings_link: Đi đến Cài đặt nhà cung cấp
+      setup_steps: 'Các bước thiết lập:'
+      steps:
+        enter_token: Nhập token ứng dụng và token người dùng Akahu của bạn
+        find_section_html: Tìm phần <strong>Akahu</strong>
+        open_settings_html: Đi đến <strong>Cài đặt > Nhà cung cấp</strong>
+        return_to_link: Quay lại đây để liên kết tài khoản
+      title: Cần thiết lập Akahu
+    subtype_select:
+      placeholder:
+        subtype: Chọn loại phụ
+        type: Chọn loại
+    errors:
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
+    syncer:
+      account_processing_failed:
+        one: '%{count} tài khoản Akahu đã thất bại khi xử lý.'
+        other: '%{count} tài khoản Akahu đã thất bại khi xử lý.'
+      account_sync_failed:
+        one: Không thể lên lịch đồng bộ %{count} tài khoản Akahu.
+        other: Không thể lên lịch đồng bộ %{count} tài khoản Akahu.
+      accounts_failed:
+        one: 'Nhập Akahu: %{count} tài khoản không cập nhật được'
+        other: 'Nhập Akahu: %{count} tài khoản không cập nhật được'
+      accounts_need_setup:
+        one: '%{count} tài khoản cần thiết lập...'
+        other: '%{count} tài khoản cần thiết lập...'
+      balances_failed: 'Số tài khoản không thể cập nhật số dư: %{count}'
+      calculating_balances: Đang tính số dư...
+      checking_account_configuration: Đang kiểm tra cấu hình tài khoản...
+      failed: Không thể đồng bộ kết nối Akahu
+      import_failed: Nhập Akahu thất bại.
+      import_failed_with_error: 'Nhập Akahu: %{error}'
+      importing_accounts: Đang nhập tài khoản từ Akahu...
+      processing_transactions: Đang xử lý giao dịch...
+      transactions_failed:
+        one: 'Nhập Akahu: lấy giao dịch thất bại cho %{count} tài khoản'
+        other: 'Nhập Akahu: lấy giao dịch thất bại cho %{count} tài khoản'
+    provider_panel:
+      add_connection: Thêm kết nối Akahu
+      update_connection: Cập nhật kết nối
+      connection_name_label: Tên kết nối
+      connection_name_placeholder: Akahu chính
+      app_token_label: App Token
+      app_token_placeholder: Dán app token Akahu của bạn
+      keep_app_token_placeholder: Để trống để giữ app token hiện tại
+      user_token_label: User Token
+      user_token_placeholder: Dán user token Akahu của bạn
+      keep_user_token_placeholder: Để trống để giữ user token hiện tại
+      setup_accounts: Thiết lập tài khoản
+      syncing: Đang đồng bộ...
+      sync: Đồng bộ
+      disconnect: Ngắt kết nối
+      disconnect_confirm: "Bạn có chắc muốn ngắt kết nối %{name}?"
+      disconnect_label: Ngắt kết nối %{name}
+    create:
+      success: Đã lưu kết nối Akahu.
+    update:
+      success: Đã cập nhật kết nối Akahu.
+    destroy:
+      success: Đã lên lịch xóa kết nối Akahu.
+    select_accounts:
+      title: Liên kết tài khoản Akahu
+      description: Chọn các tài khoản Akahu để thêm.
+      no_accounts_found: Không tìm thấy tài khoản Akahu chưa liên kết nào.
+      no_credentials_configured: Hãy cấu hình Akahu trong cài đặt nhà cung cấp trước.
+      no_api_token: Token Akahu chưa được cấu hình. Vui lòng cấu hình chúng trong Cài đặt.
+      select_connection: Chọn một kết nối Akahu trong Cài đặt nhà cung cấp.
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
+      no_name_placeholder: (Không có tên)
+      configure_name_in_akahu: Không thể nhập - vui lòng đặt tên cho tài khoản này trong Akahu
+      cancel: Hủy
+      link_accounts: Liên kết tài khoản
+    link_accounts:
+      success:
+        one: Đã liên kết 1 tài khoản Akahu.
+        other: "Đã liên kết %{count} tài khoản Akahu."
+      no_accounts_selected: Chọn ít nhất một tài khoản.
+      link_failed: Không có tài khoản nào được liên kết.
+      all_already_linked:
+        one: Tài khoản đã chọn (%{names}) đã được liên kết
+        other: 'Tất cả %{count} tài khoản đã chọn đã được liên kết: %{names}'
+      api_error: 'Lỗi API: %{message}'
+      invalid_account_names:
+        one: Không thể liên kết tài khoản không có tên
+        other: Không thể liên kết %{count} tài khoản không có tên
+      invalid_account_type: Akahu không hỗ trợ loại tài khoản đó.
+      no_api_token: Hãy cấu hình Akahu trong cài đặt nhà cung cấp trước.
+      partial_invalid: Đã liên kết thành công %{created_count} tài khoản, %{already_linked_count} đã được liên kết, %{invalid_count} tài khoản có tên không hợp lệ
+      partial_success: 'Đã liên kết thành công %{created_count} tài khoản. %{already_linked_count} tài khoản đã được liên kết: %{already_linked_names}'
+      select_connection: Chọn một kết nối Akahu trước khi liên kết tài khoản.
+    select_existing_account:
+      title: "Liên kết tài khoản Akahu với %{account_name}"
+      description: Chọn một tài khoản Akahu chưa liên kết để kết nối với tài khoản này.
+      no_credentials_configured: Hãy cấu hình Akahu trong cài đặt nhà cung cấp trước.
+      account_already_linked: Tài khoản này đã liên kết với một nhà cung cấp.
+      all_accounts_already_linked: Không tìm thấy tài khoản Akahu chưa liên kết nào.
+      no_api_token: Token Akahu chưa được cấu hình. Vui lòng cấu hình chúng trong Cài đặt.
+      select_connection: Chọn một kết nối Akahu trong Cài đặt nhà cung cấp.
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
+      no_account_specified: Chưa chỉ định tài khoản
+      no_name_placeholder: (Không có tên)
+      configure_name_in_akahu: Không thể nhập - vui lòng đặt tên cho tài khoản này trong Akahu
+      cancel: Hủy
+      link_account: Liên kết tài khoản
+    link_existing_account:
+      success: "Đã liên kết tài khoản Akahu với %{account_name}."
+      account_already_linked: Tài khoản này đã liên kết với một nhà cung cấp.
+      api_error: 'Lỗi API: %{message}'
+      invalid_account_name: Không thể liên kết tài khoản Akahu không có tên.
+      no_account_specified: Chưa chỉ định tài khoản
+      missing_parameters: Chọn một tài khoản Akahu để liên kết.
+      no_api_token: Không tìm thấy token Akahu. Vui lòng cấu hình chúng trong Cài đặt nhà cung cấp.
+      provider_account_already_linked: Tài khoản Akahu này đã được liên kết.
+      provider_account_not_found: Không tìm thấy tài khoản Akahu
+      select_connection: Chọn một kết nối Akahu trước khi liên kết tài khoản.
+    setup_accounts:
+      title: Thiết lập tài khoản Akahu
+      subtitle: Chọn cách mỗi tài khoản Akahu xuất hiện trong Sure.
+      no_api_token: Hãy cấu hình thông tin xác thực Akahu trước.
+      api_error: Không thể lấy tài khoản Akahu.
+      fetch_failed: Không thể lấy tài khoản
+      no_accounts_to_setup: Không có tài khoản nào để thiết lập
+      all_accounts_linked: Tất cả tài khoản Akahu đã được liên kết.
+      choose_account_type: Chọn loại tài khoản
+      account_type_label: Loại tài khoản
+      account_types:
+        skip: Bỏ qua
+        depository: Tiền mặt
+        credit_card: Thẻ tín dụng
+        investment: Đầu tư
+        loan: Khoản vay
+      create_accounts: Tạo tài khoản
+      creating_accounts: Đang tạo tài khoản...
+      subtype_labels:
+        depository: 'Loại phụ tài khoản:'
+        credit_card: ''
+        investment: 'Loại đầu tư:'
+        loan: 'Loại vay:'
+      subtype_messages:
+        credit_card: Thẻ tín dụng sẽ được tự động thiết lập dưới dạng tài khoản thẻ tín dụng.
+      cancel: Hủy
+    complete_account_setup:
+      success:
+        one: Đã tạo 1 tài khoản Akahu.
+        other: "Đã tạo %{count} tài khoản Akahu."
+      all_skipped: Không có tài khoản Akahu nào được tạo.
+      no_accounts: Không có tài khoản Akahu nào được chọn.
+      creation_failed: Không thể tạo tài khoản Akahu.
+      creation_failed_count: Tạo %{count} tài khoản thất bại.
+      partial_skipped: Đã tạo thành công %{created_count} tài khoản; %{skipped_count} tài khoản bị bỏ qua.
+      partial_success: Đã tạo thành công %{created_count} tài khoản, nhưng %{failed_count} tài khoản thất bại.
+      unexpected_error: Đã xảy ra lỗi không mong muốn
+    akahu_item:
+      deletion_in_progress: Đang xóa
+      syncing: Đang đồng bộ
+      error: Lỗi
+      status: Đã đồng bộ %{timestamp} trước
+      status_with_summary: "Đã đồng bộ %{timestamp} trước · %{summary}"
+      status_never: Chưa đồng bộ bao giờ
+      delete: Xóa
+      setup_needed: Cần thiết lập tài khoản
+      setup_description: "Đã liên kết %{linked} trong %{total} tài khoản."
+      setup_action: Thiết lập tài khoản
+      no_accounts_title: Chưa nhập tài khoản nào
+      no_accounts_description: Lấy các tài khoản Akahu và chọn tài khoản để liên kết.
+      requires_update: Kết nối cần cập nhật
+      update_credentials: Cập nhật token

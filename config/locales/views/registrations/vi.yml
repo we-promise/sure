@@ -9,6 +9,7 @@ vi:
         create: Tiếp tục
   registrations:
     closed: Đăng ký hiện đang đóng.
+    disabled: Tạo tài khoản cục bộ đã bị tắt. Vui lòng dùng đăng nhập một lần (SSO).
     create:
       failure: Đã xảy ra lỗi khi đăng ký.
       invalid_invite_code: Mã mời không hợp lệ, vui lòng thử lại.

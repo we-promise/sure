@@ -1,0 +1,17 @@
+---
+vi:
+  recurring_allocations:
+    over_allocation: Điều đó sẽ phân bổ nhiều hơn số tiền của giao dịch
+    missing_rate: Không có tỷ giá; nhập số tiền rõ ràng
+    already_allocated: Giao dịch đó đã được áp dụng cho hóa đơn này
+    split_counterpart_allocated: Giao dịch đó bị chia, và khoản phí gốc hoặc một phần của nó đã được áp dụng cho một hóa đơn
+    entry_exhausted: Toàn bộ số tiền của giao dịch đó đã được áp dụng cho các khoản trả đến hạn khác
+    invalid: Không thể ghi khoản thanh toán
+    create:
+      success: Đã áp dụng khoản thanh toán
+    destroy:
+      success: Đã hủy liên kết khoản thanh toán
+    confirm:
+      success: Đã áp dụng khoản thanh toán cho hóa đơn
+    reject:
+      success: "Đã bỏ qua. Giao dịch đó sẽ không được gợi ý cho hóa đơn này nữa."

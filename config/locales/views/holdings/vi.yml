@@ -14,8 +14,10 @@ vi:
     remap_security:
       success: Đã cập nhật chứng khoán thành công.
       security_not_found: Không tìm thấy chứng khoán đã chọn.
+      failed: Không thể cập nhật chứng khoán. Không có gì thay đổi, vui lòng thử lại.
     reset_security:
       success: Chứng khoán đã được đặt lại về giá trị từ nhà cung cấp.
+      failed: Không thể đặt lại chứng khoán. Không có gì thay đổi, vui lòng thử lại.
     sync_prices:
       success: Đã đồng bộ dữ liệu thị trường thành công.
       unavailable: Đồng bộ dữ liệu thị trường không khả dụng cho chứng khoán ngoại tuyến.
@@ -42,16 +44,28 @@ vi:
       unknown: "--"
       no_cost_basis: Không có giá vốn
     index:
-      positions:
-        one: "%{count} vị thế"
-        other: "%{count} vị thế"
       average_cost: Giá trung bình
       holdings: Danh mục nắm giữ
       name: Tên
       new_holding: Hoạt động mới
       no_holdings: Không có danh mục nắm giữ.
+      positions:
+        one: "%{count} vị thế"
+        other: "%{count} vị thế"
       return: Tổng lợi nhuận
       weight: Tỷ trọng
+    lots:
+      title: Lô
+      opening: Giữ trước giao dịch đầu tiên
+      unknown: Không rõ mỗi đơn vị
+      per_unit: "%{amount} mỗi đơn vị"
+      total_cost_label: Tổng đã trả cho lô này
+      total_cost_hint: Toàn bộ lô tốn bao nhiêu khi bạn mua nó. Xóa giao dịch của nó loại bỏ lô và chi phí bạn đã đặt.
+      saved_currency_hint: Chi phí này tính bằng %{currency}, loại tiền của tài khoản khi nó được lưu. Để nhập nó bằng loại khác, xóa nó trước.
+      save: Lưu
+      unlock: Xóa chi phí thủ công
+      provider_cost_hint: Nhà cung cấp của bạn cung cấp chi phí của vị thế này, nên chi phí lô của nó không đặt được.
+      provider_cost_clear_hint: Một chi phí bạn đặt trước đó vẫn có thể xóa.
     missing_price_tooltip:
       description: Khoản đầu tư này có giá trị bị thiếu và chúng tôi không thể tính lợi nhuận hoặc giá trị.
       missing_data: Thiếu dữ liệu
@@ -92,7 +106,7 @@ vi:
       cost_basis_locked_description: Giá vốn bạn đặt thủ công sẽ không bị thay đổi khi đồng bộ.
       unlock_cost_basis: Mở khóa
       unlock_confirm_title: Mở khóa giá vốn?
-      unlock_confirm_body: Thao tác này sẽ cho phép giá vốn được cập nhật bởi đồng bộ nhà cung cấp hoặc tính toán giao dịch.
+      unlock_confirm_body: Thao tác này sẽ cho phép giá vốn được cập nhật bởi đồng bộ nhà cung cấp hoặc tính toán giao dịch. Bất kỳ giá vốn nào bạn đặt vào ngày trước đó cho khoản nắm giữ này cũng được mở khóa.
       shares_label: Cổ phiếu
       book_value_label: Giá trị sổ sách
       market_value_label: Giá trị thị trường

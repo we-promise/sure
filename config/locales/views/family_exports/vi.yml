@@ -6,6 +6,9 @@ vi:
       success: Xuất dữ liệu đã bắt đầu. Bạn sẽ có thể tải xuống trong thời gian ngắn.
     delete_confirmation: Bạn có chắc chắn muốn xóa bản xuất này không? Hành động này không thể hoàn tác.
     delete_failed_confirmation: Bạn có chắc chắn muốn xóa bản xuất thất bại này không?
+    cancel:
+      cancelled: Đã đánh dấu xuất là thất bại. Bạn có thể tạo xuất mới ngay.
+      not_cancellable: Xuất này không đánh dấu thất bại được lúc này — job của nó có thể vẫn đang chạy. Thử lại khi nó đã không hoạt động một giờ.
     destroy:
       success: Bản xuất đã được xóa thành công
     export_not_ready: Bản xuất chưa sẵn sàng để tải xuống
@@ -40,4 +43,6 @@ vi:
         actions:
           delete: Xóa
           download: Tải xuống
+          mark_failed: Đánh dấu thất bại
+          confirm_mark_failed: Xuất này đã không hoạt động một thời gian và tác vụ nền của nó có khả năng bị gián đoạn. Đánh dấu nó là thất bại? Bạn có thể tạo xuất mới ngay.
       empty: Chưa có bản xuất nào.

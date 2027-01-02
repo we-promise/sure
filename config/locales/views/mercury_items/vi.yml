@@ -1,6 +1,7 @@
 ---
 vi:
   mercury_items:
+    default_connection_name: Kết nối Mercury
     api_error:
       title: Lỗi kết nối Mercury
       unable_to_connect: Không thể kết nối với Mercury
@@ -16,6 +17,10 @@ vi:
       service_down_label: Dịch vụ gián đoạn
       service_down_desc: API Mercury có thể tạm thời không khả dụng
       check_provider_settings: Kiểm tra Cài đặt nhà cung cấp
+    errors:
+      ip_not_allowed: Mercury không cho phép địa chỉ IP của máy chủ này (%{ip}). Thêm nó vào danh sách trắng của token API trong bảng điều khiển Mercury.
+      malformed_token: Mercury không nhận ra token này. Đảm bảo nó bao gồm tiền tố 'secret-token:'.
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
     setup_required:
       title: Cần thiết lập Mercury
       api_token_not_configured: Mã thông báo API chưa được cấu hình
@@ -43,6 +48,7 @@ vi:
       invalid_account_names:
         one: "Không thể liên kết tài khoản không có tên"
         other: "Không thể liên kết %{count} tài khoản không có tên"
+      invalid_account_type: Loại tài khoản Mercury không được hỗ trợ
       link_failed: Liên kết tài khoản thất bại
       no_accounts_selected: Vui lòng chọn ít nhất một tài khoản
       no_api_token: Không tìm thấy mã thông báo API Mercury. Vui lòng cấu hình trong Cài đặt nhà cung cấp.
@@ -77,7 +83,7 @@ vi:
       default_connection_name: Kết nối Mercury
       disconnect: Ngắt kết nối
       disconnect_confirm: "Ngắt kết nối %{name}?"
-      disconnect_label: "Ngắt kết nối %{name}"
+      disconnect_label: Ngắt kết nối %{name}
       instructions:
         copy_token_html: "Sao chép <strong>toàn bộ mã thông báo</strong> (bao gồm tiền tố <code>secret-token:</code>) và thêm làm kết nối có tên bên dưới"
         create_token: Tạo mã thông báo API mới với quyền truy cập "Chỉ đọc"
@@ -102,6 +108,7 @@ vi:
       api_error: "Lỗi API: %{message}"
       cancel: Hủy
       configure_name_in_mercury: Không thể nhập - vui lòng cấu hình tên tài khoản trong Mercury
+      credit_accounts_temporarily_unavailable: Tài khoản tín dụng Mercury tạm thời không khả dụng. Vui lòng thử lại.
       description: Chọn tài khoản bạn muốn liên kết với tài khoản %{product_name} của bạn.
       link_accounts: Liên kết tài khoản đã chọn
       no_accounts_found: Không tìm thấy tài khoản. Vui lòng kiểm tra cấu hình mã thông báo API.
@@ -110,6 +117,7 @@ vi:
       no_name_placeholder: "(Không có tên)"
       select_connection: Chọn kết nối Mercury trong Cài đặt nhà cung cấp.
       title: Chọn tài khoản Mercury
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
     select_existing_account:
       account_already_linked: Tài khoản này đã được liên kết với nhà cung cấp
       all_accounts_already_linked: Tất cả tài khoản Mercury đã được liên kết
@@ -124,11 +132,13 @@ vi:
       no_name_placeholder: "(Không có tên)"
       select_connection: Chọn kết nối Mercury trong Cài đặt nhà cung cấp.
       title: "Liên kết %{account_name} với Mercury"
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
     link_existing_account:
       account_already_linked: Tài khoản này đã được liên kết với nhà cung cấp
       api_error: "Lỗi API: %{message}"
       invalid_account_name: Không thể liên kết tài khoản không có tên
       missing_parameters: Thiếu tham số bắt buộc
+      no_account_specified: Chưa chỉ định tài khoản
       no_api_token: Không tìm thấy mã thông báo API Mercury. Vui lòng cấu hình trong Cài đặt nhà cung cấp.
       provider_account_already_linked: Tài khoản Mercury này đã được liên kết với tài khoản khác
       provider_account_not_found: Không tìm thấy tài khoản Mercury
@@ -168,11 +178,11 @@ vi:
           brokerage: Brokerage
           pension: Lương hưu
           retirement: Hưu trí
-          "401k": "401(k)"
+          401k: "401(k)"
           roth_401k: "Roth 401(k)"
-          "403b": "403(b)"
+          403b: "403(b)"
           tsp: Thrift Savings Plan
-          "529_plan": "529 Plan"
+          529_plan: "529 Plan"
           hsa: Tài khoản tiết kiệm y tế
           mutual_fund: Quỹ tương hỗ
           ira: Traditional IRA
@@ -196,9 +206,41 @@ vi:
     complete_account_setup:
       all_skipped: "Tất cả tài khoản đã bị bỏ qua. Không có tài khoản nào được tạo."
       creation_failed: "Tạo tài khoản thất bại: %{error}"
+      creation_failed_count: Tạo %{count} tài khoản thất bại.
       no_accounts: "Không có tài khoản nào để thiết lập."
+      partial_skipped: Đã tạo thành công %{created_count} tài khoản; %{skipped_count} tài khoản đã bị bỏ qua.
+      partial_success: Đã tạo thành công %{created_count} tài khoản, nhưng %{failed_count} tài khoản thất bại.
       success: "Đã tạo thành công %{count} tài khoản."
+      unexpected_error: Đã xảy ra lỗi không mong muốn
+    subtype_select:
+      placeholder:
+        subtype: Chọn loại phụ
+        type: Chọn loại
     sync:
       success: Đã bắt đầu đồng bộ
+    syncer:
+      account_processing_failed:
+        one: "%{count} tài khoản Mercury xử lý thất bại."
+        other: "%{count} tài khoản Mercury thất bại khi xử lý."
+      account_sync_failed:
+        one: Không thể lên lịch đồng bộ cho %{count} tài khoản Mercury.
+        other: Không thể lên lịch đồng bộ cho %{count} tài khoản Mercury.
+      accounts_failed:
+        one: "%{count} tài khoản Mercury nhập thất bại."
+        other: "%{count} tài khoản Mercury nhập thất bại."
+      accounts_need_setup:
+        one: "%{count} tài khoản cần thiết lập..."
+        other: "%{count} tài khoản cần thiết lập..."
+      calculating_balances: Đang tính số dư...
+      checking_account_configuration: Đang kiểm tra cấu hình tài khoản...
+      credentials_invalid: Token API Mercury hoặc quyền tài khoản không hợp lệ
+      failed: Đồng bộ thất bại. Vui lòng thử lại hoặc liên hệ bộ phận hỗ trợ.
+      import_failed: Nhập Mercury thất bại.
+      import_failed_with_error: "Nhập Mercury thất bại: %{error}"
+      importing_accounts: Đang nhập tài khoản từ Mercury...
+      processing_transactions: Đang xử lý giao dịch...
+      transactions_failed:
+        one: "%{count} tài khoản Mercury nhập giao dịch thất bại."
+        other: "%{count} tài khoản Mercury nhập giao dịch thất bại."
     update:
       success: Kết nối Mercury đã được cập nhật

@@ -6,7 +6,13 @@ vi:
         delete: Xóa danh mục
         edit: Chỉnh sửa danh mục
       show:
+        assign_error: Đã tạo danh mục nhưng không gán được nó. Chọn Tạo lại để thử lại.
+        back: Quay lại
+        choose_parent: 'Tạo "%{name}" dưới:'
         clear: Xóa danh mục
+        create: Tạo "%{name}"
+        create_as_subcategory: Thêm làm danh mục con…
+        create_error: Không tạo được danh mục đó. Vui lòng thử lại.
         no_categories: Không tìm thấy danh mục nào
         recent: Gần đây
         search_placeholder: Tìm kiếm

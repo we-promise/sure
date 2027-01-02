@@ -42,6 +42,7 @@ vi:
         household_title: Hộ gia đình
         invitation_link: Liên kết mời
         invite_member: Thêm thành viên
+        invite_multiple: Thêm nhiều thành viên
         last_name: Họ
         page_title: Thông tin hồ sơ
         pending: Đang chờ
@@ -49,4 +50,6 @@ vi:
         profile_title: Cá nhân
         remove_invitation: Xóa lời mời
         remove_member: Xóa thành viên
+        resend_confirmation_link: yêu cầu email xác nhận mới
         save: Lưu
+        unconfirmed_email_notice_html: Bạn đã yêu cầu đổi email sang %{email}. Vui lòng vào email của bạn và xác nhận để thay đổi có hiệu lực. Nếu bạn chưa nhận email, vui lòng kiểm tra thư mục spam, hoặc %{resend_link}.

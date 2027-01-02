@@ -3,6 +3,7 @@ vi:
   properties:
     edit:
       edit: Chỉnh sửa %{account}
+      title: Nhập bất động sản thủ công
     form:
       address_line1: Địa chỉ đường phố
       address_line1_placeholder: 123 Main St
@@ -21,9 +22,43 @@ vi:
       subtype_prompt: Chọn loại bất động sản
       year_built: Năm xây dựng
       year_built_placeholder: '2000'
+    avm_providers:
+      rentcast: RentCast
+      realie: Realie
+      chimnie: Chimnie
+      terrascoutx: TerraScoutX
     new:
       title: Nhập bất động sản thủ công
       next: "Tiếp theo"
+      avm_option: "Thêm qua %{provider}"
+      avm_title: "Thêm bất động sản qua %{provider}"
+      avm_description: "Nhập tên cho bất động sản và địa chỉ của nó. %{provider} sẽ tra cứu chi tiết bất động sản và giá trị thị trường ước tính cho bạn."
+      avm_us_only: "%{provider} chỉ hỗ trợ bất động sản nằm ở Hoa Kỳ."
+      avm_uk_only: "%{provider} chỉ hỗ trợ bất động sản nhà ở nằm ở Vương quốc Anh."
+      avm_uprn_label: "UPRN"
+      avm_uprn_placeholder: "100023336956"
+      avm_uprn_help: "Số tham chiếu bất động sản duy nhất (tối đa 12 chữ số) xác định mọi địa chỉ Anh. Tìm nó trên findmyaddress.co.uk của GeoPlace hoặc hỏi hội đồng địa phương của bạn. %{provider} dùng nó để định giá bất động sản miễn phí."
+      avm_county_label: "Hạt (tùy chọn)"
+      avm_town_label: "Thị trấn hoặc thành phố"
+      avm_postcode_label: "Mã bưu điện"
+      avm_submit: "Tra cứu bất động sản"
+      avm_preview_title: "Xác nhận chi tiết bất động sản"
+      avm_preview_description: "Đây là cái %{provider} tìm thấy. Xem lại chi tiết trước khi thêm bất động sản — chưa có gì được tạo."
+      avm_descriptions:
+        terrascoutx: "Nhập tên cho bất động sản và địa chỉ của nó. %{provider} sẽ tra cứu chi tiết bất động sản và giá trị được hạt đánh giá từ sổ thuế mới nhất của nó. Đó không phải ước tính thị trường hiện tại."
+      avm_roll_value_notes:
+        terrascoutx: "%{provider} báo cáo giá trị được hạt đánh giá từ sổ thuế mới nhất của nó. Nó không phải ước tính thị trường hiện tại, nên nó có thể khác với giá bất động sản sẽ bán được."
+      avm_preview_no_record: "%{provider} không tìm thấy hồ sơ bất động sản tại địa chỉ này, nên giá trị hiển thị là ước tính dựa trên khu vực xung quanh. Kiểm tra kỹ địa chỉ trước khi tiếp tục."
+      avm_preview_back: "Quay lại"
+      avm_preview_uprn: "UPRN"
+      avm_preview_range: "Phạm vi ước tính"
+      avm_preview_confidence: "Độ tin cậy"
+      avm_confidence:
+        high: "Cao"
+        medium: "Trung bình"
+        low: "Thấp"
+      avm_attribution_chimnie: "Dữ liệu định giá từ Chimnie. Chứa dữ liệu OS © bản quyền Crown và quyền cơ sở dữ liệu, dữ liệu Royal Mail © bản quyền Royal Mail và quyền cơ sở dữ liệu, và dữ liệu HM Land Registry © bản quyền Crown và quyền cơ sở dữ liệu, được cấp phép theo Open Government Licence v3.0."
+      avm_preview_confirm: "Thêm bất động sản"
     address:
       title: "Nhập bất động sản thủ công"
       address_line1_label: "Địa chỉ dòng 1"
@@ -41,9 +76,12 @@ vi:
       title: "Nhập bất động sản thủ công"
       market_value_label: "Giá trị thị trường ước tính"
       market_value_tooltip: "Giá trị thị trường ước tính của bất động sản. Con số này thường có thể tìm thấy trên các trang như Zillow hoặc Redfin và không bao giờ là con số chính xác."
+      purchase_date_label: "Ngày mua"
       save: "Lưu"
       next: "Tiếp theo"
     overview_fields:
+      notes_label: "Ghi chú"
+      notes_placeholder: "Số đăng ký hoặc số địa chính, tham chiếu chứng thư, công chứng viên, v.v."
       name_label: "Tên"
       name_placeholder: "Nhà nghỉ dưỡng"
       subtype_prompt: "Chọn loại"
@@ -55,6 +93,9 @@ vi:
       square_feet: "Feet vuông"
       square_meters: "Mét vuông"
       area_unit_label: "Đơn vị diện tích"
+      cost_tag_label: "Nhãn chi phí (tùy chọn)"
+      cost_tag_prompt: "Không"
+      cost_tag_hint: "Giao dịch có nhãn này, như phí công chứng và thuế, tính vào cơ sở chi phí của bất động sản."
     overview:
       living_area: Diện tích sử dụng
       market_value: Giá trị thị trường
@@ -68,9 +109,35 @@ vi:
         market_value: Giá trị thị trường
         purchase_price: Giá mua
         trend: Xu hướng
+        trend_in_currency: "Xu hướng bằng %{currency}"
+        rate_unavailable: "Tỷ giá không khả dụng"
+        purchase_costs: Chi phí mua
+        purchase_costs_in_currency: "Chi phí mua bằng %{currency}"
+        cost_transactions:
+          one: "1 giao dịch được gắn nhãn %{tag}"
+          other: "%{count} giao dịch được gắn nhãn %{tag}"
+        cost_basis: Cơ sở chi phí
+        cost_basis_in_currency: "Cơ sở chi phí bằng %{currency}"
+        gain_after_costs: Lãi sau chi phí
+        gain_after_costs_in_currency: "Lãi sau chi phí bằng %{currency}"
         unknown: Không xác định
         year_built: Năm xây dựng
         edit_account_details: "Chỉnh sửa thông tin tài khoản"
+        refresh_valuation: "Làm mới định giá"
+        valuation_source: "Định giá bởi %{provider}, cập nhật cuối %{date}"
+        link_valuation: "Cập nhật giá trị tự động với %{provider}"
+        link_valuation_description: "Giá trị của bất động sản này chỉ được cập nhật thủ công."
+    update_balances:
+      invalid_currency: "Chọn một loại tiền từ danh sách."
+      invalid_purchase_date: "Nhập ngày mua không ở tương lai hoặc quá 30 năm trước."
+    refresh_valuation:
+      queued: "Làm mới định giá đã bắt đầu. Giá trị mới sẽ xuất hiện sớm."
+      not_linked: "Bất động sản này không liên kết tới nhà cung cấp định giá."
+      not_configured: "%{provider} chưa được cấu hình. Thêm khóa API của nó trong Cài đặt → Tự lưu trữ để làm mới định giá này."
+    link_valuation:
+      linked: "Đã liên kết tới %{provider} và cập nhật giá trị của bất động sản."
+      link_failed: "%{provider} không định giá được bất động sản này, nên nó không được liên kết. Kiểm tra địa chỉ đúng, rồi thử lại."
+      not_linkable: "Bất động sản này không liên kết được với nhà cung cấp đó. Kiểm tra địa chỉ của nó đầy đủ và ở quốc gia được hỗ trợ, và loại tiền tài khoản khớp nhà cung cấp."
     subtypes:
       apartment:
         short: Căn hộ
@@ -87,3 +154,8 @@ vi:
       agri_land:
         short: Đất nông nghiệp
         long: Đất nông nghiệp
+    form_tabs:
+      address: Địa chỉ
+      aria_label: Chi tiết bất động sản
+      overview: Tổng quan
+      value: Giá trị

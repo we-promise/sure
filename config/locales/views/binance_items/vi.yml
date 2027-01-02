@@ -8,8 +8,13 @@ vi:
       success: Đã cập nhật cấu hình Binance thành công.
     destroy:
       success: Đã lên lịch xóa kết nối Binance.
+    select_accounts:
+      connection_unavailable: Kết nối Binance đó không khả dụng. Chọn một cái trong Cài đặt nhà cung cấp.
+      no_credentials_configured: Kết nối Binance trong Cài đặt nhà cung cấp trước khi thêm tài khoản của nó.
+      select_connection: Chọn kết nối Binance trong Cài đặt nhà cung cấp.
     setup_accounts:
       title: Nhập tài khoản Binance
+      historical_import: Nhập lịch sử
       subtitle: Chọn danh mục đầu tư muốn theo dõi
       instructions: Chọn các danh mục đầu tư Binance bạn muốn nhập. Chỉ hiển thị các danh mục có số dư.
       no_accounts: Tất cả tài khoản đã được nhập.
@@ -21,6 +26,7 @@ vi:
       cancel: Hủy
       creating: Đang nhập...
     complete_account_setup:
+      invalid_sync_start_date: Ngày bắt đầu đồng bộ phải là một ngày hợp lệ trong quá khứ.
       success:
         one: "Đã nhập %{count} tài khoản"
         other: "Đã nhập %{count} tài khoản"

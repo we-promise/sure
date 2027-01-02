@@ -1,0 +1,13 @@
+---
+vi:
+  activerecord:
+    errors:
+      models:
+        credit_card:
+          attributes:
+            after_intro_apr:
+              required_with_expiry: cần có khi lãi suất ưu đãi ban đầu có ngày kết thúc
+            apr:
+              required_with_intro: cần có khi có lãi suất ưu đãi ban đầu
+            intro_apr_expires_on:
+              required_with_rate: cần có khi có lãi suất sau lãi suất ưu đãi ban đầu
