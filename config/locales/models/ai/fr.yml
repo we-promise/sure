@@ -2,8 +2,6 @@
 fr:
   ai:
     availability:
-      no_family_consent:
-        member: "%{feature} nécessite qu'un administrateur de la famille active l'IA. Il peut le faire depuis l'assistant IA."
       capability_missing:
         member: "%{feature} est indisponible : aucun des modèles d'IA configurés n'en est capable."
         admin: "%{feature} est indisponible : aucun des modèles d'IA configurés ne peut le faire. Vérifiez les modèles dans Paramètres → IA du serveur."
