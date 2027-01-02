@@ -4,12 +4,14 @@ zh-CN:
     chains:
       arbitrum: Arbitrum
       avalanche: Avalanche
+      avalanche_p: Avalanche P-Chain
       base: Base
       bitcoin: Bitcoin
       celestia: Celestia
       cosmos: Cosmos Hub
       dydx: dYdX
       ethereum: Ethereum
+      ethereum_validator: 以太坊验证者
       gnosis: Gnosis
       injective: Injective
       neutron: Neutron
@@ -17,6 +19,7 @@ zh-CN:
       osmosis: Osmosis
       polkadot: Polkadot
       polygon: Polygon
+      polygon_stake: Polygon 质押
       solana: Solana
     institution_name: 自托管钱包
   onchain_wallet_item:
