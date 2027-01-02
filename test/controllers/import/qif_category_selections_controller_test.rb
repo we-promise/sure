@@ -277,6 +277,42 @@ class Import::QifCategorySelectionsControllerTest < ActionDispatch::IntegrationT
     end
   end
 
+
+  test "submitting the unchanged form keeps the detected date format and rows" do
+    import = qif_import_with(<<~QIF)
+      !Type:Bank
+      D2/31/2020
+      T-10.00
+      PInvalid Date
+      ^
+      D31/1/2020
+      T-20.00
+      PDay First Only
+      ^
+      D12/30/2020
+      T-30.00
+      PDecember One
+      ^
+      D12/31/2020
+      T-40.00
+      PDecember Two
+      ^
+    QIF
+    assert_equal "%m/%d/%Y", import.qif_date_format
+    rows_before = import.rows.order(:date).pluck(:date, :amount)
+    assert_equal %w[2020-12-30 2020-12-31], rows_before.map(&:first)
+    assert_equal [ -30.0, -40.0 ], rows_before.map { |_date, amount| amount.to_f }
+
+    get import_qif_category_selection_url(import)
+    assert_select "option[selected][value=?]", "%m/%d/%Y"
+
+    put import_qif_category_selection_url(import), params: { date_format: import.qif_date_format, categories: [] }
+
+    assert_redirected_to import_clean_url(import)
+    assert_equal "%m/%d/%Y", import.reload.qif_date_format
+    assert_equal rows_before, import.rows.order(:date).pluck(:date, :amount)
+  end
+
   private
     def qif_import_with(content, date_format: nil)
       import = QifImport.create!(family: @user.family, account: @account, raw_file_str: content)

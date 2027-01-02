@@ -8,7 +8,7 @@ class Import::QifCategorySelectionsController < ApplicationController
   before_action :require_import_editable!, only: :update
 
   def show
-    valid_formats         = @import.valid_date_formats_with_preview
+    valid_formats         = @import.valid_date_formats_with_preview(current_format: @import.qif_date_format)
     @date_formats         = valid_formats.map { |f| [ f[:label], f[:format] ] }
     @date_previews        = valid_formats.each_with_object({}) { |f, h| h[f[:format]] = f[:preview] }
     @categories           = @import.row_categories

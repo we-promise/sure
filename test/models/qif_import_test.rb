@@ -2459,6 +2459,34 @@ class QifImportTest < ActiveSupport::TestCase
     assert_includes formats.map { |f| f[:format] }, "%m/%d/%Y"
   end
 
+  test "valid_date_formats_with_preview keeps the current format on offer" do
+    # Month-first wins detection across the file (the two December dates),
+    # but the first usable sample, 31/1/2020, only offers day-first. The
+    # current format must still be listed, previewed from a later sample,
+    # or the picker defaults to day-first and Continue drops December.
+    @import.update!(raw_file_str: <<~QIF)
+      !Type:Bank
+      D2/31/2020
+      T-10.00
+      ^
+      D31/1/2020
+      T-20.00
+      ^
+      D12/30/2020
+      T-30.00
+      ^
+      D12/31/2020
+      T-40.00
+      ^
+    QIF
+
+    formats = @import.valid_date_formats_with_preview(current_format: "%m/%d/%Y")
+
+    assert_includes formats.map { |f| f[:format] }, "%d/%m/%Y"
+    current = formats.find { |f| f[:format] == "%m/%d/%Y" }
+    assert_equal "2020-12-30", current[:preview]
+  end
+
   test "valid_date_formats_with_preview offers month-first dotted dates" do
     @import.update!(raw_file_str: MDY_DOT_QIF)
     formats = @import.valid_date_formats_with_preview
