@@ -45,9 +45,11 @@
               <%= link_to trade_display.display_name,
                         entry_path(entry, drawer_params),
                         data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
-                        class: "hover:underline",
-                        title: trade_display.display_name %>
+                        class: ["hover:underline", "privacy-sensitive privacy-sensitive-interactive": trade_display.private_name?],
+                        title: (trade_display.display_name unless trade_display.private_name?) %>
             </div>
+
+            <%= render DS::Pill.new(label: t(".pending"), tone: :warning, marker: false) if trade.pending? %>
 
             <% if entry.scheduled? %>
               <div class="flex items-center gap-1 flex-shrink-0">
@@ -79,9 +81,13 @@
           <% end %>
         <% end %>
 
-        <%= content_tag :p,
-                    format_money(-entry.amount_money),
-                    class: ["privacy-sensitive whitespace-nowrap", "text-green-600": entry.amount.negative?] %>
+        <% if entry.amount.zero? && trade.qty.nonzero? && trade.internal_movement? %>
+          <p class="privacy-sensitive whitespace-nowrap"><%= t(".quantity_change", qty: format_quantity_change(trade.qty), ticker: trade.security.ticker) %></p>
+        <% else %>
+          <%= content_tag :p,
+                      format_money(-entry.amount_money),
+                      class: ["privacy-sensitive whitespace-nowrap", "text-success": entry.amount.negative?] %>
+        <% end %>
       </div>
     </div>
   <% end %>
