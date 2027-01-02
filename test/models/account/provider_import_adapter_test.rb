@@ -167,6 +167,30 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_nil entry.transaction.category
   end
 
+  test "re-importing a relabelled deposit after its edits are unlocked follows the label it has" do
+    broker = Account::ProviderImportAdapter.new(accounts(:investment))
+    # Trade Republic also sends a kind of its own; the label outranks it.
+    deposit = { external_id: "broker_deposit_2", amount: -250.00, currency: "USD", date: Date.current,
+                name: "Deposit", source: "trade_republic", kind: "funds_movement", investment_activity_label: "Contribution" }
+    entry = broker.import_transaction(**deposit)
+    entry.transaction.update!(investment_activity_label: "Other")
+    entry.unlock_for_sync!
+
+    broker.import_transaction(**deposit)
+
+    assert_equal "Other", entry.transaction.reload.investment_activity_label
+    assert_equal "standard", entry.transaction.kind
+    assert_nil entry.transaction.category
+
+    # Cleared and unlocked, the label is the provider's to fill in again.
+    entry.transaction.update!(investment_activity_label: nil)
+    broker.import_transaction(**deposit)
+
+    assert_equal "Contribution", entry.transaction.reload.investment_activity_label
+    assert_equal "investment_contribution", entry.transaction.kind
+    assert_equal @family.investment_contributions_category, entry.transaction.category
+  end
+
   test "re-importing a contribution the user turned into a plain transfer keeps that choice" do
     checking_entry = @adapter.import_transaction(
       external_id: "plaid_checking_to_broker",

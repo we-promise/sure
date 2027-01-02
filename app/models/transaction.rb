@@ -51,6 +51,10 @@ class Transaction < ApplicationRecord
     retrying_tagging_conflict { super(wanted) }
   end
 
+  # What this save was given, also a value that the row already had: dirty
+  # tracking does not show those, and they are choices too.
+  before_save { @given_attributes = %w[kind category_id].select { |name| public_send("#{name}_came_from_user?") } }
+
   after_save :clear_merchant_unlinked_association, if: :merchant_id_previously_changed?
   after_save :supersede_automatic_category_claims, if: :saved_change_to_category_id?
 
@@ -62,14 +66,27 @@ class Transaction < ApplicationRecord
   after_save :drop_stale_contribution_category,
              if: -> { saved_change_to_kind? && !saved_change_to_category_id? }
 
+  # Account::ProviderImportAdapter derives investment_contribution from the
+  # Contribution label, so the kind goes when the label does, and the category
+  # it brought with it. A kind set in the same save, or one the user locked,
+  # stays.
+  after_save :release_contribution_kind, :restore_contribution_kind,
+             if: -> { saved_change_to_investment_activity_label? && !saved_change_to_kind? }
+
   # Plain-transfer legs still carrying an Investment Contributions category
   # from an older kind, where the user has not locked the category. One a
   # rule of the user's set (and still holds) is theirs too: rules don't lock
   # what they set, and a rule run after the kind change would set it again.
   scope :with_stale_contribution_category, -> {
+    with_automatic_contribution_category.where(kind: UNCATEGORIZED_EXCLUDED_KINDS)
+  }
+
+  # The Investment Contributions category where neither the user nor a rule of
+  # theirs chose it, whatever the kind.
+  scope :with_automatic_contribution_category, -> {
     without_user_category_lock
       .joins(:category)
-      .where(kind: UNCATEGORIZED_EXCLUDED_KINDS, categories: { name: Category.all_investment_contributions_names })
+      .where(categories: { name: Category.all_investment_contributions_names })
       .where.not(category_from_sql("rule"))
   }
 
@@ -91,7 +108,12 @@ class Transaction < ApplicationRecord
   # categorizer's lock and claim go with the category it set, leaving the leg
   # as if never categorized. Returns how many it cleared.
   def self.drop_stale_contribution_categories!(scope = all)
-    reassign_category!(scope.with_stale_contribution_category, nil) do |ids|
+    drop_automatic_contribution_categories!(scope.where(kind: UNCATEGORIZED_EXCLUDED_KINDS))
+  end
+
+  # The same for the transactions in `scope`, whatever their kind.
+  def self.drop_automatic_contribution_categories!(scope)
+    reassign_category!(scope.with_automatic_contribution_category, nil) do |ids|
       where(id: ids).update_all("locked_attributes = locked_attributes - 'category_id'")
       drop_automatic_category_claims!(ids)
     end
@@ -162,10 +184,55 @@ class Transaction < ApplicationRecord
       return unless UNCATEGORIZED_EXCLUDED_KINDS.include?(kind)
       return if self.class.drop_stale_contribution_categories!(self.class.where(id: id)).zero?
 
-      # Mirror the cleared row, so a later save or lock_attr! on this copy
-      # does not write the category or its lock back.
-      self.category_id, self.locked_attributes = self.class.where(id: id).pick(:category_id, :locked_attributes)
-      clear_attribute_changes([ :category_id, :locked_attributes ])
+      mirror_stored_columns(:category_id, :locked_attributes)
+    end
+
+    # Written past this save's changes, so lock_saved_attributes! does not lock
+    # a kind and an empty category the user never chose.
+    def release_contribution_kind
+      return unless investment_activity_label_before_last_save == "Contribution"
+      return if @given_attributes.include?("kind") || confirmed_transfer_leg?
+
+      row = self.class.where(id: id)
+      return if row.investment_contribution.enrichable(:kind).update_all(kind: "standard").zero?
+
+      dropped = @given_attributes.include?("category_id") ? 0 : self.class.drop_automatic_contribution_categories!(row)
+      # Kept for restore_contribution_kind: what this row loses with its label.
+      row.where("jsonb_typeof(extra) = 'object'")
+         .update_all([ "extra = extra || ?::jsonb", { RELEASED_CONTRIBUTION_KEY => { category: dropped.positive? } }.to_json ])
+      mirror_stored_columns(:kind, :category_id, :locked_attributes, :extra)
+    end
+
+    # The label is Contribution again, so the row gets back what
+    # release_contribution_kind took from it. The sync can't do that: it skips
+    # rows the user has edited. A row that never lost the kind stays as it is,
+    # and so does a kind or category chosen since or in this save.
+    def restore_contribution_kind
+      return unless investment_activity_label == "Contribution"
+
+      released = extra.is_a?(Hash) ? extra[RELEASED_CONTRIBUTION_KEY] : nil
+      return if released.nil?
+
+      row = self.class.where(id: id)
+      if @given_attributes.exclude?("kind") && !confirmed_transfer_leg? && row.standard.enrichable(:kind).update_all(kind: "investment_contribution").positive? &&
+          released["category"] && @given_attributes.exclude?("category_id")
+        uncategorized = row.where(category_id: nil).without_user_category_lock
+        self.class.reassign_category!(uncategorized, entry.account.family.investment_contributions_category.id)
+      end
+      row.update_all([ "extra = extra - ?", RELEASED_CONTRIBUTION_KEY ])
+      mirror_stored_columns(:kind, :category_id, :locked_attributes, :extra)
+    end
+
+    # A pending match is not a transfer yet (Transfer#confirm!).
+    def confirmed_transfer_leg?
+      Transfer.confirmed.where(inflow_transaction_id: id).or(Transfer.confirmed.where(outflow_transaction_id: id)).exists?
+    end
+
+    # Copies columns written straight to the row, so a later save or lock_attr!
+    # on this copy does not write the old values back.
+    def mirror_stored_columns(*columns)
+      assign_attributes(columns.zip(self.class.where(id: id).pick(*columns)).to_h)
+      clear_attribute_changes(columns)
     end
 
     def exchange_rate_must_be_valid
@@ -228,6 +295,10 @@ class Transaction < ApplicationRecord
   # Providers that support pending transaction flags
   # sorted
   PENDING_PROVIDERS = %w[akahu enable_banking financekit lunchflow mercury monobank plaid redbark simplefin up].freeze
+
+  # Key in extra for what a row lost when its label left Contribution;
+  # see #release_contribution_kind.
+  RELEASED_CONTRIBUTION_KEY = "released_contribution".freeze
 
   # Slice size for the entry touch in reassign_category! — bounds the UPDATE
   # statement size when a merge or category destroy hits many transactions.

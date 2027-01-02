@@ -1001,6 +1001,196 @@ class TransactionTest < ActiveSupport::TestCase
     assert_not_includes found, contribution
   end
 
+  test "a Contribution label that goes takes the kind and category it brought with it" do
+    [ "Other", nil, "Dividend", "Buy" ].each do |label|
+      transaction = labelled_contribution
+
+      transaction.update!(investment_activity_label: label)
+
+      assert_equal "standard", transaction.kind, "this copy, #{label.inspect}"
+      assert_nil transaction.category
+      assert_not transaction.changed?
+      assert_equal "standard", transaction.reload.kind, label.inspect
+      assert_nil transaction.category
+    end
+  end
+
+  test "a label that is Contribution again brings back only what the relabel took" do
+    category = categories(:income)
+    changes = {
+      nothing: ->(transaction) { },
+      kind: ->(transaction) { transaction.update!(kind: "one_time") },
+      kind_lock: ->(transaction) { transaction.lock_attr!(:kind) },
+      category: ->(transaction) { transaction.update!(category: category) },
+      category_lock: ->(transaction) { transaction.lock_attr!(:category_id) }
+    }
+    results = changes.transform_values do |change|
+      transaction = labelled_contribution
+      transaction.update!(investment_activity_label: "Other")
+      change.call(transaction)
+      transaction.update!(investment_activity_label: "Contribution")
+
+      assert_not transaction.changed?
+      stored = %w[kind category_id locked_attributes extra]
+      assert_equal Transaction.find(transaction.id).attributes.slice(*stored), transaction.attributes.slice(*stored)
+      assert_not transaction.reload.extra.key?("released_contribution")
+      [ transaction.kind, transaction.category ]
+    end
+
+    assert_equal({
+      nothing: [ "investment_contribution", @contribution_category ],
+      kind: [ "one_time", nil ],
+      kind_lock: [ "standard", nil ],
+      category: [ "investment_contribution", category ],
+      category_lock: [ "investment_contribution", nil ]
+    }, results)
+  end
+
+  test "a category the relabel did not take is not added when it is undone" do
+    transaction = labelled_contribution
+    transaction.update!(category: nil)
+
+    transaction.update!(investment_activity_label: "Other")
+    transaction.update!(investment_activity_label: "Contribution")
+
+    assert_equal "investment_contribution", transaction.reload.kind
+    assert_nil transaction.category
+  end
+
+  test "a category cleared together with the undo stays empty" do
+    transaction = labelled_contribution
+    transaction.update!(investment_activity_label: "Other")
+    transaction.update!(category: categories(:income))
+
+    transaction.update!(investment_activity_label: "Contribution", category: nil)
+
+    assert_equal "investment_contribution", transaction.reload.kind
+    assert_nil transaction.category
+  end
+
+  test "an empty category given with the undo stays empty when the row had none" do
+    transaction = labelled_contribution
+    transaction.update!(investment_activity_label: "Other")
+    assert_nil transaction.reload.category
+
+    transaction.update!(investment_activity_label: "Contribution", category_id: nil)
+
+    assert_equal "investment_contribution", transaction.reload.kind
+    assert_nil transaction.category
+  end
+
+  test "an ordinary kind given with the undo stays" do
+    transaction = labelled_contribution
+    transaction.update!(investment_activity_label: "Other")
+
+    transaction.reload.update!(investment_activity_label: "Contribution", kind: "standard")
+
+    assert_equal "standard", transaction.reload.kind
+    assert_nil transaction.category
+  end
+
+  test "a kind or category given with the relabel stays, also one the row already had" do
+    kept = labelled_contribution
+    kept.reload.update!(investment_activity_label: "Other", kind: "investment_contribution")
+    assert_equal [ "investment_contribution", @contribution_category ], [ kept.reload.kind, kept.category ]
+
+    relabelled = labelled_contribution
+    relabelled.reload.update!(investment_activity_label: "Other", category_id: @contribution_category.id)
+    assert_equal [ "standard", @contribution_category ], [ relabelled.reload.kind, relabelled.category ]
+  end
+
+  test "a row that was never a contribution stays ordinary when it is labelled one" do
+    transaction = labelled_contribution(label: "Other")
+    transaction.update_columns(kind: "standard", category_id: nil)
+
+    transaction.update!(investment_activity_label: "Contribution")
+
+    assert_equal "standard", transaction.reload.kind
+    assert_nil transaction.category
+  end
+
+  test "undoing a relabel leaves a leg of a transfer confirmed since as it is" do
+    outflow = labelled_contribution(account: accounts(:depository), amount: 100)
+    outflow.update!(investment_activity_label: "Other")
+    inflow = accounts(:investment).entries.create!(
+      name: "From checking", amount: -100, date: Date.current, currency: "USD", entryable: Transaction.new
+    ).transaction
+    Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "confirmed")
+
+    outflow.update!(investment_activity_label: "Contribution")
+
+    assert_equal "standard", outflow.reload.kind
+    assert_nil outflow.category
+  end
+
+  test "a relabelled contribution keeps a kind the user chose" do
+    locked = labelled_contribution
+    locked.lock_attr!(:kind)
+    same_save = labelled_contribution
+    same_save.update_columns(kind: "standard")
+
+    locked.update!(investment_activity_label: "Other")
+    same_save.update!(investment_activity_label: "Other", kind: "investment_contribution")
+
+    [ locked, same_save ].each do |transaction|
+      assert_equal "investment_contribution", transaction.reload.kind
+      assert_equal @contribution_category, transaction.category
+    end
+  end
+
+  test "only a label that was Contribution takes the contribution kind with it" do
+    # Trade Republic books a purchase this way: the kind is the provider's own.
+    purchase = labelled_contribution(label: "Buy")
+    contribution = labelled_contribution
+
+    purchase.update!(investment_activity_label: "Other")
+    contribution.update!(merchant: merchants(:amazon))
+
+    [ purchase, contribution ].each do |transaction|
+      assert_equal "investment_contribution", transaction.reload.kind
+      assert_equal @contribution_category, transaction.category
+    end
+  end
+
+  test "a relabelled leg of a confirmed transfer keeps its kind, one of an unconfirmed match does not" do
+    legs = %w[confirmed pending].index_with do |status|
+      outflow = labelled_contribution(account: accounts(:depository), amount: 100)
+      inflow = accounts(:investment).entries.create!(
+        name: "From checking", amount: -100, date: Date.current, currency: "USD", entryable: Transaction.new
+      ).transaction
+      Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: status)
+      outflow
+    end
+
+    legs.each_value { |leg| leg.update!(investment_activity_label: "Other") }
+
+    assert_equal "investment_contribution", legs["confirmed"].reload.kind
+    assert_equal @contribution_category, legs["confirmed"].category
+    assert_equal "standard", legs["pending"].reload.kind
+    assert_nil legs["pending"].category
+  end
+
+  test "a relabelled contribution keeps a category the user or a rule chose" do
+    locked = labelled_contribution
+    locked.lock_attr!(:category_id)
+    by_rule = labelled_contribution
+    by_rule.update_columns(category_id: nil)
+    by_rule.reload.enrich_attribute(:category_id, @contribution_category.id, source: "rule")
+    same_save = labelled_contribution
+    same_save.update_columns(category_id: categories(:income).id)
+    other = labelled_contribution
+    other.update!(category: categories(:income))
+
+    [ locked, by_rule, other ].each { |transaction| transaction.update!(investment_activity_label: "Other") }
+    same_save.update!(investment_activity_label: "Other", category: @contribution_category)
+
+    [ locked, by_rule, same_save ].each do |transaction|
+      assert_equal @contribution_category, transaction.reload.category
+    end
+    assert_equal categories(:income), other.reload.category
+    assert_equal [ "standard" ], [ locked, by_rule, same_save, other ].map(&:kind).uniq
+  end
+
   private
     # Whether each SQL form of "is this transaction pending?" says it is.
     def sql_pending_answers(transaction)
@@ -1030,6 +1220,15 @@ class TransactionTest < ActiveSupport::TestCase
       leg.enrich_attribute(:category_id, category.id, source: source, metadata: metadata)
       leg.lock_attr!(:category_id)
       leg
+    end
+
+    # A row as an import leaves one its provider labels Contribution.
+    def labelled_contribution(account: accounts(:investment), amount: -100, label: "Contribution")
+      @contribution_category = account.family.investment_contributions_category
+      account.entries.create!(
+        name: "Tax refund", amount: amount, date: Date.current, currency: "USD",
+        entryable: Transaction.new(kind: "investment_contribution", investment_activity_label: label, category: @contribution_category)
+      ).transaction
     end
 
     def contribution_leg(account)
