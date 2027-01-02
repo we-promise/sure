@@ -91,7 +91,7 @@ ensure_deps() {
     # Take the newest client this Alpine release has: pg_dump must be at
     # least as new as the server, and pg_restore as new as the dump.
     pg_pkg="postgresql16-client~=16"
-    for v in 18 17; do
+    for v in 19 18 17; do
       if apk search -q "postgresql${v}-client" 2>/dev/null | grep -qx "postgresql${v}-client"; then
         pg_pkg="postgresql${v}-client"
         break
@@ -443,6 +443,15 @@ cmd_restore() {
     die "this backup was made with pg_dump ${dump_major}, but this pg_restore is ${client_major}. Restore it from the host with 'sh sure-backup restore', which runs in the Sure image, or with PostgreSQL ${dump_major} client tools."
   fi
 
+  server_major=$(( $(psql_value "SHOW server_version_num" "$maint_db") / 10000 ))
+  backup_major=$(manifest_value "$dir" postgres_server_version | sed -n 's/^\([0-9][0-9]*\).*/\1/p')
+  if [ -n "$backup_major" ] && [ "$backup_major" -gt "$server_major" ]; then
+    if [ "$backup_major" -ge 19 ]; then
+      die "this backup is from PostgreSQL ${backup_major}, but the target is PostgreSQL ${server_major}. Use PostgreSQL ${backup_major} or later."
+    fi
+    warn "this backup comes from PostgreSQL ${backup_major}. Restoring it into PostgreSQL ${server_major} usually works but is not guaranteed; ${POSTGRES_DB} is only replaced if it loads cleanly."
+  fi
+
   # Checked up front so a missing mount can't leave a half-restored instance.
   if [ "$database_only" != true ] && [ -f "${dir}/storage.tar.gz" ] && ! storage_mounted; then
     die "${STORAGE_DIR} is not mounted; cannot restore uploaded files"
@@ -463,12 +472,6 @@ cmd_restore() {
     else
       die "refusing to restore without a TTY; pass --yes"
     fi
-  fi
-
-  server_major=$(( $(psql_value "SHOW server_version_num" "$maint_db") / 10000 ))
-  backup_major=$(manifest_value "$dir" postgres_server_version | sed -n 's/^\([0-9][0-9]*\).*/\1/p')
-  if [ -n "$backup_major" ] && [ "$backup_major" -gt "$server_major" ]; then
-    warn "this backup comes from PostgreSQL ${backup_major}. Restoring it into PostgreSQL ${server_major} usually works but is not guaranteed; ${POSTGRES_DB} is only replaced if it loads cleanly."
   fi
 
   # Load into a scratch database and swap it in only once it has loaded, so a

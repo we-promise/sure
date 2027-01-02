@@ -13,9 +13,9 @@ WORKDIR /rails
 # The PostgreSQL client comes from the PostgreSQL apt repository rather than
 # Debian, which only carries one major version. bin/sure-backup needs pg_dump
 # to be at least as new as the database server, and a newer client can still
-# back up older servers. Keep PG_CLIENT_MAJOR at or above the newest server
-# version in compose.example.yml.
-ARG PG_CLIENT_MAJOR=18
+# back up older servers. Keep PG_CLIENT_MAJOR at or above the newest supported
+# server version.
+ARG PG_CLIENT_MAJOR=19
 RUN apt-get update -qq \
     && apt-get install --no-install-recommends -y ca-certificates curl libvips libyaml-0-2 procps libjemalloc2 poppler-utils \
     && install -d /usr/share/postgresql-common/pgdg \

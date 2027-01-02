@@ -49,6 +49,8 @@ This command will do the following:
 
 At this point, you should have `compose.yml` in your directory. It includes an optional `backup` service; see [Backups, upgrades and rollbacks](#backups-upgrades-and-rollbacks).
 
+The example uses PostgreSQL 18. To select PostgreSQL 19, see [Using PostgreSQL 19](#using-postgresql-19).
+
 ### Step 3 (required): Configure your environment
 
 `compose.yml` requires a `SECRET_KEY_BASE` you provide yourself — there is no built-in default. This isn't just a Rails formality: `SECRET_KEY_BASE` also seeds the automatic generation of your Active Record encryption keys (used to encrypt provider API tokens/keys and other sensitive data at rest) when you don't set `ACTIVE_RECORD_ENCRYPTION_*` explicitly. A shared or guessable value would mean session cookies can be forged **and** your encryption keys can be computed by anyone. Follow the steps below before starting the app.
@@ -696,14 +698,15 @@ Each backup is a folder under `backups/<version>/<date>-<manual|scheduled>/` wit
 | `restore.sh` | Restores the backup into a new folder (see below) |
 | `SHA256SUMS` | Checksums, verified before every restore |
 
-`db.dump` is written with the PostgreSQL tools in the Sure image (version 18), which older tools can't read. Restore it with `sure-backup` (`restore`, `recover` or `restore.sh`), not with `pg_restore` from the `db` container.
+`db.dump` is written with the PostgreSQL tools in the Sure image. Restore it with `sure-backup` (`restore`, `recover` or `restore.sh`). For a direct manual restore, use a `pg_restore` version at least as new as `pg_dump_version` in the manifest. Use a target server at least as new as both the backup source and the `pg_restore` client. For example, `pg_restore` 19 sends a `SET transaction_timeout` command that PostgreSQL 16 rejects. Use `sure-backup restore` for that pair.
 
 Backups carry across PostgreSQL versions:
 
 | Backup taken on | Restores into |
 |---|---|
-| PostgreSQL 16 (any Sure version) | PostgreSQL 16 and 18 |
-| PostgreSQL 18 | PostgreSQL 18. Into 16 it usually works, but PostgreSQL does not guarantee moving data to an older version |
+| PostgreSQL 16 | PostgreSQL 16, 18 and 19 |
+| PostgreSQL 18 | PostgreSQL 18 and 19. Restore to 16 is best effort |
+| PostgreSQL 19 | PostgreSQL 19. Sure blocks restores to older versions |
 
 A restore loads into a scratch database first and replaces the live one only when the load succeeds, so if the database fails to load, your database is left as it was. Uploaded files are restored after the database has been replaced; if that step fails (for example, the disk is full), run the restore again once the problem is fixed.
 
@@ -799,6 +802,23 @@ Off-site backups now go to `<BACKUP_DESTINATION>/<INSTANCE_ID>/<version>/<date>-
 If you download the new `bin/db-backup.sh` without updating the compose file, the backup service stops with an error that points here.
 
 ## PostgreSQL major version upgrades
+
+### Using PostgreSQL 19
+
+Use a Sure release with PostgreSQL 19 client tools. Check the image with `docker compose run --rm --no-deps --entrypoint pg_dump web --version`.
+
+For a new install with an empty database volume, set `x-db-image` to `&db_image postgres:19-trixie` in the current example Compose file. The shared image updates both `db` and `db-version-check`. Keep the database volume mounted at `/var/lib/postgresql`.
+
+For an existing install, first update Sure while it still runs on the existing database. Then migrate to a new Compose project and database volume:
+
+1. Run `docker compose stop web worker` in the original project, then take the final [full backup](#backups-upgrades-and-rollbacks). Keep both services stopped until you switch to the restored instance. Keep the original volume for rollback.
+2. In the backup bundle, run `sh restore.sh --no-start` and choose a new project folder. This prepares a copy of the Compose files, which still select the source database version.
+3. In the new project, set the database image to `postgres:19-trixie` and set the database volume mount to `postgres-data:/var/lib/postgresql`. If the Compose file has the shared `x-db-image` setting, change that setting so both `db` and `db-version-check` use PostgreSQL 19. Remove any `PGDATA` override for the old version.
+4. Run the commands printed by `restore.sh` from the new project to restore the backup and start Sure. Check the restored instance before switching traffic to it.
+
+For other migration methods, see the [PostgreSQL major version upgrade guide](https://www.postgresql.org/docs/19/upgrading.html).
+
+### Moving from PostgreSQL 16 to 18
 
 `compose.example.yml` runs PostgreSQL 18. Earlier versions of it ran PostgreSQL 16, and PostgreSQL 18 cannot read a PostgreSQL 16 data directory. Nothing changes for you until you change the `db` service in your own `compose.yml`:
 
