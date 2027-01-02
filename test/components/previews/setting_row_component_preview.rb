@@ -23,6 +23,20 @@ class SettingRowComponentPreview < ViewComponent::Preview
     end
   end
 
+  # A number beside text that would wrap to a word per line on a phone: below
+  # sm it goes under the text, full width.
+  # @display container_classes max-w-100
+  def stacked_on_phone
+    render DS::SettingRow.new(
+      label: "Threshold",
+      hint: "Lowest score acted on. Lower acts more often, with more mistakes.",
+      stack_on_phone: true
+    ) do |row|
+      row.tag.input(type: "number", value: 0.7, "aria-labelledby": row.label_id,
+                    class: "rounded-lg border border-primary px-3 py-1.5 text-sm bg-container text-primary w-full sm:w-36 shrink-0")
+    end
+  end
+
   # @display container_classes max-w-100
   def without_hint
     render DS::SettingRow.new(label: "Include in finances") do |row|
