@@ -5,5 +5,6 @@ ca:
       disclaimer: Les respostes de la IA són només informatives. No són consells financers!
       placeholder: Pregunta el que vulguis ...
       coming_soon: Properament
+      send_message: Envia el missatge
     create:
       chat_not_found: Aquest xat ja no està disponible.

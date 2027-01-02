@@ -6,5 +6,6 @@ tr:
         değildir!
       placeholder: Herhangi bir şey sorun ...
       coming_soon: Yakında
+      send_message: Mesaj gönder
     create:
       chat_not_found: Bu sohbet artık mevcut değil.
