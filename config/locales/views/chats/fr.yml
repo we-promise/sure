@@ -1,7 +1,6 @@
 ---
 fr:
   chats:
-    waiting_in_line: "En file d'attente…"
     ai_consent:
       available_description: Le chat IA peut répondre aux questions financières et fournir des informations basées sur vos données. Pour utiliser cette fonctionnalité, vous devrez l'activer explicitement.
       disable_note: "Désactivez à tout moment. Cela active l'IA pour le chat, les factures et la recherche de documents, qui envoient vos messages, transactions et documents au fournisseur d'IA de cette instance sans les anonymiser."

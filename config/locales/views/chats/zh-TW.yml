@@ -4,7 +4,6 @@ zh-TW:
     demo_banner_title: 示範模式已啟用
     demo_banner_message: "Vercel AI Gateway 免費提供 LLM Token。由於我們經常更換模型權重進行測試，結果可能會有所不同。請參閱 Vercel 的文件，了解您的對話會被傳送到哪裡！🤖"
     thinking: 思考中...
-    waiting_in_line: 排隊等候中...
     reservation:
       ready_html: 我先暫停了一些背景工作，好直接處理您的訊息。它們會在 %{countdown} 秒後悄悄回來，請繼續輸入！
       busy: 正在完成一項背景工作，馬上就來處理您的訊息。請繼續輸入！
