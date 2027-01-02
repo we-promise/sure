@@ -451,9 +451,10 @@ class Account::ProviderImportAdapter
   # @param external_id [String, nil] Provider's unique ID (optional, for deduplication)
   # @param source [String] Provider name
   # @param account_provider_id [String, nil] The AccountProvider ID that owns this holding (optional)
+  # @param position_history [ActiveRecord::Relation, nil] Snapshots of a position identified independently of its security
   # @param delete_future_holdings [Boolean] Whether to delete holdings after this date (default: false)
   # @return [Holding] The created or updated holding
-  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false)
+  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, position_history: nil, delete_future_holdings: false)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
 
@@ -568,7 +569,13 @@ class Account::ProviderImportAdapter
 
       # A new row for a later day starts without the user's corrections, which
       # live on the earlier day's row. Carry them forward from that row.
-      carried = holding.new_record? ? previous_holding_for(security: security, currency: currency, date: date, account_provider_id: account_provider_id) : nil
+      if holding.new_record?
+        carried = if position_history
+          position_history.where(date: ...date).order(date: :desc).first
+        else
+          previous_holding_for(security: security, currency: currency, date: date, account_provider_id: account_provider_id)
+        end
+      end
 
       # Reconcile cost_basis to respect priority hierarchy
       reconciled = Holding::CostBasisReconciler.reconcile(
@@ -606,6 +613,15 @@ class Account::ProviderImportAdapter
         # A copy of the user's lock, not a new statement of theirs: released
         # with it, and never an anchor the calculators roll forward from.
         attributes[:cost_basis_carried] = true
+        if position_history
+          # Older carried rows have only the displayed figure. Recover the
+          # original terms once, before carrying them to subsequent days.
+          anchor = carried
+          if carried.cost_basis_carried? && carried.cost_basis_locked_at.nil?
+            anchor = position_history.with_locked_cost_basis.where(cost_basis_carried: false, date: ...date).order(date: :desc).first || carried
+          end
+          attributes.merge!(anchor.slice(:cost_basis_locked_qty, :cost_basis_locked_unit_cost, :cost_basis_locked_at))
+        end
       elsif reconciled[:should_update]
         attributes[:cost_basis] = reconciled[:cost_basis]
         attributes[:cost_basis_source] = reconciled[:cost_basis_source]

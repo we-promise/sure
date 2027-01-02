@@ -341,9 +341,7 @@ class Holding::Materializer
     # another currency than the position's calculated rows carries only
     # within that currency.
     def manual_cost_basis_anchors
-      @manual_cost_basis_anchors ||= account.holdings
-        .where(cost_basis_locked: true, cost_basis_carried: false)
-        .where("COALESCE(holdings.cost_basis_locked_unit_cost, holdings.cost_basis) IS NOT NULL")
+      @manual_cost_basis_anchors ||= account.holdings.manual_cost_basis_anchors
         .order(:date).group_by { |row| [ row.security_id, row.currency ] }
     end
 

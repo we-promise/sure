@@ -19,8 +19,7 @@ module Holding::TradeCalculatorHelpers
     def manual_cost_bases
       @manual_cost_bases ||= begin
         stated = Arel.sql("COALESCE(holdings.cost_basis_locked_unit_cost, holdings.cost_basis)")
-        scope = account.holdings.where(cost_basis_locked: true, cost_basis_carried: false)
-          .where("COALESCE(holdings.cost_basis_locked_unit_cost, holdings.cost_basis) IS NOT NULL")
+        scope = account.holdings.manual_cost_basis_anchors
         scope = scope.where(security_id: @security_ids) if @security_ids
         # Account-currency rows sort last, so on a date locked in two currencies they win.
         scope.order(Arel.sql("holdings.currency = #{ActiveRecord::Base.connection.quote(account.currency)}"))
