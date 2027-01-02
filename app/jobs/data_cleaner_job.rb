@@ -8,6 +8,7 @@ class DataCleanerJob < ApplicationJob
     clean_abandoned_ai_generation_runs
     clean_old_ai_suggestions
     clean_old_ai_comparisons
+    clean_stale_trade_republic_pending_connections
   end
 
   private
@@ -33,6 +34,12 @@ class DataCleanerJob < ApplicationJob
       deleted_count = Ai::Comparison.where(created_at: ...90.days.ago).delete_all
 
       Rails.logger.info("DataCleanerJob: Deleted #{deleted_count} old AI shadow comparisons") if deleted_count > 0
+    end
+
+    def clean_stale_trade_republic_pending_connections
+      deleted_count = TradeRepublicPendingConnection.stale.delete_all
+
+      Rails.logger.info("DataCleanerJob: Deleted #{deleted_count} stale Trade Republic logins") if deleted_count > 0
     end
 
     def clean_old_merchant_associations

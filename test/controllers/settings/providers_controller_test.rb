@@ -996,7 +996,18 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match(/Trade Republic/i, response.body)
-    assert_match(/Approve the login in your Trade Republic app/i, response.body)
+    assert_includes response.body, I18n.t("settings.providers.trade_republic_panel.steps.step_3")
+  end
+
+  test "GET show keeps a first Trade Republic login in progress in view" do
+    family = families(:dylan_family)
+    family.trade_republic_items.destroy_all
+    family.trade_republic_pending_connections.create!(phone_number: "+491701234567", pending_login_state: "pending-login")
+
+    get settings_providers_url
+
+    assert_response :success
+    assert_select "#trade-republic-providers-panel"
   end
 
   test "GET connect_form renders Trade Republic panel" do

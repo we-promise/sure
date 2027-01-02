@@ -340,18 +340,16 @@ zh-TW:
           title: 尚未設定加密
           message: 在設定 Active Record 加密之前，無法安全儲存 Trade Republic 的憑證與工作階段資料。
         steps:
-          step_1: 輸入您在 Trade Republic 應用程式使用的電話號碼與 PIN 或密碼，然後儲存。
-          step_2: 出現提示時，輸入驗證應用程式中的驗證碼。
-          step_3: 出現提示時，在您的 Trade Republic 應用程式中核准登入。
+          step_1: "在「新增連線」中選擇 QR Code 登入或 PIN 登入。"
+          step_2: "QR Code 登入：使用手機相機掃描 QR Code，然後在 Trade Republic 應用程式中核准登入。"
+          step_3: "PIN 登入：輸入您在 Trade Republic 應用程式中使用的電話號碼與 PIN 或密碼，接著輸入驗證器應用程式中的驗證碼，並在 Trade Republic 應用程式中核准登入。"
         phone_number_label: 電話號碼
         phone_number_placeholder_new: +49 170 1234567
         phone_number_placeholder_existing: 留白即保留目前的電話號碼
         pin_label: PIN 或密碼
         pin_placeholder_new: 您的 Trade Republic PIN 或密碼
-        pin_placeholder_existing: 留白即保留目前的 PIN 或密碼
         currency_label: 帳戶幣別
         connect: 登入
-        confirm_login: 檢查登入
         complete_login: 繼續
         authenticator_code_label: 驗證應用程式的驗證碼（如有提示）
         authenticator_code_placeholder: 6 位數驗證碼
@@ -362,7 +360,6 @@ zh-TW:
         awaiting_confirmation: 正在等待 Trade Republic 應用程式中的核准。
         awaiting_authenticator_code: 需要驗證應用程式的驗證碼。
         login_expired: 核准請求已過期。
-        restart_login: 重新開始登入
         connection_success:
           title: Trade Republic 連線成功
           message: 您的 Trade Republic 連線已就緒。
@@ -370,19 +367,21 @@ zh-TW:
           close: 完成
         qr_login: 使用 QR Code 登入
         qr_cancel: 取消 QR Code 登入
-        qr_back_to_credentials: 返回電話號碼與 PIN 或密碼
         qr_loading: 正在準備 QR Code...
         qr_instruction: 使用手機相機掃描 QR Code，然後在 Trade Republic 應用程式中核准登入。
         qr_success: 登入已核准。Sure 正在重新整理供應商頁面。
         qr_error: 無法開始 QR Code 登入，請再試一次。
         requires_update: 重新登入以恢復同步。
         session_expires_in: 登入將在 %{time}後過期（%{at}）。
-        add_account: 新增另一個連線
-        save_configuration: 儲存並開始登入
-        update_configuration: 更新設定
+        pin_login: PIN 登入
+        pin_cancel: "取消 PIN 登入"
+        remove: 移除
+        new_connection: 新增連線
+        cancel_login: 取消
+        add_connection: "新增連線"
+        pin_login_hint: "輸入您在 Trade Republic 應用程式中使用的電話號碼與 PIN 或密碼。"
         sync: 同步
         syncing: 同步中...
-        disconnect: 中斷 Trade Republic 連線
         disconnect_confirm: 要中斷 Trade Republic 連線嗎？您已同步的帳戶將變成手動帳戶。
         disconnect_confirm_with_identifier: 要中斷結尾為 %{last4} 的 Trade Republic 連線嗎？您已同步的帳戶將變成手動帳戶。
         identifier_phone: 電話

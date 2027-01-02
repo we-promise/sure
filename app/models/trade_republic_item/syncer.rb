@@ -8,6 +8,7 @@ class TradeRepublicItem::Syncer
   end
 
   def perform_sync(sync)
+    started_session = trade_republic_item.session_blob
     sync.update!(status_text: I18n.t("trade_republic_items.sync.status.checking_credentials")) if sync.respond_to?(:status_text)
     unless trade_republic_item.credentials_configured?
       trade_republic_item.update!(status: :requires_update)
@@ -62,7 +63,7 @@ class TradeRepublicItem::Syncer
   rescue Provider::TradeRepublicClient::AuthenticationRequired,
          Provider::TradeRepublicClient::LoginExpired,
          Provider::TradeRepublicClient::ConfigurationError => e
-    trade_republic_item.update!(status: :requires_update)
+    trade_republic_item.update!(status: :requires_update) unless trade_republic_item.session_replaced?(started_session)
     collect_health_stats(sync, errors: [ { message: e.message, category: "auth_error" } ])
     raise
   rescue Provider::TradeRepublicClient::Error => e

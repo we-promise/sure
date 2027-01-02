@@ -108,6 +108,20 @@ class SettingsHelperTest < ActionView::TestCase
     assert_equal I18n.t("settings.providers.meta.reconsent_required"), summary[:meta]
   end
 
+  test "provider_summary for trade_republic keeps a first login in progress in view" do
+    family = families(:empty)
+    Current.stubs(:family).returns(family)
+    @trade_republic_items = []
+
+    assert_equal({ status: :off }, provider_summary("trade_republic"))
+
+    family.trade_republic_pending_connections.create!(phone_number: "+491701234567", pending_login_state: "pending-login")
+    summary = provider_summary("trade_republic")
+
+    assert_equal :warn, summary[:status]
+    assert_equal I18n.t("settings.providers.meta.login_required"), summary[:meta]
+  end
+
   test "provider_summary for trade_republic asks for a new login once a session has expired" do
     @trade_republic_items = [ TradeRepublicItem.new(session_blob: "session", session_expires_at: 1.minute.ago) ]
     @provider_sync_health = {}

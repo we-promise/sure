@@ -25,6 +25,18 @@ class DataCleanerJobTest < ActiveSupport::TestCase
     assert_equal "1.2.3.4", active.reload.last_psu_ip
   end
 
+  test "deletes Trade Republic logins left unfinished for a day" do
+    stale = TradeRepublicPendingConnection.create!(family: families(:dylan_family), phone_number: "+491701234567",
+                                                   pending_login_state: "lapsed-login", updated_at: 25.hours.ago)
+    recent = TradeRepublicPendingConnection.create!(family: families(:empty), phone_number: "+491701234567",
+                                                    pending_login_state: "running-login")
+
+    DataCleanerJob.perform_now
+
+    assert_not TradeRepublicPendingConnection.exists?(stale.id)
+    assert TradeRepublicPendingConnection.exists?(recent.id)
+  end
+
   test "deletes bill suggestions older than a week and keeps recent ones" do
     family = families(:dylan_family)
     create_series = ->(name:) do

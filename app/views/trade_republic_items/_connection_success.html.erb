@@ -1,5 +1,7 @@
 <%= turbo_frame_tag "modal" do %>
-  <%= render DS::Dialog.new do |dialog| %>
+  <%# A first connection was made from the Available list or its drawer;
+      the reload lists it under the connections. %>
+  <%= render DS::Dialog.new(reload_on_close: local_assigns.fetch(:first_connection, false)) do |dialog| %>
     <% dialog.with_header(title: t("settings.providers.trade_republic_panel.connection_success.title")) %>
 
     <% dialog.with_body do %>

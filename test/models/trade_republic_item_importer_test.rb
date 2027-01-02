@@ -453,6 +453,20 @@ class TradeRepublicItemImporterTest < ActiveSupport::TestCase
     assert_equal returned, @item.reload.timeline_cursors
   end
 
+  test "a session approved during the sync outlives the sync's expired one" do
+    provider = mock("trade_republic_provider")
+    provider.expects(:sync).with { TradeRepublicItem.find(@item.id).update!(session_blob: "approved-meanwhile"); true }
+      .returns(client_result("status" => "session_expired"))
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) do
+      TradeRepublicItem::Importer.new(@item, provider: provider).import
+    end
+
+    @item.reload
+    assert_predicate @item, :good?
+    assert_equal "approved-meanwhile", @item.session_blob
+  end
+
   test "session expiry marks item requires_update and preserves stored payloads" do
     @item.trade_republic_accounts.create!(
       name: "Existing",

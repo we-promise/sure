@@ -49,13 +49,23 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     assert_not_includes items, trade_republic_items(:no_session_item)
   end
 
-  test "syncable scope excludes reauthentication and pending login states" do
+  test "session_replaced? tells a session stored meanwhile from the one a sync started with" do
+    item = trade_republic_items(:configured_item)
+    started = item.session_blob
+    assert_not item.session_replaced?(started)
+
+    TradeRepublicItem.find(item.id).update!(session_blob: "approved-meanwhile")
+    assert item.session_replaced?(started)
+  end
+
+  test "syncable scope excludes reauthentication but keeps a working session during a new login" do
     item = trade_republic_items(:configured_item)
     item.update!(status: :requires_update)
     assert_not_includes TradeRepublicItem.syncable, item
 
     item.update!(status: :good, pending_login_state: "pending")
-    assert_not_includes TradeRepublicItem.syncable, item
+    assert_includes TradeRepublicItem.syncable, item
+    assert_predicate item, :ready_for_sync?
   end
 
   test "syncable scope excludes an ended session but keeps one without a known end" do

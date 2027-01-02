@@ -16,16 +16,16 @@ class TradeRepublicItem < ApplicationRecord
   belongs_to :family
   has_many :trade_republic_accounts, dependent: :destroy
 
-  # QR login does not require the phone number or PIN. The account is created
-  # in requires_update state first and receives its authenticated session after
-  # the QR challenge is approved in the Trade Republic app.
+  # A connection made with a QR login has no phone number, only the session
+  # Trade Republic approved; a phone number is needed only for a PIN login.
   validates :phone_number, presence: true, unless: -> { requires_update? || session_configured? }
 
   scope :active, -> { where(scheduled_for_deletion: false) }
   # Matches ready_for_sync?: a session without a known end (stored before
   # session_expires_at existed) stays syncable until its next save sets one.
+  # A login in progress keeps the current session, so it does not stop syncs.
   scope :syncable, -> {
-    active.where(status: :good, pending_login_state: nil).where.not(session_blob: [ nil, "" ])
+    active.where(status: :good).where.not(session_blob: [ nil, "" ])
       .where("trade_republic_items.session_expires_at IS NULL OR trade_republic_items.session_expires_at > ?", Time.current)
   }
   scope :ordered, -> { order(created_at: :desc) }
@@ -56,8 +56,15 @@ class TradeRepublicItem < ApplicationRecord
     requires_update? || session_expired?
   end
 
+  # A login approved while a sync ran stored a newer session. The sync's
+  # outcome, a refreshed or rejected session, belongs to the one it started
+  # with and must not replace the newer one.
+  def session_replaced?(started_session)
+    self.class.where(id: id).pick(:session_blob) != started_session
+  end
+
   def ready_for_sync?
-    good? && pending_login_state.blank? && session_configured? && !session_expired?
+    good? && session_configured? && !session_expired?
   end
 
   def import_latest_data
