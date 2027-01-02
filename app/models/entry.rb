@@ -56,8 +56,8 @@ class Entry < ApplicationRecord
   #
   # This is a user-controlled flag for manually checking entries off against a
   # paper/PDF statement — line-by-line, the way a checkbook register works. The
-  # column exists on every entry, but the UI only surfaces it for manual
-  # (unsynced) accounts, i.e. `account.manual?` — synced accounts already have
+  # column exists on every entry, but the UI only surfaces it for accounts with manual
+  # cash accounting — accounts with a cash provider already have
   # duplicate-matching (Account::ProviderImportAdapter) and statement-level
   # reconciliation (AccountStatement, Account::ReconciliationManager).
   # Declare the type explicitly so the enum remains bootable while a long-lived
@@ -76,7 +76,9 @@ class Entry < ApplicationRecord
   RECONCILED_STATUS_CYCLE = reconciled_statuses.keys.freeze
 
   validates :date, :name, :amount, :currency, presence: true
-  validates :date, uniqueness: { scope: [ :account_id, :entryable_type ] }, if: -> { valuation? }
+  validates :date, uniqueness: { scope: [ :account_id, :entryable_type ],
+    conditions: -> { excluding_cash_anchors } },
+    if: -> { valuation? && !entryable.cash_anchor? }
   validates :date, comparison: { greater_than: -> { min_supported_date } }
   validates :external_id, uniqueness: { scope: [ :account_id, :source ] }, if: -> { external_id.present? && source.present? }
 
@@ -99,8 +101,13 @@ class Entry < ApplicationRecord
       entryable_type == "Transaction" && account&.family&.auto_generate_transaction_names?
   }
 
+  validate :position_provider_owns_trade_entry
+
+  before_destroy :prevent_managed_trade_deletion
   before_destroy :prevent_individual_child_deletion, if: :split_child?
+  before_validation :reactivate_changed_valuation
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
+  after_destroy :remove_holdings_of_last_trade, if: -> { trade? && entryable.qty.nonzero? }
 
   # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
@@ -198,6 +205,9 @@ class Entry < ApplicationRecord
       )
     SQL
   }
+
+  # Cash anchors are internal accounting baselines, not user valuations.
+  scope :excluding_cash_anchors, -> { where.not(entryable_id: Valuation.cash_anchor.select(:id)) }
 
   # The entries in `ids` and the children of any of them that was split, which
   # stand in for their excluded parent wherever money is counted.
@@ -514,6 +524,8 @@ class Entry < ApplicationRecord
 
   # Called after a user's own edit, never by a sync or a rule.
   def lock_saved_attributes!
+    return if wallet_owned_trade?
+
     excluded_by_user = saved_change_to_excluded? && excluded? # super saves again, which resets saved changes
     super
     entryable.lock_saved_attributes!
@@ -562,9 +574,12 @@ class Entry < ApplicationRecord
   # Starting the window after the old date would seed the incremental balance
   # calculation from a balance that still includes this entry.
   #
+  # A delete normally rebuilds everything. A cash-anchored account only
+  # rebuilds from a given date, so its deleted entry still names its own.
+  #
   # @return [void]
   def sync_account_later
-    sync_start_date = [ @earliest_saved_date, date_previously_was, date ].compact.min unless destroyed?
+    sync_start_date = [ @earliest_saved_date, date_previously_was, date ].compact.min unless destroyed? && !account.accounting_start_date
     @earliest_saved_date = nil
     self.class.sync_account_from(account, sync_start_date)
 
@@ -664,12 +679,11 @@ class Entry < ApplicationRecord
     update!(reconciled_at: nil, reconciled_by_statement: nil)
   end
 
-  # Checks if entry should be protected from provider sync overwrites.
-  # This does NOT prevent user from editing - only protects from automated sync.
-  #
+  # Wallet-owned trades must follow explorer changes even if an older edit set
+  # a protection flag. Other entries honor manual and import protection.
   # @return [Boolean] true if entry should be skipped during provider sync
   def protected_from_sync?
-    excluded? || user_modified? || import_locked?
+    (excluded? || user_modified? || import_locked?) && !wallet_owned_trade?
   end
 
   # Bulk-marks the entries of the given transactions as user-modified so a
@@ -701,7 +715,7 @@ class Entry < ApplicationRecord
   #
   # @return [Boolean] true if successfully marked
   def mark_user_modified!
-    return true if user_modified?
+    return true if user_modified? || wallet_owned_trade?
     update!(user_modified: true)
   end
 
@@ -1060,11 +1074,10 @@ class Entry < ApplicationRecord
             attrs = bulk_attributes.dup
             attrs.delete(:date) if entry.split_child?
             attrs.delete(:entryable_attributes) unless entry.transaction?
-            # reconciled_status is a manual-accounts-only concept — synced accounts
-            # already have duplicate-matching + statement-level reconciliation.
+            # Cash providers already reconcile at the statement level.
             # It is also a transaction concept: valuations and trades have no
             # badge and the reconciliation indicator never counts them.
-            attrs.delete(:reconciled_status) unless entry.transaction? && entry.account.manual?
+            attrs.delete(:reconciled_status) unless entry.transaction? && entry.account.manual_accounting?
 
             # A matched transfer leg keeps its date, and only the outflow of a
             # categorizable transfer owns a category. Never apply a merchant
@@ -1147,6 +1160,9 @@ class Entry < ApplicationRecord
       deferred = false
       ActiveRecord.after_all_transactions_commit do
         running = account.syncs.visible.where(status: "syncing").first
+        # A cash-anchored account's full resync starts at its anchor and would
+        # miss an earlier change, so it gets a follow-up from the entry's date.
+        running = nil if running && account.accounting_start_date
         flagged = running&.with_lock do
           running.syncing? && running.update!(full_resync_requested: true)
         end
@@ -1162,7 +1178,46 @@ class Entry < ApplicationRecord
     end
   end
 
+  def provider_managed_trade?
+    trade? && account && date && account.provider_managed_security?(entryable.security_id, date: date)
+  end
+
+  def manual_quantity_neutral_fee?(trade = entryable)
+    return false unless trade? && import_id.nil? && !statement_cleared?
+    return false unless trade.qty&.zero? && trade.investment_activity_label == "Fee"
+
+    new_record? || (trade.qty_in_database&.zero? && trade.investment_activity_label_in_database == "Fee")
+  end
+
   private
+
+    def wallet_owned_trade?
+      return false unless trade? && external_id && source.in?(%w[bitcoin_wallet bitcoin_wallet_reconciliation])
+
+      wallet = account&.provider_account_for("BitcoinWalletAccount")
+      wallet.present? && external_id.start_with?("bitcoin_wallet_#{wallet.id}_")
+    end
+
+    def position_provider_owns_trade_entry
+      return unless trade? && account && date && !entryable.provider_importing
+      return if manual_quantity_neutral_fee?
+
+      wallet_metadata_changed = source.in?(%w[bitcoin_wallet bitcoin_wallet_reconciliation]) && (name_changed? || notes_changed?)
+      return unless new_record? || date_changed? || amount_changed? || currency_changed? || excluded_changed? || wallet_metadata_changed
+      return unless provider_managed_trade? ||
+        (date_in_database && account.provider_managed_security?(entryable.security_id, date: date_in_database))
+
+      errors.add(:base, I18n.t("bitcoin_wallet.managed_position"))
+    end
+
+    def prevent_managed_trade_deletion
+      return if destroyed_by_association&.active_record == Account || !trade? || entryable.provider_importing
+      return if manual_quantity_neutral_fee?
+      return unless provider_managed_trade?
+
+      errors.add(:base, I18n.t("bitcoin_wallet.managed_position"))
+      throw(:abort)
+    end
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
     def clear_exclusion_marks
@@ -1192,6 +1247,28 @@ class Entry < ApplicationRecord
         lock!
         yield txn
       end
+    end
+
+    # A monetary or dated edit explicitly restores a superseded total valuation.
+    def reactivate_changed_valuation
+      return unless valuation? && !entryable.cash_anchor? && (amount_changed? || date_changed?)
+
+      entryable.superseded_at = nil
+    end
+
+    # Earlier trades may have been removed before the next sync. Clear the
+    # calculated series and rebuild from its first day to carry any observations.
+    def remove_holdings_of_last_trade
+      return unless account.accounting_start_date
+      # Serialize the last-trade check when two entries are deleted together.
+      Account.where(id: account_id).lock.pick(:id)
+      return if account.trades.where.not(qty: 0).exists?(security_id: entryable.security_id)
+
+      calculated = account.holdings.where(security_id: entryable.security_id, account_provider_id: nil,
+        materialized: true, superseded: false)
+      @earliest_saved_date = [ @earliest_saved_date, calculated.minimum(:date) ].compact.min
+      # Keep stored basis overrides; the rebuild reactivates any genuine snapshot carry.
+      calculated.update_all(superseded: true)
     end
 
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!

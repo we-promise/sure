@@ -23,7 +23,7 @@ class AccountsController < ApplicationController
           .listable_manual
           .where(id: @accessible_account_ids)
           .with_attached_logo
-          .includes(:accountable, :account_providers, :plaid_account, :simplefin_account)
+          .includes(:accountable, :account_providers, :plaid_account, :simplefin_account, :bitcoin_wallet_account)
           .order(:name)
     @financekit_accounts = Current.family.accounts
       .where(id: @accessible_account_ids).where.not(status: :pending_deletion)
@@ -34,12 +34,9 @@ class AccountsController < ApplicationController
       instance_variable_set(:"@#{connection[:key]}_items", visible_provider_items(items))
     end
 
-    # An on-chain item is admitted as soon as ONE of its accounts is accessible,
-    # so the card is told which of them this viewer may actually see. nil is the
-    # admin case, which visible_provider_items already lets through whole.
-    allowed_ids = Current.user&.admin? ? nil : @accessible_account_ids
+    allowed_ids = @accessible_account_ids.to_set
     @onchain_wallet_cards = @onchain_wallet_items.to_h do |item|
-      visible = item.accounts_visible_to(allowed_ids)
+      visible = item.accounts_visible_to(allowed_ids, include_all_legacy: Current.user.admin?)
       [ item.id, { accounts: visible, address_count: item.address_count_for(visible) } ]
     end
 
@@ -96,7 +93,7 @@ class AccountsController < ApplicationController
     @q = activity_search_params
     # The account and its provider links are preloaded once for every row: a
     # balance update's label depends on whether the account is linked.
-    entries = @account.entries.excluding_split_parents.search(@q.except(:balance_updates), family).reverse_chronological
+    entries = @account.entries.excluding_split_parents.excluding_cash_anchors.search(@q.except(:balance_updates), family).reverse_chronological
       .includes(:entryable, account: [ :account_providers, :plaid_account, :simplefin_account ])
     entries = entries.excluding_balance_updates unless show_balance_updates?
     if statement_tab_active?
@@ -221,16 +218,18 @@ class AccountsController < ApplicationController
   def sync
     unless @account.syncing?
       if @account.linked?
-        # Sync all provider items for this account
-        # Each provider item will trigger an account sync when complete
         @account.account_providers.each do |account_provider|
-          item = account_provider.adapter&.item
-          next unless item && !item.syncing?
-
-          if item.is_a?(PlaidItem)
-            item.sync_later_with_provider_refresh
+          syncable = if account_provider.provider_type == "BitcoinWalletAccount"
+            account_provider.provider
           else
-            item.sync_later
+            account_provider.adapter&.item
+          end
+          next unless syncable && !syncable.syncing?
+
+          if syncable.is_a?(PlaidItem)
+            syncable.sync_later_with_provider_refresh
+          else
+            syncable.sync_later
           end
         end
       else
@@ -317,7 +316,7 @@ class AccountsController < ApplicationController
       return
     end
 
-    unless @account.manual?
+    unless @account.manual_accounting?
       redirect_to account_path(@account), alert: t("accounts.reconcile_all.not_manual_account")
       return
     end
@@ -366,10 +365,17 @@ class AccountsController < ApplicationController
   def unlink
     begin
       Account.transaction do
+        wallet = @account.provider_account_for("BitcoinWalletAccount")
+        if wallet
+          wallet.disconnect!
+          next
+        end
+
         @account.provider_account_for("FinancekitAccountLineage")&.disconnect!
 
         # Detach holdings from provider links before destroying them
-        provider_link_ids = @account.account_providers.pluck(:id)
+        provider_links = @account.account_providers.where.not(provider_type: "BitcoinWalletAccount")
+        provider_link_ids = provider_links.pluck(:id)
         if provider_link_ids.any?
           Holding.where(account_provider_id: provider_link_ids).update_all(account_provider_id: nil)
         end
@@ -382,7 +388,7 @@ class AccountsController < ApplicationController
         # This follows the Plaid pattern where the provider account survives as "unlinked".
         # SnapTrade has limited connection slots (5 free), so preserving the record avoids
         # wasting a slot on reconnect.
-        @account.account_providers.reload.destroy_all
+        provider_links.destroy_all
 
         # Remove legacy system links (foreign keys)
         @account.update!(plaid_account_id: nil, simplefin_account_id: nil)
@@ -408,6 +414,9 @@ class AccountsController < ApplicationController
     if @account.linked?
       redirect_to account_path(@account), alert: t("accounts.select_provider.already_linked")
       return
+    end
+    if @account.bitcoin_wallet_account || @account.accounting_start_date
+      return redirect_to account_path(@account), alert: t("accounts.select_provider.no_providers")
     end
 
     account_type_name = @account.accountable_type
@@ -487,6 +496,10 @@ class AccountsController < ApplicationController
     end
 
     def ensure_linked_account
+      if @account.linked_to?("BitcoinWalletAccount")
+        return redirect_to account_bitcoin_wallet_path(@account), status: :see_other
+      end
+
       return if @account.linked?
 
       redirect_to account_path(@account), alert: t("accounts.unlink.not_linked")
@@ -501,9 +514,7 @@ class AccountsController < ApplicationController
         :search, :start_date, :end_date, :amount, :amount_operator, :balance_updates,
         categories: [], tags: [], merchants: [], types: [], status: [], reconcile_status: [], ai_status: []
       )
-      # Manual reconciliation only applies to accounts without a live sync.
-      # Ignore a stale or crafted filter on a synced account page.
-      q.delete(:reconcile_status) unless @account&.manual?
+      q.delete(:reconcile_status) unless @account&.manual_accounting?
       q.delete(:amount_operator) unless q[:amount].present?
       q
     end
@@ -569,7 +580,11 @@ class AccountsController < ApplicationController
       items.select do |item|
         next true if Current.user.admin?
 
-        account_ids = item.respond_to?(:accounts) ? item.accounts.map(&:id) : []
+        account_ids = if item.is_a?(OnchainWalletItem)
+          item.accounts_visible_to(accessible_ids).map(&:id)
+        else
+          item.respond_to?(:accounts) ? item.accounts.map(&:id) : []
+        end
 
         # Ownership shows a member their own connection, importantly including
         # one just created that has not synced any accounts yet. It must not

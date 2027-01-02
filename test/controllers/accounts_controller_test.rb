@@ -1,14 +1,26 @@
 require "test_helper"
+require "support/bitcoin_wallet_test_helper"
 
 class AccountsControllerTest < ActionDispatch::IntegrationTest
   include ActionView::RecordIdentifier
   include OnchainTestHelper
   include EntriesTestHelper
   include TradeRepublicSessionTestHelper
+  include BitcoinWalletTestHelper
 
   setup do
     sign_in @user = users(:family_admin)
     @account = accounts(:depository)
+  end
+
+  test "show leaves a cash anchor out of the account activity" do
+    account = accounts(:crypto)
+    account.create_cash_anchor!
+
+    get account_url(account)
+
+    assert_response :success
+    assert_not_includes response.body, I18n.t("valuations.cash_anchor")
   end
 
   test "the account type list names bank accounts and says what they cover" do
@@ -304,6 +316,37 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, unshared.name
   ensure
     unregister_fake_chain!
+  end
+
+  test "index shows Bitcoin accounts and address counts only to admins with account access" do
+    account = accounts(:crypto)
+    owner = users(:family_member)
+    owner.update!(role: :admin)
+    account.update!(owner: owner)
+    account.account_shares.destroy_all
+    wallet = build_bitcoin_wallet(account: account, status: :active)
+    wallet.create_account_provider!(account: account)
+    wallet.bitcoin_wallet_addresses.create!(address: BitcoinWalletTestHelper::RECEIVE)
+    item = wallet.onchain_wallet_item
+
+    get accounts_url
+
+    assert_response :success
+    assert_select "##{dom_id(item, :accounts_index)}" do
+      assert_select "##{dom_id(account)}", count: 0
+      assert_select "p", text: I18n.t("onchain_wallet_items.wallet_card.addresses_tracked", count: 0)
+      assert_select "form[action=?]", onchain_wallet_item_path(item), count: 0
+    end
+
+    account.account_shares.create!(user: @user, permission: :read_only)
+    get accounts_url
+
+    assert_response :success
+    assert_select "##{dom_id(item, :accounts_index)}" do
+      assert_select "##{dom_id(account)}", count: 1
+      assert_select "p", text: I18n.t("onchain_wallet_items.wallet_card.addresses_tracked", count: 1)
+      assert_select "form[action=?]", onchain_wallet_item_path(item), count: 0
+    end
   end
 
   # #3630. A provider card is admitted for a member as soon as ONE of its
@@ -1454,6 +1497,27 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     # Whole-row click parity with the compact transaction row.
     assert_select "turbo-frame[id^='valuation_'] div[data-controller='clickable-row']", minimum: 1
     assert_select "turbo-frame[id^='valuation_'] a[data-clickable-row-target='link']", minimum: 1
+  end
+
+  [ false, true ].each do |compact|
+    test "show renders a pending Bitcoin movement as a private quantity with compact view #{compact}" do
+      @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => compact, "transactions_group_by_date" => false))
+      account = accounts(:crypto)
+      trade = Trade.new(security: securities(:aapl), qty: 0.5, price: 100, currency: "USD",
+        investment_activity_label: "Transfer", extra: { "bitcoin_wallet" => { "pending" => true } })
+      entry = account.entries.create!(name: "Received 0.5 BTC", date: Date.current, amount: 0, currency: "USD",
+        source: BitcoinWalletAccount::Processor::SOURCE, external_id: "compact_btc", entryable: trade)
+
+      get account_url(account, tab: "activity")
+
+      assert_response :success
+      assert_select "turbo-frame##{dom_id(entry)}" do
+        assert_select "a.privacy-sensitive.privacy-sensitive-interactive", text: entry.name
+        assert_select "a.privacy-sensitive[title]", count: 0
+        assert_select "span", text: I18n.t("trades.trade.pending")
+        assert_select "p.privacy-sensitive", text: /0\.5 AAPL/
+      end
+    end
   end
 
   test "show groups split parents into a single split-group row in the compact flat (ungrouped) view" do
@@ -3470,6 +3534,27 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     post sync_account_url(@account)
     assert_redirected_to account_url(@account)
+  end
+
+  test "refreshing a shared Bitcoin account queues only its wallet" do
+    member = users(:family_member)
+    wallet = build_bitcoin_wallet(status: :active)
+    private_account = Account.create!(family: wallet.family, owner: @user, name: "Private Wallet",
+      currency: "USD", balance: 0, accountable: Crypto.new)
+    other_wallet = build_bitcoin_wallet(account: private_account, status: :active)
+    [ wallet, other_wallet ].each { |record| record.create_account_provider!(account: record.account) }
+    wallet.account.account_shares.create!(user: member, permission: "read_only")
+    assert_equal wallet.onchain_wallet_item_id, other_wallet.onchain_wallet_item_id
+    refute member.accessible_accounts.exists?(private_account.id)
+    sign_in member
+
+    assert_difference -> { wallet.syncs.count }, 1 do
+      assert_no_difference [ -> { other_wallet.syncs.count }, -> { wallet.onchain_wallet_item.syncs.count } ] do
+        post sync_account_url(wallet.account)
+      end
+    end
+
+    assert_redirected_to account_url(wallet.account)
   end
 
   test "confirms unlink for linked account" do

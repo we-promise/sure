@@ -30,6 +30,7 @@ class Account < ApplicationRecord
   has_many :holding_lots
   has_many :holding_lot_disposals
   has_many :balances, dependent: :destroy
+  has_one :bitcoin_wallet_account, dependent: :destroy
   has_many :recurring_transactions, dependent: :destroy
   has_many :goal_accounts, dependent: :destroy
   has_many :goals, through: :goal_accounts
@@ -79,6 +80,7 @@ class Account < ApplicationRecord
     @supported_history = nil
     remove_instance_variable(:@preloaded_first_valuation) if defined?(@preloaded_first_valuation)
     remove_instance_variable(:@preloaded_opening_date) if defined?(@preloaded_opening_date)
+    @provider = @providers = nil
     super
   end
 
@@ -864,6 +866,14 @@ class Account < ApplicationRecord
   end
 
   def current_holdings
+    return Holding::CurrentPositions.new(self).scope if position_tracking?
+
+    # A cash-anchored account carries untraded holdings in their own currency,
+    # so take each security's latest row up to today in any currency.
+    if accounting_start_date
+      return Holding::CurrentForInvestmentAccounts.new([ id ]).relation.order(amount: :desc)
+    end
+
     if holdings.where.not(account_provider_id: nil).exists?
       closed_provider_ids = account_providers.where(provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
         link.id if link.provider.raw_holdings_payload == []
@@ -875,17 +885,26 @@ class Account < ApplicationRecord
         .where.not(qty: 0)
         .order(amount: :desc)
     else
-      holdings
-        .where(currency: currency)
+      visible_holdings = holdings.where(superseded: false, currency: currency)
+      visible_holdings
         .where.not(qty: 0)
         .where(
-          id: holdings.select("DISTINCT ON (security_id) id")
-                      .where(currency: currency)
+          id: visible_holdings.through_today.select("DISTINCT ON (security_id) id")
                       .order(:security_id, date: :desc)
         )
         .order(amount: :desc)
     end
   end
+
+  # New data needs a follow-up after a running materializer has built its cache;
+  # pending jobs may be reused only within the same completion tree.
+  def coalescible_syncs(parent_sync: nil)
+    return super unless accounting_start_date
+
+    scope = super.pending
+    parent_sync ? scope.where(parent_id: [ nil, parent_sync.id ]) : scope
+  end
+  private :coalescible_syncs
 
   def latest_provider_holdings_snapshot_date
     holdings.where.not(account_provider_id: nil).maximum(:date)
@@ -948,6 +967,8 @@ class Account < ApplicationRecord
   # Determines if this account supports manual trade entry
   # Investment accounts always support trades; Crypto only if subtype is "exchange"
   def supports_trades?
+    return true if position_tracking?
+
     return true if investment?
     return accountable.supports_trades? if crypto? && accountable.respond_to?(:supports_trades?)
     false

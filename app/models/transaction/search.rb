@@ -169,7 +169,7 @@ class Transaction::Search
       # Subquery rather than pluck(:id) — avoids loading every manual
       # account id into Ruby, consistent with the writable-accounts scoping
       # in Transactions::BulkUpdatesController#create.
-      query.where(entries: { account_id: family.accounts.manual.select(:id), reconciled_status: valid_statuses })
+      query.where(entries: { account_id: family.accounts.with_manual_accounting.select(:id), reconciled_status: valid_statuses })
     end
   end
   # Automatic-categorization provenance filter values (used by the view)

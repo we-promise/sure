@@ -48,7 +48,7 @@ module TransactionsHelper
   # empty list for a user with no accessible manual account.
   def manual_reconciliation_filter_available?
     Current.family&.manual_reconciliation? &&
-      (Current.user ? Current.user.accessible_accounts.manual.exists? : Current.family.accounts.manual.exists?)
+      (Current.user ? Current.user.accessible_accounts.with_manual_accounting.exists? : Current.family.accounts.with_manual_accounting.exists?)
   end
 
   # @param label [String] a stored investment_activity_label such as "Sweep In"
@@ -192,7 +192,7 @@ module TransactionsHelper
       can_annotate_account?(entry.account),
       Current.family&.manual_reconciliation?,
       can_reconcile_account?(entry.account),
-      (manual_account?(entry.account) if transfer.present?),
+      (manual_accounting?(entry.account) if Current.family&.manual_reconciliation?),
       counterpart.present? && @accessible_account_ids&.include?(counterpart.id),
       Setting.brand_fetch_logo_size,
       Setting.brand_fetch_client_id.presence&.then { |id| Digest::SHA256.hexdigest(id) },
@@ -243,13 +243,13 @@ module TransactionsHelper
   end
 
   # Memoized per request so reading the row cache key does not run one
-  # account-provider query per transfer row.
-  def manual_account?(account)
+  # account-provider query per row.
+  def manual_accounting?(account)
     return false unless account
 
     @manual_account_cache ||= {}
     @manual_account_cache.fetch(account.id) do
-      @manual_account_cache[account.id] = account.manual?
+      @manual_account_cache[account.id] = account.manual_accounting?
     end
   end
 
@@ -262,7 +262,7 @@ module TransactionsHelper
 
     transaction&.transfer.present? &&
       Current.family&.manual_reconciliation? &&
-      manual_account?(entry.account) &&
+      manual_accounting?(entry.account) &&
       can_reconcile_account?(entry.account)
   end
 

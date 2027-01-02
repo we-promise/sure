@@ -85,6 +85,7 @@ RSpec.describe 'API V1 Valuations', type: :request do
 
   path '/api/v1/valuations' do
     get 'List valuations' do
+      description 'Excludes internal cash anchors. Their IDs also return 404 on individual valuation endpoints.'
       tags 'Valuations'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
@@ -132,6 +133,7 @@ RSpec.describe 'API V1 Valuations', type: :request do
     end
 
     post 'Create valuation' do
+      description 'A cash anchor on the same date is preserved and does not count as an existing valuation for upsert.'
       tags 'Valuations'
       security [ { apiKeyAuth: [] } ]
       consumes 'application/json'

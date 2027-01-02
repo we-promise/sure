@@ -795,6 +795,13 @@ Rails.application.routes.draw do
       collection { get :template }
     end
     resources :equity_vests, only: %i[new create destroy]
+
+    resource :bitcoin_wallet, only: %i[new create show destroy] do
+      post :connect
+      post :sync
+      post :add_source
+      delete :remove_source
+    end
   end
 
   resources :account_statements, only: %i[index show create update destroy] do

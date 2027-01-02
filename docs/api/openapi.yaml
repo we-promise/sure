@@ -2916,7 +2916,8 @@ components:
             format: uuid
           uniqueItems: true
           description: Linked account IDs accessible to the authenticated user. Counts
-            remain connection-wide and may exceed the number of visible IDs.
+            may exceed the number of visible IDs. They cover the entire connection
+            except for private Bitcoin wallets the user cannot access.
     ProviderConnectionSyncLatest:
       type: object
       required:
@@ -2996,6 +2997,48 @@ components:
       - created_at
       - updated_at
       properties:
+        bitcoin_wallets:
+          type: array
+          description: On-chain connections only. Watch-only Bitcoin status for accessible
+            accounts without public keys or address lists.
+          items:
+            type: object
+            required:
+            - account_id
+            - provider_type
+            - status
+            - address_count
+            - source_count
+            - last_synced_at
+            - stale
+            - history_truncated
+            properties:
+              account_id:
+                type: string
+                format: uuid
+              provider_type:
+                type: string
+                enum:
+                - BitcoinWalletAccount
+              status:
+                type: string
+                enum:
+                - discovering
+                - preview
+                - active
+                - failed
+              address_count:
+                type: integer
+              source_count:
+                type: integer
+              last_synced_at:
+                type: string
+                format: date-time
+                nullable: true
+              stale:
+                type: boolean
+              history_truncated:
+                type: boolean
         id:
           type: string
           format: uuid
@@ -8064,7 +8107,8 @@ paths:
   "/api/v1/holdings":
     get:
       summary: List holdings
-      description: Holdings are ordered by date, then by holding ID for rows on the
+      description: Excludes calculated holdings superseded by a recalculation in another
+        currency. Holdings are ordered by date, then by holding ID for rows on the
         same date.
       tags:
       - Holdings
@@ -8157,6 +8201,8 @@ paths:
         type: string
     get:
       summary: Retrieve holding
+      description: Retrieves an accessible holding by ID, including a retained superseded
+        calculation.
       tags:
       - Holdings
       security:
@@ -9382,7 +9428,8 @@ paths:
         sync errors. Each connection includes accounts.linked_account_ids for accounts
         accessible to the caller, including legacy Plaid and SimpleFIN links. An account
         may appear under multiple connections; unlinked connections return an empty
-        array.
+        array. On-chain connections include aggregated Bitcoin wallet status for accessible
+        accounts, without extended public keys or address lists.
       tags:
       - Provider Connections
       security:
@@ -11155,6 +11202,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: trade belongs to a managed Bitcoin position
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: trade not found
           content:
@@ -11950,6 +12003,8 @@ paths:
   "/api/v1/valuations":
     get:
       summary: List valuations
+      description: Excludes internal cash anchors. Their IDs also return 404 on individual
+        valuation endpoints.
       tags:
       - Valuations
       security:
@@ -12012,6 +12067,8 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
     post:
       summary: Create valuation
+      description: A cash anchor on the same date is preserved and does not count
+        as an existing valuation for upsert.
       tags:
       - Valuations
       security:
