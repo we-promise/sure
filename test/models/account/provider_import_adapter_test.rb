@@ -1756,6 +1756,35 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert transfer.reload.valid?
   end
 
+  test "SnapTrade replay keeps Other when an amount or currency lock rejects a sign flip" do
+    [ :amount, :currency ].each do |locked_attr|
+      entry = @adapter.import_transaction(
+        external_id: "legacy_locked_#{locked_attr}",
+        source: "snaptrade",
+        amount: -50,
+        currency: "USD",
+        date: Date.current,
+        name: "Sweep",
+        investment_activity_label: "Other"
+      )
+      entry.lock_attr!(locked_attr)
+
+      @adapter.import_transaction(
+        external_id: "legacy_locked_#{locked_attr}",
+        source: "snaptrade",
+        amount: 50,
+        currency: "USD",
+        date: Date.current,
+        name: "Sweep Out",
+        investment_activity_label: "Sweep Out"
+      )
+
+      assert_equal BigDecimal("-50"), entry.reload.amount
+      assert_equal "Other", entry.transaction.investment_activity_label
+      assert_equal "standard", entry.transaction.kind
+    end
+  end
+
   test "only SnapTrade exchange and sweep replays replace Other" do
     [ [ "plaid", "Exchange" ], [ "snaptrade", "Dividend" ] ].each do |source, label|
       attributes = { external_id: label, source: source, amount: 14, currency: "USD", date: Date.current, name: label }

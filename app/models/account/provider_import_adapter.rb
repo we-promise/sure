@@ -231,14 +231,17 @@ class Account::ProviderImportAdapter
       # Amount and currency only make sense together, so a lock on either keeps both.
       # Don't flip the sign of a replayed SnapTrade leg that already sits in a
       # Transfer, or the transfer's opposite-amounts invariant would break.
-      transfer_sign_flip_blocked = false
+      sign_flip_blocked = false
       financial_attributes = { amount: amount, currency: currency, date: effective_date }
       if entry.persisted?
         financial_attributes.delete(:date) if entry.locked?(:date)
+        sign_flipped = entry.amount.to_d * amount.to_d < 0
+        amount_locked = entry.locked?(:amount) || entry.locked?(:currency)
         transfer_sign_flip_blocked = snaptrade_replay && entry.entryable.is_a?(Transaction) &&
-          entry.amount.to_d * amount.to_d < 0 && entry.transaction.transfer.present?
-        if entry.locked?(:amount) || entry.locked?(:currency) || transfer_sign_flip_blocked
+          sign_flipped && entry.transaction.transfer.present?
+        if amount_locked || transfer_sign_flip_blocked
           financial_attributes.except!(:amount, :currency)
+          sign_flip_blocked = sign_flipped
         end
       end
       entry.assign_attributes(financial_attributes)
@@ -278,7 +281,7 @@ class Account::ProviderImportAdapter
           transaction.lock_attr!(:investment_activity_label)
         end
 
-        legacy_movement = snaptrade_replay && !transfer_sign_flip_blocked &&
+        legacy_movement = snaptrade_replay && !sign_flip_blocked &&
           transaction.investment_activity_label == "Other" &&
           !transaction.locked?(:investment_activity_label) &&
           !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule") &&
