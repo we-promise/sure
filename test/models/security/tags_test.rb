@@ -113,6 +113,76 @@ class Security::TagsTest < ActiveSupport::TestCase
     assert Tag.exists?(@tag.id)
   end
 
+  test "only the change from the previous selection is applied" do
+    third = tags(:three)
+    @security.set_tags_for(@family, [ @tag.id, third.id ])
+    @security.set_tags_for(@other_family, [ @other_tag.id ])
+
+    # Opened with the first tag only; the third was added since.
+    @security.set_tags_for(@family, [ @second_tag.id.upcase, "" ], previous_tag_ids: [ @tag.id.upcase, "" ])
+
+    assert_equal [ @second_tag, third ].sort_by(&:id), @security.tags_for(@family).sort_by(&:id)
+    assert_equal [ @other_tag ], @security.tags_for(@other_family).to_a
+  end
+
+  test "a tag replaced while a save is running keeps its replacement" do
+    third = tags(:three)
+    @security.set_tags_for(@family, [ @tag.id ])
+    replace = -> { Tag.find(@tag.id).replace_and_destroy!(@second_tag) }
+
+    after_query(/\ASELECT .*FROM "(tags|taggings)"/m, replace) do
+      @security.set_tags_for(@family, [ @tag.id, third.id ], previous_tag_ids: [ @tag.id ])
+    end
+
+    assert_equal [ @second_tag, third ].sort_by(&:id), @security.tags_for(@family).sort_by(&:id)
+  end
+
+  test "a picked tag that a replacement attaches first is not an error" do
+    @security.set_tags_for(@family, [ @tag.id ])
+    replace = -> { Tag.find(@tag.id).replace_and_destroy!(@second_tag) }
+
+    after_query(/\ASELECT "taggings"."tag_id"/, replace) do
+      @security.set_tags_for(@family, [ @tag.id, @second_tag.id ], previous_tag_ids: [ @tag.id ])
+    end
+
+    assert_equal [ @second_tag ], @security.tags_for(@family).to_a
+  end
+
+  # By the row's id alone, the delete would also take a tagging that a
+  # replacement moved to another tag first.
+  test "a removed tag is deleted by tag and not by row" do
+    @security.set_tags_for(@family, [ @tag.id ])
+
+    deletes = capture_sql_queries { @security.set_tags_for(@family, [], previous_tag_ids: [ @tag.id ]) }.grep(/\ADELETE FROM "taggings"/)
+
+    assert_equal 1, deletes.size
+    assert_includes deletes.sole, %("taggings"."tag_id")
+    assert_empty @security.tags_for(@family)
+  end
+
+  test "a malformed previous selection is refused and changes nothing" do
+    @security.set_tags_for(@family, [ @tag.id ])
+
+    [ "x", [ 1 ], [ nil ], [ "not-a-uuid" ] ].each do |previous|
+      assert_raises(ArgumentError) { @security.set_tags_for(@family, [], previous_tag_ids: previous) }
+    end
+    assert_equal [ @tag ], @security.tags_for(@family).to_a
+  end
+
+  test "the stored tags are compared after the security is locked" do
+    statements = capture_sql_queries { @security.set_tags_for(@family, [ @tag.id ], previous_tag_ids: []) }
+
+    assert_operator statements.index { |sql| sql.include?("FOR UPDATE") }, :<, statements.index { |sql| sql.include?(%(FROM "taggings")) }
+  end
+
+  test "replacing a tag moves it on a security that does not carry the replacement" do
+    @security.set_tags_for(@family, [ @tag.id ])
+
+    @tag.replace_and_destroy!(@second_tag)
+
+    assert_equal [ @second_tag ], @security.tags_for(@family).to_a
+  end
+
   # Merging two tags that are both on the same security keeps one tagging:
   # the unique index on taggings would otherwise refuse the move.
   test "merging two tags on the same security leaves one tagging" do

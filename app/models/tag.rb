@@ -32,19 +32,23 @@ class Tag < ApplicationRecord
       I18n.t(UNTAGGED_NAME_KEY)
     end
 
-    # The given tags that are on at least one of the family's transactions, as
-    # a hash keyed by tag id, so a tag list can check each tag without a query
-    # per row (see Category.ids_with_transactions).
-    def ids_with_transactions(family:, tag_ids:)
+    # The given tags that are on at least one of the family's transactions or
+    # on a security, as a hash keyed by tag id, so a tag list can check each tag
+    # without a query per row (see Category.ids_with_transactions).
+    def ids_in_use(family:, tag_ids:)
       tag_ids = Array(tag_ids).compact
       return {} if tag_ids.empty?
 
-      family.transactions
-            .joins(:taggings)
-            .where(taggings: { tag_id: tag_ids })
-            .distinct
-            .pluck("taggings.tag_id")
-            .index_with(true)
+      on_transactions = family.transactions
+                              .joins(:taggings)
+                              .where(taggings: { tag_id: tag_ids })
+                              .distinct
+                              .pluck("taggings.tag_id")
+      on_securities = Tagging.where(taggable_type: "Security", tag_id: family.tags.where(id: tag_ids).select(:id))
+                             .distinct
+                             .pluck(:tag_id)
+
+      (on_transactions | on_securities).index_with(true)
     end
   end
 

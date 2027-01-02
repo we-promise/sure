@@ -95,13 +95,22 @@ class TagTest < ActiveSupport::TestCase
     assert_equal [ new_tag.id ], Tagging.where(taggable_id: taggable_id).pluck(:tag_id)
   end
 
-  test "ids_with_transactions lists only the given tags that are on a transaction" do
+  test "ids_in_use lists only the given tags that are on a transaction" do
     family = families(:dylan_family)
-    ids = Tag.ids_with_transactions(family: family, tag_ids: [ tags(:one).id, tags(:two).id, tags(:three).id ])
+    ids = Tag.ids_in_use(family: family, tag_ids: [ tags(:one).id, tags(:two).id, tags(:three).id ])
 
     assert_equal({ tags(:one).id => true, tags(:two).id => true }, ids)
-    assert_equal({}, Tag.ids_with_transactions(family: families(:empty), tag_ids: [ tags(:one).id ]))
-    assert_equal({}, Tag.ids_with_transactions(family: family, tag_ids: []))
+    assert_equal({}, Tag.ids_in_use(family: families(:empty), tag_ids: [ tags(:one).id ]))
+    assert_equal({}, Tag.ids_in_use(family: family, tag_ids: []))
+  end
+
+  test "ids_in_use lists a tag that is only on a security, for its own family only" do
+    family = families(:dylan_family)
+    other_tag = families(:empty).tags.create!(name: "Their scheme")
+    securities(:aapl).set_tags_for(family, [ tags(:three).id ])
+    securities(:aapl).set_tags_for(families(:empty), [ other_tag.id ])
+
+    assert_equal({ tags(:three).id => true }, Tag.ids_in_use(family: family, tag_ids: [ tags(:three).id, other_tag.id ]))
   end
 
   # The unique index folds a missing taggable_type to '', so the merge must

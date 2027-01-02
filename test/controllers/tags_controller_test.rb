@@ -19,6 +19,16 @@ class TagsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "index offers the deletion dialog for a tag used only on a security" do
+    tag = @user.family.tags.create!(name: "Pension")
+    securities(:aapl).set_tags_for(@user.family, [ tag.id ])
+
+    get tags_url
+
+    assert_select "##{dom_id(tag)} a[href='#{new_tag_deletion_path(tag)}']", count: 1
+    assert_select "##{dom_id(tag)} form[action='#{tag_path(tag)}']", count: 0
+  end
+
   test "index offers the deletion dialog only for tags on transactions, without a query per tag" do
     used = tags(:one)
     unused = tags(:three)
