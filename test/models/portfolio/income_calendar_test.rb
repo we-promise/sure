@@ -312,13 +312,14 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     assert_equal [ Date.new(2026, 10, 15), BigDecimal(85) ], [ entry.date, entry.amount ]
   end
 
-  # A second 40 makes it a guess which entries the -100 took back, six days are
-  # too far from the first part, and more than ten credits
-  # are not searched. There they all stay.
+  # A second 40 makes it a guess which entries the -100 took back, and so do
+  # twice as many tens, and six days are too far from the first part. There they
+  # all stay.
   test "parts taken back in one sum do not join two payments, unless it is a guess which they were" do
     { [ [ 9, 60 ], [ 10, 40 ], [ 11, -100 ] ] => 200, [ [ 8, 60 ], [ 9, 30 ], [ 10, 10 ], [ 11, -100 ] ] => 200,
       [ [ 9, 60 ], [ 9, 40 ], [ 11, 40 ], [ 12, -100 ] ] => 740, [ [ 7, 60 ], [ 9, 40 ], [ 13, -100 ] ] => 700,
-      [ *[ [ 9, 10 ] ] * 10, [ 12, -100 ] ] => 200, [ *[ [ 9, 10 ] ] * 11, [ 12, -110 ] ] => 700 }.each do |entries, amount|
+      [ *[ [ 9, 10 ] ] * 10, [ 12, -100 ] ] => 200, [ *[ [ 9, 10 ] ] * 11, [ 12, -110 ] ] => 200,
+      [ *[ [ 9, 10 ] ] * 20, [ 12, -100 ] ] => 800 }.each do |entries, amount|
       july = [ [ 5, 500 ], *entries, [ 15, 200 ] ].map { |day, paid| event(Date.new(2026, 7, day), paid) }
       entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 200) } + july, as_of: Date.new(2026, 8, 1)).sole
 
@@ -349,6 +350,78 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
 
       assert_equal [ Date.new(2026, 10, day), BigDecimal(amount) ], [ entry.date, entry.amount ], entries.inspect
     end
+  end
+
+  # Each amount is rounded on its own, so parts can come to a cent more or less
+  # than their reversal. Two cents is not rounding, and where one set comes to it
+  # exactly, another that is a cent off makes no guess of it. Nor does one take a
+  # part that another reversal comes to exactly.
+  test "parts a cent off their reversal are the ones it took back" do
+    { [ [ 9, 60 ], [ 10, 40 ], [ 11, -100 ] ] => 100, [ [ 9, 60 ], [ 10, "39.99" ], [ 11, -100 ] ] => 100,
+      [ [ 9, 60 ], [ 10, "40.01" ], [ 11, -100 ] ] => 100, [ [ 9, 60 ], [ 10, "39.98" ], [ 11, -100 ] ] => "599.98",
+      [ [ 9, 60 ], [ 9, 40 ], [ 11, "39.99" ], [ 12, -100 ] ] => "139.99",
+      [ [ 9, -100 ], [ 10, 60 ], [ 10, "39.99" ] ] => 100,
+      [ [ 9, 60 ], [ 9, 50 ], [ 10, "39.99" ], [ 10, -90 ], [ 10, -110 ] ] => "549.99",
+      [ [ 9, 60 ], [ 9, 50 ], [ 10, "39.99" ], [ 10, -110 ], [ 10, -90 ] ] => "549.99" }.each do |entries, amount|
+      july = [ [ 5, 500 ], *entries, [ 15, 100 ] ].map { |day, paid| event(Date.new(2026, 7, day), paid) }
+      entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 100) } + july, as_of: Date.new(2026, 8, 1)).sole
+
+      assert_equal BigDecimal(amount), entry.amount, entries.inspect
+    end
+  end
+
+  test "a cent is not rounding in a payment of a few cents" do
+    earlier = [ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 9) << back, "0.05") }
+    july = [ [ 9, "0.03" ], [ 10, "0.03" ], [ 10, "-0.05" ] ].map { |day, paid| event(Date.new(2026, 7, day), paid) }
+
+    assert_equal BigDecimal("0.01"), upcoming(earlier + july, as_of: Date.new(2026, 8, 1)).sole.amount
+  end
+
+  # 98 is near enough to 100 to be what a reversal took back at another day's
+  # rate, but 60 and 40 are it exactly. Where another reversal needs one of them,
+  # alone or as a part, or there is a second pair, it is the 98 after all. One
+  # dated before them does not need them.
+  test "a reversal takes back the parts that come to it before a credit that is only near" do
+    { [ [ 9, 60 ], [ 10, 40 ], [ 10, -100 ] ] => [ 15, 200 ],
+      [ [ 9, 60 ], [ 10, 40 ], [ 10, -100 ], [ 10, -60 ] ] => [ 10, 240 ],
+      [ [ 9, 60 ], [ 10, 40 ], [ 10, -100 ], [ 10, -59 ] ] => [ 10, 240 ],
+      [ [ 8, -110 ], [ 9, 60 ], [ 10, 40 ], [ 10, 50 ], [ 10, -100 ] ] => [ 10, 240 ],
+      [ [ 6, -59 ], [ 9, 60 ], [ 10, 40 ], [ 10, -100 ] ] => [ 10, 240 ],
+      [ [ 9, 60 ], [ 9, 40 ], [ 10, "39.99" ], [ 10, -100 ] ] => [ 5, "337.99" ],
+      [ [ 9, 60 ], [ 9, 40 ], [ 10, 40 ], [ 10, -100 ] ] => [ 9, 340 ],
+      [ [ 5, 100 ], [ 9, 60 ], [ 10, 40 ], [ 10, -100 ] ] => [ 5, 398 ],
+      [ [ 9, 60 ], [ 9, 40 ], [ 9, 50 ], [ 10, -100 ], [ 10, -110 ] ] => [ 15, 200 ],
+      [ [ 9, 60 ], [ 9, 40 ], [ 9, 50 ], [ 10, -110 ], [ 10, -100 ] ] => [ 15, 200 ],
+      [ [ 5, 60 ], [ 6, -60 ], [ 9, 60 ], [ 10, 40 ], [ 10, -100 ] ] => [ 15, 200 ] }.each do |entries, (day, amount)|
+      july = [ [ 5, 98 ], *entries, [ 15, 200 ] ].map { |on, paid| event(Date.new(2026, 7, on), paid) }
+      entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 200) } + july, as_of: Date.new(2026, 8, 1)).sole
+
+      assert_equal [ Date.new(2026, 10, day), BigDecimal(amount) ], [ entry.date, entry.amount ], entries.inspect
+    end
+  end
+
+  # The special is on the step back from July and April's payment is ten days
+  # off it, but only April's has January's a step before it.
+  test "a special nearer the step than the regular payment does not end the run" do
+    dates = [ Date.new(2026, 1, 30), Date.new(2026, 4, 20), Date.new(2026, 7, 10), Date.new(2026, 10, 10) ]
+    regular = ->(*kept) { kept.map { |date| event(date, 100) } }
+    special = event(Date.new(2026, 4, 10), 500)
+    as_of = Date.new(2026, 10, 20)
+
+    [ regular.call(*dates), regular.call(*dates) + [ special ] ].each do |events|
+      entry = upcoming(events, as_of: as_of).sole
+      assert_equal [ Date.new(2027, 1, 10), BigDecimal(100), 4 ], [ entry.date, entry.amount, entry.payments ]
+    end
+    assert_empty upcoming(regular.call(*dates.drop(1)) + [ special ], as_of: as_of), "three payments and a special"
+  end
+
+  # Through 28 September a run goes back to June, but passes over two payments,
+  # more than six allow. Through 8 October, nearest the step, it is five in a row.
+  test "a longer run that passes over too many payments does not displace one that does not" do
+    dates = [ [ 2025, 6, 20 ], [ 2025, 8, 1 ], [ 2025, 9, 28 ], [ 2025, 10, 8 ], [ 2026, 1, 10 ], [ 2026, 4, 10 ], [ 2026, 7, 10 ], [ 2026, 10, 10 ] ]
+    entry = upcoming(dates.map { |date| event(Date.new(*date), 100) }, as_of: Date.new(2026, 10, 20)).sole
+
+    assert_equal [ Date.new(2027, 1, 10), 5 ], [ entry.date, entry.payments ]
   end
 
   # One dividend, credited on the 6th and the 20th of June. On 22 September the
@@ -384,9 +457,130 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
       dates.map { |date| event(date, 10) }
     end
 
+    # Taken one at a time, the 100 comes to the -100 exactly, and the 105 and 5
+    # together to the -110 exactly, and neither leaves the -96 anything: the 115
+    # stands with it as a payment of 19. Read together, the three reversals are
+    # each near one of the three hundred-odd credits, and only the 5 is left.
+    test "reversals take back as many credits together as any of them does alone" do
+      events = [ 100, 105, 115, 5, -100, -96, -110 ].map { |amount| event(Date.new(2026, 7, 10), amount) }
+
+      assert_equal [ 5 ], Portfolio::IncomeCalendar.send(:payments_from, events).map { |payment| payment.amount.to_i }
+    end
+
+    # Each of the three parts was rounded on its own, so together they can be a
+    # cent and a half off, not two: 98 is nearer 100 than 99.98 is to rounding,
+    # so it is the credit at another day's rate, and the three parts are a
+    # payment of their own.
+    test "two cents is not the rounding of three parts" do
+      events = [ 98, 60, 30, "9.98", -100 ].map { |amount| event(Date.new(2026, 7, 10), amount) }
+
+      assert_equal [ BigDecimal("99.98") ], Portfolio::IncomeCalendar.send(:payments_from, events).map(&:amount)
+    end
+
+    # The same history as the longer-run test, with January's payment nine days
+    # early: the run through September then passes over two payments, and the
+    # five through the 8th is the only one that is a run at all.
+    test "the longest way back that is no run does not displace a shorter one that is" do
+      dates = [ [ 2025, 6, 20 ], [ 2025, 8, 1 ], [ 2025, 9, 28 ], [ 2025, 10, 8 ], [ 2026, 1, 1 ], [ 2026, 4, 10 ], [ 2026, 7, 10 ], [ 2026, 10, 10 ] ]
+      entry = upcoming(dates.map { |date| event(Date.new(*date), 100) }, as_of: Date.new(2026, 10, 20)).sole
+
+      assert_equal [ Date.new(2027, 1, 10), 5 ], [ entry.date, entry.payments ]
+    end
+
+    # Withheld tax matches nothing, so however much there is, -100 took back the
+    # 105 and -96 the 100, in either order.
+    test "withholding entries do not leave a reversal unmatched, in either order" do
+      tax = Array.new(7, -1)
+
+      [ [ -100, -96 ], [ -96, -100 ] ].each do |reversals|
+        events = [ 100, 105, 20, *reversals, *tax ].map { |amount| event(Date.new(2026, 7, 15), amount) }
+
+        assert_equal [ 13 ], Portfolio::IncomeCalendar.send(:payments_from, events).map { |payment| payment.amount.to_i }, reversals.inspect
+      end
+    end
+
+    # Were the -100 to take the 98, 100 less the tax would be left.
+    test "withheld tax does not keep a reversal from the parts it took back" do
+      events = [ 98, 60, 40, -100, *Array.new(8, -1) ].map { |amount| event(Date.new(2026, 7, 15), amount) }
+
+      assert_equal [ 90 ], Portfolio::IncomeCalendar.send(:payments_from, events).map { |payment| payment.amount.to_i }
+    end
+
+    # Each of the eight is near most of the fourteen: too many ways to try.
+    test "a search that grows too large falls back to matching in passes" do
+      events = [ *100..113, *(100..107).map(&:-@) ].map { |amount| event(Date.new(2026, 7, 15), amount) }
+
+      assert_equal [ (108..113).sum ], Portfolio::IncomeCalendar.send(:payments_from, events).map { |payment| payment.amount.to_i }
+    end
+
+    # Nor do payments each reversed in full.
+    test "nine reversals are still matched together, in either order" do
+      pairs = (1..7).map { |i| 1000 * i }
+
+      [ [ -100, -96 ], [ -96, -100 ] ].each do |reversals|
+        events = [ 100, 105, 20, *pairs, *reversals, *pairs.map(&:-@) ].map { |amount| event(Date.new(2026, 7, 15), amount) }
+
+        assert_equal [ 20 ], Portfolio::IncomeCalendar.send(:payments_from, events).map { |payment| payment.amount.to_i }, reversals.inspect
+      end
+    end
+
+    # Seven payments each reversed in full say nothing about the 98 and the parts
+    # the -100 took back, however many there are.
+    test "unrelated reversals do not keep another from the parts it took back" do
+      [ 7, 20 ].each do |count|
+        pairs = (1..count).map { |i| 1000 * i + i }
+        events = [ 98, 60, 40, -100, *pairs, *pairs.map(&:-@) ].map { |amount| event(Date.new(2026, 7, 15), amount) }
+
+        assert_equal [ 98 ], Portfolio::IncomeCalendar.send(:payments_from, events).map { |payment| payment.amount.to_i }, count.to_s
+      end
+    end
+
+    # The -183 and -100 share credits, so which is read first must not decide.
+    test "reversals matched in passes do not depend on the order they are read in" do
+      credits = [ 13, 170, 31, 69, 87, "64.5", "85.5", 119 ]
+      left = [ -183, -100, -150 ].permutation.map do |reversals|
+        events = [ *credits, *reversals ].map { |amount| event(Date.new(2026, 7, 15), amount) }
+        (events - Portfolio::IncomeCalendar.send(:reversed_in_passes, events)).map(&:amount).sort
+      end
+
+      assert_equal [ [ 87, 119 ] ], left.uniq
+    end
+
+    test "small credits paid later do not hide the parts a reversal took back" do
+      july = ->(*entries) { Portfolio::IncomeCalendar.send(:payments_from, entries.map { |day, amount| event(Date.new(2026, 7, day), amount) }).map { |payment| [ payment.date.day, payment.amount.to_i ] } }
+
+      [ 9, 20 ].each do |count|
+        later = (1..count).map { |amount| [ 13, amount ] }
+
+        assert_equal [ [ 13, later.sum(&:last) ] ], july.call([ 9, 60 ], [ 9, 40 ], [ 11, -100 ], *later)
+        assert_equal [ [ 9, 98 + later.sum(&:last) ] ], july.call([ 9, 98 ], [ 9, 60 ], [ 9, 40 ], [ 11, -100 ], *later)
+      end
+    end
+
+    # Equal entries are tried once, or there would be too many ways to search.
+    test "equal payments or reversals do not keep another from its parts" do
+      near = (1..6).map { |i| 100 + i * BigDecimal("0.25") }
+
+      [ [ *[ 100 ] * 5, *[ -100 ] * 6 ], [ *[ 100 ] * 6, -100, *near.map(&:-@) ], [ *near, *[ -100 ] * 7 ] ].each do |others|
+        events = [ 98, 60, 40, *others ].map { |amount| event(Date.new(2026, 7, 15), amount) }
+
+        assert_equal [ 98 ], Portfolio::IncomeCalendar.send(:payments_from, events).map { |payment| payment.amount.to_i }, others.inspect
+      end
+    end
+
+    # Two 40s could each be the 60's other part, until the -40 takes one back.
+    # Left unmatched, they join July's 500 special to the payment on the 15th.
+    test "a reversal that was a guess is matched once another leaves it one set of parts" do
+      regular = [ [ 2025, 10, 15 ], [ 2026, 1, 15 ], [ 2026, 4, 15 ] ].map { |date| event(Date.new(*date), 200) }
+      july = [ [ 5, 500 ], [ 9, 60 ], [ 9, 40 ], [ 11, 40 ], [ 12, -100 ], [ 13, -40 ], [ 15, 200 ] ]
+      entry = upcoming(regular + july.map { |day, amount| event(Date.new(2026, 7, day), amount) }, as_of: Date.new(2026, 8, 1)).sole
+
+      assert_equal [ Date.new(2026, 10, 15), BigDecimal(200) ], [ entry.date, entry.amount ]
+    end
+
     def event(date, amount, account: "first")
       Portfolio::IncomeBySecurity::Event.new(entry_id: SecureRandom.uuid, account_id: account, date: date, label: "Dividend", amount: BigDecimal(amount))
-    end
+      end
 
     def row(security, events)
       Portfolio::IncomeBySecurity::Row.new(kind: :security, security: security, amount: events.sum(&:amount), events: events, reinvested: BigDecimal(0))
