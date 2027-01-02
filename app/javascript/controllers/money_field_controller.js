@@ -213,82 +213,94 @@ export default class extends Controller {
     event.preventDefault();
   }
 
-  handleCurrencyChange(e) {
-    const selectedCurrency = e.target.value;
-    this.updateAmount(selectedCurrency);
+  handleCurrencyChange(event) {
+    const select = event.target;
+    const currencyData = select.selectedOptions[0]?.dataset;
+    if (currencyData?.step) {
+      this.requestSequence++;
+      this.applyCurrency(select.value, currencyData);
+    } else {
+      this.updateAmount(select.value);
+    }
   }
 
   // A field with its currency picker hidden can follow another field's
   // picker in the same form, named by a CSS selector, so its symbol and
   // precision match.
-  followCurrencySource(e) {
-    if (e.target !== this.#currencySourceElement()) return;
+  followCurrencySource(event) {
+    if (event.target !== this.#currencySourceElement()) return;
 
-    this.updateAmount(e.target.value);
+    this.handleCurrencyChange(event);
   }
 
   updateAmount(currency) {
     const requestId = ++this.requestSequence;
     new CurrenciesService().get(currency).then((currencyData) => {
       if (requestId !== this.requestSequence) return;
-
-      // The text was typed for the previous currency, so read it with that
-      // currency's precision before the step below switches it.
-      const typedPrecision = this.#fieldPrecision();
-
-      this.amountTarget.step =
-        this.hasStepValue &&
-        this.stepValue !== "" &&
-        (this.stepValue === "any" || Number.isFinite(Number(this.stepValue)))
-          ? this.stepValue
-          : currencyData.step;
-
-      const rawValue = this.amountTarget.value.trim();
-      if (rawValue !== "") {
-        const wasUnread = this.#isUnreadAfterCurrencySwitch();
-        const parsedAmount = wasUnread
-          ? null
-          : evaluateAmountExpression(rawValue, {
-              precision: typedPrecision,
-              delimiter: this.delimiterValue,
-            });
-        // Text a whole-number currency rejected but read as grouping stays
-        // flagged until it is edited. Read with the new currency's rules it
-        // would become valid with another meaning: "150.000*12" is rejected
-        // in PYG but would be 1800 in USD. Text that was only invalid
-        // ("25.50" typed before picking USD) is read by the new rules. A
-        // flagged text keeps its flag through further switches.
-        this.unreadText =
-          wasUnread ||
-          (parsedAmount === null && typedPrecision === 0 && hasWholeNumberGrouping(rawValue))
-            ? this.amountTarget.value
-            : undefined;
-        if (parsedAmount !== null) {
-          const precision =
-            this.hasPrecisionValue && Number.isInteger(this.precisionValue)
-              ? this.precisionValue
-              : currencyData.default_precision;
-          this.amountTarget.value = formatAmountForDisplay(
-            parsedAmount,
-            precision,
-            rawValue,
-          );
-        }
-      }
-
-      this.symbolTarget.innerText = currencyData.symbol;
-      this.separatorValue = currencyData.separator;
-      this.delimiterValue = currencyData.delimiter ?? "";
-      this.separatorCurrencyValue = currency;
-      // The new currency's step can change the rounding the bounds are
-      // checked against, and assigning .value above fires no "input".
-      this.updateValidity();
-      this.updatePreview();
-      this.#renderCalculator();
+      this.applyCurrency(currency, currencyData);
     }).catch(() => {
       // Catch prevents Unhandled Promise Rejection for network failures.
       // Silently ignored as they are unactionable by the user.
     });
+  }
+
+  applyCurrency(currency, currencyData) {
+    // The text was typed for the previous currency, so read it with that
+    // currency's precision before the step below switches it.
+    const typedPrecision = this.#fieldPrecision();
+
+    this.amountTarget.step =
+      this.hasStepValue &&
+      this.stepValue !== "" &&
+      (this.stepValue === "any" || Number.isFinite(Number(this.stepValue)))
+        ? this.stepValue
+        : currencyData.step;
+
+    const rawValue = this.amountTarget.value.trim();
+    if (rawValue !== "") {
+      const wasUnread = this.#isUnreadAfterCurrencySwitch();
+      const parsedAmount = wasUnread
+        ? null
+        : evaluateAmountExpression(rawValue, {
+            precision: typedPrecision,
+            delimiter: this.delimiterValue,
+          });
+      // Text a whole-number currency rejected but read as grouping stays
+      // flagged until it is edited. Read with the new currency's rules it
+      // would become valid with another meaning: "150.000*12" is rejected
+      // in PYG but would be 1800 in USD. Text that was only invalid
+      // ("25.50" typed before picking USD) is read by the new rules. A
+      // flagged text keeps its flag through further switches.
+      this.unreadText =
+        wasUnread ||
+        (parsedAmount === null &&
+          typedPrecision === 0 &&
+          hasWholeNumberGrouping(rawValue))
+          ? this.amountTarget.value
+          : undefined;
+      if (parsedAmount !== null) {
+        const precision =
+          this.hasPrecisionValue && Number.isInteger(this.precisionValue)
+            ? this.precisionValue
+            : (currencyData.default_precision ??
+            precisionFromStep(currencyData.step));
+        this.amountTarget.value = formatAmountForDisplay(
+          parsedAmount,
+          precision,
+          rawValue,
+        );
+      }
+    }
+
+    this.symbolTarget.innerText = currencyData.symbol;
+    this.separatorValue = currencyData.separator;
+    this.delimiterValue = currencyData.delimiter ?? "";
+    this.separatorCurrencyValue = currency;
+    // The new currency's step can change the rounding the bounds are
+    // checked against, and assigning .value above fires no "input".
+    this.updateValidity();
+    this.updatePreview();
+    this.#renderCalculator();
   }
 
   // Number inputs silently reject pasted formatted values ("20,000 ",
@@ -588,7 +600,7 @@ export default class extends Controller {
     return { precision: this.#fieldPrecision(), delimiter: this.delimiterValue };
   }
 
-  // The text a currency switch could not read (see updateAmount), kept on the
+  // The text a currency switch could not read (see applyCurrency), kept on the
   // amount input so a restored copy of the page (Turbo's cache on back
   // navigation, with a new controller) keeps it.
   get unreadText() {
@@ -604,7 +616,7 @@ export default class extends Controller {
   }
 
   // True while the field still holds the text a currency switch could not
-  // read (see updateAmount). Any edit clears it.
+  // read (see applyCurrency). Any edit clears it.
   #isUnreadAfterCurrencySwitch() {
     if (this.unreadText === undefined) return false;
     if (this.amountTarget.value === this.unreadText) return true;
