@@ -984,6 +984,7 @@ class RecurringTransaction < ApplicationRecord
     amount_low, amount_high = [ amount / AMOUNT_VARIANCE_RATIO, amount * AMOUNT_VARIANCE_RATIO ].minmax
 
     entries = (account.present? ? account.entries : family.entries)
+      .excluding_refunds
       .where(entryable_type: "Transaction")
       .where(currency: currency)
       .where("entries.date >= ?", lookback_date)
@@ -1045,7 +1046,8 @@ class RecurringTransaction < ApplicationRecord
     return schedule_matched(transfer_matching_transactions) if transfer?
 
     # Amount/cadence-scoped Transaction entries on this account (or family).
-    base = account.present? ? account.entries : family.entries
+    # Money coming back is no occurrence, so it can't keep an income series going.
+    base = (account.present? ? account.entries : family.entries).excluding_refunds
     entries = day_of_month_scope(
       amount_window_scope(base.where(entryable_type: "Transaction").where(currency: currency))
     ).order(date: :desc)

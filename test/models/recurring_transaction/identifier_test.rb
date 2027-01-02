@@ -64,6 +64,57 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
   end
 
+  test "refunds are not offered as income or detected as recurring" do
+    account = accounts(:depository)
+    pairs = Array.new(3) do |i|
+      date = Date.current - (i * 30) - 1
+      purchase = account.entries.create!(date: date - 3, amount: 60 + (i * 40), currency: "USD", name: "Shop order #{i}", entryable: Transaction.new)
+      [ account.entries.create!(date: date, amount: -50, currency: "USD", name: "SHOP PAYOUT", entryable: Transaction.new), purchase ]
+    end
+    assert_includes income_names, "SHOP PAYOUT"
+
+    pairs.each { |refund, purchase| Refund.link!(refund: refund.transaction, purchase: purchase.transaction) }
+    # Unlinked, they are still refunds.
+    Refund.find_by!(inflow_transaction: pairs.first.first.transaction).reject!
+
+    assert_not_includes income_names, "SHOP PAYOUT"
+    assert_not_includes @identifier.candidate_patterns(sign: :inflow).map { |candidate| candidate[:name] }, "SHOP PAYOUT"
+    @identifier.identify_recurring_patterns
+    assert_not @family.recurring_transactions.exists?(name: "SHOP PAYOUT")
+  end
+
+  test "a split into nothing but refunds is no income, a mixed or ordinary split still is" do
+    account = accounts(:depository)
+    splits = %w[REFUNDED MIXED PLAIN].index_with do |name|
+      Array.new(3) do |i|
+        entry = account.entries.create!(date: Date.current - (i * 30) - 1, amount: -150, currency: "USD", name: name, entryable: Transaction.new)
+        entry.split!([ { name: "#{name} A #{i}", amount: -100 }, { name: "#{name} B #{i}", amount: -50 } ])
+        entry
+      end
+    end
+    # Marked part by part, so the split's own row stays a plain transaction.
+    splits["REFUNDED"].flat_map { |entry| entry.child_entries.to_a }.each { |part| part.transaction.update!(kind: "refund") }
+    splits["MIXED"].each { |entry| entry.child_entries.first.transaction.update!(kind: "refund") }
+    # A split parent can also say refund while a part no longer does.
+    splits["MIXED"].each { |entry| entry.transaction.update_columns(kind: "refund") }
+    assert splits["REFUNDED"].all? { |entry| entry.transaction.reload.standard? }
+
+    patterns = @identifier.candidate_patterns(sign: :inflow).map { |candidate| candidate[:name] }
+    assert_equal %w[MIXED PLAIN], (income_names & splits.keys).sort
+    assert_equal %w[MIXED PLAIN], (patterns & splits.keys).sort
+  end
+
+  test "income sources leave out refunds linked in part" do
+    account = accounts(:depository)
+    2.times do |i|
+      purchase = account.entries.create!(date: Date.current - 60, amount: 100, currency: "USD", name: "Order #{i}", entryable: Transaction.new)
+      credit = account.entries.create!(date: Date.current - (i * 30) - 1, amount: -150, currency: "USD", name: "STORE CREDIT", entryable: Transaction.new)
+      Refund.link_fitting_part!(refund: credit.transaction, purchase: purchase.transaction)
+    end
+
+    assert_not_includes income_names, "STORE CREDIT"
+  end
+
   test "candidate_patterns offers undeclared recurring shapes and skips claimed, junk, and wrong-sign ones" do
     account = @family.accounts.first
 
@@ -1202,6 +1253,10 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
 
   private
+    def income_names
+      @identifier.income_source_candidates(min_occurrences: 1).map { |candidate| candidate[:name] }
+    end
+
     # Three same-day charges inside the detection window: the smallest thing
     # the Identifier will turn into a monthly series.
     def detected_monthly_series

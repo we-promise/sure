@@ -407,6 +407,20 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert matches.all? { |entry| entry.name == "Gym Membership" }
   end
 
+  test "a refund neither matches an income series nor keeps a stale one active" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Side job", amount: -80, currency: "USD", expected_day_of_month: 10.days.ago.day,
+      last_occurrence_date: 4.months.ago.to_date, next_expected_date: 3.months.ago.to_date, status: "active"
+    )
+    recent = create_transaction(account: @account, amount: -80, name: "Side job", date: 10.days.ago.to_date)
+    assert_equal [ recent ], series.matching_transactions.to_a
+
+    recent.transaction.update!(kind: "refund")
+    assert_empty series.matching_transactions
+    RecurringTransaction.cleanup_stale_for(@family)
+    assert series.reload.inactive?
+  end
+
   test "matching_transactions rejects a same-day charge in an off-cycle month" do
     recurring = build_recurring(
       merchant: nil,
