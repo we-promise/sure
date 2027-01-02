@@ -85,10 +85,11 @@ class MercuryEntry::Processor
     end
 
     def notes
-      # Combine note and details if present
+      # Structured details can contain sensitive banking data.
+      details = data[:details]
       note_parts = []
       note_parts << data[:note] if data[:note].present?
-      note_parts << data[:details] if data[:details].present?
+      note_parts << details if details.is_a?(String) && details.present?
       note_parts.any? ? note_parts.join(" - ") : nil
     end
 
