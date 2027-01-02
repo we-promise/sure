@@ -264,6 +264,64 @@ class PlaidItem::AccountsSnapshotTest < ActiveSupport::TestCase
     end
   end
 
+  test "fetches investments for a cash management account once investments was added to the item" do
+    @plaid_item.update!(available_products: [], billed_products: [ "investments" ])
+    @snapshot.stubs(:accounts).returns([ OpenStruct.new(account_id: "123", type: "depository", subtype: "cash management") ])
+    @plaid_provider.expects(:get_item_investments).with(@plaid_item.access_token).returns(
+      OpenStruct.new(holdings: [ OpenStruct.new(account_id: "123", security_id: "sec_1") ], transactions: [], securities: [])
+    ).once
+
+    assert_equal [ "sec_1" ], @snapshot.get_account_data("123").investments_data.holdings.map(&:security_id)
+  end
+
+  test "does not add investments to an item for a cash management account" do
+    # Consented but not billed: the first call would start billing for it.
+    @plaid_item.update!(
+      available_products: [ "investments" ],
+      billed_products: [],
+      raw_payload: { "consented_products" => [ "investments" ] }
+    )
+    @snapshot.stubs(:accounts).returns([ OpenStruct.new(account_id: "123", type: "depository", subtype: "cash management") ])
+    @plaid_provider.expects(:get_item_investments).never
+
+    assert_nil @snapshot.get_account_data("123").investments_data
+  end
+
+  test "does not fetch investments for other depository accounts" do
+    @plaid_item.update!(available_products: [], billed_products: [ "investments" ])
+    @snapshot.stubs(:accounts).returns([ OpenStruct.new(account_id: "123", type: "depository", subtype: "checking") ])
+    @plaid_provider.expects(:get_item_investments).never
+
+    assert_nil @snapshot.get_account_data("123").investments_data
+  end
+
+  test "a cash management account without investments does not fail the sync" do
+    @plaid_item.update!(available_products: [], billed_products: [ "investments" ])
+    @snapshot.stubs(:accounts).returns([ OpenStruct.new(account_id: "123", type: "depository", subtype: "cash management") ])
+    @plaid_provider.expects(:get_item_investments).raises(
+      Plaid::ApiError.new(code: 400, response_body: { "error_code" => "NO_INVESTMENT_ACCOUNTS" }.to_json)
+    ).once
+
+    assert_nil @snapshot.get_account_data("123").investments_data
+  end
+
+  test "still raises unavailable-investments errors for a cash management account with stored holdings" do
+    @plaid_item.update!(available_products: [], billed_products: [ "investments" ])
+    @plaid_item.plaid_accounts.create!(
+      plaid_id: "123", name: "CMA", plaid_type: "depository", plaid_subtype: "cash management", currency: "USD", current_balance: 1000,
+      raw_holdings_payload: {
+        holdings: [ { security_id: "sec_1", quantity: 1000, institution_price: 1 } ],
+        securities: [ { security_id: "sec_1", ticker_symbol: "SPAXX", type: "mutual fund", is_cash_equivalent: true } ]
+      }
+    )
+    @snapshot.stubs(:accounts).returns([ OpenStruct.new(account_id: "123", type: "depository", subtype: "cash management") ])
+    @plaid_provider.expects(:get_item_investments).raises(
+      Plaid::ApiError.new(code: 400, response_body: { "error_code" => "NO_INVESTMENT_ACCOUNTS" }.to_json)
+    )
+
+    assert_raises(Plaid::ApiError) { @snapshot.get_account_data("123") }
+  end
+
   test "still raises other investments errors" do
     @plaid_item.update!(
       available_products: [],

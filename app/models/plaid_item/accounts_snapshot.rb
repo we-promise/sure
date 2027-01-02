@@ -99,9 +99,13 @@ class PlaidItem::AccountsSnapshot
       )
     end
 
+    # A cash management account can hold investments, but is often plain cash, so
+    # it only asks when the item already has the product: the first call bills it.
     def can_fetch_investments?
-      plaid_item.supports_product?("investments") &&
-      accounts.any? { |a| a.type == "investment" }
+      plaid_item.supports_product?("investments") && accounts.any? do |a|
+        a.type == "investment" ||
+        a.type == "depository" && a.subtype == "cash management" && plaid_item.billed_products.include?("investments")
+      end
     end
 
     def investments_data
@@ -155,7 +159,14 @@ class PlaidItem::AccountsSnapshot
     # (billed), errors still raise rather than clearing the data already stored.
     def optional_product_unavailable?(product, error_code)
       UNAVAILABLE_PRODUCT_ERRORS.fetch(product).include?(error_code) &&
-        plaid_item.billed_products.map(&:to_s).exclude?(product)
+        (plaid_item.billed_products.map(&:to_s).exclude?(product) || product == "investments" && !investments_expected?)
+    end
+
+    # False when only cash management accounts asked for investments and none has
+    # holdings stored, which skipping the data would leave stale.
+    def investments_expected?
+      accounts.any? { |a| a.type == "investment" } ||
+        plaid_item.plaid_accounts.any? { |plaid_account| plaid_account.raw_holdings_payload&.dig("holdings").present? }
     end
 
     def log_account_without_balance(account)

@@ -29,6 +29,17 @@ class PlaidAccount < ApplicationRecord
     linked_account || account
   end
 
+  # Plaid reports some brokerage accounts, such as Merrill's CMA, as depository /
+  # cash management, the type it also gives plain cash accounts. Only the
+  # positions tell them apart, so one that holds more than cash is an investment.
+  def investment?
+    plaid_type == "investment" || (cash_management? && holds_investments?)
+  end
+
+  def cash_management?
+    plaid_type == "depository" && plaid_subtype == "cash management"
+  end
+
   def upsert_plaid_snapshot!(account_snapshot)
     assign_attributes(
       current_balance: account_snapshot.balances.current,
@@ -95,6 +106,15 @@ class PlaidAccount < ApplicationRecord
   end
 
   private
+    def holds_investments?
+      securities = (raw_holdings_payload&.dig("securities") || []).index_by { |security| security["security_id"] }
+
+      (raw_holdings_payload&.dig("holdings") || []).any? do |holding|
+        security = securities[holding["security_id"]]
+        security && security["type"] != "cash" && !security["is_cash_equivalent"]
+      end
+    end
+
     def parse_holding_date(value)
       return nil if value.blank?
       return value.to_date if value.respond_to?(:to_date) && !value.is_a?(String)
