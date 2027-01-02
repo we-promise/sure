@@ -826,6 +826,10 @@ class SimplefinItem::Importer
       end
 
       attach_connection_org_data!(accounts_data)
+      # The days this response lists every pending row for, or nil if it may leave some out.
+      @pending_covered = if effective_pending && start_date && !partial_provider_response?(accounts_data)
+        start_date.to_time..(end_date || Time.current).to_time
+      end
       accounts_data
     end
 
@@ -876,11 +880,19 @@ class SimplefinItem::Importer
     # The rotation for `stored` against `transactions`, and the payload they merge
     # into (see import_account). A method so the save can run it again against
     # the payload as stored.
-    def merged_transaction_payload(stored, transactions, account_id)
+    def merged_transaction_payload(stored, transactions, account_id, pending_covered)
       # Stored rows the bridge re-issued under a new id give way to the new row,
       # or the id-keyed merge below keeps both and each becomes an entry.
       id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions)
-      existing_transactions = id_rotation.retained_rows
+
+      # A pending row the bank no longer lists has booked, maybe under a new id, or was
+      # canceled. Processing it again would add it as a second transaction. A row that any
+      # request of this sync listed stays.
+      @listed_ids ||= Hash.new { |ids, account| ids[account] = Set.new }
+      @listed_ids[account_id].merge(transactions.map { |tx| tx.with_indifferent_access[:id] })
+      existing_transactions = id_rotation.retained_rows.reject do |tx|
+        pending_covered?(tx, pending_covered) && !@listed_ids[account_id].include?(tx.with_indifferent_access[:id])
+      end
 
       Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{transactions.count} new"
 
@@ -942,6 +954,14 @@ class SimplefinItem::Importer
       merged_transactions = best_by_key.values
 
       [ id_rotation, merged_transactions ]
+    end
+
+    def pending_covered?(transaction, covered)
+      return false unless covered && SimplefinEntry::Processor.pending?(transaction)
+
+      dates = transaction.with_indifferent_access.values_at(:posted, :transacted_at)
+        .filter_map { |date| Simplefin::DateUtils.parse_provider_time(date) }
+      dates.any? && dates.all? { |date| covered.cover?(date) }
     end
 
     def import_account(account_data, requested_at: @requested_at || Time.current)
@@ -1015,7 +1035,8 @@ class SimplefinItem::Importer
       id_rotation = nil
       if transactions.is_a?(Array) && transactions.any?
         stored_snapshot = simplefin_account.raw_transactions_payload.to_a
-        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id)
+        pending_covered = @pending_covered unless stale_snapshot
+        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id, pending_covered)
         attrs[:raw_transactions_payload] = merged_transactions
 
         Rails.logger.info "SimplefinItem::Importer#import_account - Merged result for account_id=#{account_id}: #{merged_transactions.count} total transactions"
@@ -1066,7 +1087,7 @@ class SimplefinItem::Importer
           if id_rotation && simplefin_account.persisted?
             stored_now = SimplefinAccount.where(id: simplefin_account.id).lock.pick(:raw_transactions_payload).to_a
             if stored_now != stored_snapshot
-              id_rotation, simplefin_account.raw_transactions_payload = merged_transaction_payload(stored_now, transactions, account_id)
+              id_rotation, simplefin_account.raw_transactions_payload = merged_transaction_payload(stored_now, transactions, account_id, pending_covered)
             end
 
             # That sync's repair_stale_linkages may also have moved the linkage to
