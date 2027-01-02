@@ -32,6 +32,9 @@
       namespace: dom_id(holding, "#{context}_cost_basis"),
       class: "space-y-3",
       data: form_data.merge(controller: "cost-basis-form", cost_basis_form_qty_value: holding.qty) do |f| %>
+  <%# Where to go back to if a sync replaces the holding before this is saved. %>
+  <%= hidden_field_tag :account_id, holding.account_id, id: nil %>
+
   <%# Laid out like an invoice line: per share x quantity = total. Only the
       per-share cost is submitted; the total field just helps to fill it in. %>
   <%= f.money_field :per_share_cost_basis,

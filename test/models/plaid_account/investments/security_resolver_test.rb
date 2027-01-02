@@ -73,7 +73,7 @@ class PlaidAccount::Investments::SecurityResolverTest < ActiveSupport::TestCase
     resolved_security = Security.create!(ticker: "VMFXX", exchange_operating_mic: "XNAS")
 
     Security::Resolver.expects(:new)
-                     .with("VMFXX", exchange_operating_mic: "XNAS")
+                     .with("VMFXX", exchange_operating_mic: "XNAS", reuse_other_listing: true)
                      .returns(@upstream_resolver)
     @upstream_resolver.expects(:resolve).returns(resolved_security)
 
@@ -102,7 +102,7 @@ class PlaidAccount::Investments::SecurityResolverTest < ActiveSupport::TestCase
     resolved_security = Security.create!(ticker: "IVV", exchange_operating_mic: "XNAS")
 
     Security::Resolver.expects(:new)
-                     .with("IVV", exchange_operating_mic: "XNAS")
+                     .with("IVV", exchange_operating_mic: "XNAS", reuse_other_listing: true)
                      .returns(@upstream_resolver)
     @upstream_resolver.expects(:resolve).returns(resolved_security)
 

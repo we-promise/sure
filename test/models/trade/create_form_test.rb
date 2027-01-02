@@ -53,6 +53,18 @@ class Trade::CreateFormTest < ActiveSupport::TestCase
     end
   end
 
+  test "a buy on a chosen exchange is not booked on another one when the lookup misses" do
+    other = Security.create!(ticker: "ACME", exchange_operating_mic: "IEXG", country_code: "US", price_provider: "yahoo_finance")
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data", "yahoo_finance" ])
+    Security.stubs(:search_provider).returns([])
+
+    entry = create_activity("buy", date: Date.current, qty: 1, price: 10, ticker: "ACME|XNAS|twelve_data")
+
+    assert entry.persisted?
+    assert_equal "XNAS", entry.trade.security.exchange_operating_mic
+    assert_equal "yahoo_finance", other.reload.price_provider
+  end
+
   test "a buy that saves keeps the security it resolved" do
     Security.stubs(:search_provider).returns([])
 

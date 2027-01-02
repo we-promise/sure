@@ -1,7 +1,8 @@
 class HoldingsController < ApplicationController
   include StreamExtensions
 
-  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  before_action :set_holding_to_update, only: :update
+  before_action :set_holding, only: %i[show destroy unlock_cost_basis remap_security reset_security sync_prices]
   before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
 
   def index
@@ -43,6 +44,9 @@ class HoldingsController < ApplicationController
 
     # Redirect to account page holdings tab to refresh list and close drawer
     redirect_to account_path(@holding.account, tab: "holdings")
+  rescue ActiveRecord::RecordNotFound
+    # A sync replaced the row while the editor was open.
+    redirect_to account_path(@holding.account, tab: "holdings"), alert: t(".stale")
   end
 
   def unlock_cost_basis
@@ -229,6 +233,16 @@ class HoldingsController < ApplicationController
                    .joins(:account)
                    .merge(Account.accessible_by(Current.user))
                    .find(params[:id])
+    end
+
+    # A sync can replace the row while its editor is open. The editor names the
+    # account it was opened on, so the user goes back to that account when they
+    # can still access it.
+    def set_holding_to_update
+      set_holding
+    rescue ActiveRecord::RecordNotFound
+      account = accessible_accounts.find_by(id: params[:account_id])
+      redirect_to account ? account_path(account, tab: "holdings") : accounts_path, alert: t("holdings.update.stale")
     end
 
     def require_holding_write_permission!

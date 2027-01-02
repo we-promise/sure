@@ -479,6 +479,439 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal snapshot_date - 1, earlier.date
   end
 
+  test "a position an earlier sync that day put on another security is retired" do
+    snapshot_date = Date.current - 1
+    a, b = securities(:aapl), securities(:msft)
+    other = Security.create!(ticker: "AAPLUSD", name: "Unrelated pair", exchange_operating_mic: "BNCX")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: other, date: snapshot_date, qty: 10, price: 50, amount: 500,
+      currency: "USD", account_provider_id: account_provider.id
+    )
+    unowned = account.holdings.create!(
+      security: other, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "EUR"
+    )
+
+    process_holdings(
+      "a" => [ a, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ],
+      "b" => [ b, { "quantity" => 5, "institution_price_as_of" => snapshot_date.to_s } ]
+    )
+
+    assert_not Holding.exists?(earlier.id)
+    assert Holding.exists?(unowned.id)
+    assert_equal [ a.id, b.id ].sort, account.holdings.where(account_provider_id: account_provider.id).pluck(:security_id).sort
+  end
+
+  test "a locked cost basis on a row an earlier sync that day put on another exchange moves to the new row" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    assert_not Holding.exists?(earlier.id)
+    row = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal nasdaq, row.security
+    assert row.cost_basis_locked?
+    assert_equal 42, row.cost_basis
+    assert_equal "manual", row.cost_basis_source
+  end
+
+  test "a security the user locked on a row an earlier sync that day put on another exchange is kept" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    chosen = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNYS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: chosen, provider_security: iex, security_locked: true, date: snapshot_date,
+      qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id
+    )
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    rows = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal 1, rows.count
+    assert_equal chosen, rows.first.security
+    assert rows.first.security_locked?
+    assert_equal nasdaq.id, rows.first.provider_security_id
+    assert_equal 10, rows.first.qty
+  end
+
+  test "a moved cost basis lock keeps the quantity, figure and time it was set for" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id
+    )
+    earlier.set_manual_cost_basis!(42)
+    locked_at = earlier.reload.cost_basis_locked_at
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 15, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    row = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal nasdaq, row.security
+    assert_equal 15, row.qty
+    assert_equal 10, row.cost_basis_locked_qty
+    assert_equal 42, row.cost_basis_locked_unit_cost
+    assert_equal locked_at, row.cost_basis_locked_at
+    assert_not row.cost_basis_carried?
+  end
+
+  test "a correction in another currency does not move to the new row" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "EUR",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    row = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal "USD", row.currency
+    assert_not row.cost_basis_locked?
+    assert_not_equal 42, row.cost_basis
+  end
+
+  test "a remap in another currency does not take the new row from a correction in its own" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    chosen = securities(:msft)
+    account_provider = link_account_provider!
+    held = account.holdings.create!(security: chosen, date: snapshot_date, qty: 3, price: 50, amount: 150, currency: "USD")
+    # Ids fix the order the corrections are moved in: the remap first.
+    account.holdings.create!(
+      id: "00000000-0000-4000-8000-000000000001", security: chosen, provider_security: iex, security_locked: true,
+      date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "EUR", account_provider_id: account_provider.id
+    )
+    account.holdings.create!(
+      id: "00000000-0000-4000-8000-000000000002", security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500,
+      currency: "USD", account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    row = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal nasdaq, row.security
+    assert_equal 42, row.cost_basis
+    assert row.cost_basis_locked?
+    assert_equal 3, held.reload.qty
+  end
+
+  test "a later cost basis lock on the written row is kept" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier, written = [ iex, nasdaq ].map do |security|
+      account.holdings.create!(security: security, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+    end
+    travel_to(2.hours.ago) { earlier.set_manual_cost_basis!(42) }
+    travel_to(1.hour.ago) { written.set_manual_cost_basis!(60) }
+    locked_at = written.reload.cost_basis_locked_at
+
+    earlier.delete
+    Account::ProviderImportAdapter.new(account).carry_corrections_onto(from: earlier, target: written)
+
+    written.reload
+    assert_equal [ 60, 60, locked_at ], [ written.cost_basis, written.cost_basis_locked_unit_cost, written.cost_basis_locked_at ]
+    assert written.cost_basis_locked?
+  end
+
+  test "a cost basis lock carried onto the new row gives way to one set on the old row" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier, previous = { iex => snapshot_date, nasdaq => snapshot_date - 1 }.map do |security, date|
+      account.holdings.create!(security: security, date: date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+    end
+    travel_to(2.hours.ago) { previous.set_manual_cost_basis!(60) }
+    travel_to(1.hour.ago) { earlier.set_manual_cost_basis!(42) }
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    written = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal nasdaq, written.security
+    assert_equal 42, written.cost_basis
+    assert_equal 42, written.cost_basis_locked_unit_cost
+  end
+
+  test "a remap on the written row is kept, and still takes the old row's cost basis" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    earlier_choice, later_choice = %w[ACMEC ACMED].map do |ticker|
+      Security.create!(ticker: ticker, name: ticker, exchange_operating_mic: "XNAS", country_code: "US")
+    end
+    account_provider = link_account_provider!
+    earlier, previous = { iex => snapshot_date, nasdaq => snapshot_date - 1 }.map do |security, date|
+      account.holdings.create!(security: security, date: date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+    end
+    earlier.set_manual_cost_basis!(42)
+    earlier.remap_security!(earlier_choice)
+    previous.remap_security!(later_choice)
+
+    2.times do
+      process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+      holding = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date).sole
+      assert_equal [ later_choice.id, nasdaq.id, true ], [ holding.security_id, holding.provider_security_id, holding.security_locked ]
+      assert_equal 42, holding.cost_basis
+      assert holding.cost_basis_locked?
+    end
+  end
+
+  test "the day's rows are locked as they are read, before any is deleted" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id
+    )
+
+    queries = capture_sql_queries do
+      process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+    end
+
+    before_delete = queries.take_while { |sql| !sql.start_with?('DELETE FROM "holdings"') }
+    assert_operator before_delete.size, :<, queries.size
+    assert_match(/FOR UPDATE\z/, before_delete.reverse.find { |sql| sql.start_with?('SELECT "holdings".*') })
+  end
+
+  test "a correction does not move between listings whose exchanges are unknown" do
+    snapshot_date = Date.current - 1
+    first = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "ZZZ1")
+    second = Security.create!(ticker: "ACME", name: "Another Acme", exchange_operating_mic: "ZZZ2")
+    account_provider = link_account_provider!
+    account.holdings.create!(
+      security: first, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync", provider_key: "plaid").count }, 1 do
+      process_holdings("acme" => [ second, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+    end
+
+    assert_not account.holdings.find_by!(security: second, date: snapshot_date).cost_basis_locked?
+  end
+
+  test "a correction does not move to another listing Plaid had already reported" do
+    snapshot_date = Date.current - 1
+    nasdaq, nyse = %w[XNAS XNYS].map do |mic|
+      Security.create!(ticker: "ACME", name: "Acme #{mic}", exchange_operating_mic: mic, country_code: "US")
+    end
+    account_provider = link_account_provider!
+    sold, held = [ nasdaq, nyse ].map do |security|
+      account.holdings.create!(security: security, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+    end
+    sold.set_manual_cost_basis!(42)
+    sold.remap_security!(securities(:msft))
+
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync", provider_key: "plaid").count }, 1 do
+      process_holdings("nyse" => [ nyse, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+    end
+
+    row = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date).sole
+    assert_equal [ held.id, nyse.id ], [ row.id, row.security_id ]
+    assert_not row.cost_basis_locked?
+    assert_not row.security_locked?
+  end
+
+  test "a correction that could belong to either of two new rows moves to neither" do
+    snapshot_date = Date.current - 1
+    iex, nasdaq, nyse = %w[IEXG XNAS XNYS].map do |mic|
+      Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: mic, country_code: "US")
+    end
+    account_provider = link_account_provider!
+    account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+
+    process_holdings(
+      "nasdaq" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ],
+      "nyse" => [ nyse, { "quantity" => 5, "institution_price_as_of" => snapshot_date.to_s } ]
+    )
+
+    rows = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal [ nasdaq.id, nyse.id ].sort, rows.map(&:security_id).sort
+    assert rows.none?(&:cost_basis_locked?)
+    assert_equal 2, DebugLogEntry.where(category: "provider_sync", provider_key: "plaid").sole.metadata["matching_positions"]
+  end
+
+  test "two positions that resolve to one listing are added up" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    link_account_provider!
+
+    process_holdings(
+      "nasdaq" => [ a, { "quantity" => 10, "institution_price" => 50, "institution_price_as_of" => snapshot_date.to_s } ],
+      "nyse" => [ a, { "quantity" => 30, "institution_price" => 54, "institution_price_as_of" => snapshot_date.to_s } ],
+      "euro" => [ a, { "quantity" => 1, "institution_price" => 45, "iso_currency_code" => "EUR", "institution_price_as_of" => snapshot_date.to_s } ]
+    )
+
+    dollars, euros = %w[USD EUR].map { |currency| account.holdings.find_by!(security: a, date: snapshot_date, currency: currency) }
+    assert_equal [ 40, 2120, 53 ], [ dollars.qty, dollars.amount, dollars.price ]
+    assert_equal [ 1, 45 ], [ euros.qty, euros.amount ]
+  end
+
+  test "positions added up to no value are priced at zero" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    link_account_provider!
+
+    process_holdings(
+      "nasdaq" => [ a, { "quantity" => 0, "institution_price" => 50, "institution_price_as_of" => snapshot_date.to_s } ],
+      "nyse" => [ a, { "quantity" => 10, "institution_price" => 0, "institution_price_as_of" => snapshot_date.to_s } ]
+    )
+
+    holding = account.holdings.find_by!(security: a, date: snapshot_date)
+    assert_equal [ 10, 0, 0 ], [ holding.qty, holding.amount, holding.price ]
+  end
+
+  test "a carry that fails keeps the corrected row, and a retry moves its correction" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    Account::ProviderImportAdapter.any_instance.stubs(:carry_corrections_onto).raises(ActiveRecord::QueryCanceled)
+
+    assert_raises(ActiveRecord::QueryCanceled) do
+      process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+    end
+
+    rows = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal earlier, rows.sole
+    assert_equal 42, rows.sole.cost_basis
+
+    Account::ProviderImportAdapter.any_instance.unstub(:carry_corrections_onto)
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    assert_equal [ nasdaq, 42, true ], [ rows.reload.sole.security, rows.sole.cost_basis, rows.sole.cost_basis_locked? ]
+  end
+
+  test "an incomplete sync keeps the old row, and the next complete one moves its correction" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    dated = { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s }
+    acme, other = [ nasdaq, dated ], [ securities(:msft), dated ]
+    rows = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date)
+
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync", provider_key: "plaid").count }, 1 do
+      process_holdings("acme" => acme, "other" => other, "unresolved" => [ nil, dated ])
+    end
+    assert_equal [ iex.id, securities(:msft).id ].sort, rows.pluck(:security_id).sort
+    assert Holding.exists?(earlier.id)
+
+    process_holdings("acme" => acme, "other" => other)
+    assert_equal [ nasdaq.id, securities(:msft).id ].sort, rows.pluck(:security_id).sort
+    assert_equal [ 42, true ], rows.find_by!(security: nasdaq).then { |row| [ row.cost_basis, row.cost_basis_locked? ] }
+  end
+
+  test "an incomplete sync writes a second listing reported beside the first" do
+    snapshot_date = Date.current - 1
+    nasdaq, nyse = %w[XNAS XNYS].map do |mic|
+      Security.create!(ticker: "ACME", name: "Acme #{mic}", exchange_operating_mic: mic, country_code: "US")
+    end
+    account_provider = link_account_provider!
+    dated = { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s }
+    account.holdings.create!(security: nasdaq, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+
+    process_holdings("nasdaq" => [ nasdaq, dated ], "nyse" => [ nyse, dated ], "unresolved" => [ nil, dated ])
+
+    assert_equal [ nasdaq.id, nyse.id ].sort, account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date).pluck(:security_id).sort
+  end
+
+  test "the account is locked before the day's rows are written, as a remap locks it" do
+    link_account_provider!
+
+    queries = capture_sql_queries do
+      process_holdings("a" => [ securities(:aapl), { "quantity" => 10, "institution_price_as_of" => (Date.current - 1).to_s } ])
+    end
+
+    lock = queries.index { |sql| sql.match?(/\ASELECT "accounts"\."id" .*FOR UPDATE\z/) }
+    assert lock
+    assert_operator lock, :<, queries.index { |sql| sql.match?(/\A(INSERT INTO|UPDATE|DELETE FROM) "holdings"/) }
+  end
+
+  test "a locked row for a position Plaid no longer reports is retired" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    gone = Security.create!(ticker: "GONE", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: gone, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_locked: true
+    )
+
+    process_holdings("a" => [ a, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    assert_not Holding.exists?(earlier.id)
+    assert_not account.holdings.find_by!(security: a, date: snapshot_date).cost_basis_locked?
+  end
+
+  test "a sync that could not write every position keeps the day's other rows" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    other = Security.create!(ticker: "AAPLUSD", name: "Unrelated pair", exchange_operating_mic: "BNCX")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: other, date: snapshot_date, qty: 10, price: 50, amount: 500,
+      currency: "USD", account_provider_id: account_provider.id
+    )
+
+    process_holdings(
+      "a" => [ a, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ],
+      "unresolved" => [ nil, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ]
+    )
+
+    assert Holding.exists?(earlier.id)
+  end
+
+  test "brokerage cash does not stop the day's other rows from being retired" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    other = Security.create!(ticker: "AAPLUSD", name: "Unrelated pair", exchange_operating_mic: "BNCX")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: other, date: snapshot_date, qty: 10, price: 50, amount: 500,
+      currency: "USD", account_provider_id: account_provider.id
+    )
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "cash")
+                      .returns(OpenStruct.new(security: nil, cash_equivalent?: true, brokerage_cash?: true))
+
+    process_holdings(
+      "a" => [ a, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ],
+      "cash" => [ :brokerage_cash, { "quantity" => 7, "institution_price" => 1 } ]
+    )
+
+    assert_not Holding.exists?(earlier.id)
+  end
+
   test "a payload priced on one day is written on that day" do
     price_date = Date.current - 4
     link_account_provider!
@@ -632,6 +1065,21 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ msft.id, 7 ], [ plaid_row.security_id, plaid_row.qty.to_i ]
   end
 
+  test "later rows are locked as they are read, before any is deleted" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    link_account_provider!
+    process_holdings("a" => [ a, { "quantity" => 5 } ])
+
+    queries = capture_sql_queries do
+      process_holdings("a" => [ a, { "quantity" => 7, "institution_price_as_of" => snapshot_date.to_s } ])
+    end
+
+    last_delete = queries.rindex { |sql| sql.start_with?('DELETE FROM "holdings"') }
+    read = queries.first(last_delete).reverse.find { |sql| sql.start_with?('SELECT "holdings".*') && sql.include?("date > ") }
+    assert_match(/FOR UPDATE\z/, read)
+  end
+
   test "of several retired rows, the latest correction wins" do
     snapshot_date = Date.current - 2
     a = securities(:aapl)
@@ -702,9 +1150,11 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     # entries: { plaid_security_id => [security, holding attributes] }
     def process_holdings(entries)
       holdings = entries.map do |plaid_security_id, (security, attributes)|
-        @security_resolver.stubs(:resolve)
-                          .with(plaid_security_id: plaid_security_id)
-                          .returns(OpenStruct.new(security: security))
+        unless security == :brokerage_cash
+          @security_resolver.stubs(:resolve)
+                            .with(plaid_security_id: plaid_security_id)
+                            .returns(OpenStruct.new(security: security))
+        end
 
         { "security_id" => plaid_security_id, "institution_price" => 50, "iso_currency_code" => "USD" }.merge(attributes)
       end
