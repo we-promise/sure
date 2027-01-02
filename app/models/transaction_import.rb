@@ -148,7 +148,10 @@ class TransactionImport < Import
   def apply_template!(import_template)
     return super unless sure_export_csv?(raw_file_str, col_sep)
 
-    update!(template_attributes(import_template).merge(sure_export_attributes))
+    transaction do
+      update!(template_attributes(import_template).merge(sure_export_attributes))
+      discard_generated_rows!
+    end
   end
 
   private
