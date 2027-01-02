@@ -8,6 +8,10 @@ class Loan
   # engine the schedule uses, so a borrower who pays the schedule matches it
   # row for row.
   #
+  # The periods come from the original term, not from the schedule's payments.
+  # Term changes can end the schedule early, and a borrower who missed a
+  # payment still owes then: the interest runs on until the ledger is repaid.
+  #
   # A linked transfer is a full payment unless the loan opts in to
   # principal-only transfers. The opt-in covers the workflow from #1804: the
   # borrower transfers only principal and records the interest separately.
@@ -131,9 +135,9 @@ class Loan
       # with no payment still accrues its charge; it is carried, not lost.
       # A period already charged by an early payment is not charged again.
       def advance_closed_periods(state, date)
-        while (payment = schedule.payments[state.payment_index]) && payment.date < date
+        while (due_date = due_dates[state.payment_index]) && due_date < date
           charge_period(state) if state.period_interest.nil?
-          close_period(state, payment.date)
+          close_period(state, due_date)
         end
       end
 
@@ -151,8 +155,8 @@ class Loan
       end
 
       def charge_period(state)
-        payment = schedule.payments[state.payment_index]
-        return if payment.nil? || payment.date <= state.period_start
+        due_date = due_dates[state.payment_index]
+        return if due_date.nil? || due_date <= state.period_start
 
         if state.period_principal <= 0
           state.period_interest = BigDecimal("0")
@@ -162,7 +166,7 @@ class Loan
         factor = AmortizationMath.accrual_factor(
           annual_percentage: rate_resolver.accrual_rate_for(state.period_start),
           period_start: state.period_start,
-          period_end: payment.date,
+          period_end: due_date,
           day_count_convention: day_count_convention,
           full_period: scheduled_period_start?(state.period_start)
         )
@@ -171,8 +175,7 @@ class Loan
       end
 
       def close_period(state, date)
-        payment = schedule.payments[state.payment_index]
-        return unless payment && payment.date == date
+        return unless due_date?(state, date)
 
         state.carried_interest += period_interest(state)
         state.period_interest = nil
@@ -190,7 +193,7 @@ class Loan
         end.round(precision)
         state.principal += added
 
-        payment = instalment_for(state, date)
+        payment_number = payment_number_for(state, date)
         principal_paid = BigDecimal("0")
         interest_paid = BigDecimal("0")
 
@@ -226,7 +229,7 @@ class Loan
           end
 
           remaining = full_amount - paid_interest
-          remaining = apply_premium(remaining, payment)
+          remaining = apply_premium(remaining, payment_number)
           # No cap: an overpayment beyond the remaining principal leaves a
           # credit instead of being dropped.
           applied = remaining
@@ -282,30 +285,27 @@ class Loan
       # principal. Track its remaining amount per instalment so a payment in
       # two halves does not charge it twice and an underpayment cannot turn it
       # into principal.
-      def apply_premium(remaining, payment)
-        return remaining if payment.nil?
-
-        due = premium_remaining(payment)
+      def apply_premium(remaining, payment_number)
+        due = premium_remaining(payment_number)
         return remaining unless due.positive?
 
         paid = [ remaining, due ].min
-        @premium_remaining[payment.number] = due - paid
+        @premium_remaining[payment_number] = due - paid
         remaining - paid
       end
 
-      def premium_remaining(payment)
-        @premium_remaining[payment.number] ||= premium_for(payment)
+      def premium_remaining(payment_number)
+        @premium_remaining[payment_number] ||= premium_for(payment_number)
       end
 
-      # A late principal-only transfer belongs to the period it missed; an
-      # early one belongs to the period it is paying into.
-      def instalment_for(state, date)
-        return schedule.payments[state.payment_index] if due_date?(state, date)
-        if state.carried_interest.positive? && state.payment_index.positive?
-          return schedule.payments[state.payment_index - 1]
-        end
+      # The number of the instalment a payment belongs to, counted from one. A
+      # late payment belongs to the period it missed; an early one belongs to
+      # the period it is paying into. After the term it is the last one.
+      def payment_number_for(state, date)
+        late = !due_date?(state, date) && state.carried_interest.positive? && state.payment_index.positive?
+        return state.payment_index if late
 
-        schedule.payments[state.payment_index] || schedule.payments.last
+        [ state.payment_index + 1, due_dates.size ].min
       end
 
       def principal_only_interest(state)
@@ -347,7 +347,7 @@ class Loan
 
         # Periods whose due date is on or before the valuation are behind the
         # reset; the next period starts from the valuation.
-        while (payment = schedule.payments[state.payment_index]) && payment.date <= valuation.date
+        while (due_date = due_dates[state.payment_index]) && due_date <= valuation.date
           state.payment_index += 1
         end
       end
@@ -360,8 +360,8 @@ class Loan
       # transfer. The valuation resets the balance, so balances from its date
       # on do not change.
       def release_early_interest(state, date, changes)
-        payment = schedule.payments[state.payment_index]
-        return if state.early_interest.empty? || payment.nil? || payment.date <= date
+        due_date = due_dates[state.payment_index]
+        return if state.early_interest.empty? || due_date.nil? || due_date <= date
 
         factor = AmortizationMath.accrual_factor(
           annual_percentage: rate_resolver.accrual_rate_for(state.period_start),
@@ -403,14 +403,14 @@ class Loan
           last_entry_date = entry_dates.max
           # Nothing after the last entry can change a balance, so future
           # instalments are not walked.
-          due_dates = schedule.payments.map(&:date).select { |date| last_entry_date && date <= last_entry_date }
+          walked = due_dates.select { |date| last_entry_date && date <= last_entry_date }
 
-          (due_dates + entry_dates).uniq.sort
+          (walked + entry_dates).uniq.sort
         end
       end
 
       def due_date?(state, date)
-        schedule.payments[state.payment_index]&.date == date
+        due_dates[state.payment_index] == date
       end
 
       # A period opened on a scheduled date is a full period for the day-count
@@ -420,7 +420,7 @@ class Loan
       end
 
       def scheduled_dates
-        @scheduled_dates ||= (schedule.payments.map(&:date) << anchor_date).to_set
+        @scheduled_dates ||= (due_dates + [ anchor_date ]).to_set
       end
 
       def linked?(entry)
@@ -449,10 +449,14 @@ class Loan
         @schedule ||= loan.amortization_schedule
       end
 
-      def premium_for(payment)
-        return BigDecimal("0") if payment.nil?
+      def due_dates
+        schedule.due_dates
+      end
 
-        premium = loan.insurance&.premium_for(payment.number)
+      # The schedule holds no premium for a period after the loan was due to
+      # be repaid, so none is charged there.
+      def premium_for(payment_number)
+        premium = loan.insurance&.premium_for(payment_number)
         premium ? premium.amount.amount : BigDecimal("0")
       end
 
