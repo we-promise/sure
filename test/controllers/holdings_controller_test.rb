@@ -399,6 +399,33 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, msft.failed_fetch_count
   end
 
+  test "remap_security reuses a security stored under a legacy exchange code" do
+    legacy = Security.create!(ticker: "NESN.SW", name: "Nestle")
+    legacy.update_columns(exchange_operating_mic: "EBS")
+    Balance::Materializer.any_instance.stubs(:materialize_balances)
+
+    assert_no_difference -> { Security.count } do
+      patch remap_security_holding_path(@holding), params: { security_id: "NESN.SW|XSWX" }
+    end
+
+    assert_redirected_to account_path(@holding.account, tab: "holdings")
+    assert_equal legacy.id, @holding.reload.security_id
+    assert_equal "XSWX", legacy.reload.exchange_operating_mic
+  end
+
+  test "a failed remap leaves a legacy exchange code as it was" do
+    legacy = Security.create!(ticker: "NESN.SW", name: "Nestle")
+    legacy.update_columns(exchange_operating_mic: "EBS")
+    Balance::Materializer.any_instance.stubs(:materialize_balances).raises(StandardError, "forced test failure")
+
+    assert_error_reported(StandardError) do
+      patch remap_security_holding_path(@holding), params: { security_id: "NESN.SW|XSWX" }
+    end
+
+    assert_equal I18n.t("holdings.remap_security.failed"), flash[:alert]
+    assert_equal "EBS", legacy.reload.exchange_operating_mic
+  end
+
   test "sync_prices redirects with alert for offline security" do
     @holding.security.update!(offline: true)
 

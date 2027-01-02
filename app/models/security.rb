@@ -16,6 +16,16 @@ class Security < ApplicationRecord
     "GER" => "XETR", # Yahoo search code for Xetra, stored before it was mapped
     # Yahoo search codes for Canadian venues, stored before they were mapped
     "VAN" => "XTSX", "CNQ" => "XCNQ", "NEO" => "NEOE",
+    # Other Yahoo exchange codes, stored before they were mapped
+    "EBS" => "XSWX", "MIL" => "XMIL", "MCE" => "XMAD", "LIS" => "XLIS", "ISE" => "XDUB",
+    "VIE" => "XWBO", "STO" => "XSTO", "CPH" => "XCSE", "HEL" => "XHEL", "ICE" => "XICE",
+    "OSL" => "XOSL", "MUN" => "XMUN", "DUS" => "XDUS", "HAM" => "XHAM", "HAN" => "XHAN",
+    "PRA" => "XPRA", "WSE" => "XWAR", "ATH" => "XATH", "IST" => "XIST", "MCX" => "MISX",
+    "JPX" => "XJPX", "FKA" => "XFKA", "SAP" => "XSAP", "SHH" => "XSHG", "SHZ" => "XSHE",
+    "KSC" => "XKRX", "KOE" => "XKOS", "TAI" => "XTAI", "SES" => "XSES", "SET" => "XBKK",
+    "KLS" => "XKLS", "NZE" => "XNZE", "MEX" => "XMEX", "BUE" => "XBUE", "SAO" => "BVMF",
+    "SGO" => "XSGO", "TLV" => "XTAE", "DFM" => "XDFM", "SAU" => "XSAU", "JNB" => "XJSE",
+    "CAI" => "XCAI",
     # Raw EODHD codes that Provider::Eodhd still accepts for rows stored before it mapped them
     "F" => "XFRA", "BR" => "XBRU", "LS" => "XLIS", "VI" => "XWBO", "IR" => "XDUB",
     "BE" => "XBER", "DU" => "XDUS", "HM" => "XHAM", "HA" => "XHAN", "MU" => "XMUN", "STU" => "XSTU"

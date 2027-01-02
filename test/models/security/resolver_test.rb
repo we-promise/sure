@@ -279,6 +279,106 @@ class Security::ResolverTest < ActiveSupport::TestCase
     end
   end
 
+  test "a failed provider search leaves a shared online security as it is" do
+    # Held by another family. The row has no country, so the country-filtered
+    # DB lookup of a US family misses it.
+    shared = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", price_provider: "yahoo_finance")
+
+    provider = mock("yahoo_finance_provider")
+    provider.stubs(:class).returns(Provider::YahooFinance)
+    provider.expects(:search_securities).raises(StandardError, "timed out")
+    Security.stubs(:providers).returns([ provider ])
+    Security.stubs(:enabled_securities_providers).returns([ "yahoo_finance" ])
+
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("NESN.SW", exchange_operating_mic: "XSWX", country_code: "US").resolve
+
+      assert_equal shared, resolved
+    end
+
+    other_familys_copy = Security.find(shared.id)
+    refute other_familys_copy.offline?
+    assert_nil other_familys_copy.offline_reason
+    assert_nil other_familys_copy.country_code
+
+    # The other family can still fetch a price that is not stored yet
+    Security.stubs(:provider_for).with("yahoo_finance").returns(provider)
+    provider.expects(:fetch_security_price)
+      .with(symbol: "NESN.SW", exchange_operating_mic: "XSWX", date: Date.current)
+      .returns(provider_success_response(
+        OpenStruct.new(symbol: "NESN.SW", date: Date.current, price: 80, currency: "CHF", exchange_operating_mic: "XSWX")
+      ))
+
+    assert_equal 80, other_familys_copy.find_or_fetch_price&.price
+  end
+
+  test "a search without a match leaves a shared online security as it is" do
+    shared = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", price_provider: "yahoo_finance")
+    Security.expects(:search_provider).returns([])
+
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("NESN.SW", exchange_operating_mic: "XSWX", country_code: "US").resolve
+
+      assert_equal shared, resolved
+    end
+
+    shared.reload
+    refute shared.offline?
+    assert_nil shared.offline_reason
+    assert_nil shared.country_code
+  end
+
+  test "an explicitly chosen foreign listing resolves online for a family in another country" do
+    # With and without Yahoo's suffix, as Yahoo and as other providers report it
+    %w[NESN.SW NESN].each do |ticker|
+      swiss_listing = Security.new(ticker: ticker, exchange_operating_mic: "XSWX", country_code: "CH", price_provider: "yahoo_finance")
+      Security.stubs(:search_provider).returns([ swiss_listing ])
+
+      resolved = Security::Resolver.new(ticker, exchange_operating_mic: "XSWX", country_code: "US", price_provider: "yahoo_finance").resolve
+
+      refute resolved.reload.offline?, ticker
+      assert_equal [ ticker, "XSWX", "CH" ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
+    end
+  end
+
+  test "a suffixed foreign ticker without an exchange resolves online for a family in another country" do
+    swiss_listing = Security.new(ticker: "NESN.SW", exchange_operating_mic: "XSWX", country_code: "CH")
+    Security.stubs(:search_provider).returns([ swiss_listing ])
+
+    resolved = Security::Resolver.new("NESN.SW", country_code: "US").resolve
+
+    refute resolved.reload.offline?
+    assert_equal [ "NESN.SW", "XSWX", "CH" ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
+
+    other_ticker = Security::Resolver.new("NESN", country_code: "US").resolve
+    assert other_ticker.offline?, "A bare ticker does not name the foreign listing"
+  end
+
+  test "Yahoo's suffix or the exchange names a foreign listing for a family in another country" do
+    # XJSE and XTAI are not in EXCHANGE_CONFIG
+    [ %w[NESN .SW XSWX CH], %w[NPN .JO XJSE ZA], %w[2330 .TW XTAI TW] ].each do |bare_ticker, suffix, mic, country|
+      ticker = "#{bare_ticker}#{suffix}"
+
+      [ [ ticker, nil ], [ ticker, mic ], [ bare_ticker, mic ] ].each do |symbol, exchange|
+        Security.where(ticker: [ ticker, bare_ticker ]).delete_all
+        Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) ])
+
+        resolved = Security::Resolver.new(symbol, exchange_operating_mic: exchange, country_code: "US").resolve
+
+        refute resolved.reload.offline?, "#{symbol} on #{exchange.inspect}"
+        assert_equal [ ticker, mic, country ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
+      end
+    end
+  end
+
+  test "the dot of a share class does not name a foreign listing" do
+    [ [ "BRK.B", "XNYS", "US" ], [ "BBD.B", nil, "CA" ] ].each do |ticker, mic, country|
+      Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) ])
+
+      assert Security::Resolver.new(ticker, country_code: "GB").resolve.offline?, ticker
+    end
+  end
+
   test "genuine no-match from a successful provider search still uses the generic offline fallback" do
     Security.expects(:search_provider).returns([])
 
@@ -369,6 +469,7 @@ class Security::ResolverTest < ActiveSupport::TestCase
     resolved.reload
     assert resolved.offline?
     assert_equal "health_check_failed", resolved.offline_reason
+    assert_equal "US", resolved.country_code
   end
 
   test "a search that fails or finds nothing leaves a listing online that is stored under another country" do
@@ -647,6 +748,48 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal listed.id, holding.reload.security_id
   end
 
+  test "a keyless retry settles the placeholder of a suffixed ticker in place" do
+    yahoo = stub_keyless_yahoo
+    yahoo.stubs(:search_securities).raises(StandardError, "rate limited")
+    placeholder = Security::Resolver.new("NESN.SW").resolve
+    assert_equal "resolution_pending", placeholder.offline_reason
+    holding = accounts(:investment).holdings.create!(security: placeholder, date: Date.current, qty: 1, price: 80, amount: 80, currency: "CHF")
+
+    yahoo.stubs(:search_securities).returns(nestle_search_response)
+
+    assert_no_difference "Security.count" do
+      assert_equal placeholder, Security::Resolver.new("NESN.SW").resolve
+    end
+
+    placeholder.reload
+    assert_equal [ "NESN", "XSWX" ], [ placeholder.ticker, placeholder.exchange_operating_mic ]
+    refute placeholder.offline?
+    assert_equal placeholder.id, holding.reload.security_id
+  end
+
+  test "a suffixed ticker resolves to its own exchange under the keyless fallback" do
+    stub_keyless_yahoo.stubs(:search_securities).returns(nestle_search_response(other_listing: true))
+
+    chosen = Security::Resolver.new("NESN.SW", exchange_operating_mic: "XSWX", country_code: "US").resolve
+    refute chosen.offline?
+    assert_equal [ "NESN", "XSWX" ], [ chosen.ticker, chosen.exchange_operating_mic ]
+
+    assert_equal chosen, Security::Resolver.new("NESN.SW").resolve
+  end
+
+  test "a keyless retry merges the placeholder of a suffixed ticker into the listed security" do
+    placeholder = Security.create!(ticker: "NESN.SW", offline: true, offline_reason: "resolution_pending")
+    listed = Security.create!(ticker: "NESN", exchange_operating_mic: "XSWX", country_code: "CH")
+    holding = accounts(:investment).holdings.create!(security: placeholder, date: Date.current, qty: 1, price: 80, amount: 80, currency: "CHF")
+    stub_keyless_yahoo.stubs(:search_securities).returns(nestle_search_response)
+
+    assert_equal listed, Security::Resolver.new("NESN.SW").resolve
+    perform_enqueued_jobs(only: SecurityPlaceholderSettlementJob)
+
+    assert_not Security.exists?(placeholder.id)
+    assert_equal listed.id, holding.reload.security_id
+  end
+
   test "a settlement that could not be queued is queued again by the next lookup" do
     placeholder = Security.create!(ticker: "PNDQ", offline: true, offline_reason: "resolution_pending")
     listed = Security.create!(ticker: "PNDQ", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
@@ -737,6 +880,28 @@ class Security::ResolverTest < ActiveSupport::TestCase
   end
 
   private
+    # Yahoo standing in for Twelve Data, which has no key
+    def stub_keyless_yahoo
+      mock("yahoo_finance").tap do |yahoo|
+        yahoo.stubs(:class).returns(Provider::YahooFinance)
+        Provider::Registry.stubs(:yahoo_finance).returns(yahoo)
+        Provider::Registry.stubs(:twelve_data).returns(nil)
+        Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+      end
+    end
+
+    def nestle_search_response(other_listing: false)
+      listings = [ [ "NESN.SW", "XSWX", "CH", "CHF" ] ]
+      listings.unshift([ "NESN", "XNYS", "US", "USD" ]) if other_listing
+
+      provider_success_response(listings.map do |symbol, mic, country, currency|
+        Provider::SecurityConcept::Security.new(
+          symbol: symbol, name: "Nestlé S.A.", logo_url: nil,
+          exchange_operating_mic: mic, country_code: country, currency: currency
+        )
+      end)
+    end
+
     def stub_listed_search(symbol, match_ticker: symbol)
       provider = mock("listed_provider")
       Security.stubs(:provider_for).with("yahoo_finance").returns(provider)

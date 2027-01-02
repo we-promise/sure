@@ -151,23 +151,20 @@ class Security::Resolver
       security
     end
 
-    # If provided a ticker + exchange (and optionally, a country code), we can find exact matches
+    # If provided a ticker + exchange, we can find exact matches. The exchange already says which
+    # listing is meant, so the family's country doesn't filter here: a US family can pick NESN.SW.
     def exact_match_from_provider
       # Without an exchange, we can never know if we have an exact match
       return nil unless exchange_operating_mic.present?
 
       match = provider_search_result.find do |s|
-        ticker_matches = s.ticker&.upcase.to_s == symbol.upcase.to_s
+        ticker_matches = s.ticker&.upcase.to_s == symbol || yahoo_symbol_for?(s)
         exchange_matches = exchange_operating_mics_equivalent?(
           s.exchange_operating_mic,
           exchange_operating_mic
         )
 
-        if country_code && exchange_operating_mic
-          ticker_matches && exchange_matches && country_matches?(s.country_code)
-        else
-          ticker_matches && exchange_matches
-        end
+        ticker_matches && exchange_matches
       end
 
       return nil unless match
@@ -180,9 +177,10 @@ class Security::Resolver
 
       # If a country code is specified, we MUST find a match with the same code
       # — but nil candidate country is treated as a wildcard (e.g. crypto from
-      # Binance, which isn't tied to a jurisdiction).
+      # Binance, which isn't tied to a jurisdiction). A ticker typed with Yahoo's
+      # exchange suffix names a listing, so it is kept whatever its country.
       if country_code.present?
-        filtered_candidates = filtered_candidates.select { |s| country_matches?(s.country_code) }
+        filtered_candidates = filtered_candidates.select { |s| country_matches?(s.country_code) || yahoo_symbol_for?(s) }
       end
 
       # 1. Prefer exact ticker matches (MSTR before MSTRX when searching for "MSTR")
@@ -191,7 +189,7 @@ class Security::Resolver
       # 4. Rank by exchange_operating_mic relevance (lower index in the list is more relevant)
       sorted_candidates = filtered_candidates.sort_by do |s|
         [
-          s.ticker&.upcase.to_s == symbol.upcase.to_s ? 0 : 1,
+          s.ticker&.upcase.to_s == symbol || yahoo_symbol_for?(s) ? 0 : 1,
           exchange_operating_mic.present? && exchange_operating_mics_equivalent?(s.exchange_operating_mic, exchange_operating_mic) ? 0 : 1,
           sorted_country_codes_by_relevance.index(s.country_code&.upcase.to_s) || sorted_country_codes_by_relevance.length,
           sorted_exchange_operating_mics_by_relevance.index(Security.canonical_exchange_operating_mic(s.exchange_operating_mic)) || sorted_exchange_operating_mics_by_relevance.length
@@ -258,16 +256,39 @@ class Security::Resolver
     def settle_pending_placeholder(security, match)
       return security if exchange_operating_mic.present? || security.exchange_operating_mic.blank?
 
-      placeholder = pending_placeholder_for(match.ticker)
+      placeholder = pending_placeholder_for(yahoo_symbol_for?(match) ? symbol : match.ticker)
       return security unless placeholder
 
       if security.new_record?
+        placeholder.ticker = security.ticker
         placeholder.exchange_operating_mic = security.exchange_operating_mic
         placeholder
       else
         SecurityPlaceholderSettlementJob.enqueue(placeholder, security)
         security
       end
+    end
+
+    # Whether the symbol that was looked up names this match once Yahoo's exchange
+    # suffix is taken into account. Yahoo reports NESN.SW on XSWX; as the keyless
+    # substitute it reports NESN. NESN.SW names both, NESN only together with XSWX.
+    def yahoo_symbol_for?(match)
+      ticker = match.ticker.to_s.upcase
+      suffix = yahoo_suffix_for(ticker, Security.canonical_exchange_operating_mic(match.exchange_operating_mic))
+      return false if suffix.blank?
+
+      bare_ticker = ticker.delete_suffix(suffix)
+      symbol == "#{bare_ticker}#{suffix}" ||
+        (symbol == bare_ticker && exchange_operating_mics_equivalent?(match.exchange_operating_mic, exchange_operating_mic))
+    end
+
+    # EXCHANGE_CONFIG doesn't list every exchange. On the others the suffix is
+    # read off the ticker (NPN.JO on XJSE), except in the US, where Yahoo adds
+    # none and a dot marks a share class (BRK.B).
+    def yahoo_suffix_for(ticker, mic)
+      suffix = Provider::YahooFinance::EXCHANGE_CONFIG.dig(mic, :yahoo_suffix)
+      country = Security::EXCHANGES.dig(mic, "country")
+      suffix || (ticker[/\.[A-Z]{1,3}\z/] if country.present? && country != "US")
     end
 
     def pending_placeholder_for(ticker)
