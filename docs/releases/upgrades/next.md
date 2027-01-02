@@ -66,7 +66,7 @@ These are ignored whatever configures AI, and an AI worker names any it finds at
 
 | Variable | Instead |
 | --- | --- |
-| `ASSISTANT_TYPE` | Each household's Chat switches, on **Settings → AI features** (`mcp_only` became Chat off) |
+| `ASSISTANT_TYPE` | Each household's Chat switches, on **Settings → AI features** (`mcp_only` became Chat off). The upgrade saves its value for every household, so remove it only after upgrading |
 | `CATEGORIZATION_CONFIDENCE_THRESHOLD` | Each household's value on **Settings → AI features**, under Categories (a preview feature) |
 | `CATEGORIZATION_SHADOW_RATE` | The server's share, on **Settings → Server AI**, under Categories (`settings: ai_shadow_rates:` in the AI config file); each household turns comparisons on under Categories |
 | `AI_HEALTH_PROBE_TIMEOUT` | None: a check uses its endpoint's own timeout |
