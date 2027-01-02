@@ -79,6 +79,7 @@ id:
       ledger_amount: Buku besar Sure
       linked_to: Ditautkan ke %{account}.
       linking_title: Tautan rekening
+      link_account: Tautkan ke rekening
       link_suggestion: Saran tautan
       metadata_title: Metadata rekening koran
       no_suggestion: Belum ada saran rekening.

@@ -84,6 +84,7 @@ pl:
       download: Pobierz
       institution_name_hint: Podpowiedź instytucji
       ledger_amount: Księga Sure
+      link_account: Powiąż z kontem
       link_suggestion: Sugestia powiązania
       linked_to: Powiązane z %{account}.
       linking_title: Powiązanie konta

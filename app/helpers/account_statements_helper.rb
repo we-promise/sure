@@ -88,4 +88,12 @@ module AccountStatementsHelper
       "file-spreadsheet"
     end
   end
+
+  # The icon of an icon-only link or button in a statement row, with its label
+  # as a tooltip.
+  def account_statement_action_icon(name, label, color: "text-primary")
+    trigger = icon(name, class: "w-5 h-5 #{color}")
+
+    render DS::Tooltip.new(text: label, as: :span, trigger_content: trigger)
+  end
 end

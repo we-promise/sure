@@ -65,7 +65,7 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
             account_id: @account.id,
             files: [ uploaded_file(filename: "Checking_2024-01.csv", content_type: "text/csv") ]
           }
-        }
+        }, headers: statements_frame_headers
       end
     end
 
@@ -84,7 +84,7 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
           account_id: @account.id,
           files: [ uploaded_file(filename: "member_statement.csv", content_type: "text/csv") ]
         }
-      }
+      }, headers: statements_frame_headers
     end
 
     statement = AccountStatement.order(:created_at).last
@@ -104,7 +104,50 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     statement = AccountStatement.order(:created_at).last
     assert_nil statement.account
     assert statement.unmatched?
-    assert_redirected_to account_statement_url(statement)
+    assert_redirected_to account_statements_url
+  end
+
+  test "upload from the vault returns to the vault with an account chosen" do
+    assert_difference "@account.account_statements.count", 1 do
+      post account_statements_url, params: {
+        account_statement: {
+          account_id: @account.id,
+          files: [ uploaded_file(filename: "Checking_2024-01.csv", content_type: "text/csv") ]
+        }
+      }
+    end
+
+    assert_redirected_to account_statements_url
+    assert_equal I18n.t("account_statements.create.success", count: 1), flash[:notice]
+  end
+
+  test "upload from the account page shows its notice in the statements frame" do
+    post account_statements_url, params: {
+      account_statement: {
+        account_id: @account.id,
+        files: [ uploaded_file(filename: "Checking_2024-01.csv", content_type: "text/csv") ]
+      }
+    }, headers: statements_frame_headers
+    get response.location, headers: statements_frame_headers
+
+    assert_select "turbo-frame turbo-stream[target='notification-tray']", count: 1 do |stream|
+      assert_includes stream.to_s, I18n.t("account_statements.create.success", count: 1)
+    end
+
+    get account_url(@account, tab: "statements"), headers: statements_frame_headers
+    assert_select "turbo-stream", count: 0
+  end
+
+  test "submitting without files returns to the page it came from" do
+    params = { account_statement: { account_id: @account.id, files: [ "" ] } }
+
+    post account_statements_url, params: params
+    assert_redirected_to account_statements_url
+    assert_equal I18n.t("account_statements.create.no_files"), flash[:alert]
+
+    post account_statements_url, params: params, headers: statements_frame_headers
+    assert_redirected_to account_url(@account, tab: "statements")
+    assert_equal I18n.t("account_statements.create.no_files"), flash[:alert]
   end
 
   test "skips duplicate statement upload" do
@@ -120,7 +163,7 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
           account_id: @account.id,
           files: [ uploaded_file(filename: "duplicate.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n") ]
         }
-      }
+      }, headers: statements_frame_headers
     end
 
     assert_redirected_to account_url(@account, tab: "statements")
@@ -149,7 +192,7 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
             uploaded_file(filename: "valid.csv", content_type: "text/csv", content: "date,amount\n2024-01-02,2\n")
           ]
         }
-      }
+      }, headers: statements_frame_headers
     end
 
     assert_redirected_to account_url(@account, tab: "statements")
@@ -182,8 +225,7 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
-    statement = AccountStatement.order(:created_at).last
-    assert_redirected_to account_statement_url(statement)
+    assert_redirected_to account_statements_url
     assert_equal I18n.t("account_statements.create.success", count: 1), flash[:notice]
     assert_includes flash[:alert], I18n.t("account_statements.create.invalid_file_type")
   end
@@ -343,6 +385,24 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert statement.linked?
   end
 
+  test "statement page offers an account picker until the statement is linked" do
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: nil,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    statement.update!(suggested_account: @account, match_confidence: 0.9)
+    picker = "form[action='#{link_account_statement_path(statement)}'] input[data-form-dropdown-target='input'][name='account_id']"
+
+    get account_statement_url(statement)
+    assert_select picker, 1
+    assert_select "#{picker}[value]", 0
+
+    statement.link_to_account!(@account)
+    get account_statement_url(statement)
+    assert_select picker, 0
+  end
+
   test "read only shared user cannot relink linked statement to writable account" do
     source_account = accounts(:credit_card)
     target_account = accounts(:depository)
@@ -374,6 +434,43 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     statement.reload
     assert_nil statement.account
     assert statement.unmatched?
+  end
+
+  test "account pickers leave out accounts the user cannot write to" do
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: nil,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    writable = accounts(:depository)
+    read_only = accounts(:credit_card)
+    sign_in users(:family_member)
+
+    [ account_statements_url, account_statement_url(statement) ].each do |url|
+      get url
+
+      assert_select "[role=option][data-value='#{writable.id}']", 1
+      assert_select "[role=option][data-value='#{read_only.id}']", 0
+    end
+
+    AccountShare.find_by!(account: read_only, user: users(:family_member)).update!(permission: "read_write")
+    get account_statement_url(statement)
+    assert_select "[role=option][data-value='#{read_only.id}']", 0
+  end
+
+  test "link does not fall back to the suggestion when no account is chosen" do
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: nil,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    statement.update!(suggested_account: @account, match_confidence: 0.9)
+
+    patch link_account_statement_url(statement), params: { account_id: "" }
+
+    assert_redirected_to account_statement_url(statement)
+    assert_equal I18n.t("account_statements.link.no_account"), flash[:alert]
+    assert_nil statement.reload.account
   end
 
   test "unlinks statement back to inbox" do
@@ -552,6 +649,10 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+    def statements_frame_headers
+      { "Turbo-Frame" => ActionView::RecordIdentifier.dom_id(@account, :statements_tab) }
+    end
 
     def statement_for(account:, month:, name:)
       statement = AccountStatement.create_from_upload!(

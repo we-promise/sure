@@ -79,6 +79,7 @@ zh-CN:
       ledger_amount: Sure 账本
       linked_to: 已关联到 %{account}。
       linking_title: 账户关联
+      link_account: 关联到账户
       link_suggestion: 关联建议
       metadata_title: 对账单元数据
       no_suggestion: 还没有账户建议。

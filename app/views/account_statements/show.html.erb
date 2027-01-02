@@ -136,6 +136,17 @@
           <% else %>
             <p class="text-sm text-secondary"><%= t(".no_suggestion") %></p>
           <% end %>
+
+          <% if @statement.account.nil? && @can_manage_statement %>
+            <%= styled_form_with url: link_account_statement_path(@statement), method: :patch, class: "mt-4 space-y-3" do |form| %>
+              <%= form.collection_select :account_id,
+                                         @accounts,
+                                         :id,
+                                         :name,
+                                         { label: t(".account_label"), searchable: true } %>
+              <%= form.submit t(".link_account") %>
+            <% end %>
+          <% end %>
         </div>
 
         <div class="rounded-xl bg-container-inset p-4">

@@ -79,6 +79,7 @@ tr:
       download: İndir
       institution_name_hint: Kurum ipucu
       ledger_amount: Sure defteri
+      link_account: Hesaba bağla
       link_suggestion: Bağlama önerisi
       linked_to: "%{account} hesabına bağlandı."
       linking_title: Hesap bağlantısı

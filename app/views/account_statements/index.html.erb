@@ -14,7 +14,9 @@
         </div>
       </div>
 
-      <%= styled_form_with url: account_statements_path, scope: :account_statement, multipart: true, class: "grid gap-3 lg:grid-cols-[1fr_16rem_auto] lg:items-end" do |form| %>
+      <%# The upload redirects back here. Without "advance", Turbo would morph the
+          page, which keeps the uploaded files selected in the file field. %>
+      <%= styled_form_with url: account_statements_path, scope: :account_statement, multipart: true, class: "grid gap-3 lg:grid-cols-[1fr_16rem_auto] lg:items-end", data: { turbo_action: "advance" } do |form| %>
         <%= form.file_field :files,
                             label: t("account_statements.form.files_label"),
                             multiple: true,
@@ -27,7 +29,7 @@
                                    @accounts,
                                    :id,
                                    :name,
-                                   { include_blank: t(".leave_unmatched"), label: t(".account_label") },
+                                   { include_blank: t(".leave_unmatched"), label: t(".account_label"), searchable: true },
                                    { data: { testid: "account-statement-account-select" } } %>
         <div>
           <%= form.submit t("account_statements.form.inbox_upload") %>
@@ -84,17 +86,23 @@
                                       params: { account_id: statement.suggested_account_id },
                                       class: "flex items-center",
                                       aria: { label: t("account_statements.table.link_suggestion") } do %>
-                          <%= icon("link", class: "w-5 h-5 text-primary") %>
+                          <%= account_statement_action_icon("link", t("account_statements.table.link_suggestion")) %>
                         <% end %>
                         <%= button_to reject_account_statement_path(statement),
                                       method: :patch,
                                       class: "flex items-center",
                                       aria: { label: t("account_statements.table.reject") } do %>
-                          <%= icon("x", class: "w-5 h-5 text-secondary") %>
+                          <%= account_statement_action_icon("x", t("account_statements.table.reject"), color: "text-secondary") %>
+                        <% end %>
+                      <% else %>
+                        <%= render DS::Tooltip.new(text: t("account_statements.show.link_account")) do |tooltip| %>
+                          <% tooltip.with_trigger do %>
+                            <%= render DS::Link.new(variant: :icon, icon: "link", href: account_statement_path(statement), aria: { label: t("account_statements.show.link_account") }) %>
+                          <% end %>
                         <% end %>
                       <% end %>
                       <%= link_to account_statement_path(statement), aria: { label: t("account_statements.table.view") } do %>
-                        <%= icon("eye", class: "w-5 h-5 text-primary") %>
+                        <%= account_statement_action_icon("eye", t("account_statements.table.view")) %>
                       <% end %>
                     </div>
                   </td>
@@ -145,11 +153,11 @@
                   <td class="px-3 py-3">
                     <div class="flex items-center justify-end gap-3">
                       <%= link_to account_statement_path(statement), aria: { label: t("account_statements.table.view") } do %>
-                        <%= icon("eye", class: "w-5 h-5 text-primary") %>
+                        <%= account_statement_action_icon("eye", t("account_statements.table.view")) %>
                       <% end %>
                       <% if statement.original_file.attached? %>
                         <%= link_to rails_blob_path(statement.original_file, disposition: "attachment"), aria: { label: t("account_statements.table.download") } do %>
-                          <%= icon("download", class: "w-5 h-5 text-primary") %>
+                          <%= account_statement_action_icon("download", t("account_statements.table.download")) %>
                         <% end %>
                       <% end %>
                     </div>

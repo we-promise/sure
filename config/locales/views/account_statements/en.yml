@@ -79,6 +79,7 @@ en:
       ledger_amount: Sure ledger
       linked_to: Linked to %{account}.
       linking_title: Account link
+      link_account: Link to account
       link_suggestion: Link suggestion
       metadata_title: Statement metadata
       no_suggestion: No account suggestion yet.

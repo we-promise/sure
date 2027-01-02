@@ -24,7 +24,7 @@ class DS::Tooltip < ApplicationComponent
   #     sits inside an already-focusable interactive ancestor (`<a>`,
   #     `<summary>`, …) where nested interactive content is forbidden or
   #     undesirable. The Stimulus controller also binds focus handlers on
-  #     the closest `a`/`summary` ancestor so keyboard focus on that
+  #     the closest `a`/`summary`/`button` ancestor so keyboard focus on that
   #     element reveals the tooltip (`focusin` only bubbles upward).
   #
   # `html_class:` is merged onto the outer controller wrapper. Pass

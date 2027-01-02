@@ -79,6 +79,7 @@ zh-TW:
       ledger_amount: Sure 帳務紀錄
       linked_to: 已連結到 %{account}。
       linking_title: 帳戶連結
+      link_account: 連結到帳戶
       link_suggestion: 連結建議
       metadata_title: 對帳單資訊
       no_suggestion: 還沒有帳戶建議。

@@ -79,6 +79,7 @@ pt-BR:
       ledger_amount: Registro do Sure
       linked_to: Vinculado a %{account}.
       linking_title: Vínculo de conta
+      link_account: Vincular à conta
       link_suggestion: Sugestão de vínculo
       metadata_title: Metadados do extrato
       no_suggestion: Ainda não há sugestão de conta.
