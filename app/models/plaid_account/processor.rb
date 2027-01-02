@@ -99,8 +99,8 @@ class PlaidAccount::Processor
         end
 
         # Holdings priced before the cash account's last anchor leave its cached
-        # cash alone, and that is still the whole balance.
-        account.cash_balance = cash_balance if replaced_depository
+        # balance and cash alone, and that cash is still the whole balance.
+        account.cash_balance = account.balance - (balance - cash_balance) if replaced_depository
 
         # Name and subtype are the attributes a user can override for Plaid accounts
         # Use enrichable pattern to respect locked attributes

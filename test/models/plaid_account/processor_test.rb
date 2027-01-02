@@ -550,16 +550,30 @@ class PlaidAccount::ProcessorTest < ActiveSupport::TestCase
     assert account.tax_advantaged?
   end
 
+  test "a cash management account converted from an older snapshot keeps its balance, less the holdings, as cash" do
+    stub_cash_management_account
+    payload = @plaid_account.raw_holdings_payload
+    @plaid_account.update!(raw_holdings_payload: nil, current_balance: 1000)
+    PlaidAccount::Processor.new(@plaid_account).process
+    payload["holdings"].each { |holding| holding["institution_price_as_of"] = (Date.current - 1).to_s }
+    PlaidAccount.find(@plaid_account.id).update!(raw_holdings_payload: payload, current_balance: 1100)
+
+    PlaidAccount::Processor.new(PlaidAccount.find(@plaid_account.id)).process
+
+    account = Account.find(@plaid_account.current_account.id)
+    assert_equal [ 1000, 100 ], [ account.balance, account.cash_balance ]
+  end
+
   test "a holding without a price does not stop a cash management account's sync" do
     stub_cash_management_account
     payload = @plaid_account.raw_holdings_payload
-    payload["holdings"].first["institution_price"] = nil
+    payload["holdings"].first.merge!("institution_price" => nil, "institution_value" => 900)
     @plaid_account.update!(raw_holdings_payload: payload)
 
     PlaidAccount::Processor.new(@plaid_account).process
 
     account = Account.find(@plaid_account.current_account.id)
-    assert_equal [ "Investment", 1000, 1000 ], [ account.accountable_type, account.balance, account.cash_balance ]
+    assert_equal [ "Investment", 1000, 100 ], [ account.accountable_type, account.balance, account.cash_balance ]
   end
 
   test "imports a new cash management account without holdings as a cash account" do
