@@ -12,10 +12,18 @@ nb:
       above_max: "Skriv inn et beløp på maks %{max}."
       below_min: "Skriv inn et beløp på minst %{min}."
       invalid_amount: "Skriv inn et gyldig beløp eller regnestykke."
+      hint_rejected_character: "Bare tall, + − × ÷ og ( )"
+      hint_second_separator: "Ett desimaltegn per tall"
+      hint_invalid_expression: "Ikke et gyldig beløp"
+      hint_close_group: "Lukk parentesen"
+      hint_finish_expression: "Fullfør uttrykket"
+      hint_reenter_amount: "Skriv inn beløpet på nytt for denne valutaen"
       operator_add: "Legg til"
       operator_subtract: "Trekk fra"
       operator_multiply: "Gang"
       operator_divide: "Del"
+      operator_open_group: "Venstreparentes"
+      operator_close_group: "Høyreparentes"
       operator_equals: Beregn
       calculator_show: Vis kalkulator
       calculator_hide: Skjul kalkulator

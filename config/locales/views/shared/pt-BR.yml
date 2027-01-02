@@ -26,11 +26,19 @@ pt-BR:
       above_max: Insira um valor de no máximo %{max}.
       below_min: Insira um valor de pelo menos %{min}.
       invalid_amount: Insira um valor ou uma expressão válida.
+      hint_rejected_character: "Apenas números, + − × ÷ e ( )"
+      hint_second_separator: "Um separador decimal por número"
+      hint_invalid_expression: "Não é um valor válido"
+      hint_close_group: "Feche o parêntese"
+      hint_finish_expression: "Conclua a expressão"
+      hint_reenter_amount: "Digite o valor novamente para esta moeda"
       label: Valor
       operator_add: Somar
       operator_subtract: Subtrair
       operator_multiply: Multiplicar
       operator_divide: Dividir
+      operator_open_group: "Abrir parêntese"
+      operator_close_group: "Fechar parêntese"
       operator_equals: Calcular
       calculator_show: Mostrar calculadora
       calculator_hide: Ocultar calculadora

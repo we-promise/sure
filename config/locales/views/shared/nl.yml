@@ -18,11 +18,19 @@ nl:
       above_max: "Voer een bedrag in van maximaal %{max}."
       below_min: "Voer een bedrag in van minimaal %{min}."
       invalid_amount: "Voer een geldig bedrag of geldige berekening in."
+      hint_rejected_character: "Alleen cijfers, + − × ÷ en ( )"
+      hint_second_separator: "Eén decimaalteken per getal"
+      hint_invalid_expression: "Geen geldig bedrag"
+      hint_close_group: "Sluit het haakje"
+      hint_finish_expression: "Maak de berekening af"
+      hint_reenter_amount: "Voer het bedrag opnieuw in voor deze valuta"
       label: "Bedrag"
       operator_add: "Optellen"
       operator_subtract: "Aftrekken"
       operator_multiply: "Vermenigvuldigen"
       operator_divide: "Delen"
+      operator_open_group: "Haakje openen"
+      operator_close_group: "Haakje sluiten"
       operator_equals: Berekenen
       calculator_show: Rekenmachine tonen
       calculator_hide: Rekenmachine verbergen

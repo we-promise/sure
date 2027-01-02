@@ -194,7 +194,7 @@ class HoldingCostBasisTest < ApplicationSystemTestCase
         const data = new DataTransfer()
         data.setData("text/plain", text)
         input.focus()
-        input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+        input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
       JS
     end
 end
