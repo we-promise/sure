@@ -27,7 +27,7 @@
           <% if @filter_accounts.size > 1 || @account %>
             <%= render "portfolios/account_filter", accounts: @filter_accounts, selected: @account, frame: "portfolio_sections" %>
           <% end %>
-          <%= render UI::PeriodPicker.new(selected: @period, url: portfolio_path, frame: "portfolio_sections", extra_params: { sort: @sort, dir: @dir, account_id: @account&.id }.compact) %>
+          <%= render UI::PeriodPicker.new(selected: @period, url: portfolio_path, frame: "portfolio_sections", extra_params: { sort: @sort, dir: @dir, by: @by, account_id: @account&.id }.compact) %>
         </div>
       </div>
 

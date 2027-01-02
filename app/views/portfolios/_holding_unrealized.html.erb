@@ -1,0 +1,13 @@
+<%# locals: (row:) %>
+
+<%# A holdings row's unrealised P&L, or why there is none. %>
+<% if row.unrealized %>
+  <%= render "shared/trend_figure", trend: row.unrealized %>
+<% else %>
+  <p class="text-secondary"><%= t("shared.holding_value.unavailable") %></p>
+  <% if row.amount.nil? %>
+    <p class="text-xs text-secondary"><%= t("shared.holding_value.no_exchange_rate") %></p>
+  <% elsif row.positions.none?(&:avg_cost) %>
+    <p class="text-xs text-secondary"><%= t("portfolios.holdings.no_cost_basis") %></p>
+  <% end %>
+<% end %>

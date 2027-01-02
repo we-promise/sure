@@ -1,0 +1,11 @@
+<%# locals: (row:) %>
+
+<%# A holdings row's day change, noting the positions it leaves out. %>
+<% if row.day_change %>
+  <%= render "shared/trend_figure",
+             trend: row.day_change,
+             note: (t("portfolios.holdings.day_change_partial", covered: row.day_change_positions, total: row.priced_positions) if row.day_change_partial?),
+             note_data: { day_change_partial: true } %>
+<% else %>
+  <p class="text-secondary">—</p>
+<% end %>
