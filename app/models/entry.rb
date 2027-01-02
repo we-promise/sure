@@ -696,6 +696,16 @@ class Entry < ApplicationRecord
     where(entryable_type: "Transaction", entryable_id: entryable_ids).update_all(user_modified: true)
   end
 
+  # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both). Splits
+  # and imports lock through here: in one order they cannot deadlock each other. Call it inside a
+  # database transaction. Returns the transaction, or nil for other entryables.
+  def lock_with_transaction!
+    txn = entryable if entryable.is_a?(Transaction)
+    txn&.lock!
+    lock!
+    txn
+  end
+
   # Marks entry as user-modified after manual edit.
   # Called when user edits any field to prevent provider sync from overwriting.
   #
@@ -1179,19 +1189,12 @@ class Entry < ApplicationRecord
       end
     end
 
-    # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
-    # in that order so the split methods can't deadlock each other. Yields the transaction, or nil
-    # for other entryables.
+    # Runs the block under lock_with_transaction!, yielding the transaction.
     #
     # Explicit transaction + lock!, not with_lock: Entry#transaction is the delegated_type
     # accessor for the Transaction entryable, so with_lock silently never yields.
     def with_split_lock
-      self.class.transaction do
-        txn = entryable if entryable.is_a?(Transaction)
-        txn&.lock!
-        lock!
-        yield txn
-      end
+      self.class.transaction { yield lock_with_transaction! }
     end
 
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!

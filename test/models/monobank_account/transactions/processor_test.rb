@@ -121,6 +121,7 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     entry = @account.entries.find_by(external_id: "monobank_tx_hold")
     entry.update!(excluded: true)
     entry.mark_user_modified!
+    entry.transaction.update!(extra: entry.transaction.extra.merge("potential_posted_match" => { "entry_id" => SecureRandom.uuid }))
 
     @monobank_account.update!(raw_transactions_payload: [ unrelated_transaction ])
     result = MonobankAccount::Transactions::Processor.new(@monobank_account).process
@@ -129,6 +130,7 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal 1, result[:protected_pending]
     assert Entry.exists?(entry.id), "a user-owned entry must never be hard-deleted by the prune"
     assert_empty pending_entries, "it is no longer held, so the pending flag is gone"
+    assert_not Entry.find(entry.id).transaction.has_potential_duplicate?, "only a pending can be merged"
   end
 
   # The prune decides pending the way Transaction#pending? does. A flag PostgreSQL

@@ -354,7 +354,11 @@ class TransactionsController < ApplicationController
 
     return unless require_account_permission!(transaction.entry.account)
 
-    if transaction.merge_with_duplicate!
+    # Merge only into the booking the user was shown: the suggestion may have changed since.
+    posted_entry = transaction.potential_duplicate_entry
+    posted_entry = nil if posted_entry&.id != params[:posted_entry_id]
+
+    if transaction.merge_with_duplicate!(posted_entry)
       flash[:notice] = t("transactions.merge_duplicate.success")
     else
       flash[:alert] = t("transactions.merge_duplicate.failure")

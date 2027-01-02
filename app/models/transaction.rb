@@ -677,16 +677,12 @@ class Transaction < ApplicationRecord
     potential_posted_match_data&.dig("dismissed") == true
   end
 
-  # Merge this pending transaction with its suggested posted match.
+  # Merge this pending transaction with a posted entry, by default its suggested match.
   # The pending entry is destroyed; the posted entry survives with attributes inherited from both sides.
   # Attribute inheritance: Date + Category from pending, Name + Merchant from posted (booked).
   # carry_exclusion: false for a user who may not exclude transactions on this account.
-  def merge_with_duplicate!(carry_exclusion: true)
-    return false unless pending?
-    return false unless has_potential_duplicate?
-
-    posted_entry = potential_duplicate_entry
-    return false unless posted_entry
+  def merge_with_duplicate!(posted_entry = potential_duplicate_entry, carry_exclusion: true)
+    return false unless pending? && posted_entry
 
     pending_entry = entry
 
@@ -724,6 +720,8 @@ class Transaction < ApplicationRecord
 
       # Abort if either entry now points at a different transaction.
       raise ActiveRecord::Rollback if pending_entry.entryable_id != id || posted_entry.entryable_id != posted_tx_id
+      # Or if an import settled the pending entry before the locks: it is a booking now, not a duplicate.
+      raise ActiveRecord::Rollback unless pending_entry.entryable.pending?
 
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
