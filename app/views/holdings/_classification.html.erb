@@ -1,0 +1,55 @@
+<%# locals: (holding:) %>
+
+<% security = holding.security %>
+<div class="px-3 py-2 space-y-3">
+  <p class="text-xs text-secondary"><%= t("securities.classification.description") %></p>
+  <%= styled_form_with model: security,
+        url: classification_holding_path(holding),
+        method: :patch,
+        scope: :security,
+        class: "space-y-3",
+        data: { turbo_frame: "_top" } do |f| %>
+    <%= f.hidden_field :id, id: nil %>
+    <%# What this drawer opened with, so a save changes only what was edited here. %>
+    <% Security::ManualClassification::FIELDS.each do |field| %>
+      <%= hidden_field_tag "security[previous][#{field}]", security[field], id: nil %>
+    <% end %>
+    <%= f.select :asset_class,
+          Security::ASSET_CLASSES.map { |key| [ t("securities.taxonomy.asset_classes.#{key}"), key ] },
+          { label: t("securities.classification.asset_class_label"), include_blank: t("securities.classification.unset") },
+          required: true %>
+    <%= f.select :asset_sub_class,
+          Security::ASSET_SUB_CLASSES.map { |key| [ t("securities.taxonomy.asset_sub_classes.#{key}"), key ] },
+          { label: t("securities.classification.asset_sub_class_label"), include_blank: t("securities.classification.unset") } %>
+    <%= f.select :region,
+          Security::REGION_KEYS.map { |key| [ t("securities.taxonomy.regions.#{key}"), key ] },
+          { label: t("securities.classification.region_label"), include_blank: t("securities.classification.unset") } %>
+    <%# Free text: a sector is whatever the provider calls it, and no two agree. %>
+    <%= f.text_field :sector,
+          label: t("securities.classification.sector_label"),
+          placeholder: t("securities.classification.sector_placeholder"),
+          maxlength: Security::ClassificationAnswer::SECTOR_MAX_LENGTH,
+          autocomplete: "off" %>
+    <p class="text-xs text-secondary"><%= t("securities.classification.shared_note") %></p>
+    <%= f.submit t("securities.classification.save") %>
+  <% end %>
+  <% if security.classification_locked? %>
+    <div class="flex items-center justify-between gap-2 pt-3 border-t border-tertiary">
+      <p class="flex items-center gap-1 text-sm text-primary">
+        <%= icon "lock", size: "xs" %>
+        <%= t("securities.classification.manual_label") %>
+      </p>
+      <%= render DS::Button.new(
+            text: t("securities.classification.reset"),
+            variant: :secondary,
+            href: reset_classification_holding_path(holding, security: { id: security.id }),
+            method: :post,
+            form: { data: { turbo_frame: "_top" } },
+            confirm: CustomConfirm.new(
+              title: t("securities.classification.reset_confirm_title"),
+              body: t(security.classified_by_provider? ? "securities.classification.reset_confirm_body" : "securities.classification.reset_confirm_body_no_provider")
+            )
+          ) %>
+    </div>
+  <% end %>
+</div>

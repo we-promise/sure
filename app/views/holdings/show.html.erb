@@ -154,6 +154,11 @@
         </dl>
       </div>
     <% end %>
+    <% if @can_classify && !@holding.security.cash? %>
+      <% dialog.with_section(title: t("securities.classification.title"), open: false) do %>
+        <%= render "holdings/classification", holding: @holding %>
+      <% end %>
+    <% end %>
     <% if @can_tag %>
       <% saved_tag_ids = @holding.security.tags_for(Current.family).ids %>
       <% dialog.with_section(title: t("securities.tags.title"), open: false) do %>

@@ -1,8 +1,11 @@
 class HoldingsController < ApplicationController
   include StreamExtensions
 
-  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices tags]
-  before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices tags classification reset_classification]
+  before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices classification reset_classification]
+  # A classification is on the security, which every family on the instance
+  # shares. On a managed instance those families are strangers.
+  guard_feature unless: -> { self_hosted? }, only: %i[classification reset_classification]
 
   def index
     @account = accessible_accounts.find(params[:account_id])
@@ -22,6 +25,7 @@ class HoldingsController < ApplicationController
     @lots_provider_cost = @lots.any? && @holding.provider_cost_position?
     @can_write_lots = Account.writable_by(Current.user).exists?(id: @holding.account_id)
     @can_tag = AccountPolicy.new(Current.user, @holding.account).permits?(:annotate)
+    @can_classify = self_hosted? && AccountPolicy.new(Current.user, @holding.account).permits?(:write)
   end
 
   def update
@@ -66,6 +70,27 @@ class HoldingsController < ApplicationController
   rescue Security::InvalidTagIdsError
     # A tag id that is not a uuid. The form cannot send one.
     head :bad_request
+  end
+
+  def classification
+    fields = Security::ManualClassification::FIELDS
+    submitted = params.expect(security: [ :id, *fields, previous: fields ])
+
+    with_shown_security(submitted.fetch(:id), changed_message: t("securities.classification.security_changed")) do |security|
+      answer = Security::ManualClassification.new(security, submitted: submitted, previous: submitted.fetch(:previous))
+      if answer.save
+        flash[:notice] = t("securities.classification.saved")
+      else
+        flash[:alert] = answer.errors.full_messages.to_sentence
+      end
+    end
+  end
+
+  def reset_classification
+    with_shown_security(params.expect(security: [ :id ]).fetch(:id), changed_message: t("securities.classification.security_changed")) do |security|
+      security.reset_classification
+      flash[:notice] = t(security.classified_by_provider? ? "securities.classification.reset_done" : "securities.classification.reset_done_no_provider")
+    end
   end
 
   def unlock_cost_basis

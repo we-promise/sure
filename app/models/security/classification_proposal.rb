@@ -20,19 +20,9 @@ class Security::ClassificationProposal < ApplicationRecord
   normalizes :asset_class, :asset_sub_class, :region, :sector, :rationale, with: ->(value) { value.presence }
 
   validates :status, inclusion: { in: STATUSES }
-  # The same vocabularies `Security` validates, and for a concrete reason: they
-  # are database check constraints on `securities`, so storing a proposal that
-  # could not be approved would only defer the failure to approval time.
-  validates :asset_class, inclusion: { in: Security::ASSET_CLASSES }, allow_nil: true
-  validates :asset_sub_class, inclusion: { in: Security::ASSET_SUB_CLASSES }, allow_nil: true
-  validates :region, inclusion: { in: Security::REGION_KEYS }, allow_nil: true
-  # Free text from the model or an `/mcp` client, read by a person on a review
-  # screen. Bounded so one entry cannot store megabytes in front of them.
-  validates :sector, length: { maximum: 255 }
+  include Security::ClassificationAnswer
   validates :rationale, length: { maximum: 2000 }
-  # Postgres refuses a NUL in a text column, so it is an invalid answer here
-  # rather than an error at the INSERT.
-  validate :text_has_no_nul
+  validate :rationale_has_no_nul
   # On every save that leaves the proposal pending, not on create only:
   # `propose!` revives an existing row through `update!`, and that path must
   # meet the same veto. An approval or a rejection is not a new proposal, so
@@ -174,7 +164,7 @@ class Security::ClassificationProposal < ApplicationRecord
 
       sub_class = attrs.key?(:asset_sub_class) ? attrs[:asset_sub_class] : security.asset_sub_class
       if region.blank? && sub_class.in?(%w[etf mutual_fund]) &&
-          security.region.present? && security.region == Security::REGIONS.dig(security.country_code.to_s.upcase, "region")
+          security.region_from_listing?
         attrs[:region] = nil
       end
 
@@ -235,10 +225,9 @@ class Security::ClassificationProposal < ApplicationRecord
       errors.add(:asset_sub_class, "needs an asset class beside it")
     end
 
-    def text_has_no_nul
-      %i[sector rationale].each do |column|
-        errors.add(column, "must not contain a NUL character") if public_send(column)&.include?("\0")
-      end
+    # As for the sector (Security::ClassificationAnswer).
+    def rationale_has_no_nul
+      errors.add(:rationale, "must not contain a NUL character") if rationale&.include?("\0")
     end
 
     def security_is_open_to_a_proposal
