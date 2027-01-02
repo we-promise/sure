@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import replaceUrl from "utils/replace_url";
 
 export default class extends Controller {
-  static targets = ["onTrack", "overBudget", "tab"];
+  static targets = ["onTrack", "overBudget", "leftOut", "tab"];
   static values = { filter: { type: String, default: "all" } };
 
   connect() {
@@ -29,6 +29,11 @@ export default class extends Controller {
 
     if (this.hasOverBudgetTarget) {
       this.overBudgetTarget.hidden = filter === "on_track";
+    }
+
+    // Left-out lines are neither over budget nor on track.
+    if (this.hasLeftOutTarget) {
+      this.leftOutTarget.hidden = filter !== "all";
     }
 
     this.tabTargets.forEach((tab) => {

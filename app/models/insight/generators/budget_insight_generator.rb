@@ -16,7 +16,7 @@ class Insight::Generators::BudgetInsightGenerator < Insight::Generator
     # and would be reported as "on track" while members spend privately.
     return [] unless countable_shared_accounts.exists?
 
-    parent_categories = budget.budget_categories.reject(&:subcategory?)
+    parent_categories = budget.budget_categories.reject { |bc| bc.subcategory? || bc.left_out? }
     over = parent_categories.select(&:over_budget_with_budget?)
     near = parent_categories.select { |bc| bc.budgeted? && bc.near_limit? }
 

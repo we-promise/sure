@@ -32,7 +32,7 @@ class BudgetRolloverLocalizationTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "label", text: "Übertrag"
-    assert_select "div[title=?]", "Nicht ausgegebenes Geld dieser Kategorie in den nächsten Monat übertragen"
+    assert_select "[role=tooltip]", text: "Nicht ausgegebenes Geld dieser Kategorie in den nächsten Monat übertragen"
   end
 
   test "German category detail renders the carried amount label" do
@@ -62,6 +62,6 @@ class BudgetRolloverLocalizationTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "label", text: "Rollover"
-    assert_select "div[title=?]", "Keep this category's unspent money from one month to the next"
+    assert_select "[role=tooltip]", text: "Keep this category's unspent money from one month to the next"
   end
 end

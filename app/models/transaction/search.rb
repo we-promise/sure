@@ -405,12 +405,17 @@ class Transaction::Search
     end
 
     # The budget's rows depend on the viewer: two members can see the same
-    # shared account while only one counts it in their finances.
+    # shared account while only one counts it in their finances. They also
+    # leave out the categories of left-out lines, which change no entry.
     def budget_cache_key
       return unless budget
 
       ids = budget.reporting_account_ids
-      [ budget.id, ids ? Digest::SHA256.hexdigest(ids.sort.to_json) : "all" ].join(":")
+      [
+        budget.id,
+        ids ? Digest::SHA256.hexdigest(ids.sort.to_json) : "all",
+        Digest::SHA256.hexdigest(budget.left_out_category_ids.sort.to_json)
+      ].join(":")
     end
 
     def look_ahead?

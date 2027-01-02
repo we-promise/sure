@@ -96,8 +96,9 @@ class Budget::RolloverCalculator
           # Switching the toggle off has to stop the money in both directions.
           # Gating only what a month receives would let an opted-out month hand
           # its whole allocation to the next one that opts back in, so the
-          # surplus a user meant to forfeit would reappear a month later.
-          outgoing = if budget_category.rollover_enabled?
+          # surplus a user meant to forfeit would reappear a month later. A
+          # line left out of the budget has no envelope to carry, either way.
+          outgoing = if carries?(budget_category)
             children = ring_fenced_children[budget_category.category_id] || []
             leftover_for(budget, budget_category, incoming, children)
           else
@@ -182,8 +183,12 @@ class Budget::RolloverCalculator
         .where.not(budgeted_spending: nil)
     end
 
+    def carries?(budget_category)
+      budget_category.rollover_enabled? && !budget_category.left_out?
+    end
+
     def incoming_carry(carry, budget_category)
-      return 0 unless budget_category.rollover_enabled?
+      return 0 unless carries?(budget_category)
 
       amount, currency = carry[budget_category.category_id]
       return 0 if amount.nil? || currency != budget_category.currency

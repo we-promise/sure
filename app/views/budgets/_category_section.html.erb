@@ -1,8 +1,11 @@
-<%# locals: (budget:, count:, groups:, uncategorized:, show_uncategorized:, over_budget_mode:) %>
+<%# locals: (budget:, count:, groups:, uncategorized:, show_uncategorized:, over_budget_mode:, left_out_mode: false) %>
 
 <%# derive display config from over_budget_mode %>
 <%
-  if over_budget_mode
+  if left_out_mode
+    target = "leftOut"
+    title = t("budgets.show.left_out_categories.short_title")
+  elsif over_budget_mode
     target = "overBudget"
     title = t("budgets.show.over_budget_categories.short_title")
   else
@@ -29,7 +32,9 @@
       <%# derive parent visibility based on mode %>
       <%
         parent_visible =
-          if over_budget_mode
+          if left_out_mode
+            true
+          elsif over_budget_mode
             group.budget_category.any_over_budget?
           else
             budget.initialized? ? group.budget_category.visible_on_track? : true

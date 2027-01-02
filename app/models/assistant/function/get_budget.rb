@@ -43,6 +43,12 @@ class Assistant::Function::GetBudget < Assistant::Function
         its subcategories with their own budget carried, and a subcategory with
         `inherits_parent_budget: true` shows its parent's, so don't add the amounts
         of different lines together.
+
+        Left out: a line with `left_out: true` is left out of this budget, with its
+        subcategories. Its spending and income count in none of the totals and it
+        has no allocation, though reports and the income statement still count
+        it. Its `actual` is what it spent this month, for information, and
+        `missing_exchange_rates` on the line means that amount is incomplete.
       INSTRUCTIONS
     end
   end
@@ -140,6 +146,8 @@ class Assistant::Function::GetBudget < Assistant::Function
     end
 
     def serialize_category(bc, include_daily_suggestion:)
+      return serialize_left_out(bc) if bc.left_out?
+
       payload = {
         name: bc.name,
         budgeted: format_money(bc.display_budgeted_spending),
@@ -161,6 +169,14 @@ class Assistant::Function::GetBudget < Assistant::Function
       end
 
       payload
+    end
+
+    # The month's own warning covers only what the budget counts.
+    def serialize_left_out(bc)
+      unrated = ExchangeRate.currencies_without_rate(bc.budget.left_out_spending_currencies(bc), to: family.currency)
+
+      { name: bc.name, left_out: true, actual: format_money(bc.budget.left_out_spending(bc)) }
+        .merge(left_out_currencies(unrated, figures: "amounts on this line"))
     end
 
     def category_status(bc)

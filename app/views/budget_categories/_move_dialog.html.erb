@@ -48,14 +48,7 @@
 
       <div class="space-y-1">
         <%= label_tag "to_id", t("budget_categories.move.to_label"), class: "text-sm text-secondary" %>
-        <%= select_tag "to_id",
-                       safe_join(budget_categories.map { |bc|
-                         tag.option(bc.category.display_name,
-                                    value: bc.id,
-                                    data: { category_id: bc.category_id, parent_id: bc.category.parent_id })
-                       }),
-                       class: "form-field__input w-full",
-                       data: { budget_move_target: "toSelect" } %>
+        <%= render "budget_categories/move_destinations", budget_categories: budget_categories %>
       </div>
 
       <%# Shown when the source has nowhere to send money: the only other
