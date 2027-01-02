@@ -113,6 +113,44 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     assert_equal [ usd_holding.id ], described_query.pluck(:id)
   end
 
+  test "returns every security of every manual account, each at its own latest date" do
+    other_account = create_manual_account
+    securities = %w[AAPL MSFT NVDA].map { |ticker| Security.create!(ticker: ticker, name: ticker) }
+    latest = [ @account, other_account ].flat_map do |account|
+      securities.each_with_index.map do |security, index|
+        create_holding_for_security(security, date: (index + 5).days.ago.to_date, account: account)
+        create_holding_for_security(security, date: index.days.ago.to_date, account: account)
+      end
+    end
+
+    assert_equal latest.map(&:id).sort, described_query([ @account.id, other_account.id ]).pluck(:id).sort
+  end
+
+  test "a security held only in another currency does not hide a manual account's other securities" do
+    foreign, held = %w[AAPL MSFT].map { |ticker| Security.create!(ticker: ticker, name: ticker) }.sort_by(&:id)
+    create_holding_for_security(foreign, date: Date.current, currency: "EUR")
+    holding = create_holding_for_security(held, date: Date.current)
+
+    assert_equal [ holding.id ], described_query.pluck(:id)
+  end
+
+  # The page runs this on every load, and a manual account keeps a row per
+  # security per day.
+  test "a manual account's history is not read to find its latest rows" do
+    security = Security.create!(ticker: "AAPL", name: "Apple")
+    Holding.insert_all!(5_000.times.map { |day|
+      { account_id: @account.id, security_id: security.id, date: day.days.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD" }
+    })
+    connection = Holding.connection
+    connection.execute("ANALYZE holdings")
+    # A table this small is quicker to read whole than through an index.
+    connection.execute("SET LOCAL enable_seqscan = off")
+
+    plan = JSON.parse(connection.select_value("EXPLAIN (ANALYZE, FORMAT JSON) #{described_query.to_sql}"))
+
+    assert_operator holding_rows_read(plan.first["Plan"]), :<, 100
+  end
+
   test "omits a security whose latest holding has zero quantity" do
     security = Security.create!(ticker: "AAPL", name: "Apple")
     create_holding_for_security(security, date: 1.day.ago.to_date, qty: 5)
@@ -142,6 +180,12 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     # Defaults to the setup account.
     def described_query(account_ids = [ @account.id ])
       Holding::CurrentForInvestmentAccounts.new(account_ids).relation
+    end
+
+    # Rows of holdings a query plan read, whether it kept them or not.
+    def holding_rows_read(node)
+      own = node["Relation Name"] == "holdings" ? (node["Actual Rows"] + node["Rows Removed by Filter"].to_i) * node["Actual Loops"] : 0
+      own + Array(node["Plans"]).sum { |child| holding_rows_read(child) }
     end
 
     # A USD investment account with no provider link.
