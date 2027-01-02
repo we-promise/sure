@@ -71,6 +71,14 @@ class MailerUrlOptionsTest < ActiveSupport::TestCase
     end
   end
 
+  # .env.example lists APP_DOMAIN with no value, which Compose passes as "".
+  # Rails accepts that as a host and builds links like http:///password_reset.
+  test "a blank APP_DOMAIN counts as missing instead of building links with no host" do
+    with_env_overrides(APP_DOMAIN: "", APP_PROTOCOL: nil) do
+      assert_raises(ArgumentError) { url_helpers.root_url(MailerUrlOptions.build(NO_SSL)) }
+    end
+  end
+
   test "production builds the mailer's link options with it" do
     assert_match(/^\s*config\.action_mailer\.default_url_options = MailerUrlOptions\.build\(config\)$/,
       Rails.root.join("config/environments/production.rb").read)

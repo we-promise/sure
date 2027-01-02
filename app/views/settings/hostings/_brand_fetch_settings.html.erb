@@ -36,7 +36,7 @@
                         type: "password",
                         autocomplete: "new-password",
                         placeholder: t(".placeholder"),
-                        value: ENV.fetch("BRAND_FETCH_CLIENT_ID", Setting.brand_fetch_client_id),
+                        value: ENV["BRAND_FETCH_CLIENT_ID"].presence || Setting.brand_fetch_client_id,
                         disabled: ENV["BRAND_FETCH_CLIENT_ID"].present?,
                         data: { "auto-submit-form-target": "auto" } %>
   <% end %>

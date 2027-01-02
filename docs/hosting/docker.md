@@ -19,6 +19,12 @@ Complete the following steps:
 docker run hello-world
 ```
 
+4. Check that Docker Compose is 2.24.0 or newer. Older versions can't load `compose.yml`, because it marks `.env` as an optional `env_file`:
+
+```bash
+docker compose version
+```
+
 ### Step 2: Configure your Docker Compose file and environment
 
 #### Create a directory for your app to run
@@ -132,10 +138,9 @@ Without `ALLOWED_HOSTS`, the app answers to any `Host`, whether or not
 `APP_DOMAIN` is set, and logs a `[SECURITY]` warning when the web server
 starts.
 
-Like the SMTP settings below, these reach the app only when `compose.yml` lists
-them in the `x-rails-env` anchor, for example `ALLOWED_HOSTS: ${ALLOWED_HOSTS}`.
-Setting them in `.env` alone does nothing; see **Passing the settings to the
-containers** under [Sending email (SMTP)](#sending-email-smtp).
+Like the SMTP settings below, set these in `.env`. An older `compose.yml` and
+the AI setup pass them to the app only when you list them; see **Passing the
+settings to the containers** under [Sending email (SMTP)](#sending-email-smtp).
 
 #### Using HTTPS
 
@@ -191,9 +196,9 @@ A few things to watch:
 
 **Passing the settings to the containers**
 
-Docker Compose uses `.env` to fill in the `${...}` values in `compose.yml`. It does not pass `.env` to the containers as a whole. A variable set only in `.env` does not reach the app unless `compose.yml` lists it.
+`compose.yml` passes every variable in `.env` to the `web` and `worker` containers through `env_file`, so setting them in `.env` is enough. Values listed under `environment` in `compose.yml` win over `.env`.
 
-Both `web` and `worker` merge the shared `x-rails-env` anchor, so add the keys there once and both services get them. If you run the AI setup from `compose.ai.yml` (see [Using the AI compose file](#using-the-ai-compose-file) below), that file has its own `x-rails-env` anchor with no SMTP keys, so add the same keys there instead:
+Two setups have no `env_file` and still need the keys listed: a `compose.yml` downloaded before it was added, and the AI setup from `compose.ai.yml` (see [Using the AI compose file](#using-the-ai-compose-file) below). There, add the keys to the `x-rails-env` anchor, which both services merge:
 
 ```yaml
 x-rails-env: &rails_env
@@ -209,7 +214,7 @@ x-rails-env: &rails_env
   # SMTP_TLS_SKIP_VERIFY: ${SMTP_TLS_SKIP_VERIFY:-false}
 ```
 
-Any other variable from the table reaches the app only if you add it to the anchor the same way. `SMTP_TLS_SKIP_VERIFY` is shown commented out because turning off certificate checks is a last resort; prefer `SSL_CA_FILE` (see **Using a custom CA certificate** below).
+In those two setups, any other variable from the table reaches the app only if you add it to the anchor the same way. `SMTP_TLS_SKIP_VERIFY` is shown commented out because turning off certificate checks is a last resort; prefer `SSL_CA_FILE` (see **Using a custom CA certificate** below).
 
 The table above lists the app's own defaults. This snippet sets different ones for Compose: port 465 with TLS from the start of the connection (SMTPS), the same values `.env.example` ships with. For a server that uses STARTTLS on port 587, set `SMTP_PORT` and `SMTP_TLS_ENABLED` in `.env` as shown below.
 
@@ -226,7 +231,7 @@ SMTP_PASSWORD="replacemewithyoursmtppassword"
 # SMTP_TLS_ENABLED="false"
 ```
 
-+Set each key you list in the anchor that has no default in the plain `${VAR}` form. Docker Compose passes such a key that has no value in `.env` as an empty value, not as unset. An empty `EMAIL_SENDER` replaces the `sender@sure.local` fallback with an empty address, and an empty `SMTP_USERNAME` still makes the app try to log in. If your server needs no login, leave the `SMTP_USERNAME` and `SMTP_PASSWORD` lines out of the anchor. Keys written as `${VAR:-default}`, such as `SMTP_PORT` and `SMTP_TLS_ENABLED` above, are different: Compose uses the default when the `.env` value is unset or empty.
+Set each key you list in the anchor that has no default in the plain `${VAR}` form. Docker Compose passes such a key that has no value in `.env` as an empty value, not as unset, and an empty `SMTP_USERNAME` still makes the app try to log in. If your server needs no login, remove the `SMTP_USERNAME` and `SMTP_PASSWORD` lines from `.env`, and leave them out of the anchor. Keys written as `${VAR:-default}`, such as `SMTP_PORT` and `SMTP_TLS_ENABLED` above, are different: Compose uses the default when the `.env` value is unset or empty.
 
 **Using a custom CA certificate**
 
@@ -249,8 +254,6 @@ services:
 ```
 
 The worker is the service that sends email, so it is the one that must have the file. The same setting is also used for other outbound HTTPS connections; see [Self-signed certificate support](oidc.md#self-signed-certificate-support) for the certificate format and troubleshooting.
-
-Pull request [#2811](https://github.com/we-promise/sure/pull/2811), which is still open, would pass `.env` to both services directly. If it is merged, listing the keys in the anchor is no longer needed.
 
 **Applying changes**
 
