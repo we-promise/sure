@@ -365,6 +365,68 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal "Other", entry.entryable.investment_activity_label
   end
 
+  test "imports both directions of DEGIRO cash activities in Sure signs" do
+    {
+      "FXT" => [ "Exchange", "Exchange" ],
+      "CASH_TRANSACTION" => [ "Other", "Other" ],
+      "FLATEX_CASH_SWEEP" => [ "Sweep In", "Sweep Out" ]
+    }.each do |type, (credit_label, debit_label)|
+      process_activities(
+        build_cash_activity(id: "#{type}_credit", type: type, amount: 8.25, settlement_date: Date.current.to_s),
+        build_cash_activity(id: "#{type}_debit", type: type, amount: -3.50, settlement_date: Date.current.to_s)
+      )
+
+      credit = snaptrade_entry("#{type}_credit")
+      debit = snaptrade_entry("#{type}_debit")
+      assert_equal(-8.25, credit.amount, type)
+      assert_equal 3.50, debit.amount, type
+      assert_equal credit_label, credit.entryable.investment_activity_label, type
+      assert_equal debit_label, debit.entryable.investment_activity_label, type
+      expected_kind = type == "CASH_TRANSACTION" ? "standard" : "funds_movement"
+      assert_equal expected_kind, credit.entryable.kind, type
+      assert_equal expected_kind, debit.entryable.kind, type
+    end
+  end
+
+  test "replay classifies legacy SnapTrade exchanges and sweeps as internal" do
+    classifier = Portfolio::FlowClassifier.new(scope_account_ids: [ @account.id ])
+    [ [ "FXT", 8, "Exchange" ], [ "FLATEX_CASH_SWEEP", 5, "Sweep In" ], [ "FLATEX_CASH_SWEEP", -4, "Sweep Out" ] ].each do |type, amount, label|
+      id = "legacy_#{amount}"
+      Account::ProviderImportAdapter.new(@account).import_transaction(
+        external_id: id, source: "snaptrade", name: type, amount: amount,
+        currency: "USD", date: Date.current, investment_activity_label: "Other"
+      )
+      entry = snaptrade_entry(id)
+      process_activities(build_cash_activity(id: id, type: type, amount: amount, settlement_date: Date.current.to_s))
+
+      assert_equal(-amount, entry.reload.amount)
+      assert_equal "funds_movement", entry.entryable.kind
+      assert_equal :internal, classifier.classify(entry)
+      assert_equal :internal, classifier.classify_ids([ entry.id ])[entry.id]
+      assert_equal label, entry.entryable.investment_activity_label
+    end
+  end
+
+  test "replay preserves explicit and locked legacy SnapTrade labels" do
+    rows = %w[explicit locked edited].map.with_index do |id, i|
+      build_cash_activity(id: id, type: "FXT", amount: i + 1, settlement_date: Date.current.to_s)
+    end
+    process_activities(*rows)
+    snaptrade_entry("explicit").entryable.update!(investment_activity_label: "Interest")
+    locked = snaptrade_entry("locked").entryable
+    locked.update!(investment_activity_label: "Other")
+    locked.lock_attr!(:investment_activity_label)
+    edited = snaptrade_entry("edited")
+    edited.entryable.update!(investment_activity_label: "Other")
+    edited.mark_user_modified!
+
+    process_activities(*rows)
+
+    assert_equal "Interest", snaptrade_entry("explicit").entryable.investment_activity_label
+    assert_equal "Other", snaptrade_entry("locked").entryable.investment_activity_label
+    assert_equal "Other", edited.reload.entryable.investment_activity_label
+  end
+
   test "processes REIMBURSEMENT and PROMOTION as negative cash inflows" do
     process_activities(
       build_cash_activity(id: "reimb_001", type: "REIMBURSEMENT", amount: 216.23, settlement_date: Date.current.to_s),

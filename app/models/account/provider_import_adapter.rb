@@ -117,6 +117,10 @@ class Account::ProviderImportAdapter
         end
       end
 
+      # Only a direct provider ID match can repair a legacy label. A manual
+      # transaction claimed by the matching steps below keeps its own label.
+      snaptrade_replay = source == "snaptrade" && entry.persisted?
+
       # If this is a new entry, check for potential duplicates from manual/CSV imports
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
@@ -225,10 +229,26 @@ class Account::ProviderImportAdapter
       # (an API PATCH, for example) is still locked by lock_saved_attributes!.
       # Respect that lock the way enrich_attribute does for name and category.
       # Amount and currency only make sense together, so a lock on either keeps both.
+      # Don't flip the sign of a persisted leg in a Transfer involving SnapTrade
+      # on either side, or the transfer's opposite-amounts invariant would break.
+      # Non-SnapTrade transfers (such as Wise jar link repairs or Sharesight
+      # settlement updates) continue to re-sign both legs through their own flows.
+      sign_flip_blocked = false
       financial_attributes = { amount: amount, currency: currency, date: effective_date }
       if entry.persisted?
         financial_attributes.delete(:date) if entry.locked?(:date)
-        financial_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
+        sign_flipped = entry.amount.to_d * amount.to_d < 0
+        amount_locked = entry.locked?(:amount) || entry.locked?(:currency)
+        transfer = entry.transaction.transfer if entry.entryable.is_a?(Transaction) && sign_flipped
+        transfer_sign_flip_blocked = transfer.present? &&
+          [ source, transfer.inflow_transaction&.entry&.source, transfer.outflow_transaction&.entry&.source ].include?("snaptrade")
+        if amount_locked || transfer_sign_flip_blocked
+          financial_attributes.except!(:amount, :currency)
+          sign_flip_blocked = sign_flipped
+          if transfer_sign_flip_blocked
+            Rails.logger.info("Preserving amount/currency on entry #{entry.id} (#{source}): sign flip blocked by transfer #{transfer.id}")
+          end
+        end
       end
       entry.assign_attributes(financial_attributes)
 
@@ -257,6 +277,26 @@ class Account::ProviderImportAdapter
         detected_label = detect_activity_label(name, entry.amount)
       end
 
+      # Older SnapTrade imports labelled exchanges and sweeps Other. Only
+      # replace that fallback, and don't derive a new kind from a rejected label.
+      if source == "snaptrade" && [ "Exchange", "Sweep In", "Sweep Out" ].include?(detected_label)
+        transaction = entry.transaction
+        # After a claim the next sync sees a direct ID match. Keep the
+        # manual label distinguishable from the old provider fallback.
+        if !snaptrade_replay && transaction.investment_activity_label == "Other" && !transaction.locked?(:investment_activity_label)
+          transaction.lock_attr!(:investment_activity_label)
+        end
+
+        legacy_movement = snaptrade_replay && !sign_flip_blocked &&
+          transaction.investment_activity_label == "Other" &&
+          !transaction.locked?(:investment_activity_label) &&
+          !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule") &&
+          !family_has_active_other_label_rule?
+        if transaction.investment_activity_label.present? && transaction.investment_activity_label != detected_label && !legacy_movement
+          detected_label = nil
+        end
+      end
+
       # Determine the transaction kind. Activity-label and account-type classification
       # take precedence; an explicit kind supplied by the provider is used as a fallback
       # for the standard case. A provider such as Up flags internal transfers and
@@ -281,7 +321,7 @@ class Account::ProviderImportAdapter
 
       # Set investment activity label, kind, and category if detected
       if entry.entryable.is_a?(Transaction)
-        if detected_label.present? && entry.transaction.investment_activity_label.blank?
+        if detected_label.present? && (entry.transaction.investment_activity_label.blank? || legacy_movement)
           entry.transaction.assign_attributes(investment_activity_label: detected_label)
         end
 
@@ -1287,6 +1327,20 @@ class Account::ProviderImportAdapter
       return @account_linked_to_any_goal if defined?(@account_linked_to_any_goal)
 
       @account_linked_to_any_goal = account.linked_to_goal?
+    end
+
+    # No-op rules assigning "Other" don't write DataEnrichment rows. Intentional
+    # trade-off: skip legacy "Other" label upgrades while the family has any
+    # active "Other" rule (signs still fix) so sync never simulates or runs
+    # arbitrary rules mid-import.
+    def family_has_active_other_label_rule?
+      return @family_has_active_other_label_rule if defined?(@family_has_active_other_label_rule)
+
+      @family_has_active_other_label_rule = account.family.rules
+        .where(active: true, resource_type: "transaction")
+        .joins(:actions)
+        .where(rule_actions: { action_type: "set_investment_activity_label", value: "Other" })
+        .exists?
     end
 
     # Writes provider-owned metadata onto the transaction.

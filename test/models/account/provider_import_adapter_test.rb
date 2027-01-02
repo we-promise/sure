@@ -1591,6 +1591,354 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_match(/Entry with external_id.*already exists with different entryable type/i, exception.message)
   end
 
+  test "SnapTrade replay preserves a rule assigning Other to an exchange" do
+    attributes = { external_id: "exchange", source: "snaptrade", amount: 12, currency: "USD", date: Date.current, name: "FX" }
+    entry = @adapter.import_transaction(**attributes, investment_activity_label: "Interest")
+    entry.transaction.enrich_attribute(:investment_activity_label, "Other", source: "rule")
+    assert_equal "Other", entry.reload.transaction.investment_activity_label
+
+    @adapter.import_transaction(**attributes, investment_activity_label: "Exchange")
+
+    assert_equal "Other", entry.reload.transaction.investment_activity_label
+    assert_equal "standard", entry.transaction.kind
+  end
+
+  test "SnapTrade replay preserves legacy Other labels and still fixes signs when the family has an active Other rule" do
+    entry = @adapter.import_transaction(
+      external_id: "legacy_fx_active_other_rule",
+      source: "snaptrade",
+      amount: 20,
+      currency: "USD",
+      date: Date.current,
+      name: "Other",
+      investment_activity_label: "Other"
+    )
+    @account.family.rules.create!(
+      name: "Assign Other Label",
+      resource_type: "transaction",
+      active: true,
+      conditions_attributes: [ { condition_type: "transaction_type", operator: "=", value: "expense" } ],
+      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
+    )
+
+    assert_not entry.transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule")
+
+    2.times do
+      @adapter.import_transaction(
+        external_id: "legacy_fx_active_other_rule",
+        source: "snaptrade",
+        amount: -20,
+        currency: "USD",
+        date: Date.current,
+        name: "Exchange",
+        investment_activity_label: "Exchange"
+      )
+
+      assert_equal "Other", entry.reload.transaction.investment_activity_label
+      assert_equal "standard", entry.transaction.kind
+      assert_equal BigDecimal("-20"), entry.amount
+    end
+  end
+
+  test "SnapTrade replay still repairs legacy Other labels when active rules only assign other labels or are inactive" do
+    attributes = { external_id: "legacy_fx_inactive_rule", source: "snaptrade", amount: 15, currency: "USD", date: Date.current, name: "FX" }
+    entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
+    @account.family.rules.create!(
+      name: "Inactive Other Rule",
+      resource_type: "transaction",
+      active: false,
+      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "FX" } ],
+      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
+    )
+    @account.family.rules.create!(
+      name: "Active Dividend Rule",
+      resource_type: "transaction",
+      active: true,
+      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Something Else" } ],
+      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Dividend" } ]
+    )
+
+    @adapter.import_transaction(**attributes, investment_activity_label: "Exchange")
+
+    assert_equal "Exchange", entry.reload.transaction.investment_activity_label
+    assert_equal "funds_movement", entry.transaction.kind
+  end
+
+  test "SnapTrade replay does not flip the sign of a legacy row sitting in a Transfer" do
+    other_account = accounts(:investment)
+    outflow = @adapter.import_transaction(
+      external_id: "legacy_sweep_in_transfer",
+      source: "snaptrade",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep",
+      investment_activity_label: "Other"
+    )
+    inflow = other_account.entries.create!(
+      date: Date.current,
+      amount: -50,
+      currency: "USD",
+      name: "Sweep In",
+      entryable: Transaction.new
+    )
+    transfer = Transfer.create!(
+      outflow_transaction: outflow.transaction,
+      inflow_transaction: inflow.transaction,
+      status: "confirmed"
+    )
+    assert transfer.valid?
+
+    @adapter.import_transaction(
+      external_id: "legacy_sweep_in_transfer",
+      source: "snaptrade",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep In",
+      investment_activity_label: "Sweep In"
+    )
+
+    assert_equal BigDecimal("50"), outflow.reload.amount
+    assert_equal "Other", outflow.transaction.investment_activity_label
+    assert transfer.reload.valid?
+  end
+
+  test "SnapTrade replay keeps a pending Transfer inflow sign intact but still applies same-sign updates" do
+    other_account = accounts(:investment)
+    inflow = @adapter.import_transaction(
+      external_id: "legacy_pending_transfer_inflow",
+      source: "snaptrade",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep",
+      investment_activity_label: "Other"
+    )
+    outflow = other_account.entries.create!(
+      date: Date.current,
+      amount: 50,
+      currency: "EUR",
+      name: "Sweep Out",
+      entryable: Transaction.new
+    )
+    transfer = Transfer.create!(
+      outflow_transaction: outflow.transaction,
+      inflow_transaction: inflow.transaction,
+      status: "pending"
+    )
+    assert transfer.valid?
+
+    @adapter.import_transaction(
+      external_id: "legacy_pending_transfer_inflow",
+      source: "snaptrade",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep Out",
+      investment_activity_label: "Sweep Out"
+    )
+    assert_equal BigDecimal("-50"), inflow.reload.amount
+    assert_equal "Other", inflow.transaction.investment_activity_label
+    assert transfer.reload.valid?
+
+    @adapter.import_transaction(
+      external_id: "legacy_pending_transfer_inflow",
+      source: "snaptrade",
+      amount: -52,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep In",
+      investment_activity_label: "Sweep In"
+    )
+    assert_equal BigDecimal("-52"), inflow.reload.amount
+    assert_equal "Sweep In", inflow.transaction.investment_activity_label
+    assert transfer.reload.valid?
+  end
+
+  test "provider replay does not flip the sign of a partner leg in a SnapTrade Transfer" do
+    other_account = accounts(:investment)
+    other_adapter = Account::ProviderImportAdapter.new(other_account)
+
+    snaptrade_outflow = @adapter.import_transaction(
+      external_id: "cross_provider_snaptrade_leg",
+      source: "snaptrade",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep",
+      investment_activity_label: "Other"
+    )
+    plaid_inflow = other_adapter.import_transaction(
+      external_id: "cross_provider_plaid_leg",
+      source: "plaid",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Bank Transfer"
+    )
+    transfer = Transfer.create!(
+      outflow_transaction: snaptrade_outflow.transaction,
+      inflow_transaction: plaid_inflow.transaction,
+      status: "confirmed"
+    )
+    assert transfer.valid?
+
+    @adapter.import_transaction(
+      external_id: "cross_provider_snaptrade_leg",
+      source: "snaptrade",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep In",
+      investment_activity_label: "Sweep In"
+    )
+    other_adapter.import_transaction(
+      external_id: "cross_provider_plaid_leg",
+      source: "plaid",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Bank Transfer"
+    )
+
+    assert_equal BigDecimal("50"), snaptrade_outflow.reload.amount
+    assert_equal "Other", snaptrade_outflow.transaction.investment_activity_label
+    assert_equal BigDecimal("-50"), plaid_inflow.reload.amount
+    assert transfer.reload.valid?
+  end
+
+  test "provider replay does not flip the sign of a partner outflow in a SnapTrade Transfer" do
+    other_account = accounts(:investment)
+    other_adapter = Account::ProviderImportAdapter.new(other_account)
+
+    snaptrade_inflow = @adapter.import_transaction(
+      external_id: "cross_provider_snaptrade_inflow",
+      source: "snaptrade",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep",
+      investment_activity_label: "Other"
+    )
+    plaid_outflow = other_adapter.import_transaction(
+      external_id: "cross_provider_plaid_outflow",
+      source: "plaid",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Bank Transfer"
+    )
+    transfer = Transfer.create!(
+      inflow_transaction: snaptrade_inflow.transaction,
+      outflow_transaction: plaid_outflow.transaction,
+      status: "confirmed"
+    )
+    assert transfer.valid?
+
+    other_adapter.import_transaction(
+      external_id: "cross_provider_plaid_outflow",
+      source: "plaid",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Bank Transfer"
+    )
+
+    assert_equal BigDecimal("50"), plaid_outflow.reload.amount
+    assert transfer.reload.valid?
+  end
+
+  test "provider replay still allows sign flips on transfers unrelated to SnapTrade" do
+    other_account = accounts(:investment)
+    other_adapter = Account::ProviderImportAdapter.new(other_account)
+
+    outflow = @adapter.import_transaction(
+      external_id: "wise_leg_out",
+      source: "wise",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Jar transfer"
+    )
+    inflow = other_adapter.import_transaction(
+      external_id: "wise_leg_in",
+      source: "wise",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Jar transfer"
+    )
+    Transfer.create!(
+      outflow_transaction: outflow.transaction,
+      inflow_transaction: inflow.transaction,
+      status: "confirmed"
+    )
+
+    @adapter.import_transaction(
+      external_id: "wise_leg_out",
+      source: "wise",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Jar transfer"
+    )
+
+    assert_equal BigDecimal("-50"), outflow.reload.amount
+  end
+
+  test "SnapTrade replay keeps Other when an amount or currency lock rejects a sign flip" do
+    [ :amount, :currency ].each do |locked_attr|
+      entry = @adapter.import_transaction(
+        external_id: "legacy_locked_#{locked_attr}",
+        source: "snaptrade",
+        amount: -50,
+        currency: "USD",
+        date: Date.current,
+        name: "Sweep",
+        investment_activity_label: "Other"
+      )
+      entry.lock_attr!(locked_attr)
+
+      @adapter.import_transaction(
+        external_id: "legacy_locked_#{locked_attr}",
+        source: "snaptrade",
+        amount: 50,
+        currency: "USD",
+        date: Date.current,
+        name: "Sweep Out",
+        investment_activity_label: "Sweep Out"
+      )
+
+      assert_equal BigDecimal("-50"), entry.reload.amount
+      assert_equal "Other", entry.transaction.investment_activity_label
+      assert_equal "standard", entry.transaction.kind
+    end
+  end
+
+  test "only SnapTrade exchange and sweep replays replace Other" do
+    [ [ "plaid", "Exchange" ], [ "snaptrade", "Dividend" ] ].each do |source, label|
+      attributes = { external_id: label, source: source, amount: 14, currency: "USD", date: Date.current, name: label }
+      entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
+      @adapter.import_transaction(**attributes, investment_activity_label: label)
+      assert_equal "Other", entry.reload.transaction.investment_activity_label
+    end
+  end
+
+  test "SnapTrade preserves Other when claiming a manual transaction" do
+    attributes = { amount: 13.45, currency: "USD", date: Date.current, name: "Manual" }
+    entry = @account.entries.create!(**attributes, entryable: Transaction.new(investment_activity_label: "Other"))
+
+    2.times do
+      claimed = @adapter.import_transaction(**attributes, external_id: "sweep", source: "snaptrade", investment_activity_label: "Sweep Out")
+
+      assert_equal entry.id, claimed.id
+      assert_equal "sweep", entry.reload.external_id
+      assert_equal "Other", entry.transaction.investment_activity_label
+      assert_equal "standard", entry.transaction.kind
+    end
+  end
+
   test "claims manual transaction when provider syncs matching transaction" do
     # Create a manual transaction (no external_id or source)
     manual_entry = @account.entries.create!(
