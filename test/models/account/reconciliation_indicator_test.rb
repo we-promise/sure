@@ -1,6 +1,9 @@
 require "test_helper"
+require "support/bitcoin_wallet_test_helper"
 
 class Account::ReconciliationIndicatorTest < ActiveSupport::TestCase
+  include BitcoinWalletTestHelper, EntriesTestHelper
+
   setup do
     @account = families(:empty).accounts.create!(
       name: "Reconciliation account",
@@ -23,8 +26,17 @@ class Account::ReconciliationIndicatorTest < ActiveSupport::TestCase
     assert_equal :matched, Account::ReconciliationIndicator.for_accounts([ @account ])[@account.id]
   end
 
+  test "uses manual cash reconciliation on Bitcoin-tracked accounts" do
+    wallet = build_bitcoin_wallet(status: :active)
+    wallet.create_account_provider!(account: wallet.account)
+    entry = create_transaction(account: wallet.account)
+    entry.update!(reconciled_status: "reconciled")
+
+    assert_equal :matched, Account::ReconciliationIndicator.for_accounts([ wallet.account ])[wallet.account_id]
+  end
+
   test "is matched when the latest statement reconciles to the account balance" do
-    Account.stubs(:manual).returns(Account.where.not(id: @account.id))
+    Account.stubs(:with_manual_accounting).returns(Account.where.not(id: @account.id))
     period_end = Date.new(2026, 1, 31)
     statement = AccountStatement.create_from_upload!(
       family: @account.family,
@@ -43,7 +55,7 @@ class Account::ReconciliationIndicatorTest < ActiveSupport::TestCase
   end
 
   test "needs attention for an unreconciled transaction after a matched statement period" do
-    Account.stubs(:manual).returns(Account.where.not(id: @account.id))
+    Account.stubs(:with_manual_accounting).returns(Account.where.not(id: @account.id))
     period_end = Date.new(2026, 1, 31)
     statement = AccountStatement.create_from_upload!(
       family: @account.family,

@@ -1,8 +1,10 @@
 require "test_helper"
+require "support/bitcoin_wallet_test_helper"
 
 class TransactionsControllerTest < ActionDispatch::IntegrationTest
   include EntryableResourceInterfaceTest, EntriesTestHelper
   include ActionView::RecordIdentifier
+  include BitcoinWalletTestHelper
 
   setup do
     sign_in @user = users(:family_admin)
@@ -515,6 +517,30 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "select[data-money-field-target=currency][data-action=?]",
                   "change->money-field#handleCurrencyChange change->transaction-form#onCurrencyChange"
+  end
+
+  test "new transaction offers Bitcoin-tracked accounts for manual cash entries" do
+    wallet = build_bitcoin_wallet(status: :active)
+    wallet.create_account_provider!(account: wallet.account)
+
+    get new_transaction_path
+
+    assert_response :success
+    assert_select "[role=option][data-value=?]", wallet.account_id
+    assert_select "[role=option][data-value=?]", accounts(:depository).id
+
+    assert_difference -> { wallet.account.entries.transactions.count }, 1 do
+      post transactions_path, params: { entry: {
+        account_id: wallet.account_id,
+        name: "Cash movement",
+        amount: 50,
+        currency: wallet.account.currency,
+        date: Date.current,
+        nature: "outflow",
+        entryable_type: "Transaction",
+        entryable_attributes: { category_id: categories(:food_and_drink).id }
+      } }
+    end
   end
 
   test "creates with transaction details" do
@@ -2520,6 +2546,21 @@ end
 
     patch reconcile_transaction_path(entry.transaction)
     assert_equal "unreconciled", entry.reload.reconciled_status
+  end
+
+  test "reconcile keeps manual cash controls on an account tracking Bitcoin" do
+    @user.family.update!(manual_reconciliation: true)
+    wallet = build_bitcoin_wallet(status: :active)
+    wallet.create_account_provider!(account: wallet.account)
+    entry = create_transaction(account: wallet.account, amount: 50)
+
+    patch reconcile_transaction_path(entry.transaction)
+    assert_redirected_to transactions_path
+    assert_equal "cleared", entry.reload.reconciled_status
+
+    patch reconcile_all_account_path(wallet.account), params: { reconciled_status: "reconciled" }
+    assert_redirected_to account_path(wallet.account)
+    assert_equal "reconciled", entry.reload.reconciled_status
   end
 
   test "reconcile records a debug log entry when the status update fails" do

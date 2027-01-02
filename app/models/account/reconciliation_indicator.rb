@@ -7,7 +7,7 @@ class Account::ReconciliationIndicator
       account_ids = account_list.map(&:id)
       manual_reconciliation_available = Entry.connection.column_exists?(:entries, :reconciled_status)
       manual_account_ids = if manual_reconciliation_available
-        Account.manual.where(id: account_ids).pluck(:id).to_set
+        Account.with_manual_accounting.where(id: account_ids).pluck(:id).to_set
       else
         Set.new
       end

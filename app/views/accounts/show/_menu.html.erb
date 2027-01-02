@@ -2,7 +2,7 @@
 
 <% permission = account.permission_for(Current.user) %>
 <% bulk_reconciliation = Current.family&.manual_reconciliation? &&
-     account.manual? &&
+     account.manual_accounting? &&
      permission.in?([ :owner, :full_control ]) &&
      account.transactions.exists? %>
 <%= render DS::Menu.new(testid: "account-menu") do |menu| %>

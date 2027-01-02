@@ -1,9 +1,11 @@
 require "test_helper"
+require "support/bitcoin_wallet_test_helper"
 
 class TradesControllerTest < ActionDispatch::IntegrationTest
   include ActionView::RecordIdentifier
   include EntryableResourceInterfaceTest, EntriesTestHelper
   include GoalPledgeTestHelper
+  include BitcoinWalletTestHelper
 
   setup do
     sign_in @user = users(:family_admin)
@@ -124,6 +126,55 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "USD", @entry.currency
 
     assert_redirected_to account_url(@entry.account)
+  end
+
+  test "a rejected deletion of a wallet trade redirects with a translated alert" do
+    wallet = build_bitcoin_wallet(status: :active)
+    wallet.create_account_provider!(account: wallet.account)
+    entry = Account::ProviderImportAdapter.new(wallet.account).import_trade(
+      security: wallet.security, quantity: 1, price: 20, amount: 20, currency: "USD",
+      date: Date.current, source: "test")
+
+    assert_no_enqueued_jobs only: SyncJob do
+      delete trade_url(entry)
+    end
+
+    assert_redirected_to account_path(wallet.account)
+    assert_equal I18n.t("bitcoin_wallet.managed_position"), flash[:alert]
+    assert Entry.exists?(entry.id)
+  end
+
+  test "a failed follow-up write rolls back the edit so a retry applies it in full" do
+    Entry.any_instance.stubs(:mark_user_modified!).raises(IOError, "follow-up failed")
+    assert_raises(IOError) { patch trade_url(@entry), params: { entry: { name: "Renamed trade" } } }
+    refute_equal "Renamed trade", @entry.reload.name
+
+    Entry.any_instance.unstub(:mark_user_modified!)
+    patch trade_url(@entry), params: { entry: { name: "Renamed trade" } }
+    assert_equal "Renamed trade", @entry.reload.name
+    assert @entry.user_modified?
+  end
+
+  test "saving a wallet movement unchanged leaves a dropped movement removable" do
+    wallet = build_bitcoin_wallet(status: :active, baseline_at: Time.current)
+    wallet.create_account_provider!(account: wallet.account)
+    row = wallet.bitcoin_wallet_transactions.create!(txid: "b" * 64, amount_sats: 1000, occurred_at: Time.current)
+    processor = BitcoinWalletAccount::Processor.new(wallet)
+    processor.process(prepare_prices: false, materialize: false)
+    entry = wallet.account.entries.find_by!(source: "bitcoin_wallet")
+
+    assert_no_enqueued_jobs only: SyncJob do
+      patch trade_url(entry), params: { entry: { name: entry.name } }
+    end
+    assert_redirected_to account_path(wallet.account)
+    refute entry.reload.user_modified?
+
+    # A flag saved before the no-op guard must not freeze the old movement.
+    entry.update_column(:user_modified, true)
+    row.update!(present: false, removed_at: Time.current)
+    processor.process(prepare_prices: false, materialize: false)
+
+    refute Entry.exists?(entry.id)
   end
 
   test "creates deposit entry" do

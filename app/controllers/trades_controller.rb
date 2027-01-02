@@ -49,11 +49,19 @@ class TradesController < ApplicationController
   def update
     return unless require_account_permission!(@entry.account)
 
-    if @entry.update(update_entry_params)
-      @entry.lock_saved_attributes!
-      @entry.mark_user_modified!
-      @entry.sync_account_later
+    # A failed follow-up rolls the edit back, so a retry still finds a change to save.
+    updated = Entry.transaction do
+      next false unless @entry.update(update_entry_params)
 
+      if @entry.saved_changes.any? || @entry.entryable.saved_changes.any?
+        @entry.lock_saved_attributes!
+        @entry.mark_user_modified!
+        @entry.sync_account_later
+      end
+      true
+    end
+
+    if updated
       # Reload to ensure fresh state for turbo stream rendering
       @entry.reload
 
@@ -108,6 +116,12 @@ class TradesController < ApplicationController
     flash[:notice] = t("entries.unlock.success")
 
     redirect_back_or_to account_path(@entry.account)
+  end
+
+  def destroy
+    super
+  rescue ActiveRecord::RecordNotDestroyed => error
+    redirect_back_or_to account_path(@entry.account), alert: error.record.errors.full_messages.to_sentence
   end
 
   private
