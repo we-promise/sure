@@ -2646,6 +2646,36 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "XETR", existing_security.reload.exchange_operating_mic
   end
 
+  [ %w[GER XETR], %w[XETR GER] ].each do |file_mic, stored_mic|
+    test "restores a trade and a holding under #{file_mic} onto the listing stored under #{stored_mic}" do
+      ticker = "OLD#{SecureRandom.hex(4).upcase}"
+      listing = Security.create!(ticker: ticker, exchange_operating_mic: "XETR")
+      # Past the callbacks, which would store the current code
+      listing.update_columns(exchange_operating_mic: stored_mic)
+      listing.prices.create!(date: Date.parse("2024-01-15"), price: 250, currency: "EUR")
+
+      position = {
+        account_id: "inv-acct-1", ticker: ticker, exchange_operating_mic: file_mic,
+        date: "2024-01-15", qty: "10", price: "250", amount: "2500", currency: "EUR"
+      }
+      ndjson = build_ndjson([
+        { type: "Account", data: { id: "inv-acct-1", name: "From #{file_mic}", balance: "2500", currency: "EUR", accountable_type: "Investment" } },
+        { type: "Trade", data: position.merge(id: "trade-1") },
+        { type: "Holding", data: position.merge(id: "holding-1") }
+      ])
+
+      assert_no_difference "Security.count" do
+        Family::DataImporter.new(@family, ndjson).import!
+      end
+
+      account = @family.accounts.find_by!(name: "From #{file_mic}")
+      assert_equal [ listing ], account.trades.map(&:security)
+      assert_equal [ listing ], account.holdings.map(&:security)
+      assert_equal "XETR", listing.reload.exchange_operating_mic
+      assert_equal 1, listing.prices.count
+    end
+  end
+
   test "updates cached security with safe holding metadata" do
     ndjson = build_ndjson([
       {
