@@ -12,8 +12,21 @@ class SyncAllProvidersJobTest < ActiveJob::TestCase
     SyncAllProvidersJob.perform_now(family.id)
   end
 
+  test "provider-wide sync skips Plaid transaction refreshes when refresh mode is never" do
+    family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(false)
+
+    Family.stubs(:find_by).with(id: family.id).returns(family)
+    family.expects(:sync_later).once
+
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
+      SyncAllProvidersJob.perform_now(family.id)
+    end
+  end
+
   test "provider-wide sync continues after refresh orchestration" do
     family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
 
     Family.stubs(:find_by).with(id: family.id).returns(family)
     PlaidTransactionsRefreshAllJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")

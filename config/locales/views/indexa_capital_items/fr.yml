@@ -31,6 +31,7 @@ fr:
         de compte pour vos comptes Indexa Capital nouvellement importés."
       setup_needed: Nouveaux comptes prêts à être configurés
       status: Synchronisé il y a %{timestamp} — %{summary}
+      status_without_summary: Synchronisé il y a %{timestamp}
       status_never: Jamais synchronisé
       syncing: Synchronisation…
       total: Total
@@ -194,6 +195,7 @@ fr:
       no_api_key: Les identifiants Indexa Capital ne sont pas configurés. Veuillez
         vérifier les paramètres de connexion.
       select_all: Tout sélectionner
+      skip_notice: 'Les comptes décochés sont ignorés : Sure arrête de les récupérer jusqu''à ce que vous les liiez à un compte.'
       subtitle: Choisissez les types de compte corrects pour vos comptes importés
       subtype_labels:
         credit_card: ''

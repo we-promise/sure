@@ -1,35 +1,37 @@
 <%# locals: (budget:) %>
 
 <div>
-  <div class="p-4 border-b border-secondary">
-    <h3 class="text-sm text-secondary mb-2"><%= t(".expected_income") %></h3>
+  <% if budget.expects_income? %>
+    <div class="p-4 border-b border-secondary">
+      <h3 class="text-sm text-secondary mb-2"><%= t(".expected_income") %></h3>
 
-    <span class="inline-block mb-2 text-xl font-medium text-primary privacy-sensitive">
-      <%= format_money(budget.expected_income_money) %>
-    </span>
+      <span class="inline-block mb-2 text-xl font-medium text-primary privacy-sensitive">
+        <%= format_money(budget.expected_income_money) %>
+      </span>
 
-    <div>
-      <div class="flex h-1.5 mb-3 gap-1">
-        <% if budget.remaining_expected_income.negative? %>
-          <div class="rounded-md h-1.5 bg-green-500" style="width: <%= 100 - budget.surplus_percent %>%"></div>
-          <div class="rounded-md h-1.5 bg-green-500" style="width: <%= budget.surplus_percent %>%"></div>
-        <% else %>
-          <div class="rounded-md h-1.5 bg-green-500" style="width: <%= budget.actual_income_percent %>%"></div>
-          <div class="rounded-md h-1.5 bg-surface-inset" style="width: <%= 100 - budget.actual_income_percent %>%"></div>
-        <% end %>
-      </div>
-      <div class="flex justify-between text-sm privacy-sensitive">
-        <p class="text-secondary"><%= t(".earned", amount: format_money(budget.actual_income_money)) %></p>
-        <p class="font-medium">
+      <div>
+        <div class="flex h-1.5 mb-3 gap-1">
           <% if budget.remaining_expected_income.negative? %>
-            <span class="text-green-500"><%= t(".over", amount: format_money(budget.remaining_expected_income_money.abs)) %></span>
+            <div class="rounded-md h-1.5 bg-success" style="width: <%= 100 - budget.surplus_percent %>%"></div>
+            <div class="rounded-md h-1.5 bg-success" style="width: <%= budget.surplus_percent %>%"></div>
           <% else %>
-            <span class="text-primary"><%= t(".left", amount: format_money(budget.remaining_expected_income_money)) %></span>
+            <div class="rounded-md h-1.5 bg-success" style="width: <%= budget.actual_income_percent %>%"></div>
+            <div class="rounded-md h-1.5 bg-surface-inset" style="width: <%= 100 - budget.actual_income_percent %>%"></div>
           <% end %>
-        </p>
+        </div>
+        <div class="flex justify-between text-sm privacy-sensitive">
+          <p class="text-secondary"><%= t(".earned", amount: format_money(budget.actual_income_money)) %></p>
+          <p class="font-medium">
+            <% if budget.remaining_expected_income.negative? %>
+              <span class="text-success"><%= t(".over", amount: format_money(budget.remaining_expected_income_money.abs)) %></span>
+            <% else %>
+              <span class="text-primary"><%= t(".left", amount: format_money(budget.remaining_expected_income_money)) %></span>
+            <% end %>
+          </p>
+        </div>
       </div>
     </div>
-  </div>
+  <% end %>
 
   <div class="p-4">
     <h3 class="text-sm text-secondary mb-2"><%= t(".budgeted") %></h3>

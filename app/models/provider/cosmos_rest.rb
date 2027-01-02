@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-# Keyless Cosmos Hub data source backed by a public Cosmos SDK REST (LCD)
-# endpoint. Self-hosters can point it at their own node with COSMOS_REST_URL.
+# Keyless data source for any Cosmos SDK chain, backed by a public REST (LCD)
+# endpoint. Each chain passes its own node; Onchain::Chains::COSMOS_SDK names the
+# default and the environment variable self-hosters override it with.
 class Provider::CosmosRest
   include HTTParty
   include Provider::HttpTransport
@@ -27,6 +28,12 @@ class Provider::CosmosRest
     ENV["COSMOS_REST_URL"].presence || DEFAULT_BASE_URL
   end
 
+  attr_reader :base_url
+
+  def initialize(base_url: self.class.base_url)
+    @base_url = base_url.to_s.chomp("/")
+  end
+
   # @return [String] the spendable amount of `denom`, in its smallest unit
   def balance(address, denom)
     amount = get_json("/cosmos/bank/v1beta1/balances/#{encode(address)}/by_denom", denom: denom).dig("balance", "amount")
@@ -41,6 +48,15 @@ class Provider::CosmosRest
 
   def unbonding_delegations(address)
     all_pages("/cosmos/staking/v1beta1/delegators/#{encode(address)}/unbonding_delegations", "unbonding_responses")
+  end
+
+  # Staking rewards accrued but not yet claimed, summed over every validator.
+  # @return [Array<Hash>] DecCoins: { "denom" => ..., "amount" => "215.316965328581351283" }
+  def delegation_rewards(address)
+    body = get_json("/cosmos/distribution/v1beta1/delegators/#{encode(address)}/rewards")
+    raise ApiError, "Cosmos REST returned no rewards total" unless body.key?("total")
+
+    Array(body["total"])
   end
 
   private
@@ -71,7 +87,7 @@ class Provider::CosmosRest
       begin
         attempts += 1
         throttle_request
-        translate_transport_errors { handle_response(self.class.get("#{self.class.base_url}#{path}", query: query)) }
+        translate_transport_errors { handle_response(self.class.get("#{base_url}#{path}", query: query)) }
       rescue RateLimitError => e
         raise if attempts > MAX_RETRIES
 

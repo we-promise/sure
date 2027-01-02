@@ -83,6 +83,7 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
         menu_placement: options[:menu_placement],
         variant: options.fetch(:variant, :simple),
         include_blank: options[:include_blank],
+        omit_unless_selected: options.fetch(:omit_unless_selected, false),
         label: options[:label],
         container_class: options[:container_class],
         label_tooltip: options[:label_tooltip],
@@ -99,6 +100,25 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       currency_method: options[:currency_method] || :currency,
       **options
     }
+  end
+
+  # The text a money field starts with. A step: "any" field with no fixed
+  # precision (a trade's amount, price and fee) shows every stored decimal,
+  # padded to the currency's precision: money_field_controller leaves that
+  # text unrounded, so an auto-submitting form saves exactly what is shown.
+  # blank_zero leaves a zero empty, so typing a value needs no clearing first.
+  def money_field_text(value, currency, precision: nil, step: nil, blank_zero: false)
+    return if value.blank?
+
+    amount = value.respond_to?(:amount) ? value.amount : value
+    return if blank_zero && amount.to_d.zero?
+
+    places = precision.presence || currency.default_precision
+    return sprintf("%.#{places}f", amount) unless precision.blank? && step.to_s == "any"
+
+    whole, fraction = amount.to_d.round(10).to_s("F").split(".")
+    fraction = fraction.to_s.sub(/0+\z/, "").ljust(places, "0")
+    fraction.empty? ? whole : "#{whole}.#{fraction}"
   end
 
   def toggle(method, options = {}, checked_value = "1", unchecked_value = "0")
@@ -188,7 +208,7 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       if options[:required]
         label_text = @template.safe_join([
           label_text == true ? method.to_s.humanize : label_text,
-          @template.tag.span("*", class: "text-red-500 ml-0.5")
+          @template.tag.span("*", class: "text-destructive ml-0.5")
         ])
       end
 

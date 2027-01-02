@@ -7,6 +7,7 @@ class DashboardChartDragSelectTest < ApplicationSystemTestCase
 
   test "dragging across the net worth chart navigates to the dragged date range instead of reordering the card" do
     sign_in @user
+    visit root_path
 
     original_order = page.all("[data-section-key]").map { |el| el["data-section-key"] }
 

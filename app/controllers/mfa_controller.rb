@@ -1,8 +1,15 @@
 class MfaController < ApplicationController
-  include WebauthnRelyingParty
+  include WebauthnRelyingParty, DemoMfaRestriction
 
   layout :determine_layout
   skip_authentication only: [ :verify, :verify_code, :webauthn_options, :verify_webauthn ]
+  # Completing the sign-in rotates the Rails session, so a repeat submit of the
+  # code form carries a token that no longer verifies. Without a pending
+  # sign-in verify_code only redirects, which leaves the token nothing to
+  # protect. One predicate on purpose: passed as separate `only:` and `if:`
+  # options, each would skip the check on its own.
+  skip_forgery_protection if: :code_submit_without_pending_sign_in?
+  before_action :require_mfa_enrollment_allowed, only: [ :new, :create ]
   before_action :require_local_password, only: [ :new, :create, :disable ]
 
   def new
@@ -13,30 +20,32 @@ class MfaController < ApplicationController
   def create
     # A duplicate submit of the enrollment form lands here again after the
     # first one already enabled MFA; it (or any stray POST) must not fall
-    # through to disable_mfa! and tear a finished setup down.
+    # through to disable_mfa! and tear a finished setup down with no audit
+    # trail.
     return redirect_to root_path if Current.user.otp_required?
 
-    unless password_confirmed?
-      # Deliberately not disable_mfa! here: a wrong password must not throw away
-      # the otp_secret and backup codes the user is midway through setting up.
-      # Only a code mismatch below does that.
-      redirect_to new_mfa_path, alert: t(".invalid_password")
-      return
-    end
+    return unless confirm_password(fallback: new_mfa_path)
 
-    case Current.user.verify_otp(params[:code])
+    result, @backup_codes = Current.user.complete_mfa_enrollment(
+      params[:code], fingerprint: params[:otp_fingerprint], request: request, actor: Current.true_user
+    )
+    case result
     when :accepted
-      @backup_codes = Current.user.enable_mfa!
       render :backup_codes
+    when :already_enabled
+      redirect_to root_path
+    when :setup_changed
+      redirect_to new_mfa_path, alert: t(".setup_failed")
     when :replayed
       # Correct code, but its time step was already claimed by a concurrent
       # submit. Keep the pending secret so the user can enter the next code
       # instead of restarting setup.
       redirect_to new_mfa_path, alert: t(".code_already_used")
     else
-      Current.user.disable_mfa!
       redirect_to new_mfa_path, alert: t(".invalid_code")
     end
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::ActiveRecordError
+    redirect_to new_mfa_path, alert: t(".setup_failed")
   end
 
   def verify
@@ -50,13 +59,20 @@ class MfaController < ApplicationController
   def verify_code
     @user = User.find_by(id: session[:mfa_user_id])
 
+    # No sign-in is pending, so there is no code to check. A repeat submit of
+    # the form lands here once the first one has completed the sign-in:
+    # root_path then shows the app. Without a session (a stale code page) it
+    # sends the browser to the sign-in page, or to registration on a
+    # self-hosted instance with no users.
+    return redirect_to root_path if @user.nil?
+
     # Check before verify_otp? — a backup code is single-use and gets consumed
     # by verification, so a deactivated user shouldn't be able to burn one on
     # a login attempt that was always going to be rejected.
-    if @user && !@user.active?
+    if !@user.active?
       session.delete(:mfa_user_id)
       redirect_to new_session_path, alert: t("sessions.create.account_deactivated")
-    elsif @user&.verify_otp?(params[:code])
+    elsif @user.verify_otp?(params[:code])
       if complete_mfa_sign_in(@user)
         redirect_to root_path
       else
@@ -133,22 +149,67 @@ class MfaController < ApplicationController
   end
 
   def disable
-    unless password_confirmed?
-      redirect_to settings_security_path, alert: t(".invalid_password")
-      return
+    return unless confirm_password(fallback: settings_security_path)
+
+    unless Current.user.disable_mfa_if_current(params[:otp_fingerprint])
+      return redirect_to settings_security_path, alert: t(".failure")
     end
 
-    Current.user.disable_mfa!
+    # Log-and-continue, not transactional: a security control the user is
+    # actively trying to turn off (e.g. because they believe it's
+    # compromised) shouldn't stay on just because the audit write failed.
+    # Mirrors Settings::ApiKeysController#destroy.
+    begin
+      SecurityAuditLog.log_mfa_disabled!(user: Current.user, request: request, actor: Current.true_user)
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.error("[Mfa] Failed to write audit log for disabled MFA (user #{Current.user.id}): #{e.message}")
+    end
+
     redirect_to settings_security_path, notice: t(".success")
+  rescue ActiveRecord::RecordInvalid
+    redirect_to settings_security_path, alert: t(".failure")
+  end
+
+  # Rails defaults to HTML when a JSON client omits Accept. Rack::Attack also
+  # runs before routing has set the format from a .json suffix.
+  def self.html_submission?(request)
+    request.media_type != "application/json" && !request.path.end_with?(".json") && request.format.html?
+  end
+
+  # Rack::Attack stops rapid form submissions before routing to create or disable.
+  def rate_limited
+    fallback = request.delete? ? settings_security_path : new_mfa_path
+    render_rate_limit(fallback, request.env.fetch("sure.mfa_retry_after"))
   end
 
   private
 
-    # Turning the second factor on or off changes how the account is protected,
-    # so it is confirmed with the password rather than with possession of an
-    # already-open session.
-    def password_confirmed?
-      Current.user.authenticate(params[:password]).present?
+    def confirm_password(fallback:)
+      result = Current.user.confirm_mfa_password(params[:password], request: request, actor: Current.true_user)
+      case result
+      when :accepted
+        return true
+      when User::MfaPasswordWindow
+        render_rate_limit(fallback, result.retry_after)
+      else
+        redirect_to fallback, alert: t(".invalid_password")
+      end
+      false
+    end
+
+    def render_rate_limit(fallback, retry_after)
+      response.headers["Retry-After"] = retry_after.to_s
+      minutes, seconds = retry_after.divmod(60)
+      wait = []
+      wait << t("mfa.wait_minutes", count: minutes, default: :"datetime.distance_in_words.x_minutes") if minutes.positive?
+      wait << t("mfa.wait_seconds", count: seconds, default: :"datetime.distance_in_words.x_seconds") if seconds.positive?
+      message = t("mfa.rate_limited", wait: wait.join(" "))
+
+      if self.class.html_submission?(request)
+        render :rate_limited, locals: { fallback: fallback, message: message }, status: :too_many_requests
+      else
+        render json: { error: message }, status: :too_many_requests
+      end
     end
 
     # A user who signs in through an identity provider has no local password to
@@ -159,6 +220,10 @@ class MfaController < ApplicationController
       return if Current.user.has_local_password?
 
       redirect_to settings_security_path, alert: t("mfa.local_password_required")
+    end
+
+    def code_submit_without_pending_sign_in?
+      action_name == "verify_code" && session[:mfa_user_id].blank?
     end
 
     def determine_layout
@@ -172,8 +237,17 @@ class MfaController < ApplicationController
     end
 
     def complete_mfa_sign_in(user)
+      # The OIDC callback stores sso_login_provider before parking the user
+      # here; a local first factor clears it (see begin_mfa_handoff), so its
+      # presence is what tells the two flows apart.
+      came_from_oidc = session[:sso_login_provider].present?
+      # Cleared up front, as PasskeySessionsController does: a rejected user
+      # mints no session, so the rotation never runs to clear it for us.
       session.delete(:mfa_user_id)
-      @session = create_session_for(user)
+      # Set only after a password check: a password change since then ends this sign-in.
+      password_fingerprint = session.delete(:mfa_password_fingerprint)
+
+      @session = create_session_for(user, preserve_oidc_handoff: came_from_oidc, password_fingerprint: password_fingerprint)
       return false unless @session
 
       true

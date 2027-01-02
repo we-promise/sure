@@ -59,6 +59,9 @@ class TransfersTest < ApplicationSystemTestCase
 
     select_ds("From", accounts(:depository))
     select_ds("To", accounts(:credit_card))
+    assert_no_selector "label", exact_text: "Category"
+
+    select_ds("To", accounts(:loan))
     select_ds("Category", category)
 
     fill_in "transfer[amount]", with: 100

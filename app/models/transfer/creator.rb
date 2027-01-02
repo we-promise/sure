@@ -5,7 +5,11 @@ class Transfer::Creator
   # than a genuine double-submit. See #find_existing_transfer.
   StaleIdempotencyKeyError = Class.new(StandardError)
 
-  def initialize(family:, source_account_id:, destination_account_id:, date:, amount:, exchange_rate: nil, source_fee_amount: nil, destination_fee_amount: nil, tag_ids: nil, category_id: nil, idempotency_key: nil)
+  # Default for category_id: the caller made no choice, as opposed to a blank
+  # value, which is an explicit Uncategorized.
+  CATEGORY_NOT_CHOSEN = Object.new.freeze
+
+  def initialize(family:, source_account_id:, destination_account_id:, date:, amount:, exchange_rate: nil, source_fee_amount: nil, destination_fee_amount: nil, tag_ids: nil, category_id: CATEGORY_NOT_CHOSEN, idempotency_key: nil)
     @family = family
     @source_account = family.accounts.find(source_account_id) # early throw if not found
     @destination_account = family.accounts.find(destination_account_id) # early throw if not found
@@ -14,7 +18,11 @@ class Transfer::Creator
     @source_fee_amount = source_fee_amount.to_d
     @destination_fee_amount = destination_fee_amount.to_d
     @tag_ids = Array(tag_ids).reject(&:blank?)
-    @category_id = category_id.presence && family.categories.find_by(id: category_id)&.id
+    unless category_id.equal?(CATEGORY_NOT_CHOSEN)
+      @category = family.categories.find_by(id: category_id) if category_id.present?
+      # A category outside the family is ignored, as if none was chosen.
+      @category_chosen = category_id.blank? || @category.present?
+    end
     @idempotency_key = idempotency_key
 
     if exchange_rate.present?
@@ -61,14 +69,18 @@ class Transfer::Creator
         transfer.fee_transactions << build_destination_fee_transaction
       end
       transfer.save!
-      # Only an explicit pick is a user choice worth protecting from rules; the
-      # investment-contributions fallback stays overridable.
-      transfer.outflow_transaction.lock_attr!(:category_id) if category_id
+      # Only an explicit pick (Uncategorized included) is a user choice worth
+      # protecting from rules and syncs; the default stays overridable.
+      transfer.outflow_transaction.lock_attr!(:category_id) if category_chosen? && categorizable?
       apply_tags!(transfer) if tag_ids.any?
     end
 
-    source_account.sync_later
-    destination_account.sync_later
+    transfer.sync_account_later
+
+    # After commit, including a caller's own transaction, so a reconcile
+    # error can never roll back the transfer. Only the inflow can resolve a
+    # transfer pledge.
+    GoalPledge::Reconciler.run_after_commit(transfer.inflow_transaction.entry)
 
     transfer
   rescue ActiveRecord::RecordNotUnique
@@ -93,7 +105,17 @@ class Transfer::Creator
   end
 
   private
-    attr_reader :family, :source_account, :destination_account, :date, :amount, :exchange_rate, :source_fee_amount, :destination_fee_amount, :tag_ids, :category_id, :idempotency_key
+    attr_reader :family, :source_account, :destination_account, :date, :amount, :exchange_rate, :source_fee_amount, :destination_fee_amount, :tag_ids, :category, :idempotency_key
+
+    def category_chosen?
+      @category_chosen
+    end
+
+    # Same rule as Transfer#categorizable?: plain transfers and card payments
+    # show a fixed badge, so a category saved on them would never be seen.
+    def categorizable?
+      !Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(outflow_transaction_kind)
+    end
 
     # Scoped to source_account + idempotency_key so it only ever finds a
     # transfer this same key could plausibly refer to, but the key alone
@@ -170,7 +192,7 @@ class Transfer::Creator
 
       Transaction.new(
         kind: kind,
-        category_id: outflow_category_id(kind),
+        category: outflow_category(kind),
         entry: source_account.entries.build(
           amount: amount,
           currency: source_account.currency,
@@ -182,12 +204,11 @@ class Transfer::Creator
       )
     end
 
-    def outflow_category_id(kind)
-      # The form always submits category_id (blank when nothing is picked), so a
-      # blank value falls back to the investment default rather than Uncategorized.
-      return category_id if category_id
+    def outflow_category(kind)
+      return unless categorizable?
+      return category if category_chosen?
 
-      investment_contributions_category.id if kind == "investment_contribution"
+      investment_contributions_category if kind == "investment_contribution"
     end
 
     def investment_contributions_category

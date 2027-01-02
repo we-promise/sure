@@ -1,6 +1,9 @@
 require "test_helper"
 
 class Transfer::CreatorTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include GoalPledgeTestHelper
+
   setup do
     @family = families(:dylan_family)
     @source_account = accounts(:depository)
@@ -43,20 +46,29 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     assert_equal "Transfer from #{@source_account.name}", inflow.entry.name
   end
 
-  test "blank category_id falls back to investment contributions for investment contribution" do
-    creator = Transfer::Creator.new(
-      family: @family,
-      source_account_id: @source_account.id,
-      destination_account_id: @destination_account.id,
-      date: @date,
-      amount: @amount,
-      category_id: ""
-    )
+  test "blank category_id is an explicit Uncategorized for an investment contribution" do
+    outflow = create_with_category("").outflow_transaction
 
-    transfer = creator.create
+    assert_nil outflow.category
+    assert outflow.locked?(:category_id)
+  end
 
-    assert transfer.persisted?
-    assert_equal @investment_category, transfer.outflow_transaction.category
+  test "keeps and locks the category chosen for a loan payment" do
+    category = @family.categories.create!(name: "Mortgage")
+    outflow = create_with_category(category.id, destination: accounts(:loan)).outflow_transaction
+
+    assert_equal "loan_payment", outflow.kind
+    assert_equal category, outflow.category
+    assert outflow.locked?(:category_id)
+  end
+
+  test "ignores a category chosen for a transfer that cannot be categorized" do
+    category = @family.categories.create!(name: "Rainy day")
+    outflow = create_with_category(category.id, destination: accounts(:credit_card)).outflow_transaction
+
+    assert_equal "cc_payment", outflow.kind
+    assert_nil outflow.category
+    assert_not outflow.locked?(:category_id)
   end
 
   test "creates basic transfer between depository accounts" do
@@ -87,22 +99,12 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     assert_equal "funds_movement", inflow.kind
   end
 
-  test "ignores category_id belonging to another family" do
-    other_family_category = families(:empty).categories.create!(name: "Other family category")
+  test "a category belonging to another family counts as no choice" do
+    foreign = families(:empty).categories.create!(name: "Other family category")
+    outflow = create_with_category(foreign.id).outflow_transaction
 
-    creator = Transfer::Creator.new(
-      family: @family,
-      source_account_id: @source_account.id,
-      destination_account_id: accounts(:credit_card).id,
-      date: @date,
-      amount: @amount,
-      category_id: other_family_category.id
-    )
-
-    transfer = creator.create
-
-    assert transfer.persisted?
-    assert_nil transfer.outflow_transaction.category, "Should not assign a category belonging to another family"
+    assert_equal @investment_category, outflow.category
+    assert_not outflow.locked?(:category_id)
   end
 
   test "creates investment contribution when transferring from depository to crypto" do
@@ -353,6 +355,39 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     assert_in_delta(-0.0001, transfer.inflow_transaction.entry.amount, 0.0001)
   end
 
+  test "schedules entry scheduled sync jobs for future-dated transfers" do
+    creator = Transfer::Creator.new(
+      family: @family,
+      source_account_id: @source_account.id,
+      destination_account_id: @destination_account.id,
+      date: 3.days.from_now.to_date,
+      amount: @amount
+    )
+
+    transfer = nil
+    assert_enqueued_jobs 2, only: EntryScheduledSyncJob do
+      transfer = creator.create
+    end
+
+    enqueued_ids = enqueued_jobs.select { |j| j["job_class"] == "EntryScheduledSyncJob" }.flat_map { |j| j["arguments"] }
+    assert_includes enqueued_ids, transfer.inflow_transaction.entry.id
+    assert_includes enqueued_ids, transfer.outflow_transaction.entry.id
+  end
+
+  test "syncs both accounts for a same-day (non-scheduled) transfer" do
+    creator = Transfer::Creator.new(
+      family: @family,
+      source_account_id: @source_account.id,
+      destination_account_id: @destination_account.id,
+      date: Date.current,
+      amount: @amount
+    )
+
+    Account.any_instance.expects(:sync_later).at_least(2)
+
+    creator.create
+  end
+
   test "creates transfer with tags applied to both transactions" do
     other_depository = @family.accounts.create!(name: "Savings", balance: 1000, currency: "USD", accountable: Depository.new)
     tag = tags(:one)
@@ -371,4 +406,108 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     assert_equal [ tag.id ], transfer.outflow_transaction.tag_ids
     assert_equal [ tag.id ], transfer.inflow_transaction.tag_ids
   end
+
+  # we-promise/sure#4226: a transfer pledge resolved only from provider
+  # imports, so a deposit booked in the app never matched it.
+  test "a transfer into an account with an open transfer pledge resolves it" do
+    pledge = goal_pledges(:open_transfer)
+    source = @family.accounts.create!(name: "Savings source", balance: 1000, currency: "USD", accountable: Depository.new)
+
+    transfer = Transfer::Creator.new(
+      family: @family, source_account_id: source.id, destination_account_id: pledge.account_id,
+      date: Date.current, amount: 200
+    ).create
+
+    pledge.reload
+    assert_equal "matched", pledge.status
+    assert_equal transfer.inflow_transaction.id, pledge.matched_transaction_id
+    assert_equal pledge.id, transfer.inflow_transaction.reload.extra.dig("goal", "pledge_id")
+  end
+
+  test "a transfer into a goal-linked investment account resolves its pledge" do
+    pledge = open_transfer_pledge(@destination_account, amount: 150)
+
+    transfer = Transfer::Creator.new(
+      family: @family, source_account_id: @source_account.id, destination_account_id: @destination_account.id,
+      date: Date.current, amount: 150
+    ).create
+
+    assert_equal transfer.inflow_transaction.id, pledge.reload.matched_transaction_id
+  end
+
+  test "a transfer out of the pledged account does not resolve it" do
+    pledge = goal_pledges(:open_transfer)
+
+    transfer = Transfer::Creator.new(
+      family: @family, source_account_id: pledge.account_id, destination_account_id: @destination_account.id,
+      date: Date.current, amount: 200
+    ).create
+
+    assert_equal "open", pledge.reload.status
+    assert_nil transfer.outflow_transaction.reload.extra.dig("goal", "pledge_id")
+  end
+
+  # The API wraps trade creation, and so this, in its own transaction. The
+  # pledge must wait for that to commit: resolving it inside would let a
+  # rescued database error in the reconciler abort the caller's transaction.
+  test "pledge reconciliation waits for the caller's transaction to commit" do
+    pledge = goal_pledges(:open_transfer)
+    source = @family.accounts.create!(name: "Savings source", balance: 1000, currency: "USD", accountable: Depository.new)
+
+    ApplicationRecord.transaction do
+      Transfer::Creator.new(
+        family: @family, source_account_id: source.id, destination_account_id: pledge.account_id,
+        date: Date.current, amount: 200
+      ).create
+
+      assert_equal "open", pledge.reload.status
+    end
+
+    assert_equal "matched", pledge.reload.status
+  end
+
+  test "a rolled-back caller transaction leaves the pledge open" do
+    pledge = goal_pledges(:open_transfer)
+    source = @family.accounts.create!(name: "Savings source", balance: 1000, currency: "USD", accountable: Depository.new)
+
+    ApplicationRecord.transaction do
+      Transfer::Creator.new(
+        family: @family, source_account_id: source.id, destination_account_id: pledge.account_id,
+        date: Date.current, amount: 200
+      ).create
+      raise ActiveRecord::Rollback
+    end
+
+    assert_equal "open", pledge.reload.status
+    assert_nil pledge.matched_transaction_id
+  end
+
+  test "a reconcile failure does not undo the transfer" do
+    pledge = goal_pledges(:open_transfer)
+    source = @family.accounts.create!(name: "Savings source", balance: 1000, currency: "USD", accountable: Depository.new)
+    GoalPledge.any_instance.stubs(:resolve_with!).raises(StandardError, "boom")
+
+    transfer = nil
+    assert_difference "Transfer.count", 1 do
+      transfer = Transfer::Creator.new(
+        family: @family, source_account_id: source.id, destination_account_id: pledge.account_id,
+        date: Date.current, amount: 200
+      ).create
+    end
+
+    assert transfer.persisted?
+    assert_equal "open", pledge.reload.status
+  end
+
+  private
+    def create_with_category(category_id, destination: @destination_account)
+      Transfer::Creator.new(
+        family: @family,
+        source_account_id: @source_account.id,
+        destination_account_id: destination.id,
+        date: @date,
+        amount: @amount,
+        category_id: category_id
+      ).create
+    end
 end

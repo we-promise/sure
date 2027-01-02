@@ -5,8 +5,30 @@ export default class extends ExchangeRateFormController {
   static targets = [
     ...ExchangeRateFormController.targets,
     "fromAccount",
-    "toAccount"
+    "toAccount",
+    "category"
   ];
+
+  static values = { categoryAccounts: Object };
+
+  connect() {
+    super.connect();
+    this.toggleCategory();
+  }
+
+  // Plain transfers and card payments have no category of their own, so the
+  // picker only shows for the destinations Transfer::Creator keeps one for.
+  toggleCategory() {
+    if (!this.hasCategoryTarget) return;
+
+    const { loan = [], investment = [] } = this.categoryAccountsValue;
+    const from = this.fromAccountTarget.value;
+    const to = this.toAccountTarget.value;
+    const categorizable =
+      loan.includes(to) || (investment.includes(to) && !investment.includes(from));
+
+    this.categoryTarget.classList.toggle("hidden", !categorizable);
+  }
 
   hasRequiredExchangeRateTargets() {
     if (!this.hasFromAccountTarget || !this.hasToAccountTarget || !this.hasDateTarget) {

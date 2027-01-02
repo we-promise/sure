@@ -9,6 +9,10 @@
     <%= render "shared/form_errors", model: @rule %>
   <% end %>
 
+  <% if @similar_rules.present? %>
+    <%= render "rules/similar_rules", similar_rules: @similar_rules %>
+  <% end %>
+
   <section class="space-y-4">
     <div class="flex items-center gap-1 text-secondary">
       <%= icon "tag", size: "sm" %>
@@ -121,6 +125,14 @@
       <p class="text-secondary"><%= t(".stop_processing_description") %></p>
     </div>
     <%= f.toggle :stop_processing %>
+  </section>
+
+  <section class="flex items-center gap-4 justify-between">
+    <div class="text-sm space-y-1">
+      <h3 class="font-medium text-primary"><%= t(".apply_immediately_label") %></h3>
+      <p class="text-secondary"><%= t(".apply_immediately_description") %></p>
+    </div>
+    <%= f.toggle :apply_immediately %>
   </section>
 
   <%= f.submit %>
