@@ -205,4 +205,24 @@ class ProviderConnectionStatusTest < ActiveSupport::TestCase
     assert_equal "good", status[:status]
     assert_equal false, status[:requires_update]
   end
+
+  test "enable banking provider status requires an update once its session expired" do
+    item = EnableBankingItem.create!(
+      family: families(:dylan_family), name: "Expired EB", country_code: "DE",
+      application_id: "app", client_certificate: "cert",
+      session_id: "sess", session_expires_at: 1.minute.ago
+    )
+    provider = ProviderConnectionStatus::PROVIDERS.find { |entry| entry[:association] == :enable_banking_items }
+
+    status = ProviderConnectionStatus.new(provider, item, syncing: false).to_h
+
+    assert_equal "requires_update", status[:status]
+    assert_equal true, status[:requires_update]
+
+    item.update_columns(session_expires_at: 1.day.from_now)
+    status = ProviderConnectionStatus.new(provider, item.reload, syncing: false).to_h
+
+    assert_equal "good", status[:status]
+    assert_equal false, status[:requires_update]
+  end
 end
