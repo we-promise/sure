@@ -108,6 +108,36 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a model the household adds that the server has on the same provider is offered once, as the household's" do
+    own = own_twin!
+    save_list(:categorize, ai_models(:qwen))
+
+    assert_equal [ "own:#{own.id}" ], offered("gpt-4.1-mini")
+  end
+
+  test "the server's copy is offered for what the household's can't do" do
+    own_twin!(capabilities: %w[vision])
+    save_list(:categorize, ai_models(:qwen))
+
+    assert_equal [ "model:#{ai_models(:gpt_mini).id}" ], offered("gpt-4.1-mini")
+  end
+
+  test "a listed model isn't offered again from either copy, and a list holding both can still be changed" do
+    own = own_twin!
+    server = "model:#{ai_models(:gpt_mini).id}"
+
+    [ [ server ], [ "own:#{own.id}" ], [ server, "own:#{own.id}" ] ].each do |tokens|
+      save_tokens(:categorize, *tokens)
+      assert_empty offered("gpt-4.1-mini"), tokens.inspect
+    end
+    assert_select "#categorize ol > li", count: 2
+
+    save_tokens(:categorize, "own:#{own.id}", server)
+    assert_equal [ own, ai_models(:gpt_mini) ], listed_models(:categorize)
+    save_tokens(:categorize, server)
+    assert_equal [ ai_models(:gpt_mini) ], listed_models(:categorize)
+  end
+
   test "with one household the rows change the server's models, until another joins" do
     users(:family_admin).update!(role: :super_admin)
     Family.any_instance.stubs(:only_household?).returns(true)
@@ -148,6 +178,23 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
       entries = models.each_with_index.to_h { |model, index| [ index.to_s, { model: "model:#{model.id}" } ] }
       patch settings_ai_family_route_url(feature), params: { entries: }, **options
     end
+
+    def save_tokens(feature, *tokens)
+      patch settings_ai_family_route_url(feature), params: { entries: tokens.each_with_index.to_h { |model, index| [ index.to_s, { model: } ] } }
+    end
+
+    def own_twin!(capabilities: %w[structured_output])
+      @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "ours").ai_family_models.create!(name: "gpt-4.1-mini", capabilities:)
+    end
+
+    # The tokens of the models called `name` in Categories' "Add a model" menu.
+    def offered(name)
+      get settings_ai_features_url
+      css_select("#categorize form").select { _1.text.squish.start_with?("#{name} · ") }
+                                    .map { |form| form.css("input[name$='[model]']").last["value"] }
+    end
+
+    def listed_models(feature) = @family.ai_family_routes.find_by!(feature: feature.to_s).entries.map(&:model)
 
     def names(feature) = @family.ai_family_routes.find_by!(feature: feature.to_s).entries.map { _1.model.name }
 end

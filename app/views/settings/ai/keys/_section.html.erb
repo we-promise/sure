@@ -3,7 +3,7 @@
 <div id="keys">
   <%= settings_section title: t(".title") do %>
     <% if household_choices_shown? %>
-      <%= turbo_stream_from Current.family, :ai_keys %>
+      <%= turbo_stream_from Current.family, :ai_keys, data: { controller: "stream-catch-up", stream_catch_up_url_value: settings_ai_keys_path } %>
       <div id="spending" class="space-y-4">
         <div class="text-sm">
           <div class="flex items-center gap-1 font-medium text-primary"><%= t(".on_server_keys") %> <%= render DS::Tooltip.new(text: t(".server_limit_info"), size: "sm", about: t(".on_server_keys")) %></div>

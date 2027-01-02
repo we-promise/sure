@@ -44,6 +44,15 @@ module Settings::Ai::RoutesHelper
     models.select { |model| !(model.is_a?(AiModel) && model.ai_endpoint.agent?) && !listed.include?(model) && model.serves?(feature) }
   end
 
+  # The rows a household can add to its list. On its key, its own copy of a model and the server's are
+  # the same model at the same provider, so one is enough: its own, which has the prices it set.
+  def household_candidate_rows(feature, entries)
+    same = ->(row) { [ row.name, row.provider ] }
+    listed = entries.map { same.(household_model_row(_1)) }
+    route_candidates(@own_models + @models, feature, entries.map(&:model)).map { household_model_row(_1) }
+                                                                         .uniq(&same).reject { listed.include?(same.(_1)) }
+  end
+
   def feature_name(feature) = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
 
   # [label, value] for the Thinking menu: the model's default, Off, then the levels RubyLLM lists for

@@ -9,11 +9,22 @@ class Settings::AiFamilySettingsTest < ApplicationSystemTestCase
     sign_in @admin
   end
 
+  test "a key's check that ends before the page listens still shows" do
+    credential = @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "sk-household", check_result: "checking")
+    visit_ready settings_ai_features_path
+
+    source = find("#keys turbo-cable-stream-source[connected]", visible: :all)
+    execute_script("[window.keySource, window.keyFrame] = [arguments[0], arguments[0].parentElement]; window.keySource.remove()", source)
+    credential.update!(check_result: "working")
+    assert_text(/#{I18n.t("settings.ai.keys.status.checking")}/i)
+
+    execute_script("window.keyFrame.prepend(window.keySource)")
+    within("#keys") { assert_text(/#{I18n.t("settings.ai.keys.status.working")}/i) }
+  end
+
   test "a household adds its key and a model, uses them for categories, and falls through to a free server model at its own limit" do
     Ai::Transport::Compatible.any_instance.stubs(:list_models).returns(%w[house-special])
     visit_ready settings_ai_features_path
-    # The key's check reaches the page through a stream. Saving the key keeps it, without this mark.
-    assert_no_selector "turbo-cable-stream-source:not([connected])", visible: :all
     capture "features-shared"
     within("##{ActionView::RecordIdentifier.dom_id(ai_endpoints(:openai), :key)}") do
       fill_in "key_api_key_#{ai_endpoints(:openai).id}", with: "sk-household"

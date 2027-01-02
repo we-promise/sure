@@ -434,7 +434,7 @@ Rails.application.routes.draw do
           patch :thinking
         end
       end
-      resources :keys, only: %i[update destroy], param: :endpoint_id do
+      resources :keys, only: %i[index update destroy], param: :endpoint_id do
         patch :limit, on: :collection
       end
       resources :family_models, only: %i[new create edit update destroy] do

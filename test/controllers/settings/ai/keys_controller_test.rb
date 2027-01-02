@@ -38,6 +38,17 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ credential.id ], enqueued_jobs.last[:args]
   end
 
+  test "shows each of the household's keys' checks as they are now" do
+    credential = @family.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "family-key", check_result: "working")
+    theirs = families(:empty).ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "their-key", check_result: "working")
+
+    get settings_ai_keys_url, as: :turbo_stream
+
+    assert_turbo_stream(action: "replace", target: "status_ai_endpoint_credential_#{credential.id}") { assert_select "*", text: I18n.t("settings.ai.keys.status.working") }
+    assert_no_match theirs.id, response.body
+    assert_no_match "family-key", response.body
+  end
+
   test "the stored key is never shown back, and a masked submit keeps it" do
     @family.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "family-key")
 

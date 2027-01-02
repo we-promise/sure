@@ -1,6 +1,13 @@
 # The household's own keys on the server's providers, and its limit on them, shown on AI features. A
 # saved key is checked on an AI worker (Ai::KeyProbeJob), never from the web.
 class Settings::Ai::KeysController < Settings::Ai::BaseController
+  # Each key's check as it is now, for a page that may have missed its broadcast
+  # (stream_catch_up_controller.js).
+  def index
+    @credentials = Current.family.ai_endpoint_credentials
+    respond_to { |format| format.turbo_stream }
+  end
+
   def update
     @endpoint = AiEndpoint.for_family_keys.find(params[:endpoint_id])
     key = params.dig(:key, :api_key).to_s.strip
