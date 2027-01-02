@@ -224,10 +224,10 @@ vi:
           net_asset_value_fields: "Trường: Tiền tệ, Ngày báo cáo, Tổng"
           open_positions: "Vị thế mở:"
           open_positions_options: "Tùy chọn: Tóm tắt"
-          open_positions_fields: "Trường: Loại tài sản, Conid, Giá vốn, Tiền tệ, Tỷ giá FX, Giá đánh dấu, Số lượng, Ngày báo cáo, ID chứng khoán, Loại ID, Phía, Ký hiệu"
+          open_positions_fields: "Trường: Loại tài sản, Conid, Giá vốn, Tiền tệ, Tỷ giá FX, Giá đánh dấu, Số lượng, Ngày báo cáo, ID chứng khoán, Loại ID, Phía, Ký hiệu, Listing Exchange"
           trades: "Giao dịch:"
           trades_options: "Tùy chọn: Thực hiện"
-          trades_fields: "Trường: Loại tài sản, Mua/Bán, Conid, Tiền tệ, Tỷ giá FX, Hoa hồng IB, Tiền tệ hoa hồng, Số lượng, Ký hiệu, Ngày giao dịch, ID giao dịch, Giá giao dịch, ID giao dịch"
+          trades_fields: "Trường: Loại tài sản, Mua/Bán, Conid, Tiền tệ, Tỷ giá FX, Hoa hồng IB, Tiền tệ hoa hồng, Số lượng, Ký hiệu, Ngày giao dịch, ID giao dịch, Giá giao dịch, ID giao dịch, Listing Exchange"
         configuration:
           models: "Mô hình: Tùy chọn"
           format: "Định dạng: XML"

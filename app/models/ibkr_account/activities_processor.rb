@@ -67,7 +67,7 @@ class IbkrAccount::ActivitiesProcessor
     def process_trade(row)
       return { imported: false, fees: 0 } unless supported_trade?(row)
 
-      security = resolve_security(row)
+      security = replayed_trade_security(row) || resolve_security(row)
       return { imported: false, fees: 0 } unless security
 
       quantity = parse_decimal(row[:quantity])
@@ -138,7 +138,7 @@ class IbkrAccount::ActivitiesProcessor
       label, signed_amount = classify_cash_transaction(row, amount)
       return false unless label
       currency = extract_currency(row, fallback: @ibkr_account.currency)
-      security = resolve_security_for_cash_transaction(row)
+      security = imported_cash_security(row) || resolve_security_for_cash_transaction(row)
 
       import_adapter.import_transaction(
         external_id: "ibkr_cash_#{row[:transaction_id]}",
@@ -375,31 +375,76 @@ class IbkrAccount::ActivitiesProcessor
       [ row[:type].to_s.strip, ticker ].compact.join(" for ")
     end
 
+    # A trade imported before stays on its security when a later report
+    # repeats it. ListingMigrator has already moved it to the listing when
+    # the contract's history could move, so one still elsewhere was refused
+    # (a user remap, for one) and stays with the rest of that history.
+    # Without a listing, resolving by ticker could also pick another
+    # contract's row.
+    def replayed_trade_security(row)
+      return nil if bond?(row)
+
+      account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
+    end
+
     # Resolved from the position or trade with the row's conid, so a coupon
-    # lands on the same security as the bond it was paid on.
+    # lands on the same security as the bond it was paid on, and a dividend on
+    # the listing its contract resolves to. Without a known listing, a
+    # dividend follows the contract's trades already imported from this
+    # report, as those keep the security they were first imported on.
     def resolve_security_for_cash_transaction(row)
       source = security_row_for_conid(row[:conid])
       return nil if source.nil?
 
-      resolve_security(source.slice(:symbol, :conid, :asset_category, :description))
+      unless bond?(source) || listing_exchange_mic(source)
+        security = imported_contract_security(row[:conid])
+        return security if security
+      end
+
+      resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange))
+    end
+
+    # Income imported before stays on its security when a later report
+    # repeats it, as a replayed trade does: ListingMigrator has already moved
+    # it when the contract's history could move.
+    def imported_cash_security(row)
+      security_id = account.entries
+        .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+        .where(source: "ibkr", entryable_type: "Transaction", external_id: "ibkr_cash_#{row[:transaction_id]}")
+        .pick(Arel.sql("transactions.extra ->> 'security_id'"))
+      security_id && Security.find_by(id: security_id)
+    end
+
+    def imported_contract_security(conid)
+      external_ids = rows_by_conid.fetch(conid.to_s, []).filter_map do |row|
+        "ibkr_trade_#{row[:trade_id]}" if row[:trade_id].present?
+      end
+      return nil if external_ids.empty?
+
+      account.entries
+        .where(source: "ibkr", external_id: external_ids, entryable_type: "Trade")
+        .order(date: :desc, id: :asc)
+        .first&.trade&.security
     end
 
     def security_symbol_for_conid(conid)
       security_row_for_conid(conid)&.dig(:symbol)
     end
 
+    # The position's row before a trade's, but a row that names a known
+    # listing before one that does not, so a query that reports the listing
+    # in one section only still resolves the contract to it.
     def security_row_for_conid(conid)
       return nil if conid.blank?
 
-      holding = Array(@ibkr_account.raw_holdings_payload).map(&:with_indifferent_access).find do |row|
-        row[:conid].to_s == conid.to_s && row[:symbol].present?
-      end
-      return holding if holding
+      rows = rows_by_conid.fetch(conid.to_s, [])
+      rows.find { |row| listing_exchange_mic(row) } || rows.first
+    end
 
-      activities = (@ibkr_account.raw_activities_payload || {}).with_indifferent_access
-      Array(activities[:trades]).map(&:with_indifferent_access).find do |row|
-        row[:conid].to_s == conid.to_s && row[:symbol].present?
-      end
+    def rows_by_conid
+      @rows_by_conid ||= (raw_position_rows + raw_trade_rows)
+        .select { |row| row[:symbol].present? }
+        .group_by { |row| row[:conid].to_s }
     end
 
     def fx_rate_available?(row)

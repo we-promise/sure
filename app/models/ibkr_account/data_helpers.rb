@@ -31,6 +31,39 @@ module IbkrAccount::DataHelpers
   # valued at IBKR's mark and trade prices. The reason says which flow set it.
   BOND_OFFLINE_REASON = "ibkr_bond"
 
+  # IBKR's code for a listing's primary exchange (the Flex "Listing Exchange"
+  # field, listingExchange) and the ISO 10383 MIC Sure stores for it. A trade's
+  # "Exchange" field is where it was executed (SMART, IEX, a dark pool), not
+  # the listing, so it is never read. A code missing here resolves as a row
+  # without an exchange does.
+  LISTING_EXCHANGE_MICS = {
+    "NASDAQ" => "XNAS",
+    "NYSE" => "XNYS",
+    "ARCA" => "ARCX",
+    "AMEX" => "XASE",
+    "BATS" => "BATS",
+    "IEX" => "IEXG",
+    "TSE" => "XTSE",
+    "VENTURE" => "XTSX",
+    "AEB" => "XAMS",
+    "SBF" => "XPAR",
+    "ENEXT.BE" => "XBRU",
+    "BVL" => "XLIS",
+    "EBS" => "XSWX",
+    "IBIS" => "XETR",
+    "IBIS2" => "XETR",
+    "FWB" => "XFRA",
+    "FWB2" => "XFRA",
+    "LSE" => "XLON",
+    "LSEETF" => "XLON",
+    "BVME" => "XMIL",
+    "BM" => "XMAD",
+    "SFB" => "XSTO",
+    "TSEJ" => "XTKS",
+    "SEHK" => "XHKG",
+    "ASX" => "XASX"
+  }.freeze
+
   private
 
     def parse_decimal(value)
@@ -85,9 +118,53 @@ module IbkrAccount::DataHelpers
       ticker = data[:symbol].to_s.strip.upcase
       return nil if ticker.blank?
 
-      Security.find_by(ticker: ticker) || create_security_from_row(ticker)
+      mic = listing_exchange_mic(data)
+      conid = data[:conid].to_s.strip.presence
+      existing_security_for(ticker, mic, conid) || create_security_from_row(ticker, mic)
     rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
-      Security.find_by(ticker: ticker)
+      existing_security_for(ticker, mic, conid)
+    end
+
+    def listing_exchange_mic(row)
+      LISTING_EXCHANGE_MICS[row.with_indifferent_access[:listing_exchange].to_s.strip.upcase]
+    end
+
+    # Securities are unique per ticker and exchange, so a ticker can have a row
+    # without an exchange (what this import created before it read the listing)
+    # beside rows on exchanges (a CSV import, another provider, or this import
+    # once it reads the listing). A row with a listing resolves to that
+    # exchange's row. Without one the pick has to be the same on every sync, or
+    # a position moves between rows: the row the account's latest IBKR holding
+    # of this contract is on (its conid is in the external id), then of the
+    # ticker, then the row without an exchange, then a fixed order.
+    def existing_security_for(ticker, mic, conid = nil)
+      return Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: mic) if mic
+
+      held_security_for(ticker, conid) || preferred_security_for(ticker)
+    end
+
+    def held_security_for(ticker, conid)
+      account = @ibkr_account&.current_account
+      provider_id = @ibkr_account&.account_provider&.id
+      return nil unless account && provider_id
+
+      held = account.holdings
+        .where(account_provider_id: provider_id)
+        .joins(:security)
+        .where("UPPER(securities.ticker) = ?", ticker)
+        .order(date: :desc, id: :asc)
+      if conid
+        prefix = Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")
+        security_id = held.where("holdings.external_id LIKE ?", "#{prefix}%").pick(:security_id)
+      end
+      security_id ||= held.pick(:security_id)
+      security_id && Security.find_by(id: security_id)
+    end
+
+    def preferred_security_for(ticker)
+      Security.where("UPPER(ticker) = ?", ticker)
+        .order(Arel.sql("NULLIF(exchange_operating_mic, '') IS NOT NULL"), :offline, Arel.sql("price_provider IS NULL"), :created_at, :id)
+        .first
     end
 
     def trade_date_for(row)
@@ -107,8 +184,11 @@ module IbkrAccount::DataHelpers
       value.present? ? value.to_s.upcase : fallback
     end
 
-    def create_security_from_row(ticker)
-      Security.create!(ticker: ticker, name: ticker)
+    # The savepoint keeps a lost create race from aborting the import around it.
+    def create_security_from_row(ticker, mic = nil)
+      Security.transaction(requires_new: true) do
+        Security.create!(ticker: ticker, name: ticker, exchange_operating_mic: mic)
+      end
     end
 
     def bond?(row)

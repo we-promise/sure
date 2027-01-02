@@ -160,12 +160,12 @@ pl:
           net_asset_value_options: 'Options: None'
           open_positions: 'Open Positions:'
           open_positions_fields: 'Fields: Asset Class, Conid, Cost Basis Price, Currency,
-            FX Rate To Base, Mark Price, Quantity, Report Date, Security ID, Security
+            FX Rate To Base, Listing Exchange, Mark Price, Quantity, Report Date, Security ID, Security
             ID Type, Side, Symbol'
           open_positions_options: 'Options: Summary'
           trades: 'Trades:'
           trades_fields: 'Fields: Asset Class, Buy/Sell, Conid, Currency, FX Rate
-            To Base, IB Commission, IB Commission Currency, Quantity, Symbol, Trade
+            To Base, IB Commission, IB Commission Currency, Listing Exchange, Quantity, Symbol, Trade
             Date, Trade ID, TradePrice, Transaction ID'
           trades_options: 'Options: Execution'
         steps:
