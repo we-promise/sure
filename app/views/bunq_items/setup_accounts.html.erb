@@ -1,0 +1,24 @@
+<% content_for :title, t(".title") %>
+
+<% if @bunq_accounts.empty? && @bunq_item.syncing? %>
+  <%# The first sync has not stored the accounts yet, so the empty state would claim
+      there is nothing to set up while discovery is still running. It is rendered
+      inside the dialog so it lands in the modal frame the card opened. %>
+  <%= render DS::Dialog.new do |dialog| %>
+    <% dialog.with_header(title: t(".title")) %>
+    <% dialog.with_body do %>
+      <%= render DS::Alert.new(message: t(".importing"), variant: :info) %>
+    <% end %>
+  <% end %>
+<% else %>
+<%= render ProviderItem::AccountSetupComponent.new(
+      item: @bunq_item,
+      provider_accounts: @bunq_accounts,
+      api_error: @api_error,
+      account_type_options: @account_type_options,
+      displayable_account_type_options: @displayable_account_type_options,
+      subtype_options: @subtype_options,
+      defaults: bunq_account_setup_defaults(@bunq_accounts),
+      variant: :classic
+    ) %>
+<% end %>

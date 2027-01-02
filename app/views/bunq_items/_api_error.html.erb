@@ -1,0 +1,14 @@
+<%# locals: (error_message:, return_path:) %>
+<%= render ProviderItem::ApiErrorComponent.new(
+      provider_key: "bunq",
+      error_message: error_message,
+      return_path: return_path,
+      heading: t(".heading"),
+      issues: [
+        [ "#{t(".invalid_api_key_label")}:", t(".invalid_api_key_desc") ],
+        [ "#{t(".ip_not_allowed_label")}:", t(".ip_not_allowed_desc") ],
+        [ "#{t(".network_label")}:", t(".network_desc") ],
+        [ "#{t(".service_label")}:", t(".service_desc") ]
+      ],
+      link_text: t(".settings_link")
+    ) %>

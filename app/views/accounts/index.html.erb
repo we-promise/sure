@@ -100,6 +100,12 @@
       <% end %>
     <% end %>
 
+    <% if @bunq_items.any? %>
+      <% @bunq_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
     <% if @brex_items.any? %>
       <% @brex_items.sort_by(&:created_at).each do |item| %>
         <%= render item, visible_accounts: visible_card_accounts(item) %>
