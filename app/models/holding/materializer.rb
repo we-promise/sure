@@ -471,6 +471,8 @@ class Holding::Materializer
       return nil unless result
 
       cost_basis, snap_currency, snap_date = result
+      return nil if cost_basis.nil?
+
       cost_basis = split_adjusted_cost_basis(cost_basis, holding.security_id, snap_date, holding.date)
       return cost_basis if snap_currency == holding.currency
 
@@ -519,18 +521,40 @@ class Holding::Materializer
         .tap { |grouped| grouped.default = [] }
     end
 
+    # Per security, the [date, cost basis, currency] of each provider snapshot.
+    # A position can be held in several currencies on one date, a row each, and
+    # its quantity is their sum (Holding::PortfolioSnapshot), so its cost is
+    # their weighted average.
     def provider_cost_basis_snapshots
       @provider_cost_basis_snapshots ||= begin
         account.holdings
           .where.not(account_provider_id: nil)
-          .where.not(cost_basis: nil)
+          # A row with nothing held (a closed position) describes no units, so its figure and
+          # currency must not stand for the ones still held or bought later.
+          .where.not(qty: 0)
           .where(security_id: costed_security_ids)
-          .order(:date) # ascending required: carry_forward_provider_cost_basis scans and breaks on snap_date > holding.date
-          .pluck(:security_id, :currency, :date, :cost_basis)
-          .each_with_object(Hash.new { |h, k| h[k] = [] }) do |(security_id, currency, date, cost_basis), memo|
-            memo[security_id] << [ date, cost_basis, currency ]
+          .order(:date, :id) # ascending required: carry_forward_provider_cost_basis scans and breaks on snap_date > holding.date
+          .pluck(:security_id, :date, :qty, :cost_basis, :currency)
+          .group_by { |security_id, date, *| [ security_id, date ] }
+          .each_with_object(Hash.new { |h, k| h[k] = [] }) do |((security_id, date), rows), memo|
+            next if rows.all? { |row| row[3].nil? }
+
+            memo[security_id] << (rows.one? ? [ date, rows.first[3], rows.first[4] ] : [ date, combined_cost_basis(rows, date), account.currency ])
           end
       end
+    end
+
+    # In the account's currency; nil when a row's cost is unknown or cannot be
+    # converted, since the others do not cover its units.
+    def combined_cost_basis(rows, date)
+      return if rows.any? { |row| row[3].nil? }
+
+      total = rows.sum(BigDecimal("0")) do |_security_id, _date, qty, cost_basis, currency|
+        qty * Money.new(cost_basis, currency).exchange_to(account.currency, date: date).amount
+      end
+      total / rows.sum(BigDecimal("0")) { |row| row[2] }
+    rescue Money::ConversionError
+      nil
     end
 
     def purge_stale_holdings

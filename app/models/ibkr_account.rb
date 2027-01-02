@@ -47,29 +47,33 @@ class IbkrAccount < ApplicationRecord
 
   def upsert_from_ibkr_statement!(account_data)
     data = account_data.with_indifferent_access
-
-    update!(
-      ibkr_account_id: data[:ibkr_account_id],
-      name: data[:name],
-      currency: parse_currency(data[:currency]) || "USD",
-      current_balance: data[:current_balance],
-      cash_balance: data[:cash_balance],
-      institution_metadata: {
-        provider_name: "Interactive Brokers",
-        statement_from_date: data.dig(:statement, :from_date),
-        statement_to_date: data.dig(:statement, :to_date)
-      }.compact.merge(institution_metadata.to_h.slice("history")),
-      report_date: data[:report_date],
-      raw_holdings_payload: data[:open_positions] || [],
-      raw_activities_payload: {
-        trades: data[:trades] || [],
-        cash_transactions: data[:cash_transactions] || []
-      },
-      raw_cash_report_payload: data[:cash_report] || [],
-      raw_equity_summary_payload: data[:equity_summary_in_base] || [],
-      last_holdings_sync: Time.current,
-      last_activities_sync: Time.current
-    )
+    # Reloaded under a lock, so the metadata kept below is not an older copy
+    # than the one a sync beside this one saved
+    transaction do
+      lock! if persisted?
+      update!(
+        ibkr_account_id: data[:ibkr_account_id],
+        name: data[:name],
+        currency: parse_currency(data[:currency]) || "USD",
+        current_balance: data[:current_balance],
+        cash_balance: data[:cash_balance],
+        institution_metadata: {
+          provider_name: "Interactive Brokers",
+          statement_from_date: data.dig(:statement, :from_date),
+          statement_to_date: data.dig(:statement, :to_date)
+        }.compact.merge(institution_metadata.to_h.slice("history", *IbkrAccount::HoldingsProcessor::METADATA_KEYS)),
+        report_date: data[:report_date],
+        raw_holdings_payload: data[:open_positions],
+        raw_activities_payload: {
+          trades: data[:trades] || [],
+          cash_transactions: data[:cash_transactions] || []
+        },
+        raw_cash_report_payload: data[:cash_report] || [],
+        raw_equity_summary_payload: data[:equity_summary_in_base] || [],
+        last_holdings_sync: Time.current,
+        last_activities_sync: Time.current
+      )
+    end
   end
 
   def ibkr_provider

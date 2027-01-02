@@ -1165,6 +1165,8 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     # index chart sections, which share one Portfolio::Performance; 79 with
     # realised gains and the account comparison's one read of closing balances;
     # 87 with income, which reads the twelve months to today beside the period.
+    # One more reads the accounts' provider links, to leave out those that
+    # reported no holdings.
     # The ceiling is that figure plus a little headroom, not a guess; the
     # assertion below is the one that matters.
     assert_operator baseline.size, :<=, PORTFOLIO_QUERY_CEILING, "GET /portfolio issued #{baseline.size} queries"
@@ -1176,7 +1178,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
   end
 
-  PORTFOLIO_QUERY_CEILING = 90
+  PORTFOLIO_QUERY_CEILING = 91
 
   test "the account filter narrows the page to one account and keeps it in the period and sort links" do
     investment = accounts(:investment)

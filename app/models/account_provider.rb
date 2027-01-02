@@ -25,6 +25,13 @@ class AccountProvider < ApplicationRecord
   # Linking an account the user ignored during setup is how they take it back.
   after_create :stop_ignoring_provider_account, if: -> { provider.respond_to?(:ignored?) }
 
+  # Links whose provider explicitly reported no holdings, by each adapter's own
+  # rule. The links are read once, whatever the number of adapters with a rule.
+  def self.reporting_no_holdings
+    links = all.to_a
+    where(id: Provider::Factory.registered_adapters.flat_map { |adapter| adapter.links_reporting_no_holdings(links) })
+  end
+
   # Returns the provider adapter for this connection
   def adapter
     Provider::Factory.create_adapter(provider, account: account)

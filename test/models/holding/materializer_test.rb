@@ -1083,7 +1083,80 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
       "50 means the provider's figure replaced the user's"
   end
 
+  # A closed row records nothing held, so the figure it kept says nothing about
+  # the units still held. Beside a live row
+  # in another currency it must not pick the opening lot's cost or currency,
+  # whichever row was written first.
+  [ [ "closed row first", true ], [ "live row first", false ] ].each do |label, closed_first|
+    test "a closed row does not supply the opening lot of a live position in another currency (#{label})" do
+      security = Security.create!(ticker: "BTCX", name: "Bitcoin Test")
+      (4.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 200) }
+      ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 3.days.ago.to_date, rate: 1.2)
+      coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD")
+      account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
+      date = 3.days.ago.to_date
+
+      closed = { qty: 0, price: 0, amount: 0, currency: "USD", cost_basis: 50, cost_basis_source: "provider" }
+      live = { qty: 10, price: 200, amount: 2000, currency: "EUR", cost_basis: 100, cost_basis_source: "provider" }
+      rows = closed_first ? [ closed, live ] : [ live, closed ]
+      rows.each do |attributes|
+        @account.holdings.create!(security: security, date: date, account_provider: account_provider, **attributes)
+      end
+
+      Holding::Materializer.new(@account, strategy: :reverse).materialize_holdings
+
+      opening = HoldingLot.find_by!(account: @account, security: security, source_entry_id: nil)
+      assert_equal "EUR", opening.currency
+      assert_equal 100, opening.unit_cost.to_d
+
+      carried = @account.holdings.find_by!(security: security, date: Date.current, currency: "USD")
+      assert_in_delta 120, carried.cost_basis, 0.01, "the live row's 100 EUR at 1.2, not the closed row's 50"
+    end
+  end
+
+  # Both rows are held, so the position is their sum and its cost has to be too:
+  # one unit at 100 USD and one at 200 EUR, at 1.2, cost 340 USD together.
+  test "a position held in two currencies is costed from both of its rows" do
+    security, date = two_currency_position(usd_basis: 100, eur_basis: 200)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: date, rate: 1.2)
+
+    Holding::Materializer.new(@account, strategy: :reverse).materialize_holdings
+
+    opening = HoldingLot.find_by!(account: @account, security: security, source_entry_id: nil)
+    assert_equal [ 2, 170, "USD" ], [ opening.qty.to_d, opening.unit_cost&.to_d, opening.currency ]
+    today = @account.holdings.find_by!(security: security, date: Date.current, currency: "USD")
+    assert_equal [ 2, 170 ], [ today.qty, today.cost_basis&.to_d ]
+  end
+
+  # Costing the whole position from the one row that is known would be wrong.
+  [ [ "one row has no cost", nil, 1.2 ], [ "there is no exchange rate", 200, nil ] ].each do |label, eur_basis, rate|
+    test "a position held in two currencies has no known cost when #{label}" do
+      security, date = two_currency_position(usd_basis: 100, eur_basis: eur_basis)
+      ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: date, rate: rate) if rate
+      ExchangeRate.stubs(:find_or_fetch_rate).returns(nil) unless rate
+
+      Holding::Materializer.new(@account, strategy: :reverse).materialize_holdings
+
+      assert_nil HoldingLot.find_by!(account: @account, security: security, source_entry_id: nil).unit_cost
+    end
+  end
+
   private
+
+    def two_currency_position(usd_basis:, eur_basis:)
+      security = Security.create!(ticker: "BTCX", name: "Bitcoin Test")
+      (4.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 200) }
+      coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD")
+      account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
+      date = 3.days.ago.to_date
+      { "USD" => usd_basis, "EUR" => eur_basis }.each do |currency, basis|
+        @account.holdings.create!(security: security, date: date, account_provider: account_provider, currency: currency,
+          qty: 1, price: 200, amount: 200, cost_basis: basis, cost_basis_source: basis && "provider")
+      end
+      [ security, date ]
+    end
 
     def latest_holding
       @account.holdings.where(security: @aapl).order(:date).last
