@@ -57,6 +57,7 @@ uk:
         other: "Успішно пов'язано %{count} рахунків"
         few: Успішно пов'язано %{count} рахунки
         many: Успішно пов'язано %{count} рахунків
+      invalid_account_type: "Непідтримуваний тип рахунку Mercury"
     mercury_item:
       accounts_need_setup: Рахунки потребують налаштування
       delete: Видалити з'єднання
@@ -115,6 +116,8 @@ uk:
       no_name_placeholder: "(Без назви)"
       select_connection: Виберіть з'єднання Mercury в налаштуваннях постачальника.
       title: Виберіть рахунки Mercury
+      credit_accounts_temporarily_unavailable: "Кредитні рахунки Mercury тимчасово недоступні. Спробуйте ще раз."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
     select_existing_account:
       account_already_linked: Цей рахунок вже пов'язано з постачальником
       all_accounts_already_linked: Усі рахунки Mercury вже пов'язано
@@ -129,6 +132,7 @@ uk:
       no_name_placeholder: "(Без назви)"
       select_connection: Виберіть з'єднання Mercury в налаштуваннях постачальника.
       title: "Пов'язати %{account_name} з Mercury"
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
     link_existing_account:
       account_already_linked: Цей рахунок вже пов'язано з постачальником
       api_error: "Помилка API: %{message}"
@@ -139,6 +143,7 @@ uk:
       provider_account_not_found: Рахунок Mercury не знайдено
       select_connection: Виберіть з'єднання Mercury перед пов'язуванням рахунків.
       success: "Успішно пов'язано %{account_name} з Mercury"
+      no_account_specified: "Рахунок не вказано"
     setup_accounts:
       account_type_label: "Тип рахунку:"
       all_accounts_linked: "Усі ваші рахунки Mercury вже налаштовано."
@@ -207,7 +212,54 @@ uk:
         few: "Успішно створено %{count} рахунки."
         many: "Успішно створено %{count} рахунків."
         other: "Успішно створено %{count} рахунку."
+      creation_failed_count: "Не вдалося створити рахунків: %{count}."
+      partial_skipped: "Створено рахунків: %{created_count}; пропущено: %{skipped_count}."
+      partial_success: "Створено рахунків: %{created_count}; не вдалося створити: %{failed_count}."
+      unexpected_error: "Сталася несподівана помилка"
     sync:
       success: Синхронізацію розпочато
     update:
       success: З'єднання Mercury оновлено
+    default_connection_name: "З'єднання Mercury"
+    errors:
+      ip_not_allowed: "Mercury не дозволяє IP-адресу цього сервера (%{ip}). Додайте її до білого списку токена API в панелі Mercury."
+      malformed_token: "Mercury не розпізнає цей токен. Переконайтеся, що він містить префікс 'secret-token:'."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
+    subtype_select:
+      placeholder:
+        subtype: "Вибрати підтип"
+        type: "Вибрати тип"
+    syncer:
+      account_processing_failed:
+        one: "Не вдалося обробити %{count} рахунок Mercury."
+        few: "Не вдалося обробити %{count} рахунки Mercury."
+        many: "Не вдалося обробити %{count} рахунків Mercury."
+        other: "Не вдалося обробити %{count} рахунків Mercury."
+      account_sync_failed:
+        one: "Не вдалося запланувати синхронізацію %{count} рахунку Mercury."
+        few: "Не вдалося запланувати синхронізацію %{count} рахунків Mercury."
+        many: "Не вдалося запланувати синхронізацію %{count} рахунків Mercury."
+        other: "Не вдалося запланувати синхронізацію %{count} рахунків Mercury."
+      accounts_failed:
+        one: "Не вдалося імпортувати %{count} рахунок Mercury."
+        few: "Не вдалося імпортувати %{count} рахунки Mercury."
+        many: "Не вдалося імпортувати %{count} рахунків Mercury."
+        other: "Не вдалося імпортувати %{count} рахунків Mercury."
+      accounts_need_setup:
+        one: "%{count} рахунок потребує налаштування..."
+        few: "%{count} рахунки потребують налаштування..."
+        many: "%{count} рахунків потребують налаштування..."
+        other: "%{count} рахунків потребують налаштування..."
+      calculating_balances: "Розрахунок балансів..."
+      checking_account_configuration: "Перевірка конфігурації рахунку..."
+      credentials_invalid: "Недійсний токен API Mercury або бракує дозволів на рахунки"
+      failed: "Синхронізація не вдалася. Будь ласка, спробуйте ще раз або зверніться до служби підтримки."
+      import_failed: "Не вдалося імпортувати з Mercury."
+      import_failed_with_error: "Не вдалося імпортувати з Mercury: %{error}"
+      importing_accounts: "Імпорт рахунків з Mercury..."
+      processing_transactions: "Обробка транзакцій..."
+      transactions_failed:
+        one: "Не вдалося імпортувати транзакції для %{count} рахунку Mercury."
+        few: "Не вдалося імпортувати транзакції для %{count} рахунків Mercury."
+        many: "Не вдалося імпортувати транзакції для %{count} рахунків Mercury."
+        other: "Не вдалося імпортувати транзакції для %{count} рахунків Mercury."

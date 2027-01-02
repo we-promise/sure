@@ -16,3 +16,9 @@ uk:
           attributes:
             raw_file_str:
               invalid_csv_format: "не є дійсним форматом CSV"
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: "має бути одним із: Buy (купівля), Sell (продаж), Dividend (дивіденди), Interest (відсотки) або Fee (комісія)"
+            amount:
+              required_for_trade_activity: "обов'язкова для рядків Dividend, Interest і Fee"

@@ -76,6 +76,10 @@ uk:
         onchain_wallet: Відстежуйте некастодіальні гаманці Bitcoin, EVM, Solana, Cosmos і Polkadot за їхніми публічними адресами.
         trading212: Синхронізуйте свій інвестиційний портфель Trading 212 за допомогою ключа API лише для читання.
         trade_republic: Синхронізуйте свій інвестиційний рахунок Trade Republic через захищений вхід у вебверсію лише для читання.
+        financekit: "Синхронізуйте (деякі) рахунки FinanceKit через застосунок Sure для iOS."
+        up: "Синхронізуйте рахунки австралійського банку Up за допомогою особистого токена доступу."
+        truelayer: "Синхронізуйте британські банківські рахунки та кредитні картки через відкритий банкінг TrueLayer."
+        sharesight: "Синхронізуйте портфелі, які ви ведете в Sharesight, через його API."
       search_filters:
         aria_label: Пошук постачальників
         placeholder: Пошук постачальників
@@ -189,6 +193,8 @@ uk:
         api_key_placeholder_update: "Введіть новий ключ API для оновлення"
         save_and_connect: "Зберегти та підключити"
         update_connection: "Оновити з'єднання"
+        sync_start_date_label: "Імпортувати транзакції з"
+        sync_start_date_help: "Залиште порожнім, щоб імпортувати все, що є в Lunch Flow. Раніша дата додасть відсутній період під час наступної синхронізації. Пізніша не вплине на вже імпортовані транзакції."
       akahu_panel:
         step_1_html: "Перейдіть до %{link} і створіть особисту програму."
         step_2: "Скопіюйте токен своєї програми та токен користувача."
@@ -406,3 +412,36 @@ uk:
         accounts_tab: Рахунки
         status_configured_suffix: — тут можна керувати знайденими рахунками.
         not_configured: Не налаштовано.
+      financekit:
+        app_store: "App Store"
+        coming_soon: "Незабаром!"
+        description: "Керуйте підключеннями Apple Wallet у застосунку Sure для iOS. Дані Wallet синхронізуються, поки застосунок відкритий; автономна фонова синхронізація поки недоступна."
+        summary: "Синхронізація Wallet"
+        accounts: "Прив'язані рахунки"
+        linked_accounts:
+          one: "%{count} прив'язаний рахунок"
+          few: "%{count} прив'язані рахунки"
+          many: "%{count} прив'язаних рахунків"
+          other: "%{count} прив'язаних рахунків"
+        status:
+          active: "Синхронізація активна"
+          repair_required: "Потрібне відновлення — відкрийте застосунок Sure для iOS"
+        last_accepted_at: "Востаннє прийнято в Sure"
+        last_imported_at: "Востаннє імпортовано до вашої сім'ї"
+        not_yet: "Ще ні"
+      sharesight_panel:
+        steps:
+          step_1: "Попросіть підтримку Sharesight увімкнути доступ до API. Він доступний на платних тарифах."
+          step_2: "У налаштуваннях облікового запису Sharesight відкрийте сторінку API і скопіюйте ідентифікатор та секрет клієнта."
+          step_3: "Вставте обидва нижче та збережіть. Після цього Sure знайде ваші портфелі, щоб ви могли їх прив'язати."
+        client_id_label: "Ідентифікатор клієнта"
+        client_id_placeholder_new: "Вставте ідентифікатор клієнта Sharesight"
+        client_id_placeholder_existing: "Залиште порожнім, щоб зберегти поточний ідентифікатор клієнта"
+        client_secret_label: "Секрет клієнта"
+        client_secret_placeholder_new: "Вставте секрет клієнта Sharesight"
+        client_secret_placeholder_existing: "Залиште порожнім, щоб зберегти поточний секрет клієнта"
+        save_configuration: "Зберегти конфігурацію"
+        update_configuration: "Оновити конфігурацію"
+        status_configured_prefix: "Налаштовано. Перейдіть на вкладку"
+        accounts_tab: "Рахунки"
+        status_configured_suffix: "— там можна прив'язати свої портфелі."

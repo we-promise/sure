@@ -1,0 +1,13 @@
+---
+uk:
+  activerecord:
+    errors:
+      models:
+        credit_card:
+          attributes:
+            after_intro_apr:
+              required_with_expiry: "потрібна, якщо початкова ставка має дату завершення"
+            apr:
+              required_with_intro: "потрібна, якщо є початкова ставка"
+            intro_apr_expires_on:
+              required_with_rate: "потрібна, якщо вказано ставку після початкової"

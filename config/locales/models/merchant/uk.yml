@@ -3,3 +3,11 @@ uk:
   models:
     merchant:
       no_merchant: Без продавця
+  activerecord:
+    errors:
+      models:
+        family_merchant:
+          attributes:
+            logo:
+              invalid_content_type: "має бути зображенням JPEG, PNG або WebP"
+              invalid_file_size: "розмір файлу має бути меншим за %{max_megabytes}MB"

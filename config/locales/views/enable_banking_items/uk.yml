@@ -76,6 +76,24 @@ uk:
       create_accounts: "Створити рахунки"
       creating_accounts: "Створення рахунків..."
       cancel: "Скасувати"
+      skip_notice: "Sure запам'ятовує пропущені рахунки й не імпортує їх, доки ви не прив'яжете їх до рахунку."
+      account_types:
+        skip: "Пропустити цей рахунок"
+        depository: "Поточний або ощадний рахунок"
+        credit_card: "Кредитна картка"
+        investment: "Інвестиційний рахунок"
+        loan: "Позика або іпотека"
+        other_asset: "Інший актив"
+      subtype_labels:
+        depository: "Підтип рахунку:"
+        investment: "Тип інвестицій:"
+        loan: "Тип позики:"
+      subtype_messages:
+        credit_card: "Кредитні картки будуть автоматично налаштовані як рахунки кредитних карток."
+        other_asset: "Інші активи буде налаштовано як загальні активи."
+      psd2_savings_notice: "Примітка: деякі регульовані французькі ощадні рахунки (Livret A, PEL, LEP, LDDS) можуть бути частково або повністю недоступними через Open Banking (PSD2). Якщо ощадного рахунку бракує, додайте його вручну."
+      select_subtype: "Вибрати підтип"
+      select_type: "Вибрати тип"
     new:
       link_enable_banking_title: "Прив'язати Enable Banking"
       session_expired: "Сесія закінчилася - потрібна повторна авторизація"

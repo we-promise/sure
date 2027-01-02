@@ -21,12 +21,19 @@ uk:
               same_as_source: не може збігатися з рахунком списання
               family_mismatch: має належати до тієї ж сім'ї, що й рахунок списання
               wrong_family: має належати до цієї сім'ї
+            bank_reference:
+              needs_account_and_expense: "працює лише для витратного платежу з рахунком, бо зіставляється з операціями цього рахунку"
     attributes:
       recurring_transaction:
         payment_url: Посилання для оплати
+        bank_reference: "Банківське призначення"
+        frequency_interval: "Інтервал повторення"
   recurring_transactions:
     allocator:
       missing_rate: немає обмінного курсу з %{from} на %{to}; вкажіть суму вручну
       unmeasurable: ця транзакція містить розподіл, який не можна конвертувати в %{currency}, тому неможливо визначити її залишок. Додайте обмінний курс на %{date} або спершу видаліть наявну оплату
       over_allocated: розподіл %{amount} перевищує залишок транзакції %{capacity} %{currency}
       exceeds_remaining: '%{amount} перевищує залишок %{remaining} за цей період'
+      entry_exhausted: "повну суму цієї транзакції вже зараховано до інших платежів"
+      split_counterpart_allocated: "цю транзакцію розділено, і початкове списання або одну з його частин уже зараховано до платежу"
+      already_allocated: "цю транзакцію вже зараховано до цього платежу"

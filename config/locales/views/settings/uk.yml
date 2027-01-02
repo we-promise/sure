@@ -39,6 +39,7 @@ uk:
       bank_sync_label: Синхронізація з банком
       debug_label: Відладка
       system_health_label: Стан системи
+      classifier_label: "Класифікатор"
     settings_nav_link_large:
       next: Далі
       previous: Назад
@@ -47,3 +48,8 @@ uk:
       choose: Завантажити фото
       choose_label: (необов'язково)
       change: Змінити фото
+    settings_search:
+      aria_label: "Пошук у налаштуваннях"
+      no_results: "Жодне налаштування не відповідає пошуку."
+      placeholder: "Пошук у налаштуваннях"
+      results_label: "Знайдені налаштування"

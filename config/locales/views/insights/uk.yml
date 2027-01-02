@@ -21,6 +21,7 @@ uk:
       acknowledged: Інсайт приховано
       acknowledge: Зрозуміло
       acknowledge_title: Приховати, доки цифри не зміняться
+      dig_in: "Розібратися з ШІ"
     feed:
       view_all: Переглянути всі аналітичні дані
       header: Останні
@@ -36,6 +37,10 @@ uk:
       budget_at_risk: Бюджет
       budget_on_track: Бюджет
       maintained_goal_depleted: Резерв
+      bill_not_covered: "Платежі"
+      loan_payment_change: "Платіж за позикою"
+      bank_fees: "Комісії"
+      fixed_commitments_ratio: "Постійні зобов'язання"
     meta:
       next_n_days:
         one: Наступний день
@@ -64,6 +69,13 @@ uk:
         few: неактивний %{count} дні
         many: неактивний %{count} днів
       need_attention: потребують уваги
+      of_income: "від доходу"
+      short_on: "не вистачає на %{date}"
+      fee_charges:
+        one: "%{count} списання"
+        few: "%{count} списання"
+        many: "%{count} списань"
+        other: "%{count} списань"
     actions:
       spending_anomaly: Переглянути транзакції %{category}
       cash_flow_warning: Переглянути повторювані транзакції
@@ -73,6 +85,10 @@ uk:
       idle_cash: Перейти до рахунку
       budget: Переглянути бюджет
       maintained_goal_depleted: Переглянути резерв
+      bill_not_covered: "Перейти до рахунку"
+      loan_payment_change: "Переглянути позику"
+      bank_fees: "Переглянути комісії"
+      fixed_commitments_ratio: "Переглянути повторювані транзакції"
     titles:
       spending_anomaly:
         above: "Витрати на %{category} зростають"
@@ -93,6 +109,14 @@ uk:
         many: '%{count} категорій потребують уваги у вашому бюджеті'
       budget_on_track: Ваш бюджет за планом
       maintained_goal_depleted: '%{goal} опустився нижче свого рівня'
+      bill_not_covered: "На рахунку %{account} може не вистачити на %{name}"
+      loan_payment_change:
+        up: "Платіж за %{account} зростає"
+        down: "Платіж за %{account} зменшується"
+      bank_fees: "Комісії на рахунку %{account}"
+      fixed_commitments_ratio:
+        up: "Постійні зобов'язання забирають більшу частку вашого доходу"
+        over_half: "Постійні зобов'язання тепер забирають половину вашого доходу або більше"
     templates:
       spending_anomaly:
         above: За поточних темпів ви витратите %{projected_spend} на %{category} цього місяця, що приблизно на %{deviation_pct}% більше, ніж ваш середньомісячний показник %{baseline_spend}.
@@ -112,3 +136,19 @@ uk:
         near: "%{categories} близькі до своїх лімітів цього місяця. Ви використали %{budget_spent_pct}% свого загального бюджету наразі."
       budget_on_track: Ви витратили %{spent} зі свого бюджету %{budgeted} (%{budget_spent_pct}%) і все в межах ліміту.
       maintained_goal_depleted: '%{goal} містить %{saved} із запланованих %{target}. Бракує %{missing}.'
+      bill_not_covered: "%{name} на суму %{amount} треба сплатити %{due_on} з рахунку %{account}. З урахуванням інших платежів і надходжень, запланованих на цьому рахунку до того часу, не вистачатиме близько %{shortfall}."
+      loan_payment_change:
+        up: "Ваш платіж за %{account} зміниться з %{previous_payment} на %{new_payment} від %{effective_on}, тобто на %{change_pct}% більше, згідно з графіком позики та записаними ставками."
+        down: "Ваш платіж за %{account} зміниться з %{previous_payment} на %{new_payment} від %{effective_on}, тобто на %{change_pct}% менше, згідно з графіком позики та записаними ставками."
+      bank_fees:
+        recurring: "Комісії на рахунку %{account} за останні %{days} дн. становили %{amount}."
+        new: "Комісії на рахунку %{account} за останні %{days} дн. становили %{amount}, хоча за попередні %{days} дн. їх не було."
+      fixed_commitments_ratio: "Регулярні зобов'язання на %{commitments} на місяць забирають %{current_ratio}% вашого звичного місячного доходу %{income}; пів року тому було %{previous_ratio}%. %{explanation}"
+    dig_in:
+      prompt: "Допоможи мені розібратися з цим інсайтом.\n\nІнсайт: %{title}\nЩо знайшов Sure: %{body}\nПеріод: %{period}\nЦифри:\n%{facts}\n\nЩо за цим стоїть і чи варто мені щось зробити?"
+    fixed_commitments_ratio:
+      contributors: "Основні зміни: %{list}."
+      contributor:
+        new: "%{name} (нове, %{amount} на місяць)"
+        raised: "%{name} (на %{amount} на місяць більше)"
+      income_fell: "Ваш звичний місячний дохід зменшився з %{previous_income} до %{current_income}."

@@ -34,6 +34,38 @@ uk:
     default_connection_name: З'єднання Up
     syncer:
       failed: Не вдалося синхронізувати з'єднання Up
+      account_processing_failed:
+        one: "Не вдалося обробити %{count} рахунок Up."
+        few: "Не вдалося обробити %{count} рахунки Up."
+        many: "Не вдалося обробити %{count} рахунків Up."
+        other: "Не вдалося обробити %{count} рахунків Up."
+      account_sync_failed:
+        one: "Не вдалося запланувати синхронізацію %{count} рахунку Up."
+        few: "Не вдалося запланувати синхронізацію %{count} рахунків Up."
+        many: "Не вдалося запланувати синхронізацію %{count} рахунків Up."
+        other: "Не вдалося запланувати синхронізацію %{count} рахунків Up."
+      accounts_failed:
+        one: "Імпорт Up: не вдалося оновити %{count} рахунок"
+        few: "Імпорт Up: не вдалося оновити %{count} рахунки"
+        many: "Імпорт Up: не вдалося оновити %{count} рахунків"
+        other: "Імпорт Up: не вдалося оновити %{count} рахунків"
+      accounts_need_setup:
+        one: "%{count} рахунок потребує налаштування..."
+        few: "%{count} рахунки потребують налаштування..."
+        many: "%{count} рахунків потребують налаштування..."
+        other: "%{count} рахунків потребують налаштування..."
+      balances_failed: "Кількість рахунків, баланс яких не вдалося оновити: %{count}"
+      calculating_balances: "Розрахунок балансів..."
+      checking_account_configuration: "Перевірка конфігурації рахунку..."
+      import_failed: "Не вдалося імпортувати з Up."
+      import_failed_with_error: "Імпорт Up: %{error}"
+      importing_accounts: "Імпорт рахунків з Up..."
+      processing_transactions: "Обробка транзакцій..."
+      transactions_failed:
+        one: "Імпорт Up: не вдалося отримати транзакції для %{count} рахунку"
+        few: "Імпорт Up: не вдалося отримати транзакції для %{count} рахунків"
+        many: "Імпорт Up: не вдалося отримати транзакції для %{count} рахунків"
+        other: "Імпорт Up: не вдалося отримати транзакції для %{count} рахунків"
     provider_panel:
       add_connection: Додати з'єднання Up
       update_connection: Оновити з'єднання
@@ -47,6 +79,7 @@ uk:
       sync: Синхронізувати
       disconnect: Відключити
       disconnect_confirm: "Ви впевнені, що хочете відключити %{name}?"
+      disconnect_label: "Відключити %{name}"
     create:
       success: З'єднання Up збережено.
     update:
@@ -60,6 +93,11 @@ uk:
       no_credentials_configured: Спочатку налаштуйте Up у налаштуваннях постачальника.
       cancel: Скасувати
       link_accounts: Пов'язати рахунки
+      no_api_token: "Токен доступу Up не налаштовано. Додайте його в налаштуваннях."
+      select_connection: "Виберіть підключення Up у налаштуваннях постачальника."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
+      no_name_placeholder: "(Без назви)"
+      configure_name_in_up: "Неможливо імпортувати: дайте назву цьому рахунку в застосунку Up"
     link_accounts:
       success:
         one: "Пов'язано %{count} рахунок Up."
@@ -70,6 +108,20 @@ uk:
       no_api_token: Спочатку налаштуйте Up у налаштуваннях постачальника.
       invalid_account_type: Up не підтримує цей тип рахунку.
       link_failed: Жоден рахунок не було пов'язано.
+      all_already_linked:
+        one: "%{count} вибраний рахунок уже прив'язано: %{names}"
+        few: "%{count} вибрані рахунки вже прив'язано: %{names}"
+        many: "%{count} вибраних рахунків уже прив'язано: %{names}"
+        other: "%{count} вибраних рахунків уже прив'язано: %{names}"
+      api_error: "Помилка API: %{message}"
+      invalid_account_names:
+        one: "Неможливо прив'язати %{count} рахунок без назви"
+        few: "Неможливо прив'язати %{count} рахунки без назв"
+        many: "Неможливо прив'язати %{count} рахунків без назв"
+        other: "Неможливо прив'язати %{count} рахунків без назв"
+      partial_invalid: "Прив'язано рахунків: %{created_count}; уже були прив'язані: %{already_linked_count}; з недійсними назвами: %{invalid_count}"
+      partial_success: "Прив'язано рахунків: %{created_count}. Уже були прив'язані (%{already_linked_count}): %{already_linked_names}"
+      select_connection: "Виберіть підключення Up, перш ніж прив'язувати рахунки."
     select_existing_account:
       title: "Пов'язати рахунок Up з %{account_name}"
       description: Виберіть непов'язаний рахунок Up для підключення до цього рахунку.
@@ -78,11 +130,23 @@ uk:
       account_already_linked: Цей рахунок вже пов'язано з постачальником.
       cancel: Скасувати
       link_account: Пов'язати рахунок
+      no_api_token: "Токен доступу Up не налаштовано. Додайте його в налаштуваннях."
+      select_connection: "Виберіть підключення Up у налаштуваннях постачальника."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
+      no_account_specified: "Рахунок не вказано"
+      no_name_placeholder: "(Без назви)"
+      configure_name_in_up: "Неможливо імпортувати: дайте назву цьому рахунку в застосунку Up"
     link_existing_account:
       success: "Пов'язано рахунок Up з %{account_name}."
       account_already_linked: Цей рахунок вже пов'язано з постачальником.
       provider_account_already_linked: Цей рахунок Up вже пов'язано.
       missing_parameters: Виберіть рахунок Up для пов'язування.
+      api_error: "Помилка API: %{message}"
+      invalid_account_name: "Неможливо прив'язати рахунок Up без назви."
+      no_account_specified: "Рахунок не вказано"
+      no_api_token: "Токен доступу Up не знайдено. Додайте його в налаштуваннях постачальника."
+      provider_account_not_found: "Рахунок Up не знайдено"
+      select_connection: "Виберіть підключення Up, перш ніж прив'язувати рахунки."
     setup_accounts:
       title: Пов'язати рахунки Up
       subtitle: Виберіть, як кожен рахунок Up має відображатися в Sure.
@@ -99,6 +163,10 @@ uk:
         loan: Позика
       create_accounts: Створити рахунки
       cancel: Скасувати
+      creating_accounts: "Створення рахунків..."
+      subtype_labels:
+        depository: "Підтип рахунку:"
+        loan: "Тип позики:"
     complete_account_setup:
       success:
         one: "Створено %{count} рахунок Up."
@@ -108,6 +176,10 @@ uk:
       all_skipped: Жоден рахунок Up не було створено.
       no_accounts: Жоден рахунок Up не було вибрано.
       creation_failed: Не вдалося створити рахунки Up.
+      creation_failed_count: "Не вдалося створити рахунків: %{count}."
+      partial_skipped: "Створено рахунків: %{created_count}; пропущено: %{skipped_count}."
+      partial_success: "Створено рахунків: %{created_count}; не вдалося створити: %{failed_count}."
+      unexpected_error: "Сталася несподівана помилка"
     up_item:
       deletion_in_progress: Видалення триває
       syncing: Синхронізація
@@ -121,3 +193,37 @@ uk:
       setup_action: Налаштувати рахунки
       no_accounts_title: Ще немає імпортованих рахунків
       no_accounts_description: Завантажте рахунки Up і виберіть, які з них пов'язати.
+      requires_update: "З'єднання потребує оновлення"
+      update_credentials: "Оновити токен"
+    api_error:
+      common_issues: "Поширені проблеми:"
+      expired_credentials: "Створіть новий особистий токен доступу в застосунку Up."
+      expired_credentials_label: "Відкликаний токен:"
+      heading: "Не вдалося підключитися до Up"
+      invalid_token: "Перевірте особистий токен доступу в налаштуваннях постачальника."
+      invalid_token_label: "Недійсний токен:"
+      network: "Перевірте підключення до Інтернету."
+      network_label: "Проблема з мережею:"
+      permissions: "Переконайтеся, що токен належить обліковому запису Up, який ви хочете прив'язати."
+      permissions_label: "Не той обліковий запис:"
+      service: "API Up може бути тимчасово недоступним."
+      service_label: "Сервіс не працює:"
+      settings_link: "Перевірити налаштування постачальника"
+      title: "Помилка підключення до Up"
+    setup_required:
+      description: "Перш ніж прив'язувати рахунки Up, додайте свій особистий токен доступу Up."
+      heading: "Особистий токен доступу не налаштовано"
+      settings_link: "Перейти до налаштувань постачальника"
+      setup_steps: "Кроки налаштування:"
+      steps:
+        enter_token: "Введіть свій особистий токен доступу Up"
+        find_section_html: "Знайдіть розділ <strong>Up</strong>"
+        open_settings_html: "Перейдіть до <strong>Налаштування > Постачальники</strong>"
+        return_to_link: "Поверніться сюди, щоб пов'язати свої рахунки"
+      title: "Потрібно налаштувати Up"
+    subtype_select:
+      placeholder:
+        subtype: "Вибрати підтип"
+        type: "Вибрати тип"
+    errors:
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."

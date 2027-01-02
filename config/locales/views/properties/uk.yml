@@ -34,6 +34,25 @@ uk:
       avm_preview_no_record: '%{provider} не знайшов запису про об''єкт за цією адресою, тож показана вартість — це оцінка на основі навколишнього району. Перевірте адресу, перш ніж продовжити.'
       avm_preview_back: Назад
       avm_preview_confirm: Додати нерухомість
+      avm_uk_only: "%{provider} підтримує лише житлову нерухомість у Великій Британії."
+      avm_uprn_label: "UPRN"
+      avm_uprn_placeholder: "100023336956"
+      avm_uprn_help: "Унікальний номер нерухомості (до 12 цифр) є в кожної адреси у Великій Британії. Знайдіть його на сайті GeoPlace findmyaddress.co.uk або запитайте в місцевій раді. %{provider} використовує його, щоб безкоштовно оцінити нерухомість."
+      avm_county_label: "Графство (необов'язково)"
+      avm_town_label: "Місто або селище"
+      avm_postcode_label: "Поштовий індекс"
+      avm_descriptions:
+        terrascoutx: "Введіть назву нерухомості та її адресу. %{provider} знайде відомості про неї та оцінку округу з останнього податкового реєстру. Це не поточна ринкова оцінка."
+      avm_roll_value_notes:
+        terrascoutx: "%{provider} передає оцінку округу з останнього податкового реєстру. Це не поточна ринкова оцінка, тож вона може відрізнятися від ціни продажу."
+      avm_preview_uprn: "UPRN"
+      avm_preview_range: "Діапазон оцінки"
+      avm_preview_confidence: "Достовірність"
+      avm_confidence:
+        high: "Високе"
+        medium: "Середня"
+        low: "Низька"
+      avm_attribution_chimnie: "Дані оцінки від Chimnie. Містить дані OS © Crown copyright and database right, дані Royal Mail © Royal Mail copyright and database right та дані HM Land Registry © Crown copyright and database right за ліцензією Open Government Licence v3.0."
     address:
       title: "Введіть нерухомість вручну"
       address_line1_label: "Адреса, рядок 1"
@@ -53,6 +72,7 @@ uk:
       market_value_tooltip: "Орієнтовна ринкова вартість вашої нерухомості. Це число часто можна знайти на сайтах, таких як Zillow або Redfin, і воно ніколи не є точним."
       save: "Зберегти"
       next: "Далі"
+      purchase_date_label: "Дата купівлі"
     overview_fields:
       name_label: "Назва"
       name_placeholder: "Будинок для відпочинку"
@@ -65,6 +85,11 @@ uk:
       square_feet: "Квадратні фути"
       square_meters: "Квадратні метри"
       area_unit_label: "Одиниця площі"
+      notes_label: "Нотатки"
+      notes_placeholder: "Реєстраційний або кадастровий номер, реквізити договору, нотаріус тощо."
+      cost_tag_label: "Тег витрат (необов'язково)"
+      cost_tag_prompt: "Немає"
+      cost_tag_hint: "Транзакції з цим тегом, наприклад нотаріальні послуги й податки, враховуються в базовій вартості нерухомості."
     overview:
       living_area: Житлова площа
       market_value: Ринкова вартість
@@ -81,6 +106,23 @@ uk:
         unknown: Невідомо
         year_built: Рік побудови
         edit_account_details: "Редагувати дані рахунку"
+        trend_in_currency: "Тренд у %{currency}"
+        rate_unavailable: "Обмінний курс недоступний"
+        purchase_costs: "Витрати на купівлю"
+        purchase_costs_in_currency: "Витрати на купівлю в %{currency}"
+        cost_transactions:
+          one: "%{count} транзакція з тегом %{tag}"
+          few: "%{count} транзакції з тегом %{tag}"
+          many: "%{count} транзакцій із тегом %{tag}"
+          other: "%{count} транзакцій із тегом %{tag}"
+        cost_basis: "Базова вартість"
+        cost_basis_in_currency: "Базова вартість у %{currency}"
+        gain_after_costs: "Прибуток після витрат"
+        gain_after_costs_in_currency: "Прибуток після витрат у %{currency}"
+        refresh_valuation: "Оновити оцінку"
+        valuation_source: "Оцінка: %{provider}, останнє оновлення: %{date}"
+        link_valuation: "Автоматично оновлювати вартість через %{provider}"
+        link_valuation_description: "Вартість цієї нерухомості оновлюється лише вручну."
     subtypes:
       apartment:
         short: Квартира
@@ -100,7 +142,21 @@ uk:
     avm_providers:
       rentcast: RentCast
       realie: Realie
+      chimnie: "Chimnie"
+      terrascoutx: "TerraScoutX"
     form_tabs:
       address: Адреса
       overview: Огляд
       value: Вартість
+      aria_label: "Дані нерухомості"
+    update_balances:
+      invalid_currency: "Виберіть валюту зі списку."
+      invalid_purchase_date: "Введіть дату купівлі, яка не в майбутньому й не старша за 30 років."
+    refresh_valuation:
+      queued: "Оновлення оцінки розпочато. Нова вартість невдовзі з'явиться."
+      not_linked: "Цю нерухомість не прив'язано до постачальника оцінки."
+      not_configured: "%{provider} не налаштовано. Додайте ключ API в розділі Налаштування → Самостійний хостинг, щоб оновити оцінку."
+    link_valuation:
+      linked: "Прив'язано до %{provider}, вартість нерухомості оновлено."
+      link_failed: "%{provider} не вдалося оцінити цю нерухомість, тому її не прив'язано. Перевірте адресу та спробуйте ще раз."
+      not_linkable: "Цю нерухомість неможливо прив'язати до цього постачальника. Перевірте, чи адреса повна й у підтримуваній країні, а валюта рахунку збігається з валютою постачальника."

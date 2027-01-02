@@ -13,6 +13,28 @@ uk:
         few: 'Імпорт Lunchflow: не вдалося отримати транзакції для %{count} рахунків'
         many: 'Імпорт Lunchflow: не вдалося отримати транзакції для %{count} рахунків'
         other: 'Імпорт Lunchflow: не вдалося отримати транзакції для %{count} рахунку'
+      account_processing_failed:
+        one: "Не вдалося обробити %{count} рахунок Lunch Flow."
+        few: "Не вдалося обробити %{count} рахунки Lunch Flow."
+        many: "Не вдалося обробити %{count} рахунків Lunch Flow."
+        other: "Не вдалося обробити %{count} рахунків Lunch Flow."
+      account_sync_failed:
+        one: "Не вдалося запланувати синхронізацію %{count} рахунку Lunch Flow."
+        few: "Не вдалося запланувати синхронізацію %{count} рахунків Lunch Flow."
+        many: "Не вдалося запланувати синхронізацію %{count} рахунків Lunch Flow."
+        other: "Не вдалося запланувати синхронізацію %{count} рахунків Lunch Flow."
+      accounts_need_setup:
+        one: "%{count} рахунок потребує налаштування..."
+        few: "%{count} рахунки потребують налаштування..."
+        many: "%{count} рахунків потребують налаштування..."
+        other: "%{count} рахунків потребують налаштування..."
+      calculating_balances: "Розрахунок балансів..."
+      checking_account_configuration: "Перевірка конфігурації рахунку..."
+      credentials_invalid: "Недійсний ключ API Lunch Flow або бракує дозволів на рахунки"
+      failed: "Синхронізація не вдалася. Будь ласка, спробуйте ще раз або зверніться до служби підтримки."
+      import_failed: "Не вдалося імпортувати з Lunch Flow."
+      importing_accounts: "Імпорт рахунків з Lunch Flow..."
+      processing_transactions: "Обробка транзакцій і активів..."
     api_error:
       title: Помилка з'єднання Lunch Flow
       unable_to_connect: Неможливо підключитися до Lunch Flow
@@ -67,6 +89,9 @@ uk:
         other: "Успішно пов'язано %{count} рахунків"
         few: Успішно пов'язано %{count} рахунки
         many: Успішно пов'язано %{count} рахунків
+      invalid_account_type: "Непідтримуваний тип рахунку Lunch Flow"
+      no_api_token: "Ключ API Lunch Flow не налаштовано. Будь ласка, налаштуйте його в налаштуваннях."
+      select_connection: "Виберіть підключення Lunch Flow, перш ніж прив'язувати рахунки."
     lunchflow_item:
       accounts_need_setup: Рахунки потребують налаштування
       delete: Видалити з'єднання
@@ -107,6 +132,8 @@ uk:
       no_name_placeholder: "(Без назви)"
       title: Виберіть рахунки Lunch Flow
       unexpected_error: Сталася неочікувана помилка. Спробуйте пізніше.
+      no_credentials_configured: "Спершу налаштуйте ключ API Lunch Flow у налаштуваннях постачальника."
+      select_connection: "Виберіть підключення Lunch Flow у налаштуваннях постачальника."
     select_existing_account:
       account_already_linked: Цей рахунок вже пов'язано з постачальником
       all_accounts_already_linked: Усі рахунки Lunch Flow вже пов'язано
@@ -120,6 +147,8 @@ uk:
       no_name_placeholder: "(Без назви)"
       title: "Пов'язати %{account_name} з Lunch Flow"
       unexpected_error: Сталася неочікувана помилка. Спробуйте пізніше.
+      no_credentials_configured: "Спершу налаштуйте ключ API Lunch Flow у налаштуваннях постачальника."
+      select_connection: "Виберіть підключення Lunch Flow у налаштуваннях постачальника."
     link_existing_account:
       account_already_linked: Цей рахунок вже пов'язано з постачальником
       api_error: "Помилка API: %{message}"
@@ -128,6 +157,9 @@ uk:
       provider_account_already_linked: Цей рахунок Lunch Flow вже пов'язано з іншим рахунком
       provider_account_not_found: Рахунок Lunch Flow не знайдено
       success: "Успішно пов'язано %{account_name} з Lunch Flow"
+      no_account_specified: "Рахунок не вказано"
+      no_api_token: "Ключ API Lunch Flow не налаштовано. Будь ласка, налаштуйте його в налаштуваннях."
+      select_connection: "Виберіть підключення Lunch Flow, перш ніж прив'язувати рахунки."
     setup_accounts:
       account_type_label: "Тип рахунку:"
       all_accounts_linked: "Усі ваші рахунки Lunch Flow вже налаштовано."
@@ -198,6 +230,9 @@ uk:
         many: "Успішно створено %{count} рахунків."
         other: "Успішно створено %{count} рахунку."
       unexpected_error: Сталася неочікувана помилка
+      creation_failed_count: "Не вдалося створити рахунків: %{count}."
+      partial_skipped: "Створено рахунків: %{created_count}; пропущено: %{skipped_count}."
+      partial_success: "Створено рахунків: %{created_count}; не вдалося створити: %{failed_count}."
     sync:
       success: Синхронізацію розпочато
     update:
@@ -206,3 +241,11 @@ uk:
       placeholder:
         subtype: Виберіть підтип
         type: Виберіть тип
+    default_connection_name: "Підключення Lunch Flow"
+    errors:
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
+    provider_connection:
+      default_description: "Підключіться до свого банку через Lunch Flow"
+      default_name: "Lunch Flow"
+      description: "Підключитися за допомогою %{name}"
+      name: "Lunch Flow - %{name}"

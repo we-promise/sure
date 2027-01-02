@@ -24,3 +24,6 @@ uk:
       savings:
         long: "Ощадний"
         short: "Ощадний"
+      cash:
+        long: "Грошові кошти"
+        short: "Грошові кошти"

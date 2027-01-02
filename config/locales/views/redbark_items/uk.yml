@@ -21,12 +21,38 @@ uk:
     errors:
       accounts_not_recognised: "Redbark не повернув жодного з рахунків, які вже є в цьому підключенні, тому нічого не змінено. Якщо ви замінили всі банки в Redbark, видаліть це підключення та додайте його знову."
       provider_not_configured: Постачальника Redbark не налаштовано
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
     syncer:
       accounts_need_setup: 'Рахунків, що потребують налаштування: %{count}...'
       calculating_balances: Розрахунок балансів...
       checking_account_configuration: Перевірка налаштувань рахунку...
       importing_accounts: Імпорт рахунків із Redbark...
       processing_transactions: Обробка транзакцій...
+      account_processing_failed:
+        one: "Не вдалося обробити %{count} рахунок Redbark."
+        few: "Не вдалося обробити %{count} рахунки Redbark."
+        many: "Не вдалося обробити %{count} рахунків Redbark."
+        other: "Не вдалося обробити %{count} рахунків Redbark."
+      account_sync_failed:
+        one: "Не вдалося запланувати синхронізацію %{count} рахунку Redbark."
+        few: "Не вдалося запланувати синхронізацію %{count} рахунків Redbark."
+        many: "Не вдалося запланувати синхронізацію %{count} рахунків Redbark."
+        other: "Не вдалося запланувати синхронізацію %{count} рахунків Redbark."
+      accounts_failed:
+        one: "Імпорт Redbark: не вдалося оновити %{count} рахунок"
+        few: "Імпорт Redbark: не вдалося оновити %{count} рахунки"
+        many: "Імпорт Redbark: не вдалося оновити %{count} рахунків"
+        other: "Імпорт Redbark: не вдалося оновити %{count} рахунків"
+      balances_failed: "Кількість рахунків, баланс яких не вдалося оновити: %{count}"
+      credentials_invalid: "Недійсний ключ API Redbark. Оновіть його в налаштуваннях постачальника."
+      failed: "Синхронізація не вдалася. Будь ласка, спробуйте ще раз або зверніться до служби підтримки."
+      import_failed: "Не вдалося імпортувати з Redbark."
+      import_failed_with_error: "Імпорт Redbark: %{error}"
+      transactions_failed:
+        one: "Імпорт Redbark: не вдалося отримати транзакції для %{count} рахунку"
+        few: "Імпорт Redbark: не вдалося отримати транзакції для %{count} рахунків"
+        many: "Імпорт Redbark: не вдалося отримати транзакції для %{count} рахунків"
+        other: "Імпорт Redbark: не вдалося отримати транзакції для %{count} рахунків"
     sync:
       success: Синхронізацію розпочато
     panel:
@@ -83,6 +109,8 @@ uk:
       no_credentials_configured: Спочатку налаштуйте облікові дані Redbark у налаштуваннях постачальника.
       no_name_placeholder: (Без назви)
       title: Виберіть рахунки Redbark
+      select_connection: "Виберіть підключення Redbark у налаштуваннях постачальника."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
     select_existing_account:
       account_already_linked: Цей рахунок уже пов'язано з постачальником
       all_accounts_already_linked: Усі рахунки Redbark уже пов'язано
@@ -97,8 +125,32 @@ uk:
       no_credentials_configured: Спочатку налаштуйте облікові дані Redbark у налаштуваннях постачальника.
       no_name_placeholder: (Без назви)
       title: Пов'язати %{account_name} з Redbark
+      select_connection: "Виберіть підключення Redbark у налаштуваннях постачальника."
+      unexpected_error: "Сталася неочікувана помилка. Будь ласка, спробуйте пізніше."
     link_accounts:
       no_api_token: "Ключ API Redbark не налаштовано. Налаштуйте його в налаштуваннях."
+      all_already_linked:
+        one: "%{count} вибраний рахунок уже прив'язано: %{names}"
+        few: "%{count} вибрані рахунки вже прив'язано: %{names}"
+        many: "%{count} вибраних рахунків уже прив'язано: %{names}"
+        other: "%{count} вибраних рахунків уже прив'язано: %{names}"
+      api_error: "Помилка API: %{message}"
+      invalid_account_names:
+        one: "Неможливо прив'язати %{count} рахунок без назви"
+        few: "Неможливо прив'язати %{count} рахунки без назв"
+        many: "Неможливо прив'язати %{count} рахунків без назв"
+        other: "Неможливо прив'язати %{count} рахунків без назв"
+      invalid_account_type: "Непідтримуваний тип рахунку Redbark"
+      link_failed: "Не вдалося пов'язати рахунки"
+      no_accounts_selected: "Будь ласка, виберіть принаймні один рахунок"
+      partial_invalid: "Прив'язано рахунків: %{created_count}; уже були прив'язані: %{already_linked_count}; з недійсними назвами: %{invalid_count}"
+      partial_success: "Прив'язано рахунків: %{created_count}. Уже були прив'язані (%{already_linked_count}): %{already_linked_names}"
+      select_connection: "Виберіть підключення Redbark, перш ніж прив'язувати рахунки."
+      success:
+        one: "Прив'язано %{count} рахунок"
+        few: "Прив'язано %{count} рахунки"
+        many: "Прив'язано %{count} рахунків"
+        other: "Прив'язано %{count} рахунків"
     link_existing_account:
       no_api_token: Ключ API Redbark не знайдено. Налаштуйте його в налаштуваннях постачальника.
       account_already_linked: Цей рахунок уже пов'язано з постачальником
@@ -108,6 +160,8 @@ uk:
       provider_account_not_found: Рахунок Redbark не знайдено
       missing_parameters: Відсутні обов'язкові параметри
       success: '%{account_name} успішно пов''язано з Redbark'
+      no_account_specified: "Рахунок не вказано"
+      select_connection: "Виберіть підключення Redbark, перш ніж прив'язувати рахунки."
     setup_accounts:
       no_api_token: Ключ API Redbark не налаштовано. Перевірте налаштування з'єднання.
       account_type_label: 'Тип рахунку:'
@@ -177,3 +231,25 @@ uk:
       creation_failed_count: "Не вдалося створити рахунків: %{count}."
       no_accounts: Немає рахунків для налаштування.
       success: 'Успішно створено рахунків: %{count}.'
+      partial_skipped: "Створено рахунків: %{created_count}; пропущено: %{skipped_count}."
+      partial_success: "Створено рахунків: %{created_count}; не вдалося створити: %{failed_count}."
+      unexpected_error: "Сталася несподівана помилка"
+    subtype_select:
+      placeholder:
+        subtype: "Вибрати підтип"
+        type: "Вибрати тип"
+    api_error:
+      title: "Помилка підключення до Redbark"
+      heading: "Не вдалося підключитися до Redbark"
+      common_issues: "Поширені проблеми:"
+      invalid_token_label: "Недійсний ключ API:"
+      invalid_token: "Перевірте свій ключ API в налаштуваннях постачальника."
+      expired_credentials_label: "Відкликаний ключ:"
+      expired_credentials: "Створіть новий ключ API на app.redbark.com."
+      permissions_label: "Підключення банку:"
+      permissions: "Підключіть банк у Redbark ще раз, якщо він потребує повторної авторизації."
+      network_label: "Проблема з мережею:"
+      network: "Перевірте підключення до Інтернету."
+      service_label: "Сервіс не працює:"
+      service: "API Redbark може бути тимчасово недоступним."
+      settings_link: "Перейти до налаштувань постачальника"

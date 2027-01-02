@@ -1,0 +1,118 @@
+---
+uk:
+  truelayer_items:
+    default_name: "Підключення TrueLayer"
+    redirect_blocked: "Не вдалося відкрити TrueLayer. Спробуйте ще раз."
+    create:
+      success: "Облікові дані TrueLayer збережено. Тепер можна підключити банк."
+    update:
+      success: "Облікові дані TrueLayer оновлено."
+    destroy:
+      success: "Підключення TrueLayer заплановано до видалення."
+    connect:
+      credentials_required: "Спершу додайте ідентифікатор і секрет клієнта TrueLayer."
+    sync:
+      not_connected: "Підключіть банк, перш ніж синхронізувати."
+    callback:
+      authorization_error: "Не вдалося авторизуватися в TrueLayer: %{error}"
+      authorization_failed: "Не вдалося завершити підключення TrueLayer: %{message}"
+      invalid_callback: "Термін входу в TrueLayer минув або він не відповідає цьому сеансу. Почніть спочатку."
+      success: "Банк підключено. Ваші рахунки імпортуються; налаштуйте їх після завершення синхронізації."
+    truelayer_item:
+      consent_expiring: "Доступ до банку діє до %{date}"
+      delete: "Видалити з'єднання"
+      deletion_in_progress: "видалення триває..."
+      error: "Помилка"
+      history_missed: "Старішу історію не імпортовано. Підключіться ще раз, щоб отримати її."
+      no_accounts_description: "Це з'єднання ще не має пов'язаних рахунків."
+      no_accounts_title: "Немає рахунків"
+      reconnect: "Перепідключити"
+      requires_update: "Підключіть цей банк ще раз, щоб продовжити синхронізацію"
+      setup_action: "Налаштувати нові рахунки"
+      setup_description: "Прив'язано рахунків: %{linked} з %{total}. Виберіть типи для нещодавно імпортованих рахунків TrueLayer."
+      setup_needed: "Нові рахунки готові до налаштування"
+      status: "Синхронізовано %{timestamp} тому"
+      status_never: "Ніколи не синхронізовано"
+      status_with_summary: "Остання синхронізація %{timestamp} тому • %{summary}"
+      syncing: "Синхронізація..."
+      sync_status:
+        no_accounts: "Рахунків не знайдено"
+        synced:
+          one: "%{count} рахунок синхронізовано"
+          few: "%{count} рахунки синхронізовано"
+          many: "%{count} рахунків синхронізовано"
+          other: "%{count} рахунків синхронізовано"
+        partial_setup:
+          one: "Синхронізовано: %{linked}, потребує налаштування: %{unlinked}"
+          few: "Синхронізовано: %{linked}, потребують налаштування: %{unlinked}"
+          many: "Синхронізовано: %{linked}, потребують налаштування: %{unlinked}"
+          other: "Синхронізовано: %{linked}, потребують налаштування: %{unlinked}"
+    subtype_select:
+      placeholder:
+        subtype: "Вибрати підтип"
+        type: "Вибрати тип"
+    setup_accounts:
+      account_type_label: "Тип рахунку:"
+      all_accounts_linked: "Усі ваші рахунки TrueLayer уже налаштовано."
+      cancel: "Скасувати"
+      choose_account_type: "Виберіть правильний тип для кожного рахунку TrueLayer:"
+      create_accounts: "Створити рахунки"
+      creating_accounts: "Створення рахунків..."
+      kind_account: "Банківський рахунок"
+      kind_card: "Картка"
+      no_accounts_to_setup: "Немає рахунків для налаштування"
+      page_title: "Налаштування рахунків TrueLayer"
+      subtitle: "Виберіть правильні типи рахунків для ваших імпортованих рахунків"
+      sync_start_date_help: "Транзакції до цієї дати не враховуються. Залиште порожнім, щоб зберегти все, що надав банк."
+      sync_start_date_label: "Імпортувати транзакції з"
+      title: "Налаштуйте свої рахунки TrueLayer"
+      account_types:
+        skip: "Пропустити цей рахунок"
+        depository: "Поточний або ощадний рахунок"
+        credit_card: "Кредитна картка"
+        loan: "Позика або іпотека"
+      subtype_labels:
+        depository: "Підтип рахунку:"
+        loan: "Тип позики:"
+      subtype_messages:
+        credit_card: "Кредитні картки будуть автоматично налаштовані як рахунки кредитних карток."
+    complete_account_setup:
+      all_skipped: "Усі рахунки було пропущено. Жоден рахунок не було створено."
+      creation_failed: "Не вдалося створити рахунки: %{error}"
+      success:
+        one: "Створено %{count} рахунок."
+        few: "Створено %{count} рахунки."
+        many: "Створено %{count} рахунків."
+        other: "Створено %{count} рахунків."
+    select_existing_account:
+      cancel: "Скасувати"
+      description: "Виберіть рахунок TrueLayer для прив'язки. Його транзакції синхронізуватимуться з цим рахунком."
+      link_account: "Пов'язати рахунок"
+      no_accounts: "Неприв'язаних рахунків TrueLayer немає. Спершу підключіть банк у розділі Налаштування → Постачальники."
+      title: "Прив'язати %{account_name} до TrueLayer"
+    link_existing_account:
+      already_linked: "Цей рахунок TrueLayer уже прив'язано до іншого рахунку."
+      only_manual: "До TrueLayer можна прив'язати лише ручні рахунки."
+      success: "%{account_name} прив'язано до TrueLayer."
+  settings:
+    providers:
+      truelayer_panel:
+        client_id_label: "Ідентифікатор клієнта"
+        client_id_placeholder: "напр. sure-abc123 (sandbox-... для тестового банку Mock Bank)"
+        client_secret_label: "Секрет клієнта"
+        client_secret_placeholder_new: "Вставте свій секрет клієнта"
+        client_secret_placeholder_update: "Залиште порожнім, щоб зберегти поточний секрет"
+        connect_bank: "Підключити банк"
+        consent_expires: "Доступ до банку діє до %{date}"
+        reconnect: "Перепідключити"
+        reconnect_required: "Потрібно підключити ще раз"
+        remove: "Видалити"
+        remove_confirm: "Видалити це підключення банку? Прив'язані рахунки збережуть історію, але перестануть синхронізуватися."
+        save_credentials: "Зберегти облікові дані"
+        step_1_html: "Створіть застосунок на %{link} і скопіюйте його ідентифікатор та секрет клієнта."
+        step_2_html: "Додайте %{callback_url} до списку Allowed redirect URIs застосунку."
+        step_3: "Збережіть облікові дані нижче, а потім підключіть банк. Sure імпортує повну історію за кілька хвилин після того, як ви надасте доступ."
+        step_4: "Британські банки вимагають підключатися знову кожні 90 днів; Sure покаже кнопку «Перепідключити» до завершення доступу."
+        sync: "Синхронізувати"
+        syncing: "Синхронізація..."
+        update_credentials: "Оновити облікові дані"

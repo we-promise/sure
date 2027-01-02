@@ -73,6 +73,10 @@ uk:
       errors:
         only_manual: "Лише ручні рахунки можна прив'язати до Coinbase"
         invalid_coinbase_account: "Недійсний рахунок Coinbase"
+    select_accounts:
+      connection_unavailable: "Це підключення Coinbase недоступне. Виберіть інше в налаштуваннях постачальника."
+      no_credentials_configured: "Підключіть Coinbase у налаштуваннях постачальника, перш ніж додавати гаманці."
+      select_connection: "Виберіть підключення Coinbase в налаштуваннях постачальника."
   coinbase_item:
     syncer:
       checking_credentials: "Перевірка облікових даних..."

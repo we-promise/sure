@@ -1,0 +1,5 @@
+---
+uk:
+  models:
+    investment_statement:
+      cash: "Грошові кошти"

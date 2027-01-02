@@ -1,0 +1,9 @@
+---
+uk:
+  activerecord:
+    errors:
+      models:
+        sophtron_item:
+          attributes:
+            base_url:
+              official_hosts_only: "має бути порожнім або https://api.sophtron.com/api"

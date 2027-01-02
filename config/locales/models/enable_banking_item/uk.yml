@@ -1,0 +1,6 @@
+---
+uk:
+  activerecord:
+    attributes:
+      enable_banking_item:
+        client_certificate: "Приватний ключ"

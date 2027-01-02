@@ -15,6 +15,7 @@ uk:
         transactions: Транзакції
         bills: Платежі
         plan: План
+        portfolio: "Портфель"
       release_highlight:
         title: Що нового
         done: Зрозуміло
@@ -35,6 +36,7 @@ uk:
         download_complete: Завантаження завершено
         download_failed: Не вдалося завантажити. Спробуйте ще раз.
         download_location: Файл збережено в папці «Завантаження».
+        order_save_failed: "Не вдалося підтвердити, що новий порядок збережено. Перевірте з'єднання й перезавантажте сторінку, щоб побачити збережений порядок."
     trial:
       open_demo: Відкрити демо
       data_deleted_in_days: Дані буде видалено через %{days} дн.

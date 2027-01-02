@@ -8,6 +8,39 @@ uk:
           conflicting_note_actions: "Правило не може одночасно замінювати нотатки транзакції та додавати до них рядок"
           duplicate_actions: "Правило не може мати дублікатів дій %{types}"
           nested_conditions: "Складні умови не можуть бути вкладеними"
+          split_not_alone: "Правило розділення не може мати інших дій"
+        rule/action:
+          attributes:
+            value:
+              invalid_config: "має бути дійсною конфігурацією розділення"
+              invalid_split_count: "має містити від %{min} до %{max} частин"
+              split_name_required: "частина №%{index} не має назви"
+              split_name_too_long: "назва частини №%{index} задовга (щонайбільше 255 символів)"
+              split_name_invalid: "назва частини №%{index} містить недійсні символи"
+              split_type_invalid: "тип частини №%{index} має бути фіксованим або відсотковим"
+              split_share_invalid: "частка №%{index} має бути додатним числом"
+              split_category_invalid: "категорія частини №%{index} не належить цій сім'ї"
+              split_merchant_invalid: "продавець частини №%{index} не належить цій сім'ї"
+              split_tags_invalid: "частина №%{index} має тег, який не належить цій сім'ї"
+              percentages_must_total_100: "відсотки в сумі мають давати 100 (зараз %{total})"
+              fixed_requires_exact_amount_condition: "розділення на фіксовані суми потребує умови правила з точною сумою транзакції (наприклад, Сума = 42.00), інакше частини не завжди збігатимуться із загальною сумою кожної транзакції"
+              fixed_shares_must_equal_condition_amount: "частини в сумі мають давати %{amount} — точну суму з умови цього правила"
+        rule/condition:
+          attributes:
+            value:
+              regex_invalid: "не є дійсним регулярним виразом"
+              regex_too_complex: "занадто складний для безпечного виконання"
+              regex_too_long: "задовгий (щонайбільше символів: %{count})"
+              regex_backreference: "не може використовувати зворотні посилання (від \\1 до \\9)"
+    attributes:
+      rule:
+        new_rule_group_name: "Нова група"
+        rule_group: "Група"
   rule:
     conditions:
       unsupported_label: Не підтримується (%{type})
+    actions:
+      set_transaction_merchant:
+        not_accessible: "Продавець із рахунку, до якого ви не маєте доступу"
+        unassigned: "%{name} (більше не призначено)"
+        unavailable: "Продавець більше не доступний"

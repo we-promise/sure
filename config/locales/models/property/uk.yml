@@ -1,0 +1,12 @@
+---
+uk:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: "Тег витрат"
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: "має бути одним із ваших власних тегів"

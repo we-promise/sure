@@ -43,6 +43,8 @@ uk:
       value: вартість
     new:
       title: Новий баланс
+      amount: "Сума"
+      submit: "Додати оновлення балансу"
     show:
       amount: Сума
       amount_label: Вартість рахунку на дату
@@ -65,3 +67,18 @@ uk:
     confirm_update:
       title: Оновити баланс
       update: Оновити
+    names:
+      current_account_value: "Поточна вартість рахунку"
+      current_balance: "Поточний баланс"
+      current_loan_balance: "Поточний баланс позики"
+      current_market_value: "Поточна ринкова вартість"
+      manual_balance_update: "Ручне оновлення балансу"
+      manual_principal_update: "Ручне оновлення тіла кредиту"
+      manual_value_update: "Ручне оновлення вартості"
+      opening_account_value: "Початкова вартість рахунку"
+      opening_balance: "Початковий баланс"
+      original_principal: "Початкове тіло кредиту"
+      original_purchase_price: "Початкова ціна купівлі"
+      synced_balance: "Синхронізований баланс"
+      synced_principal: "Синхронізоване тіло кредиту"
+      synced_value: "Синхронізована вартість"

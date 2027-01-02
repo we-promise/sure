@@ -18,11 +18,16 @@ uk:
         save: Зберегти
         tags_label: Теги
         transactions_section: Транзакції
+        no_change: "(без змін)"
+        reconciled_status_hint: "Застосовується лише до рахунків, які ведуться вручну (без синхронізації з банком)."
+        reconciled_status_label: "Статус звірки"
+        transfer_fields_hint: "Для переказів дата й продавець не змінюються. Категорія застосовується лише до вихідних переказів, які її дозволяють."
     unknown_name: Невідома транзакція
     selection_bar:
       duplicate: Дублікат
       edit: Редагувати
       selected: вибрано
+      reconcile: "Звірити"
     form:
       details: Деталі
       account: Рахунок
@@ -55,6 +60,8 @@ uk:
       create_merchant: Створити
       create_merchant_error: Не вдалося створити продавця
       merchant_search_placeholder: Знайдіть або створіть продавця
+      no_matching_categories: "Немає відповідних категорій"
+      tags_save_error: "Не вдалося зберегти теги. Змініть їх знову, щоб повторити, або перезавантажте сторінку."
     create:
       created: Транзакцію створено
     update:
@@ -117,6 +124,36 @@ uk:
       applied_to_title: Платежі, оплачені цією транзакцією
       applied_to_detail: '%{amount} в оплату платежу з терміном %{date}'
       applied_to_unreviewed: Потребує перевірки
+      category_set_on_hidden_outflow: "Це вхідна сторона переказу. Її категорія належить вихідній стороні на рахунку, до якого ви не маєте доступу, і змінити її можна лише там."
+      category_set_on_outflow: "Це вхідна сторона переказу. Її категорія належить вихідній стороні, і змінити її можна лише там, щоб бюджети враховували переказ один раз."
+      create_rule: "Створити правило"
+      create_rule_subtitle: "Автоматизуйте майбутні транзакції, схожі на цю."
+      create_rule_title: "Створити правило"
+      balance_unavailable: "Баланс поки недоступний"
+      labels: "Теги"
+      transfer_tooltip: "%{type}: %{from_account} %{arrow} %{to_account}"
+      transfer_tooltip_account_only: "%{type}: %{account}"
+      original_description: "Початковий опис"
+      payment_channel: "Канал оплати"
+      transaction_code: "Код транзакції"
+      plaid_payment_meta_label: "Метадані платежу · %{name}"
+      plaid_counterparty_label: "Контрагент %{index}"
+      provider_extra_fields:
+        by_order_of: "За дорученням"
+        confidence_level: "Рівень достовірності"
+        entity_id: "ID суб'єкта"
+        logo_url: "URL логотипу"
+        name: "Назва"
+        payee: "Одержувач"
+        payer: "Платник"
+        phone_number: "Номер телефону"
+        ppd_id: "PPD ID"
+        reason: "Причина"
+        reference_number: "Довідковий номер"
+        type: "Тип"
+        website: "Вебсайт"
+      account: "Рахунок"
+      notes: "Нотатки"
     activity_labels:
       buy: Купівля
       sell: Продаж
@@ -146,6 +183,8 @@ uk:
       payment_confirmed: Платіж підтверджено
       reject_match: Відхилити зіставлення
       transfer_confirmed: Переказ підтверджено
+      auto_matched_tooltip_html: "%{amount} на рахунку %{account}, %{date}. Натисніть, щоб переглянути."
+      auto_matched_tooltip_hidden: "Транзакція на рахунку, якого ви не бачите."
     transaction:
       pending: Очікується
       pending_tooltip: Очікувана транзакція — може змінитися після проведення
@@ -158,6 +197,14 @@ uk:
       split: Розділено
       split_tooltip: Цю транзакцію розділено на кілька записів
       split_child_tooltip: Частина розділеної транзакції
+      one_time_income_tooltip: "Одноразовий дохід (не враховується в середніх значеннях)"
+      one_time_expense_tooltip: "Одноразова витрата (не враховується в середніх значеннях)"
+      scheduled: "За розкладом"
+      scheduled_tooltip: "Має майбутню дату — до того часу не вплине на ваш баланс"
+      transfer_hint: "Переказ?"
+      transfer_hint_dismiss: "Не переказ"
+      transfer_hint_tooltip: "Відповідна транзакція на іншому рахунку схожа на другу сторону переказу — натисніть, щоб їх зіставити"
+      view_merchant: "Переглянути продавця"
     merge_duplicate:
       success: Транзакції успішно об'єднано
       failure: Не вдалося об'єднати транзакції
@@ -177,6 +224,11 @@ uk:
       expenses: Витрати
       inflow: Надходження
       outflow: Витрата
+      scheduled_count:
+        one: "зокрема %{count} запланована"
+        few: "зокрема %{count} заплановані"
+        many: "зокрема %{count} запланованих"
+        other: "зокрема %{count} запланованих"
     header:
       edit_categories: Редагувати категорії
       edit_imports: Редагувати імпорт
@@ -255,6 +307,11 @@ uk:
         category: Категорія
         tag: Тег
         merchant: Продавець
+        balance_updates: "Баланси"
+        reconcile_status: "Звірка"
+        reconcile_status_hint: "Враховуються лише ручні рахунки."
+        ai: "ШІ"
+        attachment: "Вкладення"
     convert_to_trade:
       title: Перетворити на угоду з цінними паперами
       description: Перетворіть цю транзакцію на угоду з даними цінного папера
@@ -323,6 +380,12 @@ uk:
           transfer: Переказ
           confirmed: Підтверджено
           pending: Очікується
+          balance_updates: "Синхронізовані баланси"
+          ai_current: "ШІ"
+          ai_history: "Історія ШІ"
+          attachment_with: "Із вкладенням"
+          attachment_without: "Без вкладення"
+          budget: "Бюджет: %{name}"
         type_filter:
           expense: Витрата
           income: Дохід
@@ -330,6 +393,19 @@ uk:
         status_filter:
           confirmed: Підтверджено
           pending: Очікується
+        balance_updates_filter:
+          always_shown: "Показуються завжди, як задано в розділі"
+          hint: "Лише для цього перегляду. Щоб показувати їх завжди, увімкніть їх у розділі"
+          preferences_link: "Уподобання"
+          show: "Показувати синхронізовані оновлення балансу"
+        attachment_filter:
+          with: "Із вкладенням"
+          without: "Без вкладення"
+        ai_filter:
+          current: "ШІ"
+          current_description: "Категорія досі та, яку призначено автоматично (ШІ або Баєс)."
+          history: "Історія ШІ"
+          history_description: "Категорію було призначено автоматично, але потім її змінили."
       menu:
         account_filter: Рахунок
         amount_filter: Сума
@@ -342,6 +418,8 @@ uk:
         status_filter: Статус
         tag_filter: Тег
         type_filter: Тип
+        loading: "Завантаження фільтрів..."
+        reconcile_status_filter: "Звірка"
       search:
         equal_to: дорівнює
         greater_than: більше ніж
@@ -370,3 +448,41 @@ uk:
         many: Файли (%{count})
       browse_to_add: "Виберіть файли, щоб додати їх"
       max_reached: "Досягнуто максимального ліміту файлів (%{count}/%{max}). Видаліть існуючий файл, щоб завантажити інший."
+      too_many_parts: "Кількість файлів в одному запиті не може перевищувати %{count}"
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: "%{count} розділену транзакцію не видалено: її частину пов'язано як переказ. Спершу видаліть цей переказ."
+          few: "%{count} розділені транзакції не видалено: частину кожної пов'язано як переказ. Спершу видаліть ці перекази."
+          many: "%{count} розділених транзакцій не видалено: частину кожної пов'язано як переказ. Спершу видаліть ці перекази."
+          other: "%{count} розділених транзакцій не видалено: частину кожної пов'язано як переказ. Спершу видаліть ці перекази."
+    transaction_category:
+      set_on_outflow: "Категорія належить вихідній стороні цього переказу, і змінити її можна лише там"
+    category_provenance:
+      title: "Автоматична категоризація"
+      assigned: "Категорію «%{category}» призначено %{time_ago} тому. Джерело: %{source}."
+      changed_afterwards: "Згодом категорію змінили."
+      deleted_category: "категорія, якої більше немає"
+      sources:
+        ai: "ШІ"
+        bayes: "локальний класифікатор Баєса"
+      labels:
+        ai:
+          current: "ШІ"
+          history: "Історія ШІ"
+        bayes:
+          current: "Баєс"
+          history: "Історія Баєса"
+    reconcile:
+      success: "Позначено як «%{status}»"
+      failure: "Не вдалося оновити статус звірки"
+      unavailable: "Звірку не ввімкнено для цієї сім'ї"
+      not_manual_account: "Статус звірки застосовується лише до рахунків, які ведуться вручну (без синхронізації з банком)"
+      statuses:
+        unreconciled: "Не звірено"
+        cleared: "Проведено"
+        reconciled: "Звірено"
+      badge:
+        unreconciled_tooltip: "Ще не перевірено за випискою. Натисніть, щоб позначити як проведене."
+        cleared_tooltip: "Підтверджено у виписці, але ще не повністю звірено. Натисніть, щоб позначити як звірене."
+        reconciled_tooltip: "Період виписки повністю звірено. Натисніть, щоб скинути до незвіреного."

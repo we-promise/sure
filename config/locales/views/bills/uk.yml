@@ -70,6 +70,10 @@ uk:
       cancelled_chip: Скасовано %{date}
       price_changes: Зміни ціни
       price_change_line: '%{from} → %{to}'
+      once_kind_hint: "Позначте транзакцію як одноразову, щоб не враховувати її в середніх значеннях."
+      rule_reference: "Операції з текстом «%{reference}» у призначенні відповідають цьому платежу незалежно від суми чи дати"
+      rule_reference_only: "Лише операції з текстом «%{reference}» у призначенні відповідають цьому платежу незалежно від суми чи дати"
+      rule_detected: "Зіставляє транзакції з назвою «%{name}»"
     month_pulse:
       bill_count:
         one: '%{count} платіж'
@@ -90,6 +94,7 @@ uk:
         few: '%{count} платежі не враховано: немає обмінного курсу'
         many: '%{count} платежів не враховано: немає обмінного курсу'
         other: '%{count} платежу не враховано: немає обмінного курсу'
+      pulse_until: "до %{date}"
     summary:
       remaining: Залишилося %{amount}
       paid_headline: Сплачено %{amount}
@@ -116,6 +121,8 @@ uk:
         few: Через %{count} дні після строку
         many: Через %{count} днів після строку
         other: Через %{count} дня після строку
+      same_transfer: "Переказ на той самий рахунок"
+      reference: "Призначення платежу містить «%{reference}»"
     attention:
       paused: Призупинено
       needs_review: Зіставлення потребує перевірки

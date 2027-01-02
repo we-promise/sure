@@ -71,6 +71,7 @@ uk:
           remaining_principal_balance: "Залишок основної суми боргу"
           total_account_value: "Загальна вартість рахунку"
           total_gains: Загальний прибуток
+          loan_remaining_balance: "Залишок боргу"
         views:
           cash: "Грошові кошти"
           holdings: "Активи"
@@ -82,9 +83,48 @@ uk:
           incomplete: "Чисті внески можуть бути неповними: не вдалося оцінити поповнення або зняття."
           label: Чисті внески
           legend: Ряди графіка
+        credit_card:
+          balance: "Баланс"
+          credit_limit: "Кредитний ліміт"
+          legend: "Ряди графіка"
+          near_limit: "%{share} ліміту або більше"
+        loan:
+          actual: "Записаний баланс"
+          scheduled: "Початковий графік"
+          projected: "Прогноз від сьогодні"
+          today: "Сьогодні"
+          interactive_chart: "інтерактивний графік"
+          no_payoff: "не буде за поточної виплати"
+          aria_description: "Графік балансу позики. Записаний баланс: %{current_balance}. Повне погашення за початковим графіком: %{scheduled_payoff_date}. Прогнозоване погашення від сьогоднішнього балансу: %{projected_payoff_date}."
+          aria_extra_payoff: "Прогнозоване погашення з додатковою виплатою: %{date}."
+          extra: "З додатковою виплатою"
+          aria_actual_history_starts: "Історія записаного балансу починається %{date}."
+          aria_interest_share: "У виплатах першого року відсотки становлять близько %{first}% сплаченої суми, в останньому році — близько %{last}%."
+          aria_interest_share_overall: "У всіх виплатах відсотки становлять близько %{share}% сплаченої суми."
+          aria_composition: "Підказка кожного планового платежу розділяє його на %{principal} і %{interest}."
+          interest_share: "Частка відсотків"
+          principal_share: "Частка тіла кредиту"
+          projected_payoff: "Прогнозоване погашення"
+          months_saved:
+            one: "на %{count} місяць раніше за графік"
+            few: "на %{count} місяці раніше за графік"
+            many: "на %{count} місяців раніше за графік"
+            other: "на %{count} місяців раніше за графік"
+          on_schedule: "За графіком"
+          interest_saved: "Заощаджено на відсотках"
+          not_converged: "За поточної виплати цей баланс не буде погашено до початкового строку; залишиться борг %{balloon}."
+          projection_basis: "Порівнює сьогоднішній записаний баланс із балансом за графіком на той самий день. Платіж, проведений до планової дати, до цієї дати виглядає як випередження, а проведений пізніше — як відставання."
+          legend: "Ряди графіка"
+          since_start: "від початку позики"
       activity_date:
         balance_tooltip: "Баланс на кінець дня, після всіх транзакцій та коригувань"
         no_balance_data: "Немає даних про баланс за цю дату"
+        projected: "Прогноз"
+        projected_balance_tooltip: "Оцінка: поточний баланс плюс заплановані записи до цієї дати"
+    net_worth_pace:
+      velocity: "Швидкість"
+      momentum: "Прискорення"
+      per_month: "%{amount} / місяць"
   ds:
     alert:
       variants:
