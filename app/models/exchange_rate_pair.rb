@@ -48,4 +48,17 @@ class ExchangeRatePair < ApplicationRecord
         updated_at: Time.current
       )
   end
+
+  # A rate older than the recorded start disproves it. Its own date may not be
+  # the start either, so the record is cleared rather than moved.
+  def self.forget_first_provider_rate_after(from:, to:, date:, provider_name: nil)
+    return if date.blank?
+
+    pair = for_pair(from: from, to: to, provider_name: provider_name)
+
+    ExchangeRatePair
+      .where(id: pair.id)
+      .where("first_provider_rate_on > ?", date)
+      .update_all(first_provider_rate_on: nil, updated_at: Time.current)
+  end
 end

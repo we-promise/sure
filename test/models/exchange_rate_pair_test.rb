@@ -136,4 +136,17 @@ class ExchangeRatePairTest < ActiveSupport::TestCase
       Setting.exchange_rate_provider = original_provider
     end
   end
+
+  test "forget_first_provider_rate_after clears only a later date" do
+    ExchangeRatePair.delete_all
+    ExchangeRatePair.for_pair(from: "USD", to: "EUR")
+    ExchangeRatePair.record_first_provider_rate_on(from: "USD", to: "EUR", date: 6.months.ago.to_date)
+
+    ExchangeRatePair.forget_first_provider_rate_after(from: "USD", to: "EUR", date: 3.months.ago.to_date)
+    pair = ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR")
+    assert_equal 6.months.ago.to_date, pair.first_provider_rate_on
+
+    ExchangeRatePair.forget_first_provider_rate_after(from: "USD", to: "EUR", date: 1.year.ago.to_date)
+    assert_nil pair.reload.first_provider_rate_on
+  end
 end
