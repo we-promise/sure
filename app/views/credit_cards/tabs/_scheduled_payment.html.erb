@@ -1,0 +1,6 @@
+<%# locals: (scheduled_payment:) %>
+<p class="privacy-sensitive">
+  <%= t("credit_cards.tabs.overview.scheduled_payment",
+        amount: format_money(scheduled_payment.payment.amount_money),
+        date: l(scheduled_payment.due_date, format: :long)) %>
+</p>

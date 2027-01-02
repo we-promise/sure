@@ -68,6 +68,30 @@ id:
       minimum_payment_rule_description: "Jika pembayaran minimum kartu Anda berupa persentase dari setiap tagihan, masukkan persentase dan jumlah terkecilnya. Minimum akan dihitung dari setiap saldo tagihan, dipotong hingga sen, dan menggantikan minimum tetap di atas. Batas bawah saja tidak berpengaruh; hanya berlaku bersama persentase. Pada kartu yang ditautkan melalui Plaid, minimum yang dilaporkan bank Anda yang diprioritaskan. Jumlah melebihi limit atau yang belum dibayar dari tagihan sebelumnya tidak disertakan."
     tabs:
       overview:
+        apr_summary: "APR %{rate}"
+        credit_left: "%{amount} tersedia"
+        forecast_amount: "Sekitar %{amount}"
+        forecast_includes_interest: "Termasuk bunga sekitar %{amount}"
+        interest_and_rates: "Bunga dan suku bunga"
+        interest_to_close_label: "Bunga hingga %{date} (perkiraan)"
+        last_statement: "Tagihan terakhir"
+        last_statement_closed: "Tagihan terakhir, ditutup %{date}"
+        next_statement: "Tagihan berikutnya"
+        nothing_to_pay: "Tidak ada yang perlu dibayar"
+        of_limit: "dari limit %{limit}"
+        paid_since_close: "Dibayar sejak ditutup"
+        residual_alert: "Bunga dikenakan pada siklus ini. Tagihan yang ditutup %{date} tidak dilunasi sebelum jatuh temponya, sehingga pembelian sejak tagihan terakhir dikenakan bunga, sekitar %{so_far} sejauh ini dan %{by_close} hingga %{close}. Melunasi setiap tagihan sebelum jatuh temponya mengembalikan hari bebas bunga."
+        residual_alert_without_due_date: "Bunga dikenakan pada siklus ini. Tagihan yang ditutup %{date} tidak dilunasi sebelum tagihan berikutnya ditutup, sehingga pembelian sejak tagihan terakhir dikenakan bunga, sekitar %{so_far} sejauh ini dan %{by_close} hingga %{close}. Melunasi setiap tagihan sebelum jatuh temponya mengembalikan hari bebas bunga."
+        statement_to_pay: "Tagihan yang harus dibayar"
+        still_owed: "Masih terutang"
+        this_cycle: "Siklus ini"
+        this_cycle_dates: "Siklus ini, %{from} sampai %{to}"
+        timeline_closes: "Tagihan ditutup"
+        timeline_due: "Jatuh tempo pembayaran"
+        timeline_owed: "Terutang %{amount}"
+        timeline_statement: "Tagihan %{amount}"
+        timeline_today: "Hari ini"
+        balance_updates_tooltip: "Saat saldo yang dilaporkan bank berbeda dari transaksi yang tercatat"
         above_minimum: "Tagihan ini berjumlah %{balance}, di atas minimum %{minimum}.
           Membayar hanya jumlah minimum akan menyisakan saldo pada kartu dengan bunga APR ini."
         unpaid_after_due_date: "%{remaining} dari tagihan ini masih belum dibayar dan dikenakan bunga dengan APR ini."
@@ -75,7 +99,6 @@ id:
         unpaid_after_payment: "%{remaining} dari tagihan ini masih belum dibayar. Jika tidak dibayar penuh paling lambat pada tanggal jatuh tempo, jumlah ini dikenakan bunga dengan APR ini."
         annual_percentage_rate: Tingkat Persentase Tahunan
         apr: APR
-        balance_carried_label: Sisa saldo terutang
         charges: Beban biaya
         estimated_interest_label: Estimasi bunga
         interest_awaiting_sync: "Bunga belum diketahui sampai saldo Anda diperbarui."
@@ -102,7 +125,7 @@ id:
           data ini untuk Anda.
         no_cycle_title: Belum ada siklus tagihan yang diatur
         unknown: Tidak diketahui
-        balance_updates: "Pembaruan saldo"
+        balance_updates: "Koreksi saldo"
         closes_on_days:
           zero: "Tagihan ditutup %{date} (hari ini)"
           one: "Tagihan ditutup %{date} (1 hari)"
