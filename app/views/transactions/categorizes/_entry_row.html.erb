@@ -1,20 +1,21 @@
 <%= turbo_frame_tag "categorize_entry_#{entry.id}" do %>
   <input type="hidden" name="all_entry_ids[]" value="<%= entry.id %>">
-  <div class="grid grid-cols-[1rem_1fr_5rem_6rem_6.5rem] gap-3 items-center px-5 py-3 bg-container hover:bg-container-hover">
+  <div class="grid grid-cols-[1rem_minmax(0,1fr)_auto] @md/tx-list:grid-cols-[1rem_1fr_5rem_6rem_6.5rem] gap-x-3 gap-y-2 @md/tx-list:gap-y-0 items-center px-3 @md/tx-list:px-5 py-3 bg-container hover:bg-container-hover">
     <input type="checkbox" name="entry_ids[]" value="<%= entry.id %>"
-           checked class="checkbox checkbox--light shrink-0"
+           checked class="checkbox checkbox--light shrink-0 col-start-1 row-start-1"
            aria-label="<%= t("transactions.categorizes.entry_row.include_checkbox", name: entry.name) %>"
            data-action="change->categorize#uncheckRule">
-    <span class="min-w-0 font-medium text-primary truncate"><%= entry.name %></span>
-    <span class="text-secondary whitespace-nowrap"><%= format_date(entry.date) %></span>
-    <span class="privacy-sensitive font-medium text-right whitespace-nowrap <%= entry.amount.negative? ? "text-green-600" : "text-primary" %>">
+    <span class="col-start-2 row-start-1 min-w-0 font-medium text-primary truncate"><%= entry.name %></span>
+    <span class="col-start-2 row-start-2 @md/tx-list:col-start-3 @md/tx-list:row-start-1 text-xs @md/tx-list:text-sm text-secondary whitespace-nowrap"><%= format_date(entry.date) %></span>
+    <span class="col-start-3 row-start-1 @md/tx-list:col-start-4 @md/tx-list:row-start-1 privacy-sensitive font-medium text-right whitespace-nowrap <%= entry.amount.negative? ? "text-green-600" : "text-primary" %>">
       <%= format_money(entry.amount_money.abs) %>
     </span>
-    <%= select_tag "category_id",
+    <%= select_tag "entry_category_id",
           options_for_select(Category::Group.select_options(categories)),
+          id: "categorize_entry_#{entry.id}_category_id",
           prompt: t("transactions.categorizes.show.assign_category_prompt"),
           aria: { label: t("transactions.categorizes.entry_row.assign_category_select", name: entry.name) },
-          class: "w-full text-xs border border-primary rounded-lg px-1.5 py-0.5 bg-container text-secondary",
+          class: "col-start-3 row-start-2 @md/tx-list:col-start-5 @md/tx-list:row-start-1 w-26 @md/tx-list:w-full justify-self-end text-xs border border-primary rounded-lg px-1.5 py-1 @md/tx-list:py-0.5 bg-container text-secondary",
           data: { entry_id: entry.id, action: "change->categorize#assignEntry" } %>
   </div>
 <% end %>

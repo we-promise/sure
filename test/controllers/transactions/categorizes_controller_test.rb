@@ -33,7 +33,9 @@ class Transactions::CategorizesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     doc = Nokogiri::HTML::Document.parse(response.body)
-    option_values = doc.css("select[name='category_id'] option").map { |node| node["value"] }
+    option_values = doc.css("select[name='entry_category_id'] option").map { |node| node["value"] }
+
+    assert_select "#categorize-form select[name='category_id']", count: 0
 
     parent_index = option_values.index(categories(:food_and_drink).id)
     child_index = option_values.index(categories(:subcategory).id)
