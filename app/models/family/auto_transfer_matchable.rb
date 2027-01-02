@@ -340,6 +340,15 @@ module Family::AutoTransferMatchable
           raise ActiveRecord::Rollback
         end
 
+        # Take the foreign key's KEY SHARE lock before rechecking membership.
+        # It conflicts with fee confirmation's FOR UPDATE but still lets
+        # ordinary non-key edits through. Skip busy pairs until the next run.
+        ids = transfer_match_legs(match)
+        Transaction.where(id: ids).order(:id).lock("FOR KEY SHARE NOWAIT").pluck(:id)
+        if Transfer.uncached { Transfer.exists?(matched_fee_transaction_id: ids) }
+          raise ActiveRecord::Rollback
+        end
+
         Transfer.find_or_create_by!(
           inflow_transaction_id: match.inflow_transaction_id,
           outflow_transaction_id: match.outflow_transaction_id,
@@ -395,8 +404,7 @@ module Family::AutoTransferMatchable
           .lock("FOR UPDATE NOWAIT")
           .pluck(:id)
 
-        # Nothing holds either leg, so there is nothing to displace: the pair is
-        # inserted as any exact match is, without locking its legs.
+        # With no guess to displace, the caller locks the legs before inserting.
         return true if locked_ids.empty?
 
         # The guesses' own legs are locked too: a leg can be edited (its kind
@@ -654,12 +662,13 @@ module Family::AutoTransferMatchable
             outflow_candidates.amount = -inflow_candidates.amount
           )
           JOIN accounts outflow_accounts ON outflow_accounts.id = outflow_candidates.account_id
-          JOIN transactions exact_inflow_txns ON exact_inflow_txns.id = inflow_candidates.entryable_id
-          JOIN transactions exact_outflow_txns ON exact_outflow_txns.id = outflow_candidates.entryable_id
+          JOIN transactions exact_inflow_txns ON exact_inflow_txns.id = inflow_candidates.entryable_id AND exact_inflow_txns.transfer_id IS NULL
+          JOIN transactions exact_outflow_txns ON exact_outflow_txns.id = outflow_candidates.entryable_id AND exact_outflow_txns.transfer_id IS NULL
           LEFT JOIN transfers existing_transfers ON (
             (
               existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
-              existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+              existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id OR
+              existing_transfers.matched_fee_transaction_id = outflow_candidates.entryable_id
             ) AND
             NOT (
               :displace_pending_cross_currency = TRUE AND
@@ -713,8 +722,8 @@ module Family::AutoTransferMatchable
             outflow_candidates.currency <> inflow_candidates.currency
           )
           JOIN accounts outflow_accounts ON outflow_accounts.id = outflow_candidates.account_id
-          JOIN transactions inflow_txns ON inflow_txns.id = inflow_candidates.entryable_id
-          JOIN transactions outflow_txns ON outflow_txns.id = outflow_candidates.entryable_id
+          JOIN transactions inflow_txns ON inflow_txns.id = inflow_candidates.entryable_id AND inflow_txns.transfer_id IS NULL
+          JOIN transactions outflow_txns ON outflow_txns.id = outflow_candidates.entryable_id AND outflow_txns.transfer_id IS NULL
           LEFT JOIN exchange_rates direct_rates ON (
             direct_rates.date = outflow_candidates.date AND
             direct_rates.from_currency = outflow_candidates.currency AND
@@ -754,7 +763,8 @@ module Family::AutoTransferMatchable
           )
           LEFT JOIN transfers existing_transfers ON (
             existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
-            existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+            existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id OR
+            existing_transfers.matched_fee_transaction_id = outflow_candidates.entryable_id
           )
           LEFT JOIN rejected_transfers ON (
             rejected_transfers.inflow_transaction_id = inflow_candidates.entryable_id AND

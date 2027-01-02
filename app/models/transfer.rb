@@ -2,6 +2,9 @@ class Transfer < ApplicationRecord
   belongs_to :inflow_transaction, class_name: "Transaction", inverse_of: :transfer_as_inflow
   belongs_to :outflow_transaction, class_name: "Transaction", inverse_of: :transfer_as_outflow
 
+  # Only charges created by the transfer belong to its dependent collection.
+  # Statement fees (including split parts) survive even a legacy unlink.
+  belongs_to :matched_fee_transaction, class_name: "Transaction", optional: true
   has_many :fee_transactions, class_name: "Transaction", dependent: :destroy
 
   attr_accessor :source_fee_amount, :destination_fee_amount, :tag_ids
@@ -15,6 +18,7 @@ class Transfer < ApplicationRecord
   validate :transfer_has_opposite_amounts
   validate :transfer_within_date_range
   validate :transfer_has_same_family
+  validate :legs_are_not_matched_fees, on: :create
 
   # Runs on every destroy, including the cascade when one leg's transaction
   # (or its entry) is deleted, so the surviving leg never keeps a transfer kind
@@ -33,6 +37,26 @@ class Transfer < ApplicationRecord
   class Removed < StandardError; end
 
   class << self
+    # Deleting a leg cascades to its transfer. Match unlink's lock order
+    # across the whole batch, including when two removals share a transfer.
+    def lock_for_leg_deletion!(transaction_ids)
+      return [] if transaction_ids.empty?
+
+      legs = where(inflow_transaction_id: transaction_ids).or(where(outflow_transaction_id: transaction_ids))
+      loop do
+        locked_ids = transaction(requires_new: true) do
+          ids = legs.order(:id).lock.pluck(:id)
+          Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
+
+          # A match can commit while we wait for a transaction. Release the
+          # savepoint's locks and start transfer-first again if that happened.
+          raise ActiveRecord::Rollback if uncached { legs.where.not(id: ids).exists? }
+          ids
+        end
+        return locked_ids if locked_ids
+      end
+    end
+
     # How long an edit waits for any row lock before giving up.
     def edit_lock_timeout
       "5s"
@@ -63,6 +87,33 @@ class Transfer < ApplicationRecord
     end
   end
 
+  def matched_fee?
+    matched_fee_transaction_id.present?
+  end
+
+  def all_fee_transactions
+    return fee_transactions unless matched_fee?
+
+    Transaction.where(transfer_id: id).or(Transaction.where(id: matched_fee_transaction_id))
+  end
+
+  # Ordinary matches allow one-sided undo. Unlinking a matched fee also
+  # releases its sync protection, so require the same access as confirmation.
+  # Transfer-owned fees are deleted and always need write access.
+  def unlink_permission_account(user)
+    endpoints = [ from_account, to_account ].compact
+    fee_accounts = Account.where(id: all_fee_transactions.joins(:entry).select("entries.account_id")).to_a
+    writable_ids = user.family.accounts.writable_by(user)
+                     .where(id: (endpoints + fee_accounts).map(&:id))
+                     .pluck(:id).to_set
+
+    writable_endpoint = endpoints.find { |account| writable_ids.include?(account.id) }
+    return endpoints.first unless writable_endpoint
+
+    required = matched_fee? ? endpoints + fee_accounts : fee_accounts
+    required.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
+  end
+
   def has_source_fee?
     derived_source_fee_amount > 0
   end
@@ -80,11 +131,11 @@ class Transfer < ApplicationRecord
   end
 
   def derived_source_fee_amount
-    fee_transactions.joins(:entry).where(entries: { account_id: from_account.id }).sum("entries.amount")
+    all_fee_transactions.joins(:entry).where(entries: { account_id: from_account.id }).sum("entries.amount")
   end
 
   def derived_destination_fee_amount
-    fee_transactions.joins(:entry).where(entries: { account_id: to_account.id }).sum("entries.amount")
+    all_fee_transactions.joins(:entry).where(entries: { account_id: to_account.id }).sum("entries.amount")
   end
 
   def amount_abs
@@ -262,7 +313,7 @@ class Transfer < ApplicationRecord
   def sync_account_later
     inflow_transaction&.entry&.sync_account_later
     outflow_transaction&.entry&.sync_account_later
-    fee_transactions.each { |t| t.entry&.sync_account_later }
+    all_fee_transactions.each { |t| t.entry&.sync_account_later }
   end
 
   def principal_only_loan_transfer?
@@ -347,6 +398,15 @@ class Transfer < ApplicationRecord
         next unless entry && Entry.exists?(entry.id) && principal_only_loan?(entry.account)
 
         entry.sync_account_later
+      end
+    end
+
+    def legs_are_not_matched_fees
+      ids = [ inflow_transaction_id, outflow_transaction_id ].compact
+      return if ids.empty?
+
+      if Transfer.exists?(matched_fee_transaction_id: ids)
+        errors.add(:base, I18n.t("transfers.update.matched_fee"))
       end
     end
 

@@ -14,9 +14,10 @@ class DestroyJob < ApplicationJob
     job.send(:handle_failure, job.arguments.first, error)
   end
 
-  def perform(model)
+  def perform(model, requested_by_id: nil)
     # destroy returns false instead of raising when a callback aborts it.
-    model.destroy || raise(ActiveRecord::RecordNotDestroyed.new("#{model.class.name} #{model.try(:id)} was not destroyed", model))
+    destroyed = requested_by_id ? model.destroy(requested_by_id: requested_by_id) : model.destroy
+    destroyed || raise(ActiveRecord::RecordNotDestroyed.new("#{model.class.name} #{model.try(:id)} was not destroyed", model))
   rescue ActiveRecord::Deadlocked => e
     # Once the row is gone (a deadlock in an after-commit step) a retry could not
     # load the record and would be discarded, so report it now.
