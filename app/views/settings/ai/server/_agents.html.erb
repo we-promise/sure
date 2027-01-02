@@ -12,6 +12,7 @@
             <div class="min-w-0 grow">
               <p class="text-sm font-medium text-primary break-words"><%= "#{index + 1}  " if index && entries.many? %><%= agent.name %></p>
               <p class="text-xs text-secondary"><%= index ? entries[index].ai_model.name : t(".no_model") %></p>
+              <%= render "settings/ai/health/provider", endpoint: agent, health: ai_health %>
             </div>
             <%= render DS::Link.new(text: t(editable ? "settings.ai.server.show.manage" : "settings.ai.server.show.details"), href: settings_ai_endpoint_path(agent), variant: :ghost, size: :sm,
                                     aria: { label: t("settings.ai.server.show.manage_named", name: agent.name) }) %>

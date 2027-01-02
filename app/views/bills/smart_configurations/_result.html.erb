@@ -65,6 +65,7 @@
     <% if proposal.rationale.present? %>
       <p class="text-xs text-secondary mt-3"><%= proposal.rationale %></p>
     <% end %>
+    <div class="mt-3"><%= render "shared/ai_served_by", record: suggestion %></div>
 
     <div class="flex items-center justify-end gap-2 mt-4">
       <%= render DS::Button.new(text: t("bills.smart_configurations.show.apply"), variant: "primary", type: :submit) %>
@@ -77,6 +78,7 @@
       <% if proposal&.rationale.present? %>
         <p class="text-xs text-secondary"><%= proposal.rationale %></p>
       <% end %>
+      <%= render "shared/ai_served_by", record: suggestion %>
     <% elsif suggestion.failed? %>
       <p><%= t("bills.smart_configurations.show.failed") %></p>
       <% if suggestion.error.present? %>

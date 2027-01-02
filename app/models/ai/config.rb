@@ -153,13 +153,7 @@ class Ai::Config
     list = routes_for(Ai::Routes.fetch(feature)[:route_of] || feature)
     return :no_model if list.empty?
 
-    needs = Ai::Routes.needs_for(feature)
-    # An agent serves chat only: the router passes it over for anything else.
-    capable = list.select { _1.agent? ? feature.to_sym == :chat : _1.model_capable?(needs) }
-    part = Ai::Routes.fetch(feature)[:requires]
-    return :no_capable_model if capable.empty? || (part && capable.none? { _1.model_capable?(needs[part]) })
-
-    :ok
+    Ai::Routes.usable(feature, list).any? ? :ok : :no_capable_model
   end
 
   # The model pgvector and Qdrant embed with: the `embed` route's, or one no route uses yet

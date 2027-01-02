@@ -1,0 +1,10 @@
+<%= turbo_frame_tag "ai_results" do %>
+  <%= turbo_stream.replace "ai_attention", partial: "settings/ai/health/attention", locals: { health: @health } %>
+  <% @endpoints.each do |endpoint| %>
+    <%= turbo_stream.replace dom_id(endpoint, :health), partial: "settings/ai/health/provider", locals: { endpoint:, health: @health } %>
+  <% end %>
+  <% Ai::Routes::PAGE_FEATURES.each do |feature| %>
+    <%= turbo_stream.replace "health_#{feature}", partial: "settings/ai/health/feature", locals: { feature:, health: @health } %>
+  <% end %>
+  <%= turbo_stream.replace "health_store", partial: "settings/ai/health/store", locals: { health: @health } %>
+<% end %>

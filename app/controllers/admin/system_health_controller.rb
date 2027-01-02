@@ -2,6 +2,9 @@
 
 module Admin
   class SystemHealthController < Admin::BaseController
+    # Whoever manages the server sees the AI tab. The rest is for super admins.
+    skip_before_action :require_super_admin!, only: %i[show ai]
+    before_action :require_instance_settings_manager, only: %i[show ai]
     before_action :require_hosted_push, only: :send_test_push
     before_action :require_hosted_usage, only: :hosted_usage
     skip_before_action :sync_family, only: :hosted_usage
@@ -12,8 +15,10 @@ module Admin
     # snapshot up to `SidekiqHealth::CACHE_TTL` old. Also makes the page
     # work in managed mode, where `current_sidekiq_health` is nil.
     def show
+      return @active_tab = "ai" unless Current.user.super_admin?
+
       @hosted_usage_available = hosted_usage_available?
-      tabs = %w[background_jobs ai configuration]
+      tabs = %w[background_jobs configuration ai]
       tabs << "hosted_usage" if @hosted_usage_available
       @active_tab = params[:tab].presence_in(tabs) || "background_jobs"
       @configuration_health = ConfigurationHealth.new
@@ -27,24 +32,16 @@ module Admin
       @health = SidekiqHealth.new
     end
 
-    # The results Ai::ProbeJob stored: opening the tab makes no AI request.
-    def ai_status
-      @ai_health = AiHealth.new
-      @worker_ai_health_results = WorkerAiHealth.recent
-      render layout: false
-    end
-
     # Keep the bounded database snapshot out of the initial health-page load.
     def hosted_usage
       @hosted_usage = HostedUsage.new
       render layout: false
     end
 
-    # Returns at once: the job's results replace the AI tab when a worker
-    # has run them.
-    def run_ai_checks
-      Ai::ProbeJob.perform_later
-      redirect_to admin_system_health_path(tab: "ai", locale: locale_from_param), notice: t(".queued")
+    # What AI runs on, loaded when its tab is opened. It calls no model.
+    def ai
+      @health = Ai::Health.new
+      render layout: false
     end
 
     def send_test_push
@@ -54,6 +51,10 @@ module Admin
     end
 
     private
+      def require_instance_settings_manager
+        redirect_to root_path, alert: t("admin.unauthorized") unless Current.user&.manages_instance_settings?
+      end
+
       def require_hosted_usage
         head :not_found unless hosted_usage_available?
       end

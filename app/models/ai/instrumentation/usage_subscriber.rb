@@ -12,6 +12,7 @@ class Ai::Instrumentation::UsageSubscriber
     case event.name
     when "usage.ruby_llm" then record_request(event.payload)
     when "request.ruby_llm" then record_request_error(event.payload)
+    when Ai::Instrumentation::REJECTED_ANSWER then mark_unusable(event.payload[:call_id])
     else record_call_end(event.payload)
     end
   rescue StandardError => error
@@ -53,7 +54,9 @@ class Ai::Instrumentation::UsageSubscriber
           route: { endpoint: call["endpoint"], model: },
           correlation_id: call["correlation_id"],
           shadow: (true if call["shadow"] == "true"),
-          tokens_unknown: (true unless tokens.known?)
+          tokens_unknown: (true unless tokens.known?),
+          failed_over_from: call["failed_over_from"],
+          escalated_from: call["escalated_from"]
         }.compact
       )
     end
@@ -82,7 +85,18 @@ class Ai::Instrumentation::UsageSubscriber
     def record_call_end(payload)
       attach_finish_reason(payload)
       record_error(payload)
+      mark_unusable(payload[:call_id]) if payload[:error] == Ai::Error::InvalidOutput.name
     end
+
+    # An answer that can't be used was still billed, so its row stays succeeded: the error's class
+    # alone says what became of it.
+    def mark_unusable(call_id)
+      return if call_id.blank?
+
+      newest_succeeded(call_id).update_all([ "metadata = metadata || ?::jsonb", { error_class: Ai::Error::InvalidOutput.name }.to_json ])
+    end
+
+    def newest_succeeded(call_id) = LlmUsage.where(call_id:, status: "succeeded").order(created_at: :desc, id: :desc).limit(1)
 
     # The answering request of the call: its newest succeeded row. A call whose
     # every request failed has none, which is what the nil says.
@@ -90,8 +104,7 @@ class Ai::Instrumentation::UsageSubscriber
       call_id = payload[:call_id]
       return if call_id.blank? || payload[:finish_reason].blank?
 
-      LlmUsage.where(call_id:, status: "succeeded").order(created_at: :desc, id: :desc).limit(1)
-              .update_all(finish_reason: payload[:finish_reason])
+      newest_succeeded(call_id).update_all(finish_reason: payload[:finish_reason])
     end
 
     def record_error(payload)

@@ -87,8 +87,8 @@ class AiConfigTest < ActiveSupport::TestCase
     in_ai_setup("M3", family: @family) do
       with_env_overrides("VECTOR_STORE_PROVIDER" => "pgvector") do
         load_legacy_ai_config!
-        assert_equal "https://gateway.example.test/v1", VectorStore.embedding_uri_base
-        assert_equal "sk-setting", VectorStore.embedding_access_token
+        assert_equal "https://gateway.example.test/v1", VectorStore.embedding_config.endpoint.base_url
+        assert_equal "sk-setting", VectorStore.embedding_config.endpoint.api_key
       end
     end
   end

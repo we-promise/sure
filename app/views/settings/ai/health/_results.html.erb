@@ -1,0 +1,3 @@
+<%# locals: (load: false) %>
+<%# Empty until a check finishes on a worker, then it loads the page's new results. %>
+<%= turbo_frame_tag "ai_results", src: (settings_ai_health_path if load) %>

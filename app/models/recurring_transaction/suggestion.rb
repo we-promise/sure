@@ -102,7 +102,8 @@ class RecurringTransaction::Suggestion < ApplicationRecord
   # a cancelled suggestion keeps its status and never broadcasts an answer.
   def apply_ai(result)
     normalized = normalize(result.value)
-    applied = with_lock { pending? && update!(result: normalized.to_h, status: :complete, error: nil) }
+    served_by = { ai_model: result.route&.model&.name, ai_endpoint: result.route&.endpoint&.name, ai_switched_from: result.switched_from }
+    applied = with_lock { pending? && update!(result: normalized.to_h, status: :complete, error: nil, **served_by) }
     applied ? 1 : 0
   end
 

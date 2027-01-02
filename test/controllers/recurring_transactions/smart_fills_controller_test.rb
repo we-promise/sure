@@ -81,6 +81,19 @@ class RecurringTransactions::SmartFillsControllerTest < ActionDispatch::Integrat
     assert_select "input[name=?][value=?]", "recurring_transaction[category_id]", categories(:food_and_drink).id
   end
 
+  test "the dialog names the model that answered, for a finished suggestion only" do
+    stub_provider(raw(confidence: 0.9))
+    suggestion = start_suggestion
+    suggestion.update!(ai_model: "gpt-4.1-mini", ai_endpoint: "openai", ai_switched_from: "qwen3-8b · gpu")
+    line = I18n.t("shared.ai_served_by.switched", answered: "gpt-4.1-mini · openai", from: "qwen3-8b · gpu")
+
+    { "complete" => 1, "failed" => 0, "cancelled" => 0 }.each do |status, count|
+      suggestion.update!(status:)
+      get recurring_transactions_smart_fill_url(suggestion), headers: { "Turbo-Frame" => "modal" }
+      assert_select "p", text: line, count:
+    end
+  end
+
   test "a complete answer with no proposal says the analysis found nothing to change" do
     stub_provider(raw(confidence: 0.9))
     suggestion = start_suggestion

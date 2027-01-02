@@ -5,6 +5,7 @@ protocol: compatible
 base_url: http://host.docker.internal:11434/v1
 location: local
 timeout_seconds: 300
+context_probe: ollama_show
 model_defaults:
   capabilities: [streaming, structured_output]
   batch_size: 10

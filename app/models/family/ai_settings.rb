@@ -37,7 +37,7 @@ module Family::AiSettings
     return family_keyed(config.routes_for(feature)) if feature == "embed"
     return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
 
-    own = ai_family_routes.with_models.where(feature: [ feature, "chat" ]).index_by(&:feature)
+    own = ai_family_routes.with_models.index_by(&:feature)   # the same query for every feature, so a page runs it once
     routes = if own[feature] ? own[feature].follows_chat? : config.follows_chat?(feature)
       chat = own["chat"] ? family_route_entries(own["chat"], config) : config.routes_for(:chat)
       Ai::ChatFollowers.chat_list(feature.to_sym, { chat: })
@@ -68,12 +68,8 @@ module Family::AiSettings
   # what it sent then, when, and who agreed (nil for the upgrade).
   def ai_consented?(key) = ai_consents.key?(key.to_s)
 
-  # Whether `sends` is within what the family agreed to for `key`: a release that sends more asks
-  # again, one that sends less doesn't.
-  def ai_consent_covers?(key, sends)
-    agreed = ai_consents.dig(key.to_s, "sends") || []
-    (sends.map(&:to_s) - agreed).empty?
-  end
+  # A release that sends more asks again; one that sends less doesn't.
+  def ai_consent_current?(key) = ai_consent_additions(key).empty?
 
   # What `key` sends now that it didn't when the family agreed.
   def ai_consent_additions(key)

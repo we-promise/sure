@@ -10,8 +10,10 @@ class Ai::Router
     @family, @user, @config = family, user, config
   end
 
+  # consent: false leaves out what the household and the person agreed to, for a page that says
+  # whether a feature works (Ai::FeatureStatus) and runs nothing.
   # @return [Ai::Plan, Ai::Availability] a plan, or an unavailable availability with its reason
-  def resolve(feature)
+  def resolve(feature, consent: true)
     feature = feature.to_sym
     spec = Ai::Routes.fetch(feature)
     listed = routes_for(spec[:route_of] || feature)
@@ -19,23 +21,18 @@ class Ai::Router
     # The setup's answers first: there's nothing to consent to when nothing could run.
     return Ai::Availability.unavailable(feature, :not_configured) if listed.empty?
 
-    capable = listed.select { |route| route.agent? || route.model_capable?(Ai::Routes.needs_for(feature)) }
+    capable = Ai::Routes.usable(feature, listed)
     return Ai::Availability.unavailable(feature, :capability_missing) if capable.empty?
-    if (part = spec[:requires]) && capable.none? { _1.model_capable?(Ai::Routes.needs_for(feature)[part]) }
-      return Ai::Availability.unavailable(feature, :capability_missing)
-    end
 
-    if (reason = Ai::Consent.denial(feature, family: @family, user: @user))
+    if consent && (reason = Ai::Consent.denial(feature, family: @family, user: @user))
       return Ai::Availability.unavailable(feature, reason)
     end
 
     spend = Ai::Spend.new(endpoints: capable.map(&:endpoint), family: @family, config: @config)
     limits = capable.index_with { spend.stopping(_1) }.compact
-    running = capable - limits.keys
+    running = Ai::Routes.usable(feature, capable - limits.keys)
     # The message names one limit reached; the endpoints page shows each endpoint's spend.
-    if limits.any? && !runnable?(running, feature, part)
-      return Ai::Availability.unavailable(feature, :cost_cap_reached, detail: limits.values.first)
-    end
+    return Ai::Availability.unavailable(feature, :cost_cap_reached, detail: limits.values.first) if running.empty?
 
     Ai::Plan.new(feature:, lane: spec[:lane], routes: running)
   end
@@ -44,12 +41,6 @@ class Ai::Router
     # The family's routes (Family::AiSettings#ai_routes_for), or the instance's for a call with no
     # family.
     def routes_for(feature) = @family ? @family.ai_routes_for(feature, config: @config) : @config.routes_for(feature)
-
-    # Something left to run, and, for a feature that requires a part (PDF import's generation),
-    # an entry that does it.
-    def runnable?(routes, feature, part)
-      routes.any? && (part.nil? || routes.any? { _1.model_capable?(Ai::Routes.needs_for(feature)[part]) })
-    end
 
     # An agent endpoint serves chat for families whose chat mode is external, and nothing else.
     def agent_chat?(feature) = feature == :chat && @family&.chat_mode_external? || false

@@ -44,11 +44,6 @@ Ai::Route = Data.define(:feature, :model, :prompt, :json_mode, :reasoning_effort
     !kinds.all? { model.rate(_1)&.zero? }
   end
 
-  # A hash of needs (categorize) means a generation and a judgement: either set qualifies.
-  def model_capable?(needs)
-    needs.is_a?(Hash) ? needs.values.any? { model.capable?(_1) } : model.capable?(needs)
-  end
-
   # An external assistant can be limited to some users' emails (EXTERNAL_ASSISTANT_ALLOWED_EMAILS).
   def serves_user?(user)
     allowed = Array(endpoint.agent_settings[:allowed_emails])

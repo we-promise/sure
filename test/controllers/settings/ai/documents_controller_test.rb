@@ -146,6 +146,25 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: OlderDocumentsJob, args: [ families(:dylan_family), "reindex" ]) { post reindex_settings_ai_documents_url }
   end
 
+  test "a re-index that failed says so and why, and the button starts another" do
+    family = families(:dylan_family)
+    family.family_documents.delete_all
+    AccountStatement.create_from_upload!(family:, account: nil, file: uploaded_file(filename: "jan.csv", content_type: "text/csv"))
+    family.note_indexing_failure(Ai::Error::Unreachable.new("refused"))
+
+    get settings_ai_documents_url
+    assert_select "#older_documents", text: /Indexing didn't finish last time: embed can't be reached\./
+    assert_select "#older_documents button", text: I18n.t("settings.ai.documents.older.reindex")
+
+    family.note_indexing_failure(StandardError.new("disk"))
+    get settings_ai_documents_url
+    assert_select "#older_documents", text: /Indexing didn't finish last time\./
+
+    assert_enqueued_with(job: OlderDocumentsJob, args: [ family, "reindex" ]) { post reindex_settings_ai_documents_url }
+    get settings_ai_documents_url
+    assert_select "#older_documents", text: /didn't finish/, count: 0
+  end
+
   test "an unreadable statement is counted as unreadable, with no re-index offered" do
     use_ai_routes
     family = families(:dylan_family)

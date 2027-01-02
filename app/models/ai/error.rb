@@ -38,6 +38,9 @@ module Ai::Error
   Refused        = Class.new(Base)   # any other 4xx: not retried anywhere
   # The model can't take this input (an image to a model without vision): the next route may.
   UnsupportedInput = Class.new(Refused)
+  # Another model answered a probe: the server swapped in the one it has loaded (LM Studio), or the
+  # name is a gateway's alias for whichever it picks (openrouter/auto). Calls to it are answered.
+  OtherModel     = Class.new(ModelMissing)
   # A local model host is full and the request is in the background lane, which never waits
   # (Ai::Gate). Not an outage: the job comes back later, with no attempt counted.
   Busy           = Class.new(Base)

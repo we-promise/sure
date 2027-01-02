@@ -32,6 +32,7 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
     end
     return redirect_to(new_settings_ai_endpoint_model_path(@endpoint, return_to: params[:return_to]), notice: t(".choose_model", name: @endpoint.name)) if @endpoint.ai_models.empty?
 
+    Ai::ProbeJob.perform_later_for_endpoint(@endpoint.name)
     path = for_documents? ? documents_path_choosing(@endpoint) : return_path || settings_ai_endpoint_path(@endpoint)
     frame_redirect_to path, notice: t(".created", name: @endpoint.name)
   rescue KeyError
@@ -44,6 +45,7 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
 
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_server"), settings_ai_server_path ], [ @endpoint.name_was, nil ])
+    @health = Ai::Health.new
     @spent = Ai::Spend.by_endpoint([ @endpoint.name_was ])[@endpoint.name_was].to_f
     @used_by = helpers.features_using(@endpoint)
     @chat_model = @endpoint.ai_models.order(:created_at).find { _1.serves?(:chat) } if !@endpoint.agent? && Ai::ChatFollowers.chat_models.empty?
@@ -52,6 +54,7 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   def update
     @endpoint.assign_attributes(endpoint_params)
     Ai::ConfigEdit.call { @endpoint.save!(context: :page) }
+    Ai::ProbeJob.perform_later_for_endpoint(@endpoint.name)
     redirect_to for_documents? ? documents_path_choosing(@endpoint, chosen_model) : settings_ai_endpoint_path(@endpoint), notice: t(".updated")
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     # Documents shows the saved key again, so a new one must be typed in again.
@@ -75,6 +78,7 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   def use_for_chat
     model = @endpoint.ai_models.find(params[:ai_model_id])
     used = Ai::ConfigEdit.call { Ai::ChatFollowers.chat_models.empty? && AiRoute.replace_chat_list!([ { ai_model_id: model.id } ]) }
+    Ai::ProbeJob.perform_later_for_endpoint(@endpoint.name)
     redirect_to return_path || helpers.server_models_path(:chat), notice: (t(".done", name: model.name) if used)
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     redirect_to settings_ai_endpoint_path(@endpoint), alert: error_message(e)

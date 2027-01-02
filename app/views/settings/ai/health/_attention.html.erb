@@ -1,0 +1,6 @@
+<%# locals: (health:) %>
+<div id="ai_attention" class="text-sm">
+  <% if (count = ai_settings_to_fix(health)).positive? %>
+    <%= render "settings/ai/problem", text: t(".count", count:) %>
+  <% end %>
+</div>

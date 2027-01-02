@@ -106,7 +106,6 @@ class AiTransportLocalStreamTest < ActiveSupport::TestCase
   end
 
   test "a busy local host isn't a down mark, and the next route isn't tried" do
-    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     occupied = Queue.new
     release = Queue.new
     holder = Thread.new { Ai::Sequencer.gate_for(@local).hold(:interactive) { occupied << true; release.pop } }

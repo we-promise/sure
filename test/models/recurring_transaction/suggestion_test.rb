@@ -23,6 +23,30 @@ class RecurringTransaction::SuggestionTest < ActiveSupport::TestCase
     assert_equal "not_configured", suggestion.error
   end
 
+  test "a suggestion keeps the model and endpoint that answered" do
+    use_ai_routes(bill_setup: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
+    stub_ai(:bill_setup, returns: raw(name: "Gym"))
+
+    assert_equal [ "qwen3-8b", "gpu", nil ], served_by(run_job(fill_suggestion))
+  end
+
+  { "is down" => Ai::Error::Unreachable, "gave an unusable answer" => Ai::Error::InvalidOutput }.each do |reason, error|
+    test "a suggestion another model answered keeps the one that #{reason}" do
+      use_ai_routes(bill_setup: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
+      asked = []
+      stub_ai(:bill_setup) do |request|
+        asked << request.model.name
+        request.model.name == "qwen3-8b" ? raise(error, "no answer") : raw(name: "Gym")
+      end
+
+      suggestion = run_job(fill_suggestion)
+
+      assert suggestion.complete?
+      assert_equal %w[qwen3-8b gpt-4.1-mini], asked.uniq
+      assert_equal [ "gpt-4.1-mini", "openai", "qwen3-8b · gpu" ], served_by(suggestion)
+    end
+  end
+
   test "a provider failure leaves a safe code and logs the detail" do
     stub_ai(:bill_setup, raises: Ai::Error::InvalidOutput.new("IBAN DE89 3704 0044 0532 0130 00"))
     suggestion = fill_suggestion
@@ -295,6 +319,8 @@ class RecurringTransaction::SuggestionTest < ActiveSupport::TestCase
         confidence: nil, rationale: nil
       }.merge(overrides)
     end
+
+    def served_by(suggestion) = suggestion.values_at(:ai_model, :ai_endpoint, :ai_switched_from)
 
     def stub_provider(suggestion) = stub_ai(:bill_setup, returns: suggestion)
 

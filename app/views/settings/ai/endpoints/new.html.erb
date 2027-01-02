@@ -34,7 +34,7 @@
         <%= form.number_field :monthly_cost_cap, label: t("settings.ai.endpoints.form.monthly_cost_cap"), min: 0, step: 0.01,
                                                  label_tooltip: t("settings.ai.endpoints.form.monthly_cost_cap_info") %>
       <% end %>
-      <p class="text-sm text-secondary"><%= t(".later") %></p>
+      <p class="text-sm text-secondary"><%= t(".check_note") %> <%= t(".later") %></p>
       <%= render DS::Button.new(text: t(@endpoint.agent? ? ".add_agent" : ".add"), variant: :primary, type: "submit") %>
     <% end %>
   <% end %>
