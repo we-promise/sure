@@ -235,7 +235,7 @@ class GiftCardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "code", text: GiftCard::MASK
     assert_select "a[href=?]", "https://shop.example/r/URL-SECRET"
     assert_no_match "9876", response.body
-    assert_select "a[href=?]", credentials_gift_card_path(@account, reveal: true)
+    assert_select "a[href=?][data-turbo-prefetch=false]", credentials_gift_card_path(@account, reveal: true)
   end
 
   test "the PIN is revealed on request, uncached" do
