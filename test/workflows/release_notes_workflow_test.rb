@@ -71,13 +71,10 @@ class ReleaseNotesWorkflowTest < ActiveSupport::TestCase
     end
   end
 
-  test "preserves and deduplicates compatibility aliases" do
-    alias_note = "Compatibility alias: v0.7.7 (same commit and image)."
-    result = compose("Intro\n\n## What's Changed\n* Change", alias_note: alias_note)
-    assert_equal 1, result.scan(alias_note).size
-    assert_equal result, compose(result, alias_note: alias_note)
-    existing = "#{alias_note}\n\nIntro\n\n## What's Changed\n"
-    assert compose(existing, alias_note: alias_note).start_with?("#{alias_note}\n\nIntro\n\n")
+  test "preserves historical aliases without adding new ones" do
+    note = "Compatibility alias: v0.7.7 (same commit and image)."
+    assert_not_includes compose("Intro"), "Compatibility alias:"
+    assert_equal 1, compose(compose(note)).scan(note).size
   end
 
   test "generates notes only for missing releases and fails closed on API errors" do
@@ -103,7 +100,7 @@ class ReleaseNotesWorkflowTest < ActiveSupport::TestCase
       YAML.load_file(Rails.root.join(".github/workflows/publish.yml")).fetch("jobs").fetch("release").fetch("steps")
     end
 
-    def compose(body, status: nil, alias_note: "")
+    def compose(body, status: nil)
       script = steps.find { |step| step["name"] == "Prepare release notes" }.fetch("with").fetch("script")
       Dir.mktmpdir do |dir|
         harness = <<~JS
@@ -127,7 +124,7 @@ class ReleaseNotesWorkflowTest < ActiveSupport::TestCase
             assert.equal(generated, #{status == 404 ? 1 : 0});
           })().catch(error => { console.error(error); process.exitCode = 1; });
         JS
-        output, result = Open3.capture2e({ "RUNNER_TEMP" => dir, "RELEASE_TAG" => "v2026.11.4", "ALIAS_NOTE" => alias_note }, "node", "-e", harness)
+        output, result = Open3.capture2e({ "RUNNER_TEMP" => dir, "RELEASE_TAG" => "v2026.11.4" }, "node", "-e", harness)
         if status && status != 404
           assert_not result.success?
           assert_not File.exist?(File.join(dir, "release-notes.md"))
