@@ -148,6 +148,17 @@ class Entry::RefundedSplitTest < ActiveSupport::TestCase
     assert @refund.transaction.reload.refund_as_inflow.present?
   end
 
+  test "a suggestion in an account the user can't write to doesn't block a split's edit" do
+    @purchase.split_refunded_once!(two_parts, refund_parts: { @refund.entryable_id => 1 })
+    clothes = @purchase.child_entries.find_by!(name: "Clothes")
+    suggested = create_transaction(account: accounts(:investment), name: "Suggested", amount: -20, date: 2.days.ago.to_date)
+    Refund.create!(inflow_transaction: suggested.transaction, outflow_transaction: clothes.transaction, status: "pending")
+    sign_in_with_write_access_to([ accounts(:credit_card), accounts(:depository) ])
+
+    assert @purchase.reload.resplit_refunded!(two_parts, refund_parts: { @refund.entryable_id => 0 })
+    assert_empty Refund.pending.where(inflow_transaction_id: suggested.entryable_id)
+  end
+
   test "unsplitting keeps refunds above the purchase, which a negative part allows, and flags them" do
     purchase = create_transaction(account: accounts(:credit_card), name: "Mixed", amount: 200, date: 10.days.ago.to_date)
     big, _credit = purchase.split!([ { name: "Items", amount: 250 }, { name: "Voucher", amount: -50 } ])
@@ -212,9 +223,9 @@ class Entry::RefundedSplitTest < ActiveSupport::TestCase
   end
 
   private
-    def sign_in_with_write_access_to(account)
+    def sign_in_with_write_access_to(accounts)
       Current.stubs(:user).returns(users(:family_member))
-      Account.stubs(:writable_by).returns(Account.where(id: account.id))
+      Account.stubs(:writable_by).returns(Account.where(id: accounts))
     end
 
     def two_parts(shoes: 120)

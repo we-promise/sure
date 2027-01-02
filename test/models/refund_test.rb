@@ -365,6 +365,21 @@ class RefundTest < ActiveSupport::TestCase
     assert refund.reload.linked_refund?
   end
 
+  test "marking money as a refund removes a transfer suggestion nobody acted on" do
+    kept, dropped = [ "Mine", nil ].map do |notes|
+      refund = refund_entry(80).transaction
+      outflow = create_transaction(account: @card, amount: 80, date: Date.new(2026, 12, 3)).transaction
+      Transfer.create!(inflow_transaction: refund, outflow_transaction: outflow, status: "pending", notes: notes)
+    end
+
+    [ kept, dropped ].each { |transfer| transfer.inflow_transaction.update!(kind: "refund") }
+
+    assert_equal [ kept ], Transfer.where(id: [ kept, dropped ]).to_a
+    refund = Transaction.find(dropped.inflow_transaction_id)
+    assert_nil refund.refund_link_blocker(as: :refund)
+    assert Refund.link!(refund: refund, purchase: @purchase).confirmed?
+  end
+
   test "a transfer key-share locks both legs before its refund check" do
     inflow = create_transaction(account: @checking, amount: -80, date: Date.new(2026, 12, 3)).transaction
     outflow = create_transaction(account: @card, amount: 80, date: Date.new(2026, 12, 3)).transaction
@@ -382,7 +397,7 @@ class RefundTest < ActiveSupport::TestCase
     refund = refund_entry(80).transaction
     refund.transfer # loaded as nil
     outflow = create_transaction(account: @card, amount: 80, date: Date.new(2026, 12, 3)).transaction
-    Transfer.create!(inflow_transaction_id: refund.id, outflow_transaction: outflow)
+    Transfer.create!(inflow_transaction_id: refund.id, outflow_transaction: outflow, status: "confirmed")
 
     link = Refund.new(inflow_transaction: refund, outflow_transaction: @purchase, status: "confirmed")
 

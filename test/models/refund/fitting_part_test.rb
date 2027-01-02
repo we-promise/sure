@@ -82,6 +82,16 @@ class Refund::FittingPartTest < ActiveSupport::TestCase
     assert_equal "standard", @refund.transaction.reload.kind
   end
 
+  test "linking part of a refund removes a transfer suggestion on it" do
+    other = create_transaction(account: accounts(:credit_card), name: "Moved", amount: 150, date: 2.days.ago.to_date)
+    suggestion = Transfer.create!(inflow_transaction: @refund.transaction, outflow_transaction: other.transaction, status: "pending")
+
+    Refund.link_fitting_part!(refund: @refund.transaction, purchase: @purchase.transaction)
+
+    assert_not Transfer.exists?(suggestion.id)
+    assert @refund.reload.split_parent?
+  end
+
   test "the rest of a refund can be linked in part again without nesting splits" do
     @refund.transaction.update!(tag_ids: [ tags(:one).id ], investment_activity_label: "Contribution")
     @refund.update!(notes: "Returned two orders")

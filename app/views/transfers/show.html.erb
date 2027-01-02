@@ -34,7 +34,7 @@
             <dd class="font-medium"><%= l(@transfer.outflow_transaction.entry.date, format: :long) %></dd>
           </dl>
           <%# Each side's own name, beside its amount: what tells a suggested match
-              (the transaction list's "Match?" pill opens this) apart from another.
+              (the transaction list's "Transfer?" pill opens this) apart from another.
               DS::DetailRow wraps it rather than truncating, so it can be read in
               full on a phone too. %>
           <% if @readable_account_ids.include?(@transfer.from_account&.id) %>

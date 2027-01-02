@@ -31,6 +31,9 @@ module Transaction::Refundable
     # The kind is kept without an error, so a sync that sends another kind
     # still saves.
     before_validation -> { self.kind = "refund" }, if: -> { will_save_change_to_kind? && kind_in_database == "refund" && !transfer? && linked_refund? }
+    # Marking money as a refund answers a transfer suggestion nobody acted on.
+    # Before the save, while both its legs are still standard.
+    before_save :drop_untouched_transfer_suggestions, if: -> { persisted? && will_save_change_to_kind? && refund? }
     validate :refund_is_money_in, :refund_is_not_split, if: -> { will_save_change_to_kind? && refund? }
 
     # A confirmed refund carries its purchase's category (Refund#copy_purchase_category).
@@ -60,10 +63,17 @@ module Transaction::Refundable
     refund_as_inflow&.confirmed? || false
   end
 
-  # True when this transaction is either side of a refund link, pending or
-  # confirmed.
+  # True when this transaction is either side of a confirmed refund link. A
+  # pending suggestion blocks nothing: splitting the transaction, making it a
+  # transfer or linking it by hand removes the suggestion instead
+  # (#drop_refund_suggestions!).
   def refund_linked?
-    refund_as_inflow.present? || refunds_as_outflow.any?
+    refund_as_inflow&.confirmed? || refunds_as_outflow.any?(&:confirmed?)
+  end
+
+  # Removes the pending refund suggestions on either side of this transaction.
+  def drop_refund_suggestions!
+    Refund.pending.where(inflow_transaction_id: id).or(Refund.pending.where(outflow_transaction_id: id)).destroy_all
   end
 
   # True for a purchase with at least one confirmed refund.
@@ -79,7 +89,8 @@ module Transaction::Refundable
     return :missing_entry unless entry
     return :not_an_inflow if as == :refund && !entry.amount.negative?
     return :not_an_outflow if as == :purchase && !entry.amount.positive?
-    return :transfer if transfer? || transfer.present?
+    # A transfer suggestion nobody acted on doesn't block: linking removes it.
+    return :transfer if transfer? || (transfer.present? && !transfer.untouched_suggestion?)
     return :split_parent if split_parent.nil? ? entry.split_parent? : split_parent
     return :pending if pending?
     return :excluded if entry.excluded?
@@ -241,6 +252,11 @@ module Transaction::Refundable
     # Only a split's parts count in reports, so each part is marked instead.
     def refund_is_not_split
       errors.add(:kind, :refund_on_split) if entry&.persisted? && entry.split_parent?
+    end
+
+    def drop_untouched_transfer_suggestions
+      dropped = Transfer.lock_pending_on(id).select(&:untouched_suggestion?).each(&:destroy!)
+      %i[transfer_as_inflow transfer_as_outflow].each { |name| association(name).reset } if dropped.any?
     end
 
     def refund_is_money_in

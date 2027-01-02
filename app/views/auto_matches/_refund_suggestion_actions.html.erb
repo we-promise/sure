@@ -1,0 +1,31 @@
+<%# locals: (suggestion:) %>
+<% refund, purchase = suggestion.refund_entry, suggestion.purchase_entry %>
+<div class="flex items-center justify-end gap-2">
+  <%= render DS::Link.new(
+    text: t("auto_matches.refunds.review"),
+    variant: "outline",
+    size: :sm,
+    href: new_transaction_refund_path(refund, purchase_id: purchase.id),
+    frame: :modal
+  ) %>
+  <%# Both sides show in this row, so it can be linked without the dialog.
+      The amount it shows goes along, so a suggestion that changed since is not
+      linked unseen. %>
+  <%= render DS::Button.new(
+    variant: :icon,
+    icon: "check",
+    href: transaction_refund_path(refund),
+    params: { refund: { purchase_entry_id: purchase.id, suggested_amount: "#{refund.amount.abs.to_s("F")} #{refund.currency}" } },
+    method: :post,
+    title: t("refunds.confirm.submit"),
+    aria: { label: t("refunds.confirm.submit") }
+  ) %>
+  <%= render DS::Button.new(
+    variant: :icon,
+    icon: "x",
+    href: transaction_refund_suggestion_path(refund, refund_id: suggestion.id),
+    method: :delete,
+    title: t("transactions.refund_suggestion_match.reject"),
+    aria: { label: t("transactions.refund_suggestion_match.reject") }
+  ) %>
+</div>

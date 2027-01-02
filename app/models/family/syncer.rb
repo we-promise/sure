@@ -48,7 +48,11 @@ class Family::Syncer
     # retried in a job. Post-sync runs in the transaction that finishes the sync,
     # and the savepoint keeps a database error from undoing that as well.
     def match_transfers
-      Family.transaction(requires_new: true) { family.auto_match_transfers! }
+      Family.transaction(requires_new: true) do
+        family.auto_match_transfers!
+        # After transfers, which a refund suggestion may replace.
+        family.auto_match_refunds!
+      end
     rescue => e
       Rails.logger.error("Error matching transfers for family #{family.id}, retrying in a job: #{e.message}")
       Sentry.capture_exception(e) { |scope| scope.set_tags(family_id: family.id) }

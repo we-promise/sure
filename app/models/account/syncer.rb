@@ -25,6 +25,9 @@ class Account::Syncer
   def perform_post_sync(sync = nil)
     unless sync&.awaiting_family_post_sync?
       account.family.auto_match_transfers!(account: account, on_or_after: sync&.window_start_date)
+      # After transfers: a refund suggestion may replace a transfer suggestion
+      # made just above, never the other way round.
+      account.family.auto_match_refunds!(account: account, on_or_after: sync&.window_start_date)
     end
     restate_if_cost_basis_method_changed
   end

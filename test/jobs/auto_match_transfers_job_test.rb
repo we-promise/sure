@@ -1,9 +1,11 @@
 require "test_helper"
 
 class AutoMatchTransfersJobTest < ActiveJob::TestCase
-  test "runs auto-match for the given family" do
+  test "matches transfers, then refunds, for the given family" do
     family = families(:empty)
-    family.expects(:auto_match_transfers!).once
+    order = sequence("matching")
+    family.expects(:auto_match_transfers!).once.in_sequence(order)
+    family.expects(:auto_match_refunds!).once.in_sequence(order)
 
     AutoMatchTransfersJob.perform_now(family)
   end

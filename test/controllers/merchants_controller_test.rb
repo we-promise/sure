@@ -27,6 +27,20 @@ class MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", edit_family_merchant_path(@merchant, return_to: merchant_path(@merchant, page: 2))
   end
 
+  test "shows the merchant's refund suggestions and linked refunds" do
+    purchase = create_transaction(account: accounts(:credit_card), name: "Netflix year", merchant: @merchant, amount: 90, date: 5.days.ago.to_date)
+    refund = create_transaction(account: accounts(:depository), name: "Netflix credit", merchant: @merchant, amount: -90, date: 2.days.ago.to_date)
+    link = Refund.create!(inflow_transaction: refund.transaction, outflow_transaction: purchase.transaction, status: "pending")
+
+    get merchant_url(@merchant)
+    assert_select "[data-testid='refund-suggestion-pill']", minimum: 1
+
+    link.confirm!
+    get merchant_url(@merchant)
+    assert_select "[data-testid='refund-suggestion-pill']", count: 0
+    assert_select "[data-refund-badge]", minimum: 2
+  end
+
   test "shows a provider merchant assigned to the family's transactions" do
     provider = ProviderMerchant.create!(name: "Coffee Co", source: "plaid")
     create_transaction(account: accounts(:depository), name: "Morning coffee", merchant: provider)

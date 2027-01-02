@@ -17,6 +17,7 @@ en:
               missing_transactions: Both the refund and the purchase are needed
               fitting_part_changed: What's left on the purchase has changed. Check the new amount and try again
               nothing_fits: No part of this refund fits what's left on this purchase
+              suggestion_changed: This suggestion has changed. Review it before you link it
               same_family: The refund and the purchase must belong to the same family
             inflow_transaction:
               excluded: is excluded
