@@ -4,49 +4,49 @@
 class DS::Buttonish < DesignSystemComponent
   VARIANTS = {
     primary: {
-      container_classes: "text-inverse bg-inverse hover:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400",
+      container_classes: "text-inverse bg-inverse hover:bg-inverse-hover active:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400",
       icon_classes: "text-inverse"
     },
     secondary: {
-      container_classes: "text-primary bg-gray-200 theme-dark:bg-gray-700 hover:bg-gray-300 theme-dark:hover:bg-gray-600 disabled:bg-gray-200 theme-dark:disabled:bg-gray-600",
+      container_classes: "text-primary bg-gray-200 theme-dark:bg-gray-700 hover:button-bg-secondary-strong-hover active:button-bg-secondary-strong-hover disabled:bg-gray-200 theme-dark:disabled:bg-gray-600",
       icon_classes: "text-primary"
     },
     # A tinted call to action for navigation that leaves the app. Backed by the
     # button-bg-accent utilities in design/tokens/sure.tokens.json, so the colour
     # lives with every other button colour rather than in this file.
     accent: {
-      container_classes: "text-link button-bg-accent hover:button-bg-accent-hover disabled:button-bg-disabled",
+      container_classes: "text-link button-bg-accent hover:button-bg-accent-hover active:button-bg-accent-hover disabled:button-bg-disabled",
       icon_classes: "text-link"
     },
     destructive: {
-      container_classes: "text-inverse button-bg-destructive hover:button-bg-destructive-hover disabled:bg-red-200 theme-dark:disabled:bg-red-600",
+      container_classes: "text-inverse button-bg-destructive hover:button-bg-destructive-hover active:button-bg-destructive-hover disabled:bg-red-200 theme-dark:disabled:bg-red-600",
       icon_classes: "text-inverse"
     },
     outline: {
-      container_classes: "text-primary border border-secondary bg-transparent hover:bg-surface-hover",
+      container_classes: "text-primary border border-secondary bg-transparent hover:bg-surface-hover active:bg-surface-hover",
       icon_classes: "text-secondary"
     },
     # A quieter outline for "there is nothing here yet" affordances, which should sit
     # behind the content they sit beside rather than compete with it. Pair with
     # `border-dashed` for the empty-slot cue the split editor uses.
     outline_muted: {
-      container_classes: "text-secondary hover:text-primary border border-secondary hover:border-primary bg-transparent",
+      container_classes: "text-secondary hover:text-primary active:text-primary border border-secondary hover:border-primary active:border-primary bg-transparent",
       icon_classes: "text-secondary"
     },
     outline_destructive: {
-      container_classes: "text-destructive border border-secondary bg-transparent hover:bg-container-inset-hover",
+      container_classes: "text-destructive border border-secondary bg-transparent hover:bg-container-inset-hover active:bg-container-inset-hover",
       icon_classes: "text-secondary"
     },
     ghost: {
-      container_classes: "text-primary bg-transparent hover:bg-container-inset-hover",
+      container_classes: "text-primary bg-transparent hover:bg-container-inset-hover active:bg-container-inset-hover",
       icon_classes: "text-secondary"
     },
     icon: {
-      container_classes: "hover:bg-container-inset-hover",
+      container_classes: "hover:bg-container-inset-hover active:bg-container-inset-hover",
       icon_classes: "text-secondary"
     },
     icon_inverse: {
-      container_classes: "bg-inverse hover:bg-inverse-hover",
+      container_classes: "bg-inverse hover:bg-inverse-hover active:bg-inverse-hover",
       icon_classes: "text-inverse"
     }
   }.freeze
