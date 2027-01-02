@@ -260,7 +260,7 @@ class _CashFlowCategoryTransactionsScreenState
     final handler = widget.onUnauthorized;
     if (handler != null) return handler(context);
     try {
-      await context.read<AuthProvider>().logout();
+      await context.read<AuthProvider>().invalidateAuthentication();
     } on ProviderNotFoundException {
       // No auth provider above this screen (e.g. in isolation).
     }

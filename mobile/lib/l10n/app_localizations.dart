@@ -778,6 +778,18 @@ abstract class AppLocalizations {
   /// **'Sign Out'**
   String get settingsSignOutTitle;
 
+  /// No description provided for @authCleanupPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in is paused while local cleanup finishes. Please try again.'**
+  String get authCleanupPending;
+
+  /// No description provided for @authCleanupUnsafeSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not safely finish sign-in. Please try again.'**
+  String get authCleanupUnsafeSession;
+
   /// Body text for the sign-out dialog.
   ///
   /// In en, this message translates to:

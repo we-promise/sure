@@ -251,8 +251,11 @@ class _TransactionSplitScreenState extends State<TransactionSplitScreen> {
 
     setState(() => _isSaving = true);
 
+    final session = transactionsProvider.sessionGeneration;
+    final cacheEpoch = transactionsProvider.cacheEpoch;
     final accessToken = await authProvider.getValidAccessToken();
-    if (accessToken == null) {
+    if (accessToken == null ||
+        session != transactionsProvider.sessionGeneration) {
       if (!mounted) return;
       setState(() => _isSaving = false);
       messenger.showSnackBar(
@@ -271,7 +274,15 @@ class _TransactionSplitScreenState extends State<TransactionSplitScreen> {
       replace: _isEditing,
     );
 
+    if (result.success &&
+        (!mounted || session != transactionsProvider.sessionGeneration)) {
+      transactionsProvider.recordSplitRemovals(cacheEpoch, result.removedChildIds);
+    }
     if (!mounted) return;
+    if (session != transactionsProvider.sessionGeneration) {
+      setState(() => _isSaving = false);
+      return;
+    }
 
     if (!result.success) {
       setState(() => _isSaving = false);
@@ -287,6 +298,7 @@ class _TransactionSplitScreenState extends State<TransactionSplitScreen> {
     // The list reload runs in the background; the editor can close now.
     transactionsProvider.refreshAfterSplitChange(
       accessToken: accessToken,
+      session: session,
       accountId: _target.accountId,
       removedChildIds: result.removedChildIds,
     );

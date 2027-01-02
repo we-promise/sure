@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../providers/auth_provider.dart';
 import '../l10n/app_localizations.dart';
+import '../l10n/auth_error_message.dart';
 
 class SsoOnboardingScreen extends StatefulWidget {
   const SsoOnboardingScreen({super.key});
@@ -103,7 +104,7 @@ class _SsoOnboardingScreenState extends State<SsoOnboardingScreen> {
                   const SizedBox(height: 24),
 
                   // Error message
-                  if (authProvider.errorMessage != null)
+                  if (authErrorMessage(AppLocalizations.of(context), authProvider) case final message?)
                     Container(
                       padding: const EdgeInsets.all(12),
                       margin: const EdgeInsets.only(bottom: 16),
@@ -117,7 +118,7 @@ class _SsoOnboardingScreenState extends State<SsoOnboardingScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              authProvider.errorMessage!,
+                              message,
                               style: TextStyle(
                                   color: colorScheme.onErrorContainer),
                             ),

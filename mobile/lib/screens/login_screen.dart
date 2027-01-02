@@ -10,6 +10,7 @@ import '../widgets/sure_button.dart';
 import '../widgets/sure_logo.dart';
 import 'backend_config_screen.dart';
 import '../l10n/app_localizations.dart';
+import '../l10n/auth_error_message.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback? onGoToSettings;
@@ -131,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            authProvider.errorMessage ??
+            authErrorMessage(AppLocalizations.of(context), authProvider) ??
                 AppLocalizations.of(context).loginApiKeyInvalid,
           ),
           backgroundColor: Theme.of(context).colorScheme.error,
@@ -158,7 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     // Clear OTP field if login failed and user had entered an OTP code
     // This allows user to easily try again with a new code
-    if (!success && hadOtpCode && authProvider.errorMessage != null) {
+    if (!success && hadOtpCode && authErrorMessage(AppLocalizations.of(context), authProvider) != null) {
       _otpController.clear();
     }
   }
@@ -208,7 +209,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     // Error Message
                     Consumer<AuthProvider>(
                       builder: (context, authProvider, _) {
-                        if (authProvider.errorMessage != null) {
+                        if (authErrorMessage(l, authProvider) case final message?) {
                           return Container(
                             padding: const EdgeInsets.all(12),
                             margin: const EdgeInsets.only(bottom: 16),
@@ -225,7 +226,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    authProvider.errorMessage!,
+                                    message,
                                     style: TextStyle(
                                         color: colorScheme.onErrorContainer),
                                   ),
