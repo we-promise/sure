@@ -25,6 +25,9 @@ pt-PT:
         other: "%{count} extratos duplicados foram ignorados."
       invalid_file_type: Carregue um extrato em PDF, CSV ou XLSX dentro do limite de tamanho.
       no_files: Selecione pelo menos um ficheiro de extrato.
+      restored:
+        one: "1 ficheiro de extrato foi restaurado."
+        other: "%{count} ficheiros de extrato foram restaurados."
       success:
         one: 1 extrato carregado.
         other: "%{count} extratos carregados."

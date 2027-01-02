@@ -406,6 +406,8 @@ nl:
           unindexed:
             one: 1 bewaard afschrift is nog niet geïndexeerd.
             other: "%{count} bewaarde afschriften zijn nog niet geïndexeerd."
+          unfinished: "Het indexeren is de vorige keer niet voltooid."
+          unfinished_because: "Het indexeren is de vorige keer niet voltooid: %{name} %{problem}."
           reindex: Hier opnieuw indexeren
           reindex_title: Documenten opnieuw indexeren?
           reindex_body: Elk bewaard document wordt opnieuw naar %{where} gestuurd, en de oudere kopie wordt verwijderd zodra de nieuwe klaar is. Documenten waarvan het bestand niet is bewaard, blijven zoals ze zijn.

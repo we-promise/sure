@@ -406,6 +406,8 @@ pt-BR:
           unindexed:
             one: 1 extrato armazenado ainda não foi indexado.
             other: "%{count} extratos armazenados ainda não foram indexados."
+          unfinished: "A última indexação não foi concluída."
+          unfinished_because: "A última indexação não foi concluída: %{name} %{problem}."
           reindex: Reindexar aqui
           reindex_title: Reindexar documentos?
           reindex_body: Cada documento mantido é enviado novamente para %{where}, e sua cópia mais antiga é excluída assim que a nova é criada. Documentos cujo arquivo não foi mantido permanecem como estão.

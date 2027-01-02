@@ -25,6 +25,9 @@ id:
         other: "%{count} rekening koran duplikat dilewati."
       invalid_file_type: Unggah rekening koran berformat PDF, CSV, atau XLSX di bawah batas ukuran.
       no_files: Pilih setidaknya satu berkas rekening koran.
+      restored:
+        one: "1 berkas rekening koran dipulihkan."
+        other: "%{count} berkas rekening koran dipulihkan."
       success:
         one: 1 rekening koran diunggah.
         other: "%{count} rekening koran diunggah."

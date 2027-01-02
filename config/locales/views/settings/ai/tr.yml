@@ -406,6 +406,8 @@ tr:
           unindexed:
             one: Saklanan 1 ekstre henüz dizinlenmedi.
             other: Saklanan %{count} ekstre henüz dizinlenmedi.
+          unfinished: "Son dizinleme tamamlanmadı."
+          unfinished_because: "Son dizinleme tamamlanmadı: %{name} %{problem}."
           reindex: Burada yeniden dizinle
           reindex_title: Belgeler yeniden dizinlensin mi?
           reindex_body: Saklanan her belge yeniden %{where} üzerinden gönderilir ve yeni kopya oluşturulduğunda eski kopyası silinir. Dosyası saklanmamış belgeler olduğu gibi kalır.

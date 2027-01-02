@@ -420,6 +420,8 @@ pl:
             few: "%{count} zapisane wyciągi nie są jeszcze zindeksowane."
             many: "%{count} zapisanych wyciągów nie jest jeszcze zindeksowanych."
             other: "%{count} zapisanego wyciągu nie jest jeszcze zindeksowane."
+          unfinished: "Ostatnia indeksacja nie została ukończona."
+          unfinished_because: "Ostatnia indeksacja nie została ukończona: %{name} %{problem}."
           reindex: Zindeksuj ponownie tutaj
           reindex_title: Zindeksować dokumenty ponownie?
           reindex_body: Każdy zachowany dokument jest wysyłany ponownie do %{where}, a jego starsza kopia jest usuwana po utworzeniu nowej. Dokumenty, których plik nie został zachowany, pozostają bez zmian.

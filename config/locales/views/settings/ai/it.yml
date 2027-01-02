@@ -406,6 +406,8 @@ it:
           unindexed:
             one: 1 estratto conto conservato non è ancora indicizzato.
             other: "%{count} estratti conto conservati non sono ancora indicizzati."
+          unfinished: "L'ultima indicizzazione non è stata completata."
+          unfinished_because: "L'ultima indicizzazione non è stata completata: %{name} %{problem}."
           reindex: Indicizza di nuovo qui
           reindex_title: Indicizzare di nuovo i documenti?
           reindex_body: Ogni documento conservato viene inviato di nuovo a %{where}, e la sua copia precedente viene eliminata quando la nuova è pronta. I documenti il cui file non è stato conservato restano come sono.

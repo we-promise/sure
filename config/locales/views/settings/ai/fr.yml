@@ -406,6 +406,8 @@ fr:
           unindexed:
             one: 1 relevé conservé n'est pas encore indexé.
             other: "%{count} relevés conservés ne sont pas encore indexés."
+          unfinished: "La dernière indexation n'est pas allée au bout."
+          unfinished_because: "La dernière indexation n'est pas allée au bout : %{name} %{problem}."
           reindex: Réindexer ici
           reindex_title: Réindexer les documents ?
           reindex_body: Chaque document conservé est envoyé à nouveau à %{where}, et son ancienne copie est supprimée dès que la nouvelle est créée. Les documents dont le fichier n'a pas été conservé restent tels quels.

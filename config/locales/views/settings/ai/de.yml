@@ -406,6 +406,8 @@ de:
           unindexed:
             one: 1 gespeicherter Kontoauszug ist noch nicht indexiert.
             other: "%{count} gespeicherte Kontoauszüge sind noch nicht indexiert."
+          unfinished: "Die Indexierung wurde beim letzten Mal nicht abgeschlossen."
+          unfinished_because: "Die Indexierung wurde beim letzten Mal nicht abgeschlossen: %{name} %{problem}."
           reindex: Hier neu indexieren
           reindex_title: Dokumente neu indexieren?
           reindex_body: Jedes behaltene Dokument wird erneut zu %{where} gesendet, und seine ältere Kopie wird gelöscht, sobald die neue erstellt ist. Dokumente, deren Datei nicht behalten wurde, bleiben unverändert.

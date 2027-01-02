@@ -25,6 +25,9 @@ zh-TW:
         other: 已跳過 %{count} 份重複的對帳單。
       invalid_file_type: 請上傳未超過大小上限的 PDF、CSV 或 XLSX 對帳單。
       no_files: 請至少選擇一個對帳單檔案。
+      restored:
+        one: "已還原 1 份對帳單檔案。"
+        other: "已還原 %{count} 份對帳單檔案。"
       success:
         one: 已上傳 1 份對帳單。
         other: 已上傳 %{count} 份對帳單。

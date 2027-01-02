@@ -403,6 +403,8 @@ zh-TW:
           unindexed:
             one: 1 份已儲存的對帳單尚未建立索引。
             other: "%{count} 份已儲存的對帳單尚未建立索引。"
+          unfinished: "上次索引未完成。"
+          unfinished_because: "上次索引未完成：%{name} %{problem}。"
           reindex: 在此重新索引
           reindex_title: 重新索引文件？
           reindex_body: 每個保留的文件都會再次傳送至 %{where}，新副本產生後即刪除舊副本。檔案未保留的文件維持原狀。

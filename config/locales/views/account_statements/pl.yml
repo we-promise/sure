@@ -29,6 +29,11 @@ pl:
       invalid_file_type: Prześlij wyciąg w formacie PDF, CSV lub XLSX poniżej limitu
         rozmiaru.
       no_files: Wybierz co najmniej jeden plik wyciągu.
+      restored:
+        few: "Przywrócono %{count} pliki wyciągów."
+        many: "Przywrócono %{count} plików wyciągów."
+        one: "Przywrócono 1 plik wyciągu."
+        other: "Przywrócono %{count} pliku wyciągu."
       success:
         few: Przesłano %{count} wyciągi.
         many: Przesłano %{count} wyciągów.

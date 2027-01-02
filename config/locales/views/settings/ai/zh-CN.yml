@@ -403,6 +403,8 @@ zh-CN:
           unindexed:
             one: 1 份已存储的对账单尚未建立索引。
             other: "%{count} 份已存储的对账单尚未建立索引。"
+          unfinished: "上次索引未完成。"
+          unfinished_because: "上次索引未完成：%{name}%{problem}。"
           reindex: 在此重新索引
           reindex_title: 重新索引文档？
           reindex_body: 每个保留的文档都会再次发送到 %{where}，新副本生成后即删除旧副本。文件未保留的文档保持原样。

@@ -25,6 +25,9 @@ it:
         other: "%{count} estratti conto duplicati sono stati ignorati."
       invalid_file_type: Carica un estratto conto PDF, CSV o XLSX entro il limite di dimensione.
       no_files: Seleziona almeno un file di estratto conto.
+      restored:
+        one: "1 file di estratto conto è stato ripristinato."
+        other: "%{count} file di estratto conto sono stati ripristinati."
       success:
         one: 1 estratto conto caricato.
         other: "%{count} estratti conto caricati."
