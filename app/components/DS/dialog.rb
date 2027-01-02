@@ -139,6 +139,8 @@ class DS::Dialog < DesignSystemComponent
     data[:DS__dialog_auto_open_value] = auto_open
     data[:DS__dialog_reload_on_close_value] = reload_on_close
     data[:DS__dialog_disable_click_outside_value] = disable_click_outside
+    # A refused save comes back with its entries still unsaved.
+    data[:DS__dialog_refused_action_value] = helpers.request.fullpath if helpers.response&.client_error?
     data[:action] = [ "pointerdown->DS--dialog#trackPress pointercancel->DS--dialog#clearPress click->DS--dialog#clickOutside", data[:action] ].compact.join(" ")
     data[:hotkey] = "esc:DS--dialog#close"
     # Fetched into a frame over the page, the dialog is left out of Turbo's

@@ -31,6 +31,7 @@ class ConvertToTradeTest < ApplicationSystemTestCase
         fill_in "qty", with: "1"
         click_on I18n.t("transactions.convert_to_trade.cancel")
       end
+      within("#confirm-dialog") { click_on I18n.t("ds.dialog.discard.confirm") }
 
       assert_no_selector conversion_form
     end

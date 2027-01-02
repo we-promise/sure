@@ -1,6 +1,14 @@
 <%# This dialog is used as an override to the browser's confirm API when submitting forms with data-turbo-confirm %>
 <%# See confirm_dialog_controller.js and _htmldoc.html.erb  %>
-<%= render DS::Dialog.new(id: "confirm-dialog", auto_open: false, data: { controller: "confirm-dialog" }, width: "sm", disable_frame: true) do |dialog| %>
+<%# discard_question is what DS::Dialog asks before closing with unsaved entries. %>
+<% discard_question = CustomConfirm.new(
+     title: t("ds.dialog.discard.title"),
+     body: t("ds.dialog.discard.body"),
+     btn_text: t("ds.dialog.discard.confirm"),
+     cancel_text: t("ds.dialog.discard.cancel"),
+     destructive: true
+   ).to_data_attribute %>
+<%= render DS::Dialog.new(id: "confirm-dialog", auto_open: false, data: { controller: "confirm-dialog", action: "keydown.esc->confirm-dialog#closeOnEscape", discard_question: discard_question.to_json }, width: "sm", disable_frame: true) do |dialog| %>
   <% dialog.with_body do %>
     <form method="dialog" class="space-y-4">
       <div class="space-y-2">
@@ -12,7 +20,15 @@
         <p class="text-sm text-secondary" data-confirm-dialog-target="subtitle"><%= t(".cannot_be_undone") %></p>
       </div>
 
-      <div>
+      <div class="flex justify-end gap-2">
+        <%= render DS::Button.new(
+          text: t(".confirm"),
+          variant: :secondary,
+          type: :submit,
+          value: "cancel",
+          data: { confirm_dialog_target: "cancelButton" },
+          hidden: true,
+        ) %>
         <% ["primary", "outline-destructive", "destructive"].each do |variant| %>
           <%= render DS::Button.new(
           text: t(".confirm"),

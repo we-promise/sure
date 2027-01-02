@@ -28,10 +28,11 @@ class CustomConfirm
       end
   end
 
-  def initialize(title: default_title, body: default_body, btn_text: default_btn_text, destructive: false, high_severity: false)
+  def initialize(title: default_title, body: default_body, btn_text: default_btn_text, cancel_text: nil, destructive: false, high_severity: false)
     @title = title
     @body = body
     @btn_text = btn_text
+    @cancel_text = cancel_text
     @btn_variant = derive_btn_variant(destructive, high_severity)
   end
 
@@ -40,12 +41,13 @@ class CustomConfirm
       title: title,
       body: body,
       confirmText: btn_text,
+      cancelText: cancel_text,
       variant: btn_variant
-    }
+    }.compact
   end
 
   private
-    attr_reader :title, :body, :btn_text, :btn_variant
+    attr_reader :title, :body, :btn_text, :cancel_text, :btn_variant
 
     def derive_btn_variant(destructive, high_severity)
       return "primary" unless destructive
