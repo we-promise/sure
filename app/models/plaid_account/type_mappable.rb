@@ -58,6 +58,7 @@ module PlaidAccount::TypeMappable
       accountable: Investment,
       subtype_mapping: {
         "brokerage" => "brokerage",
+        "cash management" => "cash_management",
         "pension" => "pension",
         "retirement" => "retirement",
         "401k" => "401k",

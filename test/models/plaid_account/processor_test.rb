@@ -489,7 +489,172 @@ class PlaidAccount::ProcessorTest < ActiveSupport::TestCase
     assert_not_equal original_balance, original_anchor.entry.amount
   end
 
+  test "imports a cash management account that holds investments as an investment account" do
+    Account.destroy_all
+    stub_cash_management_account
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    account = @plaid_account.reload.current_account
+    assert_equal [ "Investment", "cash_management" ], [ account.accountable_type, account.subtype ]
+    assert_equal [ 1000, 100 ], [ account.balance, account.cash_balance ]
+    assert_equal [ [ securities(:aapl).id, 900 ] ], account.holdings.pluck(:security_id, :amount)
+  end
+
+  test "turns a cash management account already imported as cash into an investment account" do
+    account = @plaid_account.current_account
+    depository = account.accountable
+    stub_cash_management_account
+    payload = @plaid_account.raw_holdings_payload
+    @plaid_account.update!(raw_holdings_payload: nil)
+    PlaidAccount::Processor.new(@plaid_account).process
+    entry_ids = account.entries.reload.ids
+
+    # The cash account was anchored today, and the holdings are priced yesterday.
+    payload["holdings"].each { |holding| holding["institution_price_as_of"] = (Date.current - 1).to_s }
+    @plaid_account = PlaidAccount.find(@plaid_account.id)
+    @plaid_account.update!(raw_holdings_payload: payload)
+
+    assert_no_difference "Account.count" do
+      PlaidAccount::Processor.new(@plaid_account).process
+    end
+
+    account = Account.find(account.id)
+    assert_equal [ "Investment", "cash_management" ], [ account.accountable_type, account.subtype ]
+    assert_equal [ 1000, 100 ], [ account.balance, account.cash_balance ]
+    assert_empty entry_ids - account.entries.ids
+    assert_equal [ 900 ], account.holdings.pluck(:amount)
+    assert_not Depository.exists?(depository.id)
+
+    # It stays one after the investments are sold into a money market fund.
+    @plaid_account.update!(raw_holdings_payload: {
+      holdings: [ { security_id: "fund", quantity: 900, institution_price: 1, iso_currency_code: "USD" } ],
+      securities: [ { security_id: "fund", ticker_symbol: "SPAXX", type: "mutual fund", is_cash_equivalent: true } ],
+      transactions: []
+    })
+    PlaidAccount::Processor.new(PlaidAccount.find(@plaid_account.id)).process
+
+    account = Account.find(account.id)
+    assert_equal [ "Investment", "cash_management" ], [ account.accountable_type, account.subtype ]
+    assert_equal [ 1000, 100 ], [ account.balance, account.cash_balance ]
+  end
+
+  test "a subtype the user chose stays when a cash management account becomes an investment account" do
+    @plaid_account.current_account.accountable.update!(subtype: "hsa", locked_attributes: { "subtype" => Time.current })
+    stub_cash_management_account
+
+    2.times { PlaidAccount::Processor.new(PlaidAccount.find(@plaid_account.id)).process }
+
+    account = Account.find(@plaid_account.current_account.id)
+    assert_equal [ "Investment", "hsa" ], [ account.accountable_type, account.subtype ]
+    assert account.tax_advantaged?
+  end
+
+  test "a cash management account converted from an older snapshot keeps its balance, less the holdings, as cash" do
+    stub_cash_management_account
+    payload = @plaid_account.raw_holdings_payload
+    @plaid_account.update!(raw_holdings_payload: nil, current_balance: 1000)
+    PlaidAccount::Processor.new(@plaid_account).process
+    payload["holdings"].each { |holding| holding["institution_price_as_of"] = (Date.current - 1).to_s }
+    PlaidAccount.find(@plaid_account.id).update!(raw_holdings_payload: payload, current_balance: 1100)
+
+    PlaidAccount::Processor.new(PlaidAccount.find(@plaid_account.id)).process
+
+    account = Account.find(@plaid_account.current_account.id)
+    assert_equal [ 1000, 100 ], [ account.balance, account.cash_balance ]
+  end
+
+  test "a holding without a price does not stop a cash management account's sync" do
+    stub_cash_management_account
+    payload = @plaid_account.raw_holdings_payload
+    payload["holdings"].first.merge!("institution_price" => nil, "institution_value" => 900)
+    @plaid_account.update!(raw_holdings_payload: payload)
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    account = Account.find(@plaid_account.current_account.id)
+    assert_equal [ "Investment", 1000, 100 ], [ account.accountable_type, account.balance, account.cash_balance ]
+    assert_equal [ [ 10, 90, 900 ] ], account.holdings.pluck(:qty, :price, :amount)
+  end
+
+  test "a holding that cannot be priced or counted keeps its value in cash" do
+    stub_cash_management_account
+    payload = @plaid_account.raw_holdings_payload
+
+    [
+      { "quantity" => nil, "institution_price" => 90, "institution_value" => 900 },
+      { "quantity" => 0, "institution_price" => nil, "institution_value" => 900 },
+      { "quantity" => -10, "institution_price" => nil, "institution_value" => -900 },
+      { "quantity" => 10, "institution_price" => nil, "institution_value" => nil }
+    ].each do |holding|
+      payload["holdings"].first.merge!(holding)
+      @plaid_account.update!(raw_holdings_payload: payload)
+
+      PlaidAccount::Processor.new(PlaidAccount.find(@plaid_account.id)).process
+
+      account = Account.find(@plaid_account.current_account.id)
+      assert_equal [ 1000, 1000 ], [ account.balance, account.cash_balance ], holding.inspect
+      assert_empty account.holdings, holding.inspect
+    end
+  end
+
+  test "imports a new cash management account without holdings as a cash account" do
+    Account.destroy_all
+    stub_cash_management_account
+    @plaid_account.update!(raw_holdings_payload: nil)
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    assert_equal [ "Depository", 1000 ], @plaid_account.current_account.then { |account| [ account.accountable_type, account.cash_balance ] }
+  end
+
+  test "an investment account linked to a cash account leaves its type alone" do
+    stub_cash_management_account
+    @plaid_account.update!(plaid_type: "investment", plaid_subtype: "brokerage")
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    assert_equal "Depository", Account.find(@plaid_account.current_account.id).accountable_type
+  end
+
+  test "a cash management account holding only cash stays a cash account" do
+    stub_cash_management_account
+    cash = [ { security_id: "cash", ticker_symbol: "CUR:USD", type: "cash" }, { security_id: "fund", ticker_symbol: "SPAXX", type: "mutual fund", is_cash_equivalent: true } ]
+
+    [ [], cash ].each do |securities|
+      @plaid_account.update!(raw_holdings_payload: {
+        holdings: securities.map { |security| { security_id: security[:security_id], quantity: 500, institution_price: 1 } },
+        securities: securities, transactions: []
+      })
+      PlaidAccount::Processor.new(PlaidAccount.find(@plaid_account.id)).process
+
+      account = Account.find(@plaid_account.current_account.id)
+      assert_equal "Depository", account.accountable_type
+      assert_equal [ 1000, 1000 ], [ account.balance, account.cash_balance ]
+    end
+  end
+
   private
+    def stub_cash_management_account
+      PlaidAccount::Transactions::Processor.any_instance.stubs(:process)
+      Security::Resolver.any_instance.stubs(:resolve).returns(securities(:aapl))
+      @plaid_account.update!(
+        plaid_type: "depository",
+        plaid_subtype: "cash management",
+        raw_holdings_payload: {
+          holdings: [
+            { security_id: "stock", quantity: 10, institution_price: 90, iso_currency_code: "USD" },
+            { security_id: "cash", quantity: 100, institution_price: 1, iso_currency_code: "USD" }
+          ],
+          securities: [
+            { security_id: "stock", ticker_symbol: "AAPL", type: "equity", is_cash_equivalent: false },
+            { security_id: "cash", ticker_symbol: "CUR:USD", type: "cash", is_cash_equivalent: true }
+          ],
+          transactions: []
+        }
+      )
+    end
+
     def expect_investment_product_processor_calls
       PlaidAccount::Investments::TransactionsProcessor.any_instance.expects(:process).once
       PlaidAccount::Investments::HoldingsProcessor.any_instance.expects(:process).once

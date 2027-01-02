@@ -34,6 +34,20 @@ class PlaidAccount::Processor
       plaid_account.plaid_item.family
     end
 
+    # Once it is an investment account, a cash management account stays one after
+    # its investments are sold. Read past plaid_account's own association, which
+    # would remember that a new account isn't linked yet.
+    def investment?
+      return @investment if defined?(@investment)
+
+      @investment = plaid_account.investment? ||
+        (plaid_account.cash_management? && AccountProvider.find_by(provider: plaid_account)&.account&.investment?)
+    end
+
+    def plaid_type
+      investment? ? "investment" : plaid_account.plaid_type
+    end
+
     # Shared securities reader and resolver
     def security_resolver
       @security_resolver ||= PlaidAccount::Investments::SecurityResolver.new(plaid_account)
@@ -68,14 +82,25 @@ class PlaidAccount::Processor
           # someone else. Seed the owner from the item that produced it, before
           # the enrich_attributes calls below run validations.
           account = family.accounts.new(owner: plaid_account.plaid_item&.owner)
-          account.accountable = map_accountable(plaid_account.plaid_type)
         end
 
+        # A cash management account imported as cash before its positions were
+        # seen becomes an investment account, keeping its history.
+        replaced_depository = account.accountable if account.depository? && plaid_account.cash_management? && investment?
+
         # Create or assign the accountable if needed
-        if account.accountable.nil?
-          accountable = map_accountable(plaid_account.plaid_type)
-          account.accountable = accountable
+        if account.accountable.nil? || replaced_depository
+          account.accountable = map_accountable(plaid_type)
         end
+
+        # A subtype the user chose, such as HSA, stays when an investment account has it too.
+        if replaced_depository&.locked?(:subtype) && Investment::SUBTYPES.key?(replaced_depository.subtype)
+          account.accountable.assign_attributes(replaced_depository.slice(:subtype, :locked_attributes))
+        end
+
+        # Holdings priced before the cash account's last anchor leave its cached
+        # balance and cash alone, and that cash is still the whole balance.
+        account.cash_balance = account.balance - (balance - cash_balance) if replaced_depository
 
         # Name and subtype are the attributes a user can override for Plaid accounts
         # Use enrichable pattern to respect locked attributes
@@ -89,7 +114,7 @@ class PlaidAccount::Processor
         # Enrich subtype on the accountable, respecting locks
         account.accountable.enrich_attributes(
           {
-            subtype: map_subtype(plaid_account.plaid_type, plaid_account.plaid_subtype)
+            subtype: map_subtype(plaid_type, plaid_account.plaid_subtype)
           },
           source: "plaid"
         )
@@ -105,6 +130,7 @@ class PlaidAccount::Processor
           )
         end
         account.save!
+        replaced_depository&.destroy!
 
         account.auto_share_with_family! if new_account && account.family.share_all_by_default?
 
@@ -199,13 +225,13 @@ class PlaidAccount::Processor
     # from IBKR. The anchor goes on the holdings snapshot's date, the date the
     # holdings processor writes every holding of this sync on.
     def balance_date
-      return Date.current unless plaid_account.plaid_type == "investment"
+      return Date.current unless investment?
 
       plaid_account.holdings_snapshot_date
     end
 
     def balance_calculator
-      if plaid_account.plaid_type == "investment"
+      if investment?
         @balance_calculator ||= PlaidAccount::Investments::BalanceCalculator.new(plaid_account, security_resolver: security_resolver)
       else
         balance = plaid_account.current_balance || plaid_account.available_balance || 0
