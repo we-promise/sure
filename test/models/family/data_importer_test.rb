@@ -730,6 +730,41 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "disabled", account.status
   end
 
+  test "round trips the date an account was disabled through full export" do
+    source_family = Family.create!(name: "Source Closed Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    closed_at = 40.days.ago.change(usec: 0)
+    source_family.accounts.create!(name: "Closed Savings", balance: 700, currency: "USD", status: "disabled", disabled_at: closed_at, accountable: Depository.new)
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    assert_equal closed_at, @family.accounts.find_by!(name: "Closed Savings").disabled_at
+  end
+
+  test "a file without a usable disabled date keeps the account's own" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    unusable = [ {}, { disabled_at: nil }, { disabled_at: "last spring" }, { disabled_at: "2026" }, { disabled_at: 20 },
+                 { disabled_at: "2026-02-30T00:00:00Z" }, { disabled_at: "999999-01-01T00:00:00Z" } ]
+
+    unusable.each { |date| assert_nil import_closed_savings(session, **date).disabled_at, "#{date.inspect} gave it a date" }
+
+    own = Time.utc(2026, 3, 31, 12)
+    assert_equal own, import_closed_savings(session, disabled_at: "2026-03-31T20:00:00.000+08:00").disabled_at
+    unusable.each { |date| assert_equal own, import_closed_savings(session, **date).disabled_at, "#{date.inspect} changed it" }
+  end
+
+  test "an account the file doesn't disable has no disabled date" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    date = "2026-03-31T12:00:00Z"
+    import_closed_savings(session, disabled_at: date)
+
+    account = import_closed_savings(session, status: "active", disabled_at: date)
+    assert_nil account.disabled_at
+
+    # Reopened before enabling cleared the date, and disabled again by a file without one.
+    account.update_columns(disabled_at: date)
+    assert_nil import_closed_savings(session).disabled_at
+  end
+
   test "does not import pending deletion account status" do
     ndjson = build_ndjson([
       {
@@ -5544,6 +5579,15 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       grant.vests.create!(vest_date: Date.new(2026, 3, 15), units: "50.5", units_withheld: 20, net_proceeds: "610.25")
       grant.vests.create!(vest_date: Date.new(2027, 3, 15), units: 50)
       [ account, grant ]
+    end
+
+    def import_closed_savings(session, **data)
+      ndjson = build_ndjson([
+        { type: "Account", data: { id: "closed-account-1", name: "Closed Savings", balance: "700", currency: "USD",
+                                   accountable_type: "Depository", accountable: {}, status: "disabled", **data } }
+      ])
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+      @family.accounts.find_by!(name: "Closed Savings")
     end
 
     def full_export_ndjson(family)
