@@ -67,6 +67,29 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     assert_equal [ current_first.id, current_second.id ].sort, relation.pluck(:id).sort
   end
 
+  # A list too big for work_mem isn't hashed: every manual row then reads the
+  # whole list, and a few hundred thousand imported rows took minutes.
+  test "the accounts left out as imported stay a list Postgres can hash" do
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    account_provider = AccountProvider.create!(
+      account: @account,
+      provider: coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD")
+    )
+    security = Security.create!(ticker: "AAPL", name: "Apple")
+    Holding.insert_all!(5_000.times.map { |day|
+      { account_id: @account.id, security_id: security.id, account_provider_id: account_provider.id,
+        date: day.days.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD" }
+    })
+    connection = Holding.connection
+    connection.execute("ANALYZE holdings")
+    connection.execute("SET LOCAL work_mem = '64kB'")
+
+    left_out = connection.select_values("EXPLAIN #{described_query.to_sql}").filter_map { |line| line[/NOT \(.*SubPlan.*/] }
+
+    assert_equal 1, left_out.size
+    assert_match(/hashed SubPlan/, left_out.first)
+  end
+
   test "selects provider and manual holdings independently when queried together" do
     coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
     coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD")

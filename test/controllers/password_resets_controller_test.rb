@@ -31,6 +31,18 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     assert_select "button[type=submit]", text: "Reset password"
   end
 
+  test "edit redirects when the token is not a string" do
+    get edit_password_reset_path, params: { token: [ "abc" ] }
+    assert_redirected_to new_password_reset_url
+    assert_equal I18n.t("password_resets.update.invalid_token"), flash[:alert]
+  end
+
+  test "update redirects when the token is not a string" do
+    patch password_reset_path, params: { token: { "a" => "b" }, user: { password: "NewSecure1!", password_confirmation: "NewSecure1!" } }
+    assert_redirected_to new_password_reset_url
+    assert_not @user.reload.authenticate("NewSecure1!")
+  end
+
   test "update" do
     patch password_reset_path(token: @user.generate_token_for(:password_reset)),
       params: { user: { password: "NewSecure1!", password_confirmation: "NewSecure1!" } }

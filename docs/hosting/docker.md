@@ -480,6 +480,14 @@ If you run your own process supervisor instead of the official image, set those 
 
 The worker splits `RAILS_MAX_THREADS` between its default and AI lanes (`RAILS_AI_MAX_THREADS`, default `1`), so keep the worker's value at `2` or more; see [Where AI jobs run](ai.md#where-ai-jobs-run-sidekiq-lanes).
 
+### Limit interface languages
+
+To reduce startup memory, set `SURE_LOCALES` in `.env`. For example, `SURE_LOCALES=en` enables English only. Use `SURE_LOCALES=fr,pt-BR` for French, Brazilian Portuguese and English. English is always available as a fallback. An empty value or a list with no recognized codes keeps all languages enabled. Sure logs unrecognized codes at startup. Use the codes shown in Settings → Preferences.
+
+Both example Compose files pass this setting to the web and worker services. For an older Compose file, add `SURE_LOCALES: ${SURE_LOCALES:-}` under `x-rails-env`. Recreate both services after changing the setting.
+
+Sure skips disabled languages when it selects a language for the interface, generated insights and cleanup messages, push notifications, and the bills calendar feed. Existing preferences remain in the database. Sure keeps the formats and translated names it needs to read imports and recognize existing categories and transactions.
+
 ### Operational note for the sample-data button
 
 If you want to load sample/demo data on a small host:
@@ -513,6 +521,20 @@ SIDEKIQ_CRON_GRACE_PERIOD_SECONDS=86400   # default 600 (10 minutes)
 When the worker wakes, each job then runs once for its most recent missed time, but only if that time is within the grace period; otherwise it waits for its next scheduled time (older missed runs are not replayed). For example, a Friday 22:00 import missed until Monday morning needs `259200` (3 days) to catch up; with `86400` it waits until Monday 22:00.
 
 The value only reaches the worker if your compose file passes it: the current `compose.example.yml` and `compose.example.ai.yml` forward it in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `SIDEKIQ_CRON_GRACE_PERIOD_SECONDS: ${SIDEKIQ_CRON_GRACE_PERIOD_SECONDS:-}` under `x-rails-env`. After changing it, run `docker compose up -d worker` (`docker compose -f compose.ai.yml up -d worker` for the AI compose file) to recreate the worker; `docker compose restart` keeps the old value.
+
+## How long cached results are kept
+
+Sure caches calculated results, such as report totals and net worth charts, in Redis. An entry with no expiry of its own is removed after 2 days, so results that are no longer used don't fill Redis up. Anything still in use is calculated again the next time it is needed. To keep entries longer, set a whole number of days above 0 in your `.env` file:
+
+```txt
+CACHE_DEFAULT_EXPIRY_DAYS=7   # default 2
+```
+
+Leave it empty for the default. Any other value is ignored, with a warning in the log. A higher number means fewer recalculations but more memory used by Redis.
+
+The value only reaches the app if your compose file passes it: the current `compose.example.yml` and `compose.example.ai.yml` forward it in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `CACHE_DEFAULT_EXPIRY_DAYS: ${CACHE_DEFAULT_EXPIRY_DAYS:-}` under `x-rails-env`. After changing it, run `docker compose up -d web worker` (`docker compose -f compose.ai.yml up -d web worker` for the AI compose file) to recreate both services.
+
+The setting applies to entries written from then on. Entries stored without an expiry by an earlier version stay in Redis.
 
 ## How to update your app
 

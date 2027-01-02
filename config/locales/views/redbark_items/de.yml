@@ -14,6 +14,7 @@ de:
     destroy:
       success: Redbark-Verbindung entfernt
     errors:
+      accounts_not_recognised: "Redbark hat keines der Konten zurückgegeben, die diese Verbindung bereits hat. Es wurde nichts geändert. Wenn du alle deine Banken in Redbark ersetzt hast, entferne diese Verbindung und füge sie erneut hinzu."
       provider_not_configured: Der Anbieter Redbark ist nicht eingerichtet
     index:
       title: Redbark-Verbindungen

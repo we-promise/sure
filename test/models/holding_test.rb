@@ -813,6 +813,132 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal BigDecimal("20"), batch.first.avg_cost&.amount, "the batch's figure"
   end
 
+  # The expected column pins #avg_cost_before itself, so a rule dropped from
+  # both paths still fails.
+  test "the batch prices each sale as its own replay does" do
+    day = ->(ago) { ago.days.ago.to_date }
+    trade = ->(security, qty, price, ago, **options) { create_trade(security, account: @account, qty: qty, price: price, date: day.(ago), **options) }
+    security = ->(ticker) { create_security(ticker, prices: (0..9).map { |ago| { date: day.(ago), price: 100 } }) }
+    cases = {}
+
+    # The buy after the snapshot counts, and the one after the sale does not.
+    between = security.("BTWN")
+    trade.(between, 10, 100, 9)
+    snapshot = create_holding(between, day.(8), 10)
+    trade.(between, 10, 200, 7)
+    first = trade.(between, -5, 300, 6)
+    trade.(between, 5, 400, 5)
+    cases[:between] = [ snapshot, first, BigDecimal("150") ]
+    # A second sale of the same position stops at its own place: 15 at 150 and 5 at 400.
+    cases[:second_sale] = [ snapshot, trade.(between, -5, 300, 4), BigDecimal("212.5") ]
+
+    # A buy entered earlier on the sale's day counts, and one entered later does not.
+    same_day = security.("SAME")
+    trade.(same_day, 10, 100, 9)
+    trade.(same_day, 10, 300, 3)
+    sale = trade.(same_day, -5, 300, 3)
+    trade.(same_day, 10, 900, 3).update_column(:created_at, sale.created_at + 1.minute)
+    cases[:same_day] = [ create_holding(same_day, day.(3), 25), sale, BigDecimal("200") ]
+
+    # A split applies at the open of its ex-date, the sale's own day included,
+    # though the snapshot is from before it.
+    split = security.("SPLT")
+    trade.(split, 10, 100, 9)
+    split.splits.create!(ex_date: day.(3), numerator: 2, denominator: 1, source: "manual")
+    cases[:split] = [ create_holding(split, day.(8), 10), trade.(split, -5, 60, 3), BigDecimal("50") ]
+
+    # Ten held at 100 and ten covered by the later buy at 200.
+    beyond = security.("BYND")
+    trade.(beyond, 10, 100, 9)
+    sale = trade.(beyond, -20, 150, 6)
+    trade.(beyond, 10, 200, 3)
+    cases[:beyond] = [ create_holding(beyond, day.(8), 10), sale, BigDecimal("150") ]
+
+    moved_in = security.("MOVE")
+    trade.(moved_in, 10, 100, 9).entryable.update!(investment_activity_label: "Sweep In")
+    cases[:moved_in] = [ create_holding(moved_in, day.(6), 5), trade.(moved_in, -5, 150, 6), nil ]
+
+    clamped = security.("CLMP")
+    trade.(clamped, 10, 100, 9)
+    HoldingLot.create!(account: @account, security: clamped, origin_security: clamped, qty: 0, currency: "USD", clamped: true)
+    cases[:clamped] = [ create_holding(clamped, day.(6), 5), trade.(clamped, -5, 150, 6), nil ]
+
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: day.(9), rate: 0.9)
+    foreign = security.("FRGN")
+    trade.(foreign, 10, 100, 9)
+    euros = @account.holdings.create!(security: foreign, date: day.(6), qty: 5, price: 100, amount: 500, currency: "EUR", cost_basis: nil)
+    cases[:foreign] = [ euros, trade.(foreign, -5, 150, 6), BigDecimal("90") ]
+    # The same position in the account's currency is read on its own.
+    cases[:same_in_dollars] = [ create_holding(foreign, day.(5), 5), trade.(foreign, -2, 150, 5), BigDecimal("100") ]
+
+    batched = Holding.avg_costs_before(cases.values.map { |holding, entry, _| [ holding, entry ] })
+
+    own = cases.transform_values { |holding, entry, _| holding.avg_cost_before(entry) }
+    assert_equal cases.transform_values(&:last), own.transform_values { |cost| cost&.amount }, "#avg_cost_before moved"
+    assert_equal own, cases.transform_values { |_, entry, _| batched.fetch(entry.id) }, "the batch disagrees with #avg_cost_before"
+    assert_equal "EUR", batched[cases[:foreign].second.id].currency.iso_code
+  end
+
+  test "the batch has no answer for a sale that is not among the trades" do
+    create_trade(@amzn.security, account: @account, qty: 10, price: 100, date: 3.days.ago.to_date)
+    unsaved = @account.entries.new(date: Date.current, name: "Sale", amount: -100, currency: "USD",
+                                   entryable: Trade.new(security: @amzn.security, qty: -1, price: 100, currency: "USD"))
+
+    assert_empty Holding.avg_costs_before([ [ @amzn, unsaved ] ])
+    assert_empty Holding.avg_costs_before([ [ @amzn, unsaved ], [ @amzn, unsaved.dup ] ])
+    assert_empty Holding.avg_costs_before([])
+  end
+
+  test "the batch refuses one sale with two holdings" do
+    security = create_security("TWOH", prices: [ 9, 8 ].map { |days| { date: days.days.ago.to_date, price: 100 } })
+    create_trade(security, account: @account, qty: 10, price: 100, date: 10.days.ago.to_date)
+    holdings = [ 9, 8 ].map { |days| create_holding(security, days.days.ago.to_date, 10) }
+    sale = create_trade(security, account: @account, qty: -5, price: 150, date: 7.days.ago.to_date)
+
+    error = assert_raises(ArgumentError) { Holding.avg_costs_before(holdings.map { |holding| [ holding, sale ] }) }
+    assert_includes error.message, sale.id
+  end
+
+  test "a trade with no quantity is priced as a buy is, alone and in the batch" do
+    security = create_security("NOQT", prices: [ { date: 9.days.ago.to_date, price: 100 } ])
+    create_trade(security, account: @account, qty: 10, price: 100, date: 10.days.ago.to_date)
+    holding = create_holding(security, 9.days.ago.to_date, 10)
+    entry = create_trade(security, account: @account, qty: 5, price: 150, date: 7.days.ago.to_date)
+    entry.entryable.qty = nil
+
+    assert_equal Money.new(100, "USD"), holding.avg_cost_before(entry)
+    assert_equal({ entry.id => Money.new(100, "USD") }, Holding.avg_costs_before([ [ holding, entry ] ]))
+  end
+
+  # The report still shows the date it loaded, so the cost has to be that day's.
+  test "the batch has no answer for a sale moved to another day since it was loaded" do
+    security = create_security("MOVD", prices: [ { date: 19.days.ago.to_date, price: 100 } ])
+    create_trade(security, account: @account, qty: 10, price: 100, date: 20.days.ago.to_date)
+    snapshot = create_holding(security, 19.days.ago.to_date, 10)
+    sale = create_trade(security, account: @account, qty: -5, price: 150, date: 10.days.ago.to_date)
+    create_trade(security, account: @account, qty: 10, price: 200, date: 5.days.ago.to_date)
+    Entry.where(id: sale.id).update_all(date: 1.day.ago.to_date)
+
+    assert_empty Holding.avg_costs_before([ [ snapshot, sale ] ])
+    trade = sale.entryable
+    Trade.preload_realized_gains([ trade ])
+    assert_equal BigDecimal("250"), trade.realized_gain_loss.value.amount
+  end
+
+  test "a sale given other holdings is priced again" do
+    security = create_security("SWAP", prices: [ { date: 19.days.ago.to_date, price: 100 } ])
+    create_trade(security, account: @account, qty: 10, price: 100, date: 20.days.ago.to_date)
+    snapshot = create_holding(security, 19.days.ago.to_date, 10)
+    trade = create_trade(security, account: @account, qty: -5, price: 150, date: 10.days.ago.to_date).entryable
+    Trade.preload_realized_gains([ trade ])
+    assert_equal Money.new(500, "USD"), trade.realized_gain_loss.previous
+
+    [ 20, 10 ].each { |days| ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: days.days.ago.to_date, rate: 0.9) }
+    snapshot.update_columns(currency: "EUR")
+    trade.preloaded_holdings = [ Holding.find(snapshot.id) ]
+    assert_equal Money.new(450, "EUR"), trade.realized_gain_loss.previous
+  end
+
   # The open lots are the position as it stands, so under fifo they say
   # nothing about the cost just before an earlier sale, and the trades'
   # pooled average (15 here) is the average method's figure.
@@ -828,6 +954,7 @@ class HoldingTest < ActiveSupport::TestCase
 
     assert_equal BigDecimal("20"), holding.avg_cost&.amount, "the open lots answer for the position as it stands"
     assert_nil holding.avg_cost_before(sale)
+    assert_equal({ sale.id => nil }, Holding.avg_costs_before([ [ holding, sale ] ]))
   end
 
   # A provider can report a fifo holding in another currency than its lots.

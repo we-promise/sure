@@ -82,6 +82,7 @@ class LegacyIncomeStatementFamilyStats
           )
           WHERE a.family_id = :family_id
             AND t.kind NOT IN (#{budget_excluded_kinds_sql})
+            AND (t.investment_activity_label IS NULL OR t.investment_activity_label NOT IN ('Transfer', 'Sweep In', 'Sweep Out', 'Exchange'))
             AND ae.excluded = false
             AND a.exclude_from_reports = false
             #{pending_providers_sql}

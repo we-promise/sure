@@ -31,6 +31,15 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     end
   end
 
+  test "a date longer than the parser accepts is refused by name too" do
+    value = "2" * 129
+
+    %w[start_date end_date].each do |key|
+      error = assert_raises(ArgumentError) { @function.call(key => value) }
+      assert_equal "#{key} is not a valid YYYY-MM-DD date: #{value.truncate(40)}", error.message
+    end
+  end
+
   test "filters by start and end date, and ignores blank ones" do
     @transaction.entry.update!(name: "Dated purchase 7731", date: Date.new(2026, 3, 15))
     count = ->(dates) { @function.call({ "search" => "Dated purchase 7731" }.merge(dates))[:total_results] }
@@ -147,6 +156,26 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     amounts = result[:transactions].map { |t| t[:amount].abs }
 
     assert_equal amounts.sort.reverse, amounts
+  end
+
+  test "amount pages partition same-day ties in both directions" do
+    entries = 9.times.map do |i|
+      Entry.create!(
+        account: accounts(:depository), name: "Tied receipt #{i}", date: Date.current,
+        amount: i.even? ? 25 : -25, currency: "USD", entryable: Transaction.new
+      )
+    end
+    expected = entries.sort_by(&:id).reverse.map(&:entryable_id)
+
+    %w[asc desc].each do |direction|
+      params = { "sort_by" => "amount", "order" => direction, "search" => "Tied receipt" }
+      ids = (1..5).flat_map do |page|
+        result = @function.call(params.merge("page" => page, "page_size" => 2))
+        assert_equal entries.size, result[:total_results]
+        result[:transactions].pluck(:id)
+      end
+      assert_equal expected, ids
+    end
   end
 
   # The schema sets additionalProperties: false; a non-strict provider can still
