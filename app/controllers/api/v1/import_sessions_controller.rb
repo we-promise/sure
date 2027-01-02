@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Api::V1::ImportSessionsController < Api::V1::BaseController
+  api_key_area :imports
+
   before_action :ensure_read_scope, only: [ :show ]
   before_action :ensure_write_scope, only: [ :create, :create_chunk, :publish ]
   # Import sessions only carry Sure imports, which write family configuration.

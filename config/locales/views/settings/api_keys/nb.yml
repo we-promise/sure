@@ -11,6 +11,21 @@ nb:
         read_balances: "Vis saldoer"
         write_transactions: "Opprett transaksjoner"
     api_keys:
+      permission_fields:
+        broad_title: "Disse tillatelsene når alle dataene dine"
+        broad_body: "Importer, eksporter og KI-samtaler kan lese eller endre data i alle andre områder, uansett hva du velger over. Gi dem bare ved behov."
+        descriptions:
+          accounts: "Kontoer, saldoer, verdivurderinger, kontoutskrifter og balanse"
+          transactions: "Transaksjoner, oppdelinger, vedlegg, overføringer og gjentakende transaksjoner"
+          categories: "Kategorier, etiketter, forhandlere og regler"
+          budgets: "Budsjetter og kategoriene deres"
+          investments: "Beholdninger, handler, verdipapirer og kurser. Med skrivetilgang også kontantinnskudd, uttak og overføringer"
+          reports: "Kontantstrøm, forbruksanalyse og rapporteksport"
+          sync: "Synkroniseringsstatus og oppstart av synkronisering, som også bruker reglene dine"
+          connections: "Status for banktilkoblinger og familieinnstillinger"
+          imports: "Importfiler som kan opprette alle typer oppføringer"
+          exports: "Fullstendige sikkerhetskopier av familiens data"
+          chats: "Samtaler med assistenten, som kan lese og endre dataene dine"
       show:
         title: "Administrasjon av API-nøkkel"
         newly_created:
@@ -60,6 +75,18 @@ nb:
         revoke_key: "Tilbakekall nøkkel"
         revoke_confirmation: "Er du sikker på at du vil tilbakekalle denne API-nøkkelen? Denne handlingen kan ikke angres og vil umiddelbart deaktivere alle applikasjoner som bruker denne nøkkelen."
       new:
+        scope_custom: "Egendefinert"
+        scope_custom_description: "Velg nøyaktig hvilke områder denne nøkkelen kan lese eller endre"
+        expiration_label: "Utløp"
+        expiration_help: "Nøkkelen slutter å virke ved slutten av denne dagen."
+        expires_on_label: "Utløpsdato"
+        expirations:
+          30_days: "30 dager"
+          60_days: "60 dager"
+          90_days: "90 dager"
+          1_year: "1 år"
+          custom: "Egendefinert dato"
+          none: "Ingen utløpsdato"
         title: "Opprett API-nøkkel"
         create_new_key: "Opprett ny API-nøkkel"
         description: "Konfigurer din nye API-nøkkel med et beskrivende navn og passende tillatelser."
@@ -108,6 +135,21 @@ nb:
         revoked_successfully: API-nøkkelen er tilbakekalt
         revoke_failed: Kunne ikke tilbakekalle API-nøkkelen
       shared:
+        never_expires: "Utløper aldri"
+        expires_on: "Utløper %{date}"
+        no_access: "Ingen tilgang"
+        areas:
+          accounts: "Kontoer"
+          transactions: "Transaksjoner"
+          categories: "Kategorier og regler"
+          budgets: "Budsjetter"
+          investments: "Investeringer"
+          reports: "Rapporter"
+          sync: "Synkronisering"
+          connections: "Tilkoblinger"
+          imports: "Importer"
+          exports: "Eksporter"
+          chats: "KI-samtaler"
         active: Aktiv
         created_ago: Opprettet for %{time} siden
         last_used_ago: Sist brukt for %{time} siden

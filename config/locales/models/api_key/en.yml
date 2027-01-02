@@ -1,7 +1,19 @@
 ---
 en:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Permissions"
+        expiration: "Expiration"
+        expires_on: "Expiration date"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "must be Read Only, Read/Write or one valid permission per area"
+            expires_on:
+              not_in_future: "must be in the future"
+            expires_at:
+              not_in_future: "must be in the future"
           cannot_destroy_demo_key: "Cannot destroy demo monitoring API key"

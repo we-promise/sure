@@ -3,6 +3,8 @@
 class Api::V1::AccountsController < Api::V1::BaseController
   include Pagy::Backend
 
+  api_key_area :accounts
+
   UPDATABLE_FIELDS = %i[name institution_name institution_domain exclude_from_reports logo].freeze
 
   # Ensure proper scope authorization for read access

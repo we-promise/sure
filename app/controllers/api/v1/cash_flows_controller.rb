@@ -1,4 +1,6 @@
 class Api::V1::CashFlowsController < Api::V1::BaseController
+  api_key_area :reports
+
   SANKEY = %w[sankey].freeze
   INVALID_RANGE = "Date ranges require view=sankey, both ISO dates in order, and no month".freeze
   INVALID_MONTH = "month must be a non-future ISO first day (YYYY-MM-01)".freeze

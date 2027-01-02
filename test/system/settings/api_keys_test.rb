@@ -71,6 +71,42 @@ class Settings::ApiKeysTest < ApplicationSystemTestCase
     refute @user.api_keys.active.where(name: "Second Key").empty?
   end
 
+  test "should create a key limited to chosen areas until a chosen date" do
+    visit new_settings_api_key_path
+    assert_no_selector :select, "api_key_permissions_transactions"
+    assert_no_field "Expiration date"
+
+    fill_in "API Key Name", with: "Importer"
+    choose "Custom"
+    select "Read/Write", from: "api_key_permissions_transactions"
+    select "Custom date", from: "Expiration"
+    fill_in "Expiration date", with: 10.days.from_now.to_date
+    click_button "Save API Key"
+
+    assert_text "API Key Created Successfully"
+    key = @user.api_keys.find_by!(name: "Importer")
+    assert_equal %w[transactions:write], key.scopes
+    assert_in_delta 10.days.from_now, key.expires_at, 1.day
+
+    click_link "Continue to API Key Settings"
+    assert_text "Transactions: Read/Write"
+  end
+
+  test "should ignore an invalid custom date after choosing a preset period" do
+    visit new_settings_api_key_path
+
+    fill_in "API Key Name", with: "Preset"
+    choose "Read Only"
+    select "Custom date", from: "Expiration"
+    fill_in "Expiration date", with: 1.year.ago.to_date
+    select "30 days", from: "Expiration"
+    assert_no_field "Expiration date"
+    click_button "Save API Key"
+
+    assert_text "API Key Created Successfully"
+    assert_in_delta 30.days.from_now, @user.api_keys.find_by!(name: "Preset").expires_at, 1.day
+  end
+
   test "should show API keys in navigation" do
     visit settings_api_keys_path
 

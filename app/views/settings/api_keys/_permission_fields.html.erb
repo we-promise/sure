@@ -1,0 +1,30 @@
+<%# locals: (form:, levels:) %>
+<% broad, narrow = ApiKey::Scopes::AREAS.partition { |area, _| ApiKey::Scopes::BROAD_AREAS.include?(area) } %>
+
+<div class="hidden group-has-[input[value=custom]:checked]/access:block mt-4 space-y-4">
+  <%= form.fields_for :permissions, nil do |fields| %>
+    <% [narrow, broad].each do |areas| %>
+      <% if areas == broad %>
+        <%= render DS::Alert.new(title: t(".broad_title"), variant: :warning) do %>
+          <p><%= t(".broad_body") %></p>
+        <% end %>
+      <% end %>
+
+      <div class="rounded-lg border border-primary divide-y divide-subdued">
+        <% areas.each do |area, area_levels| %>
+          <%= render DS::SettingRow.new(
+            label: t("settings.api_keys.shared.areas.#{area}"),
+            hint: t(".descriptions.#{area}"),
+            label_id: "api_key_permissions_#{area}_label",
+            class: "p-3"
+          ) do |row| %>
+            <%= fields.select area,
+                [[t("settings.api_keys.shared.no_access"), "none"], *area_levels.map { |level| [api_key_level_label(level), level] }],
+                { selected: levels.fetch(area, "none"), container_class: "w-40 shrink-0" },
+                { "aria-labelledby": row.label_id, "aria-describedby": row.hint_id } %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

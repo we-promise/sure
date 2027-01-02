@@ -11,6 +11,21 @@ pt-BR:
         read_balances: "Ver Saldos"
         write_transactions: "Criar Transações"
     api_keys:
+      permission_fields:
+        broad_title: "Estas permissões alcançam todos os seus dados"
+        broad_body: "Importações, exportações e chats com IA podem ler ou alterar dados de todas as outras áreas, independentemente do que você selecionar acima. Conceda-as somente quando necessário."
+        descriptions:
+          accounts: "Contas, saldos, avaliações, extratos e balanço patrimonial"
+          transactions: "Transações, divisões, anexos, transferências e transações recorrentes"
+          categories: "Categorias, tags, comerciantes e regras"
+          budgets: "Orçamentos e suas categorias"
+          investments: "Posições, negociações, ativos e preços. Com gravação, também depósitos, saques e transferências de dinheiro"
+          reports: "Fluxo de caixa, análise de gastos e exportação de relatórios"
+          sync: "Status da sincronização e início de uma nova, que também aplica suas regras"
+          connections: "Status das conexões bancárias e configurações da família"
+          imports: "Arquivos de importação que podem criar qualquer tipo de registro"
+          exports: "Backups completos dos dados da sua família"
+          chats: "Conversas com o assistente, que pode ler e alterar seus dados"
       create:
         success: Sua chave de API foi criada com sucesso
         creation_failed: Não foi possível criar sua chave de API. Tente novamente.
@@ -18,6 +33,21 @@ pt-BR:
         revoked_successfully: A chave de API foi revogada com sucesso
         revoke_failed: Falha ao revogar a chave de API
       shared:
+        never_expires: "Nunca expira"
+        expires_on: "Expira em %{date}"
+        no_access: "Sem acesso"
+        areas:
+          accounts: "Contas"
+          transactions: "Transações"
+          categories: "Categorias e regras"
+          budgets: "Orçamentos"
+          investments: "Investimentos"
+          reports: "Relatórios"
+          sync: "Sincronização"
+          connections: "Conexões"
+          imports: "Importações"
+          exports: "Exportações"
+          chats: "Chats com IA"
         active: Ativa
         created_ago: Criada há %{time}
         last_used_ago: Último uso há %{time}
@@ -77,6 +107,18 @@ pt-BR:
           revoke_key: "Revogar Chave"
           revoke_confirmation: "Tem certeza de que deseja revogar esta chave de API? Esta ação não pode ser desfeita e desabilitará imediatamente todas as aplicações que usam esta chave."
       new:
+        scope_custom: "Personalizado"
+        scope_custom_description: "Escolha exatamente quais áreas esta chave pode ler ou alterar"
+        expiration_label: "Expiração"
+        expiration_help: "A chave para de funcionar no fim deste dia."
+        expires_on_label: "Data de expiração"
+        expirations:
+          30_days: "30 dias"
+          60_days: "60 dias"
+          90_days: "90 dias"
+          1_year: "1 ano"
+          custom: "Data personalizada"
+          none: "Sem expiração"
         title: "Criar Chave de API"
         create_new_api_key: Criar nova chave de API
         subtitle: Gere uma nova chave de API para acessar seus dados do Sure de forma programática.

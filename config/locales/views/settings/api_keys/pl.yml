@@ -2,6 +2,21 @@
 pl:
   settings:
     api_keys:
+      permission_fields:
+        broad_title: "Te uprawnienia obejmują wszystkie Twoje dane"
+        broad_body: "Importy, eksporty i czaty AI mogą odczytywać lub zmieniać dane we wszystkich innych obszarach, niezależnie od wyboru powyżej. Przyznawaj je tylko w razie potrzeby."
+        descriptions:
+          accounts: "Konta, salda, wyceny, wyciągi i bilans"
+          transactions: "Transakcje, podziały, załączniki, przelewy i transakcje cykliczne"
+          categories: "Kategorie, tagi, sprzedawcy i reguły"
+          budgets: "Budżety i ich kategorie"
+          investments: "Pozycje, transakcje giełdowe, papiery wartościowe i ceny. Z zapisem także wpłaty, wypłaty i przelewy gotówki"
+          reports: "Przepływy pieniężne, analiza wydatków i eksport raportów"
+          sync: "Stan synchronizacji i jej uruchamianie, które stosuje także Twoje reguły"
+          connections: "Stan połączeń bankowych i ustawienia rodziny"
+          imports: "Pliki importu, które mogą utworzyć dowolny rodzaj rekordu"
+          exports: "Pełne kopie zapasowe danych Twojej rodziny"
+          chats: "Rozmowy z asystentem, który może odczytywać i zmieniać Twoje dane"
       create:
         success: Twój klucz API został utworzony
         creation_failed: "Nie udało się utworzyć klucza API. Spróbuj ponownie."
@@ -39,6 +54,18 @@ pl:
       key_reveal:
         copied: Skopiowano!
       new:
+        scope_custom: "Niestandardowe"
+        scope_custom_description: "Wybierz dokładnie, które obszary ten klucz może odczytywać lub zmieniać"
+        expiration_label: "Wygaśnięcie"
+        expiration_help: "Klucz przestaje działać z końcem tego dnia."
+        expires_on_label: "Data wygaśnięcia"
+        expirations:
+          30_days: "30 dni"
+          60_days: "60 dni"
+          90_days: "90 dni"
+          1_year: "1 rok"
+          custom: "Własna data"
+          none: "Bez wygaśnięcia"
         cancel: Anuluj
         create_key: Utwórz klucz API
         create_new_api_key: Utwórz nowy klucz API
@@ -76,6 +103,21 @@ pl:
           danych Sure.
         title: Utwórz klucz API
       shared:
+        never_expires: "Nigdy nie wygasa"
+        expires_on: "Wygasa %{date}"
+        no_access: "Brak dostępu"
+        areas:
+          accounts: "Konta"
+          transactions: "Transakcje"
+          categories: "Kategorie i reguły"
+          budgets: "Budżety"
+          investments: "Inwestycje"
+          reports: "Raporty"
+          sync: "Synchronizacja"
+          connections: "Połączenia"
+          imports: "Importy"
+          exports: "Eksporty"
+          chats: "Czaty AI"
         active: Aktywny
         created_ago: Utworzono %{time} temu
         last_used_ago: Ostatnio użyto %{time} temu

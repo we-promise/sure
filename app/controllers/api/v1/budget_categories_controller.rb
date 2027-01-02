@@ -3,6 +3,8 @@
 class Api::V1::BudgetCategoriesController < Api::V1::BaseController
   include Pagy::Backend
 
+  api_key_area :budgets
+
   before_action :ensure_read_scope
   before_action :set_search, only: :index
   before_action :refresh_rollover_chains

@@ -3,6 +3,8 @@
 # Returns the family's balance sheet data (net worth, assets, liabilities)
 # with all monetary values converted to the family's primary currency.
 class Api::V1::BalanceSheetController < Api::V1::BaseController
+  api_key_area :accounts
+
   before_action :ensure_read_scope
 
   # GET /api/v1/balance_sheet

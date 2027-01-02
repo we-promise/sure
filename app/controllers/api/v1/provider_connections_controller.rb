@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Api::V1::ProviderConnectionsController < Api::V1::BaseController
+  api_key_area :connections
+
   before_action :ensure_read_scope
 
   def index

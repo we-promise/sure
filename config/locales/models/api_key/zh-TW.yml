@@ -1,7 +1,19 @@
 ---
 zh-TW:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "權限"
+        expiration: "有效期限"
+        expires_on: "到期日"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "必須為唯讀、讀/寫，或每個範圍一項有效權限"
+            expires_on:
+              not_in_future: "必須是未來的日期"
+            expires_at:
+              not_in_future: "必須是未來的日期"
           cannot_destroy_demo_key: 無法刪除示範用的監控 API 金鑰

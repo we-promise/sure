@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Api::V1::InsightsController < Api::V1::BaseController
+  api_key_area :reports
+
   before_action :ensure_read_scope, only: :index
   before_action -> { authorize_scope!(:write) }, only: :acknowledge
   before_action :reject_guest_writes!, only: :acknowledge

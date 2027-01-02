@@ -1,7 +1,19 @@
 ---
 uk:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Дозволи"
+        expiration: "Термін дії"
+        expires_on: "Дата завершення"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "дозволено лише читання, читання/запис або один дійсний дозвіл на розділ"
+            expires_on:
+              not_in_future: "має бути в майбутньому"
+            expires_at:
+              not_in_future: "має бути в майбутньому"
           cannot_destroy_demo_key: "Неможливо знищити демонстраційний ключ API моніторингу"

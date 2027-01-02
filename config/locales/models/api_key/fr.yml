@@ -1,8 +1,20 @@
 ---
 fr:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Autorisations"
+        expiration: "Expiration"
+        expires_on: "Date d'expiration"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "doit être Lecture seule, Lire/écrire ou une autorisation valide par domaine"
+            expires_on:
+              not_in_future: "doit être dans le futur"
+            expires_at:
+              not_in_future: "doit être dans le futur"
           cannot_destroy_demo_key: Impossible de détruire la clé API de surveillance
             de la démonstration

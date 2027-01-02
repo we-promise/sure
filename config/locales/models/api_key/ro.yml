@@ -1,0 +1,18 @@
+---
+ro:
+  activerecord:
+    attributes:
+      api_key:
+        scopes: "Permisiuni"
+        expiration: "Expirare"
+        expires_on: "Data expirării"
+    errors:
+      models:
+        api_key:
+          attributes:
+            scopes:
+              unsupported: "trebuie să fie doar citire, citire/scriere sau o permisiune validă per zonă"
+            expires_on:
+              not_in_future: "trebuie să fie în viitor"
+            expires_at:
+              not_in_future: "trebuie să fie în viitor"

@@ -1237,6 +1237,15 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_empty queries.grep(/SELECT "categories"\.\* FROM "categories" WHERE "categories"\."id" = \$1 LIMIT \$2/)
   end
 
+  test "export transactions with a custom API key requires the reports area" do
+    { "reports:read" => :ok, "transactions:read" => :forbidden }.each do |scope, status|
+      api_key = users(:family_admin).api_keys.create!(name: scope, key: ApiKey.generate_secure_key, scopes: [ scope ])
+
+      get export_transactions_reports_path(format: :csv, period_type: :ytd, api_key: api_key.plain_key)
+      assert_response status, scope
+    end
+  end
+
   test "export transactions with API key authentication" do
     # Use an active API key with read permissions
     api_key = api_keys(:active_key)

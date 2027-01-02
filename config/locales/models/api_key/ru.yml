@@ -1,7 +1,19 @@
 ---
 ru:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Разрешения"
+        expiration: "Срок действия"
+        expires_on: "Дата окончания"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "допустимы только чтение, чтение/запись или одно корректное разрешение на раздел"
+            expires_on:
+              not_in_future: "должна быть в будущем"
+            expires_at:
+              not_in_future: "должна быть в будущем"
           cannot_destroy_demo_key: Невозможно удалить демонстрационный ключ API мониторинга

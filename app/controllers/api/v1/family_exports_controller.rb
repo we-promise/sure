@@ -4,6 +4,8 @@ class Api::V1::FamilyExportsController < Api::V1::BaseController
   include Pagy::Backend
   include ActiveStorage::Streaming
 
+  api_key_area :exports
+
   wrap_parameters false
 
   before_action :ensure_read_scope, only: [ :index, :show, :download ]

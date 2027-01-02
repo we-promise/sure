@@ -1,7 +1,19 @@
 ---
 vi:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Quyền"
+        expiration: "Thời hạn"
+        expires_on: "Ngày hết hạn"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "phải là Chỉ đọc, Đọc/Ghi hoặc một quyền hợp lệ cho mỗi mục"
+            expires_on:
+              not_in_future: "phải ở trong tương lai"
+            expires_at:
+              not_in_future: "phải ở trong tương lai"
           cannot_destroy_demo_key: "Không thể xóa khóa API theo dõi demo"

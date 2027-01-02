@@ -4,6 +4,8 @@ class Api::V1::TransfersController < Api::V1::BaseController
   include Pagy::Backend
   include Api::V1::TransferDecisionScoping
 
+  api_key_area :transactions
+
   before_action :ensure_read_scope
   before_action :set_transfer, only: :show
   before_action :set_search, only: :index

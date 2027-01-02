@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Api::V1::MessagesController < Api::V1::BaseController
+  api_key_area :chats
+
   before_action :require_ai_enabled
   before_action :ensure_write_scope, only: [ :create, :retry ]
   before_action :set_chat

@@ -3,6 +3,8 @@
 class Api::V1::ValuationsController < Api::V1::BaseController
   include Pagy::Backend
 
+  api_key_area :accounts
+
   before_action :ensure_read_scope, only: [ :index, :show ]
   before_action :ensure_write_scope, only: [ :create, :update ]
   before_action :set_valuation, only: [ :show, :update ]

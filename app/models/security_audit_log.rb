@@ -72,7 +72,7 @@ class SecurityAuditLog < ApplicationRecord
         event_type: "api_key_created",
         ip_address: request.remote_ip,
         user_agent: request.user_agent&.truncate(500),
-        metadata: actor_metadata(actor, user, api_key_id: api_key.id, name: api_key.name, scopes: api_key.scopes)
+        metadata: actor_metadata(actor, user, api_key_id: api_key.id, name: api_key.name, scopes: api_key.scopes, expires_at: api_key.expires_at)
       )
     end
 

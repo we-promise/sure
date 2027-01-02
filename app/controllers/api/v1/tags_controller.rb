@@ -13,6 +13,8 @@ module Api
     #   { "tag": { "name": "WhiteHouse", "color": "#3b82f6" } }
     #
     class TagsController < BaseController
+      api_key_area :categories
+
       before_action -> { authorize_scope!(:read) }, only: %i[index show]
       before_action -> { authorize_scope!(:read_write) }, only: %i[create update destroy]
       before_action :reject_guest_writes!, only: %i[create update destroy]

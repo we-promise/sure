@@ -3,6 +3,8 @@
 class Api::V1::TransactionAttachmentsController < Api::V1::BaseController
   include Api::V1::TransactionLookup
 
+  api_key_area :transactions
+
   before_action -> { authorize_scope!(:write) }, only: [ :create, :destroy ]
   before_action -> { load_accessible_transaction(params[:transaction_id]) }
 

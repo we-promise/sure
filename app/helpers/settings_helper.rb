@@ -46,6 +46,18 @@ module SettingsHelper
     }
   end
 
+  def api_key_level_label(level)
+    t("settings.api_keys.shared.#{level == "read" ? "scope_read_only" : "scope_read_write"}")
+  end
+
+  # "Read Only" for a full-access scope, "Transactions: Read/Write" for an area.
+  def api_key_scope_label(scope)
+    return api_key_level_label(scope) if ApiKey::Scopes::FULL_ACCESS.include?(scope)
+
+    area, level = scope.split(":", 2)
+    "#{t("settings.api_keys.shared.areas.#{area}", default: area.humanize)}: #{api_key_level_label(level)}"
+  end
+
   def settings_section(title: nil, subtitle: nil, collapsible: false, open: true, auto_open_param: nil, status: nil, meta: nil, actions: nil, badge: nil, &block)
     content = capture(&block)
     render partial: "settings/section", locals: { title: title, subtitle: subtitle, content: content, collapsible: collapsible, open: open, auto_open_param: auto_open_param, status: status, meta: meta, actions: actions, badge: badge }

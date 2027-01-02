@@ -4103,6 +4103,65 @@ components:
               type: array
               items:
                 "$ref": "#/components/schemas/SpendingPoint"
+    ApiKeyUsage:
+      type: object
+      required:
+      - api_key
+      - rate_limit
+      properties:
+        api_key:
+          type: object
+          required:
+          - name
+          - scopes
+          - expires_at
+          - last_used_at
+          - created_at
+          properties:
+            name:
+              type: string
+            scopes:
+              type: array
+              items:
+                type: string
+              description: "`read`, `read_write`, or one `area:read` / `area:write`
+                scope per area"
+            expires_at:
+              type: string
+              format: date-time
+              nullable: true
+            last_used_at:
+              type: string
+              format: date-time
+              nullable: true
+            created_at:
+              type: string
+              format: date-time
+        rate_limit:
+          type: object
+          required:
+          - tier
+          - limit
+          - current_count
+          - remaining
+          - reset_in_seconds
+          - reset_at
+          properties:
+            tier:
+              type: string
+            limit:
+              type: integer
+              nullable: true
+            current_count:
+              type: integer
+            remaining:
+              type: integer
+              nullable: true
+            reset_in_seconds:
+              type: integer
+            reset_at:
+              type: string
+              format: date-time
     BalanceSheet:
       type: object
       required:
@@ -5455,8 +5514,7 @@ paths:
         icon unless a logo is uploaded in the same request. To upload a logo (PNG,
         JPEG, GIF, WebP or ICO, at most 1 MB), send the request as multipart/form-data
         with the file in account[logo]. Edited fields are locked, so a provider sync
-        does not overwrite them. Requires the read_write scope and full access to
-        the account.'
+        does not overwrite them. Requires write access and full access to the account.'
       requestBody:
         required: true
         content:
@@ -6677,7 +6735,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: forbidden - api key missing read_write scope, or guest user
+          description: forbidden - api key missing write access, or guest user
           content:
             application/json:
               schema:
@@ -9195,7 +9253,7 @@ paths:
       tags:
       - Insights
       description: Marks a visible family insight read and acknowledged, removing
-        it from the feed. Requires read_write scope and preview access. Repeated requests
+        it from the feed. Requires write access and preview access. Repeated requests
         are idempotent.
       security:
       - apiKeyAuth: []
@@ -9545,7 +9603,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: forbidden - requires read_write scope
+          description: forbidden - requires write access
           content:
             application/json:
               schema:
@@ -9695,7 +9753,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: forbidden - requires read_write scope
+          description: forbidden - requires write access
           content:
             application/json:
               schema:
@@ -9767,7 +9825,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: forbidden - requires read_write scope
+          description: forbidden - requires write access
           content:
             application/json:
               schema:
@@ -10363,7 +10421,7 @@ paths:
         one. All rows are validated first and stored together, or none are. A date
         already stored is replaced. Security prices are shared, so the closes also
         value any other family holding the same security. The caller's affected accounts
-        are synced afterwards. Requires the read_write scope.
+        are synced afterwards. Requires write access.
       tags:
       - Security Prices
       security:
@@ -10913,7 +10971,7 @@ paths:
                 - "$ref": "#/components/schemas/Transaction"
                 - "$ref": "#/components/schemas/TransferDecision"
         '403':
-          description: forbidden - api key missing read_write scope
+          description: forbidden - api key missing write access
           content:
             application/json:
               schema:
@@ -11065,8 +11123,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: forbidden - api key missing read_write scope, or the account
-            is shared with you without write access
+          description: forbidden - api key missing write access, or the account is
+            shared with you without write access
           content:
             application/json:
               schema:
@@ -11149,8 +11207,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: forbidden - api key missing read_write scope, or the account
-            is shared with you without write access
+          description: forbidden - api key missing write access, or the account is
+            shared with you without write access
           content:
             application/json:
               schema:
@@ -11173,7 +11231,7 @@ paths:
       summary: Attach files to an existing transaction
       tags:
       - Transactions
-      description: Requires read_write scope and owner, full_control or read_write
+      description: Requires write access to the API, and owner, full_control or read_write
         account access. Repeat attachments[] for up to 20 JPEG, PNG, GIF, WebP or
         PDF files, each up to 10 MB (10,485,760 bytes). A transaction can hold 10
         files after the API removes duplicates. An invalid batch adds nothing. Retries
@@ -11258,8 +11316,8 @@ paths:
       summary: Remove a transaction attachment
       tags:
       - Transactions
-      description: Requires read_write scope and owner or full_control account access.
-        A repeat delete returns 404.
+      description: Requires write access to the API, and owner or full_control account
+        access. A repeat delete returns 404.
       security:
       - apiKeyAuth: []
       - oauth2:
@@ -11851,6 +11909,28 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: transfer not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/usage":
+    get:
+      summary: Show API key usage
+      tags:
+      - Usage
+      description: Returns the scopes, expiration and rate limit of the API key making
+        the request. Any valid API key can call it, whatever its scopes.
+      security:
+      - apiKeyAuth: []
+      responses:
+        '200':
+          description: usage returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiKeyUsage"
+        '401':
+          description: unauthorized
           content:
             application/json:
               schema:

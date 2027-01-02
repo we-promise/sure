@@ -2,6 +2,21 @@
 ca:
   settings:
     api_keys:
+      permission_fields:
+        broad_title: "Aquests permisos arriben a totes les teves dades"
+        broad_body: "Les importacions, les exportacions i els xats amb IA poden llegir o modificar dades de totes les altres àrees, independentment del que seleccionis a dalt. Concedeix-los només quan calgui."
+        descriptions:
+          accounts: "Comptes, saldos, valoracions, extractes i balanç"
+          transactions: "Transaccions, divisions, adjunts, transferències i transaccions recurrents"
+          categories: "Categories, etiquetes, comerços i regles"
+          budgets: "Pressupostos i les seves categories"
+          investments: "Posicions, operacions, valors i preus. Amb escriptura, també dipòsits, retirades i transferències d'efectiu"
+          reports: "Flux de caixa, anàlisi de despeses i exportació d'informes"
+          sync: "Estat de la sincronització i inici d'una de nova, que també aplica les teves regles"
+          connections: "Estat de les connexions bancàries i configuració familiar"
+          imports: "Fitxers d'importació que poden crear qualsevol tipus de registre"
+          exports: "Còpies completes de les dades de la teva família"
+          chats: "Converses amb l'assistent, que pot llegir i modificar les teves dades"
       create:
         success: La teva clau API s'ha creat correctament
         creation_failed: "No s'ha pogut crear la teva clau API. Torna-ho a provar."
@@ -41,6 +56,18 @@ ca:
         revoke_failed: No s'ha pogut revocar la clau API
         revoked_successfully: La clau API s'ha revocat correctament
       new:
+        scope_custom: "Personalitzat"
+        scope_custom_description: "Tria exactament quines àrees pot llegir o modificar aquesta clau"
+        expiration_label: "Caducitat"
+        expiration_help: "La clau deixa de funcionar al final d'aquest dia."
+        expires_on_label: "Data de caducitat"
+        expirations:
+          30_days: "30 dies"
+          60_days: "60 dies"
+          90_days: "90 dies"
+          1_year: "1 any"
+          custom: "Data personalitzada"
+          none: "Sense caducitat"
         cancel: Cancel·la
         create_key: Crea clau API
         create_new_api_key: Crea una nova clau API
@@ -133,6 +160,21 @@ ca:
           what_you_can_do: 'Què pots fer amb l''API:'
         title: Gestió de claus API
       shared:
+        never_expires: "No caduca mai"
+        expires_on: "Caduca el %{date}"
+        no_access: "Sense accés"
+        areas:
+          accounts: "Comptes"
+          transactions: "Transaccions"
+          categories: "Categories i regles"
+          budgets: "Pressupostos"
+          investments: "Inversions"
+          reports: "Informes"
+          sync: "Sincronització"
+          connections: "Connexions"
+          imports: "Importacions"
+          exports: "Exportacions"
+          chats: "Xats amb IA"
         active: Activa
         created_ago: Creada fa %{time}
         last_used_ago: Última utilització fa %{time}

@@ -48,7 +48,7 @@ RSpec.describe "API V1 Insights", type: :request do
   path "/api/v1/insights/{id}/acknowledge" do
     patch "Acknowledge a proactive insight" do
       tags "Insights"
-      description "Marks a visible family insight read and acknowledged, removing it from the feed. Requires read_write scope and preview access. Repeated requests are idempotent."
+      description "Marks a visible family insight read and acknowledged, removing it from the feed. Requires write access and preview access. Repeated requests are idempotent."
       security [ { apiKeyAuth: [] }, { oauth2: %w[read_write] } ]
       produces "application/json"
       parameter name: :id, in: :path, schema: { type: :string, format: :uuid }, required: true

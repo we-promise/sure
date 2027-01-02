@@ -2153,6 +2153,39 @@ RSpec.configure do |config|
               }
             }
           },
+          ApiKeyUsage: {
+            type: :object,
+            required: %w[api_key rate_limit],
+            properties: {
+              api_key: {
+                type: :object,
+                required: %w[name scopes expires_at last_used_at created_at],
+                properties: {
+                  name: { type: :string },
+                  scopes: {
+                    type: :array,
+                    items: { type: :string },
+                    description: '`read`, `read_write`, or one `area:read` / `area:write` scope per area'
+                  },
+                  expires_at: { type: :string, format: :'date-time', nullable: true },
+                  last_used_at: { type: :string, format: :'date-time', nullable: true },
+                  created_at: { type: :string, format: :'date-time' }
+                }
+              },
+              rate_limit: {
+                type: :object,
+                required: %w[tier limit current_count remaining reset_in_seconds reset_at],
+                properties: {
+                  tier: { type: :string },
+                  limit: { type: :integer, nullable: true },
+                  current_count: { type: :integer },
+                  remaining: { type: :integer, nullable: true },
+                  reset_in_seconds: { type: :integer },
+                  reset_at: { type: :string, format: :'date-time' }
+                }
+              }
+            }
+          },
           BalanceSheet: {
             type: :object,
             required: %w[currency net_worth assets liabilities],

@@ -11,6 +11,21 @@ de:
         read_balances: Kontostände anzeigen
         write_transactions: Transaktionen erstellen
     api_keys:
+      permission_fields:
+        broad_title: "Diese Berechtigungen erreichen alle deine Daten"
+        broad_body: "Importe, Exporte und KI-Chats können Daten in allen anderen Bereichen lesen oder ändern, unabhängig von deiner Auswahl oben. Erteile sie nur bei Bedarf."
+        descriptions:
+          accounts: "Konten, Salden, Bewertungen, Auszüge und Bilanz"
+          transactions: "Transaktionen, Aufteilungen, Anhänge, Umbuchungen und wiederkehrende Transaktionen"
+          categories: "Kategorien, Tags, Händler und Regeln"
+          budgets: "Budgets und ihre Kategorien"
+          investments: "Bestände, Trades, Wertpapiere und Kurse. Mit Schreibzugriff auch Bareinzahlungen, Auszahlungen und Überweisungen"
+          reports: "Cashflow, Ausgabenanalysen und Berichtsexport"
+          sync: "Synchronisierungsstatus und Starten einer Synchronisierung, die auch deine Regeln anwendet"
+          connections: "Status der Bankverbindungen und Familieneinstellungen"
+          imports: "Importdateien, die jede Art von Datensatz anlegen können"
+          exports: "Vollständige Sicherungen deiner Familiendaten"
+          chats: "Unterhaltungen mit dem Assistenten, der deine Daten lesen und ändern kann"
       key_reveal:
         copied: Kopiert!
       show:
@@ -56,6 +71,18 @@ de:
           page_title: API-Key erstellt
           your_api_key: Dein API-Key
       new:
+        scope_custom: "Benutzerdefiniert"
+        scope_custom_description: "Lege genau fest, welche Bereiche dieser Schlüssel lesen oder ändern darf"
+        expiration_label: "Ablauf"
+        expiration_help: "Der Schlüssel funktioniert nach Ende dieses Tages nicht mehr."
+        expires_on_label: "Ablaufdatum"
+        expirations:
+          30_days: "30 Tage"
+          60_days: "60 Tage"
+          90_days: "90 Tage"
+          1_year: "1 Jahr"
+          custom: "Eigenes Datum"
+          none: "Kein Ablauf"
         title: API-Schlüssel erstellen
         create_new_key: Neuen API-Schlüssel erstellen
         description: Konfiguriere deinen neuen API-Schlüssel mit einem aussagekräftigen Namen und den passenden Berechtigungen.
@@ -112,6 +139,21 @@ de:
         subtitle: Verwalte API-Keys für den programmatischen Zugriff auf deine Daten.
         title: API-Keys
       shared:
+        never_expires: "Läuft nie ab"
+        expires_on: "Läuft am %{date} ab"
+        no_access: "Kein Zugriff"
+        areas:
+          accounts: "Konten"
+          transactions: "Transaktionen"
+          categories: "Kategorien und Regeln"
+          budgets: "Budgets"
+          investments: "Investitionen"
+          reports: "Berichte"
+          sync: "Synchronisierung"
+          connections: "Verbindungen"
+          imports: "Importe"
+          exports: "Exporte"
+          chats: "KI-Chats"
         active: Aktiv
         created_ago: Erstellt vor %{time}
         last_used_ago: Zuletzt genutzt vor %{time}

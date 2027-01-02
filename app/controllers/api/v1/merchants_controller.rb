@@ -3,6 +3,8 @@
 module Api
   module V1
     class MerchantsController < BaseController
+      api_key_area :categories
+
       before_action -> { authorize_scope!(:read) }, only: [ :index, :show, :logo ]
       before_action -> { authorize_scope!(:write) }, only: [ :create ]
       before_action :reject_guest_writes!, only: [ :create ]

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Api::V1::VersionsController < Api::V1::BaseController
+  api_key_area :any
+
   prepend_before_action :prevent_version_caching
   skip_before_action :authenticate_request!, if: :public_version_request?
   before_action :ensure_read_scope, unless: :public_version_request?

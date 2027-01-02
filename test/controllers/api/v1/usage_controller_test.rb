@@ -42,6 +42,7 @@ class Api::V1::UsageControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "read" ], response_body["api_key"]["scopes"]
     assert_not_nil response_body["api_key"]["last_used_at"]
     assert_not_nil response_body["api_key"]["created_at"]
+    assert response_body["api_key"].key?("expires_at")
 
     # Check rate limit information
     assert_equal "standard", response_body["rate_limit"]["tier"]

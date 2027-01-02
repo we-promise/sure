@@ -3,6 +3,8 @@
 class Api::V1::RecurringTransactionsController < Api::V1::BaseController
   include Pagy::Backend
 
+  api_key_area :transactions
+
   # The model knows more statuses (suggested, paused, ended), but those are
   # lifecycle states owned by detection and the web UI; the API writes only
   # the two it documents.

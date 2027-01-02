@@ -1,7 +1,19 @@
 ---
 id:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Izin"
+        expiration: "Masa berlaku"
+        expires_on: "Tanggal kedaluwarsa"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "harus Hanya Baca, Baca/Tulis, atau satu izin yang valid per area"
+            expires_on:
+              not_in_future: "harus di masa mendatang"
+            expires_at:
+              not_in_future: "harus di masa mendatang"
           cannot_destroy_demo_key: "Tidak dapat menghapus kunci API pemantauan demo"

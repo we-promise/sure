@@ -4,6 +4,8 @@ class Api::V1::SecurityPricesController < Api::V1::BaseController
   include Pagy::Backend
   include Api::V1::SecurityResourceScoping
 
+  api_key_area :investments
+
   before_action :ensure_read_scope, only: %i[index show]
   before_action :ensure_write_scope, only: :create
   before_action :ensure_self_hosted, only: :create

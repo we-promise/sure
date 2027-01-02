@@ -23,7 +23,7 @@ class Settings::ApiKeysController < ApplicationController
   end
 
   def new
-    @api_key = ApiKey.new
+    @api_key = ApiKey.new(expiration: ApiKey::DEFAULT_EXPIRATION)
   end
 
   def create
@@ -89,10 +89,13 @@ class Settings::ApiKeysController < ApplicationController
     end
 
     def api_key_params
-      permitted_params = params.require(:api_key).permit(:name, :scopes)
-      if permitted_params[:scopes].present?
-        permitted_params[:scopes] = [ permitted_params[:scopes] ]
-      end
-      permitted_params
+      attributes = params.require(:api_key).permit(:name, :scopes, :expiration, :expires_on, permissions: ApiKey::Scopes::AREAS.keys)
+      permissions = attributes.delete(:permissions)
+      @custom_access = attributes[:scopes] == "custom"
+
+      attributes[:scopes] = @custom_access ? ApiKey::Scopes.from_permissions(permissions) : [ attributes[:scopes] ].compact_blank
+      # A request without a choice gets the default, never a key that does not expire.
+      attributes[:expiration] ||= ApiKey::DEFAULT_EXPIRATION
+      attributes
     end
 end

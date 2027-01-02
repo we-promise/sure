@@ -152,7 +152,7 @@ RSpec.describe 'API V1 Security Prices', type: :request do
         ever matched (no offline_reason, no price_provider) that is traded in an account the caller can write to, or held in a linked one. All rows
         are validated first and stored together, or none are. A date already stored is replaced.
         Security prices are shared, so the closes also value any other family holding the same
-        security. The caller's affected accounts are synced afterwards. Requires the read_write scope.
+        security. The caller's affected accounts are synced afterwards. Requires write access.
       DESC
       tags 'Security Prices'
       security [ { apiKeyAuth: [] } ]
