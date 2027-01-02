@@ -332,6 +332,34 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     assert_equal FULL.deep_stringify_keys, event.payload[:output]
   end
 
+  test "the generate.ai event names the models that answered and the effort last sent, also when the call fails" do
+    stub_chat(answer("no"), error(400, "Request contains an invalid argument."), answer("nope"))
+
+    events = capture_ai_events { assert_raises(Ai::Error::InvalidOutput) { generate(json_mode: :auto, reasoning_effort: "low") } }
+
+    payload = events.find { _1.name == "generate.ai" }.payload
+    assert_equal [ "test-model" ], payload[:answering_models]
+    assert_equal "low", payload.dig(:request, :reasoning_effort)
+    assert_nil payload[:reasoning_effort]
+  end
+
+  test "the generate.ai event counts an effort of none as sent when a server takes it another way" do
+    stub_chat(answer(FULL))
+
+    events = capture_ai_events { generate(json_mode: :none, reasoning_effort: "none", endpoint: { preset: :llama_cpp }) }
+
+    assert_equal "none", events.find { _1.name == "generate.ai" }.payload[:reasoning_effort]
+  end
+
+  test "Anthropic's generate.ai event names the model that answered and no effort, which isn't sent" do
+    stub_json(MESSAGES_URL, [ 200, anthropic_answer(FULL) ])
+    endpoint = ai_endpoint(name: "anthropic", protocol: :anthropic, base_url: "https://anthropic.example.test")
+
+    events = capture_ai_events { generate(json_mode: :auto, reasoning_effort: "high", endpoint_value: endpoint) }
+
+    assert_equal [ [ "test-model" ], nil ], events.find { _1.name == "generate.ai" }.payload.values_at(:answering_models, :reasoning_effort)
+  end
+
   test "a 503 stays a retryable outage when only another field quotes an image refusal" do
     stub_chat([ 503, { error: { message: "Service unavailable" }, detail: "earlier: image input is not supported" } ])
 

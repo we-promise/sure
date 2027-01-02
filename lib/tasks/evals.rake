@@ -57,6 +57,7 @@ namespace :evals do
 
   desc "Run evaluation against a model"
   task :run, [ :dataset_name, :model ] => %i[environment ai:installed_config] do |_t, args|
+    exit_on_bad_eval_prompt
     dataset_name = args[:dataset_name] || ENV["DATASET"]
     model = args[:model] || ENV["MODEL"] || "gpt-4.1"
     provider = ENV["PROVIDER"] || "openai"
@@ -88,12 +89,11 @@ namespace :evals do
     puts "  Run Name: #{run_name}"
     puts
 
-    eval_run = Eval::Run.create!(
+    eval_run = Eval::Run.prepare!(
       dataset: dataset,
       provider: provider,
       model: model,
       name: run_name,
-      status: "pending",
       provider_config: split_config
     )
 
@@ -128,6 +128,8 @@ namespace :evals do
           puts "  #{difficulty}: #{stats['accuracy']}% accuracy (#{stats['correct']}/#{stats['count']})"
         end
       end
+
+      exit_on_outage(result)
     rescue => e
       puts
       puts "Evaluation FAILED: #{e.message}"
@@ -138,6 +140,7 @@ namespace :evals do
 
   desc "Compare multiple models on a dataset"
   task :compare, [ :dataset_name ] => %i[environment ai:installed_config] do |_t, args|
+    exit_on_bad_eval_prompt
     dataset_name = args[:dataset_name] || ENV["DATASET"]
     models = (ENV["MODELS"] || "gpt-4.1,gpt-4o-mini").split(",").map(&:strip)
     provider = ENV["PROVIDER"] || "openai"
@@ -156,15 +159,16 @@ namespace :evals do
     puts "  Models: #{models.join(', ')}"
     puts
 
+    reference_date = Eval::Run.reference_date   # one for every model, even past midnight
     runs = models.map do |model|
       puts "Running evaluation for #{model}..."
 
-      eval_run = Eval::Run.create!(
+      eval_run = Eval::Run.prepare!(
         dataset: dataset,
         provider: provider,
         model: model,
         name: "compare_#{model}_#{Time.current.to_i}",
-        status: "pending"
+        reference_date:
       )
 
       runner = dataset.runner_class.new(eval_run)
@@ -327,6 +331,7 @@ namespace :evals do
 
   desc "Quick smoke test to verify the categorize route works"
   task smoke_test: %i[environment ai:installed_config] do
+    exit_on_bad_eval_prompt
     puts "Running smoke test..."
 
     route = Ai::Config.current.routes_for(:categorize).first   # Jev too: the generation answers through its judgement
@@ -435,10 +440,31 @@ namespace :evals do
     end
   end
 
+  # An EVAL_PROMPT that names no prompt is a broken setup, not the model's accuracy: stop before
+  # any sample.
+  def exit_on_bad_eval_prompt
+    Eval::GenerationClient.eval_prompt
+  rescue ArgumentError => e
+    puts "INFRASTRUCTURE FAILURE!"
+    puts e.message
+    exit 1
+  end
+
+  # A run that measured an outage instead of the model (Eval::Outage) is no result: say so and fail.
+  def exit_on_outage(eval_run)
+    return unless eval_run.failed?
+
+    puts
+    puts "INFRASTRUCTURE FAILURE!"
+    puts eval_run.error_message
+    exit 1
+  end
+
   desc "Run CI regression test"
   task ci_regression: %i[environment ai:installed_config] do
+    exit_on_bad_eval_prompt
     dataset_name = ENV["EVAL_DATASET"] || "categorization_golden_v1"
-    model = ENV["EVAL_MODEL"] || "gpt-4.1-mini"
+    model = ENV["EVAL_MODEL"] || "gpt-6-luna"
     threshold = (ENV["EVAL_THRESHOLD"] || "80").to_f
 
     dataset = Eval::Dataset.find_by(name: dataset_name)
@@ -450,16 +476,23 @@ namespace :evals do
       exit 0
     end
 
-    # Get baseline from last successful run
-    baseline_run = dataset.runs.completed.for_model(model).order(created_at: :desc).first
+    # EVAL_BASELINE, an accuracy measured elsewhere (CI and a fresh database have no runs), else the
+    # model's last completed run.
+    baseline_accuracy =
+      if (raw_baseline = ENV["EVAL_BASELINE"].presence)
+        Float(raw_baseline, exception: false).tap do |value|
+          abort("EVAL_BASELINE must be an accuracy from 0 to 100, not #{raw_baseline.inspect}") unless value&.between?(0, 100)
+        end
+      else
+        dataset.runs.completed.for_model(model).order(created_at: :desc).first&.metrics&.dig("accuracy")
+      end
 
     # Run new evaluation
-    eval_run = Eval::Run.create!(
+    eval_run = Eval::Run.prepare!(
       dataset: dataset,
       provider: "openai",
       model: model,
-      name: "ci_regression_#{Time.current.to_i}",
-      status: "pending"
+      name: "ci_regression_#{Time.current.to_i}"
     )
 
     runner = dataset.runner_class.new(eval_run)
@@ -472,8 +505,7 @@ namespace :evals do
     puts "  Model: #{model}"
     puts "  Current Accuracy: #{current_accuracy}%"
 
-    if baseline_run
-      baseline_accuracy = baseline_run.metrics["accuracy"] || 0
+    if baseline_accuracy
       accuracy_diff = current_accuracy - baseline_accuracy
       puts "  Baseline Accuracy: #{baseline_accuracy}%"
       puts "  Difference: #{accuracy_diff > 0 ? '+' : ''}#{accuracy_diff.round(2)}%"
@@ -481,7 +513,7 @@ namespace :evals do
 
     # Answers a dataset marks as never acceptable (a website for a private person, say) fail the
     # run whatever the accuracy. Printed after the results and before any verdict, so a run that
-    # also regressed still names them.
+    # also regressed or failed still names them.
     hard_failures = result.metrics["hard_failures"].to_i
     if hard_failures > 0
       puts
@@ -490,7 +522,10 @@ namespace :evals do
            "#{Array(result.metrics["hard_failure_samples"]).join(", ")}"
     end
 
-    if baseline_run && accuracy_diff < -5
+    # After the figures above, so a failed run still shows them.
+    exit_on_outage(result)
+
+    if baseline_accuracy && accuracy_diff < -5
       puts
       puts "REGRESSION DETECTED!"
       puts "Accuracy dropped by #{accuracy_diff.abs}% (threshold: 5%)"
@@ -560,7 +595,12 @@ namespace :evals do
     puts "Run ID: #{run.id}"
     puts "Name: #{run.name}"
     puts "Dataset: #{run.dataset.name}"
+    puts "Dataset version: #{run.dataset_version || "not recorded"}"
+    puts "Dataset digest: #{run.dataset_digest || "not recorded"}"
+    puts "Reference date: #{run.reference_date || "not recorded"}"
     puts "Model: #{run.model}"
+    puts "Answering models: #{run.answering_models.join(", ").presence || "not reported"}"
+    puts "Reasoning effort: #{run.reasoning_effort || "default"} (sent: #{run.reasoning_effort_sent || "default"})" if run.dataset_digest
     puts "Provider: #{run.provider}"
     puts "Status: #{run.status}"
     puts "Created: #{run.created_at}"
@@ -590,7 +630,7 @@ namespace :evals do
       puts
       puts "Sample Incorrect Results (#{run.results.incorrect.count} total):"
       incorrect.each do |result|
-        puts "  Sample: #{result.sample_id[0..7]}"
+        puts "  Sample: #{result.eval_sample_id[0..7]}"
         puts "    Expected: #{result.sample.expected_output}"
         puts "    Actual: #{result.actual_output}"
         puts
@@ -692,6 +732,7 @@ namespace :evals do
 
     desc "Run experiment in Langfuse"
     task :run_experiment, [ :dataset_name, :model ] => %i[environment ai:installed_config] do |_t, args|
+      exit_on_bad_eval_prompt
       dataset_name = args[:dataset_name] || ENV["DATASET"]
       model = args[:model] || ENV["MODEL"] || "gpt-4.1"
       provider = ENV["PROVIDER"] || "openai"

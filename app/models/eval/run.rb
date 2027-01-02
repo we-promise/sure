@@ -14,6 +14,27 @@ class Eval::Run < ApplicationRecord
   scope :for_model, ->(model) { where(model: model) }
   scope :for_provider, ->(provider) { where(provider: provider) }
 
+  # A pending run with what later changes would otherwise hide: the date its samples are asked on,
+  # and the version and digest of the dataset as it is now.
+  def self.prepare!(dataset:, provider_config: {}, reference_date: self.reference_date, **attributes)
+    create!(dataset:, status: "pending", dataset_version: dataset.version, dataset_digest: dataset.content_digest,
+            provider_config: provider_config.merge("reference_date" => reference_date.iso8601), **attributes)
+  end
+
+  # The date EVAL_REFERENCE_DATE fixes, else today. A full date only: Date.iso8601 fills a partial
+  # one in from today.
+  def self.reference_date
+    value = ENV["EVAL_REFERENCE_DATE"].presence or return Date.current
+    raise Date::Error unless value.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+
+    Date.iso8601(value)
+  rescue Date::Error
+    raise ArgumentError, "EVAL_REFERENCE_DATE must be a date like 2026-10-15, not #{value.inspect}"
+  end
+
+  # Nil for a run from before it was recorded.
+  def reference_date = provider_config["reference_date"]
+
   # Calculate duration in seconds
   def duration_seconds
     return nil unless started_at && completed_at
@@ -46,6 +67,8 @@ class Eval::Run < ApplicationRecord
     )
   end
 
+  def failed? = status == "failed"
+
   # Fail the evaluation run
   def fail!(error)
     update!(
@@ -61,7 +84,13 @@ class Eval::Run < ApplicationRecord
       id: id,
       name: name,
       dataset: dataset.name,
+      dataset_version: dataset_version,
+      dataset_digest: dataset_digest,
+      reference_date: reference_date,
       model: model,
+      answering_models: answering_models,
+      reasoning_effort: reasoning_effort,
+      reasoning_effort_sent: reasoning_effort_sent,
       provider: provider,
       status: status,
       accuracy: accuracy,

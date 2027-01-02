@@ -33,7 +33,7 @@ class Assistant::Function::GetBudget < Assistant::Function
         Example (current month plus last 2 months):
 
         ```
-        get_budget({ month: "#{Date.current.strftime('%Y-%m')}", prior_months: 2 })
+        get_budget({ month: "2026-10", prior_months: 2 })
         ```
 
         Rollover: a category or subcategory line has `rollover_enabled: true` when

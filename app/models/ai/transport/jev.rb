@@ -63,6 +63,7 @@ class Ai::Transport::Jev < Ai::Transport::Base
             .judge(state, questions: request.questions, model: request.model.name, provider: ruby_llm_provider, assume_model_exists: true)
         end
       end
+      Ai::CallContext.answered_by(judgment.model)
       usage = Ai::Tokens.from_ruby_llm(judgment.tokens)
       answers = judgment.answers.to_h { |name, answer| [ name.to_sym, answer ] }
       # A confidence that isn't a number fails only this state: the judgement does arithmetic on it.

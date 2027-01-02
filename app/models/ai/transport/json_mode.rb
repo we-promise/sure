@@ -84,7 +84,6 @@ module Ai::Transport::JsonMode
 
     def complete_in_mode(request, mode, effort)
       options = effort == "none" ? EFFORT_NONE.fetch(endpoint.preset, {}) : {}
-      effort = nil if options.any?
       case mode
       when :strict then complete_json(request, effort:, provider_options: options)
       when :json_object then complete_json(request, schema: false, response_format: { type: "json_object" }, effort:, provider_options: options)

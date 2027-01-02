@@ -9,9 +9,15 @@ class Eval::Runners::Base
     eval_run.start!
 
     begin
-      process_samples
+      recording_requests { process_samples }
       metrics = calculate_metrics
-      eval_run.complete!(metrics)
+      # Kept with its metrics, but failed: an outage is no score, nor a baseline for a later run,
+      # so no reader sees it completed.
+      outage = Eval::Outage.of(eval_run)
+      eval_run.transaction do
+        eval_run.complete!(metrics)
+        eval_run.fail!(outage) if outage
+      end
     rescue => e
       eval_run.fail!(e)
       raise
@@ -73,6 +79,22 @@ class Eval::Runners::Base
 
   private
 
+    # Notes on the run what each of its model calls asked for and got, failed calls included.
+    # Calls that sent different efforts are listed, "default" being none. Saved as the run ends.
+    def recording_requests(&)
+      sent = []
+      record = lambda do |event|
+        payload = event.payload
+        sent |= [ payload[:reasoning_effort] ]
+        eval_run.assign_attributes(
+          reasoning_effort: payload.dig(:request, :reasoning_effort),
+          reasoning_effort_sent: (sent.map { _1 || "default" }.join(", ") if sent.any?),
+          answering_models: eval_run.answering_models | Array(payload[:answering_models])
+        )
+      end
+      ActiveSupport::Notifications.subscribed(record, /\.ai\z/, &)
+    end
+
     def build_provider
       Eval::ProviderFactory.build(
         provider: eval_run.provider,
@@ -88,6 +110,27 @@ class Eval::Runners::Base
         correct: correct,
         **attributes
       )
+    end
+
+    # An errored sample's metadata: the message, and the class of the error raised, which tells an
+    # outage (Eval::Outage) from a model that answered badly.
+    def error_metadata(error)
+      return { "error" => error.to_s } unless error.is_a?(Exception)
+
+      { "error" => error.message, "error_class" => error.class.name }
+    end
+
+    # Samples of a batch with no answer. Those the generation never sent are an outage
+    # (Eval::Outage::NotReached); the rest the model left out, and the error says how much of the
+    # batch it answered: none means the whole answer was unusable or empty.
+    def record_missing(batch_samples, missing, per_sample_latency)
+      unreached_ids = provider.respond_to?(:unreached_ids) ? provider.unreached_ids : []
+      unreached, unanswered = missing.partition { unreached_ids.include?(_1.id.to_s) }
+      record_batch_errors(unreached, Eval::Outage::NotReached.new, per_sample_latency) if unreached.any?
+      return if unanswered.empty?
+
+      answered = batch_samples.size - missing.size
+      record_batch_errors(unanswered, "no answer for this sample (the model answered #{answered} of #{batch_samples.size} in its batch)", per_sample_latency)
     end
 
     def log_progress(message)
