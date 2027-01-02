@@ -68,6 +68,7 @@ class Family < ApplicationRecord
   has_many :budget_categories, through: :budgets
 
   has_many :goals, dependent: :destroy
+  has_many :contribution_limits, dependent: :destroy
 
   # The date format onboarding suggests, by the usual writing in each country.
   DATE_FORMAT_COUNTRIES = {
