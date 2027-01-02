@@ -1,4 +1,7 @@
 class IncomeStatement::FamilyStats
+  # Bump when the query's result changes, so cached stats are recomputed.
+  CACHE_VERSION = 2
+
   include IncomeStatement::ScopedTransactionsQuery
 
   def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil, excluding_entries: {})
@@ -70,6 +73,7 @@ class IncomeStatement::FamilyStats
           #{accounts_join_sql}
           WHERE a.family_id = :family_id
             AND t.kind NOT IN (#{budget_excluded_kinds_sql})
+            #{investment_activity_label_sql("t")}
             #{excluding_kinds_sql}
             #{excluding_entries_sql}
             #{date_range_sql}

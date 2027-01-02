@@ -22,7 +22,7 @@ class McpController < ApplicationController
     return if performed?
 
     unless valid_jsonrpc?(body)
-      render_jsonrpc_error(body&.dig("id"), -32600, "Invalid Request")
+      render_jsonrpc_error(body.is_a?(Hash) ? body["id"] : nil, -32600, "Invalid Request")
       return
     end
 
@@ -72,6 +72,11 @@ class McpController < ApplicationController
 
     def dispatch_jsonrpc(request_id, method, params)
       return unless prepare_mcp_request_context(request_id, method, params)
+
+      unless params.nil? || params.is_a?(Hash)
+        render_jsonrpc_error(request_id, -32602, t("mcp.errors.invalid_params"))
+        return nil
+      end
 
       case method
       when "initialize"

@@ -511,6 +511,44 @@ class IncomeStatementTest < ActiveSupport::TestCase
     assert_equal baseline_avg, income_statement_with_scheduled.avg_expense(interval: "month")
   end
 
+  test "median and average leave out internal investment moves, like the totals" do
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    brokerage = @family.accounts.create! name: "Brokerage", currency: @family.currency, balance: 50000, accountable: Investment.new(subtype: "brokerage")
+
+    [ 3, 2, 1 ].each do |months_ago|
+      date = months_ago.months.ago.beginning_of_month.to_date
+      create_transaction(account: @checking_account, amount: 3000, category: @groceries_category, date: date)
+      create_transaction(account: @checking_account, amount: -4000, category: @income_category, date: date)
+
+      { "Exchange" => 2000, "Transfer" => 700, "Sweep Out" => 500 }.each do |label, amount|
+        move = create_transaction(account: brokerage, amount: amount, category: @groceries_category, date: date)
+        move.transaction.update!(investment_activity_label: label)
+      end
+      sweep = create_transaction(account: brokerage, amount: -900, category: @income_category, date: date)
+      sweep.transaction.update!(investment_activity_label: "Sweep In")
+      fee = create_transaction(account: brokerage, amount: 10, category: @groceries_category, date: date)
+      fee.transaction.update!(investment_activity_label: "Fee")
+    end
+
+    income_statement = IncomeStatement.new(@family)
+    last_month = Period.custom(start_date: 1.month.ago.beginning_of_month.to_date, end_date: 1.month.ago.end_of_month.to_date)
+
+    assert_equal 3010, income_statement.expense_totals(period: last_month).total
+    assert_equal 4000, income_statement.income_totals(period: last_month).total
+
+    assert_equal 3010, income_statement.median_expense
+    assert_equal 3010, income_statement.avg_expense
+    assert_equal 4000, income_statement.median_income
+
+    assert_equal 3010, income_statement.median_expense(category: @groceries_category)
+    assert_equal 3010, income_statement.avg_expense(category: @groceries_category)
+
+    income_by_category = IncomeStatement::CategoryStats.new(@family).call
+      .find { |stat| stat.classification == "income" && stat.category_id == @income_category.id }
+    assert_equal 4000, income_by_category.median
+    assert_equal 4000, income_by_category.avg
+  end
+
   test "a kind left out of the median expense is not counted, and the default still counts it" do
     # The default counts contributions as expense only while the family does.
     @family.update!(investment_contributions_as_spending: true)

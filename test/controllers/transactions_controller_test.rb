@@ -135,6 +135,14 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#transactions-search input[name='q[budget_id]']", count: 0
   end
 
+  test "index ignores a q param that is not a hash of filters" do
+    get "#{transactions_url}?q[]=foo"
+    assert_response :success
+
+    get transactions_url(q: "foo")
+    assert_response :success
+  end
+
   test "show disables the calculator and operator buttons of a locked amount" do
     entry = create_transaction(amount: 100, name: "Linked", account: accounts(:depository))
     entry.update!(external_id: "bank-123", source: "plaid")
@@ -1536,6 +1544,27 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
   overflow_count = css_select("turbo-frame[id^='entry_']").count
   assert_operator overflow_count, :>, 0, "Overflow should show some transactions"
 end
+
+  test "index treats invalid page numbers as the first page" do
+    [ 0, -1, "abc" ].each do |page|
+      get transactions_url(page: page)
+      assert_response :success
+    end
+  end
+
+  test "restoring a stored invalid page redirects to the first page" do
+    get transactions_url(page: 0)
+    assert_response :success
+    assert_equal 1, @user.sessions.order(:updated_at).last.prev_transaction_page_params["page"]
+
+    @user.sessions.order(:updated_at).last.update!(prev_transaction_page_params: { "q" => {}, "page" => "0" })
+
+    get transactions_url
+    assert_response :redirect
+    assert_equal "1", Rack::Utils.parse_nested_query(URI(response.location).query)["page"]
+    follow_redirect!
+    assert_response :success
+  end
 
   test "filtered requests without per_page keep the stored page size" do
     family = families(:empty)

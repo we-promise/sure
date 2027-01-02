@@ -423,6 +423,19 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "returns invalid request for non-object JSON bodies" do
+    with_mcp_env do
+      [ [ jsonrpc_request("ping", {}, id: 1) ].to_json, "\"ping\"", "42" ].each do |payload|
+        post "/mcp", params: payload, headers: mcp_headers(@token)
+
+        assert_response :ok
+        body = JSON.parse(response.body)
+        assert_equal(-32600, body["error"]["code"])
+        assert_nil body["id"]
+      end
+    end
+  end
+
   test "returns method not found for unknown method with request id preserved" do
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("unknown/method", {}, id: 77).to_json,
@@ -605,6 +618,33 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       assert_equal 24, body["id"]
       assert_equal MCP_PROTOCOL_VERSION, body.dig("result", "protocolVersion")
       assert_equal MCP_PROTOCOL_VERSION, response.headers["Mcp-Protocol-Version"]
+    end
+  end
+
+  test "initialize rejects non-object params with invalid params error" do
+    with_mcp_env do
+      [ "2025-06-18", [ "2025-06-18" ] ].each do |bad_params|
+        post "/mcp", params: { jsonrpc: "2.0", id: 31, method: "initialize", params: bad_params }.to_json,
+             headers: mcp_headers(@token)
+
+        assert_response :ok
+        body = JSON.parse(response.body)
+        assert_equal 31, body["id"]
+        assert_equal(-32602, body.dig("error", "code"))
+        assert_nil body["result"]
+      end
+    end
+  end
+
+  test "tools/call rejects string params with invalid params error" do
+    with_mcp_env do
+      post "/mcp", params: { jsonrpc: "2.0", id: 32, method: "tools/call", params: "get_accounts" }.to_json,
+           headers: mcp_headers(@token)
+
+      assert_response :ok
+      body = JSON.parse(response.body)
+      assert_equal 32, body["id"]
+      assert_equal(-32602, body.dig("error", "code"))
     end
   end
 
