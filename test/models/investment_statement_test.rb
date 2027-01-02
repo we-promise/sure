@@ -85,6 +85,35 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_in_delta 3021.92, @statement.portfolio_value, 0.001
   end
 
+  test "portfolio_value converts a foreign account without reading the holdings" do
+    create_investment_account(balance: 1000, currency: "EUR")
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1.1)
+
+    queries = capture_sql_queries { assert_in_delta 1100, @statement.portfolio_value, 0.001 }
+
+    assert_empty queries.grep(/FROM "holdings"/)
+  end
+
+  # The history has a row per security per day, so listing its currencies costs
+  # more the longer it is, and asks a provider for rates no figure uses.
+  test "only the currencies of the accounts and their current holdings are given a rate" do
+    account = create_investment_account(balance: 2000, currency: "EUR")
+    item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    provider = AccountProvider.create!(account: account, provider: item.coinstats_accounts.create!(name: "Brokerage", currency: "EUR"))
+    security = Security.create!(ticker: "NESN", name: "Nestle")
+    Holding.create!(account: account, security: security, date: 30.days.ago.to_date, qty: 1, price: 80, amount: 80, currency: "GBP", cost_basis: 70)
+    Holding.create!(account: account, security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "CHF", cost_basis: 90, account_provider: provider)
+    { "EUR" => 1.1, "CHF" => 1.2 }.each { |currency, rate| ExchangeRate.create!(from_currency: currency, to_currency: "USD", date: Date.current, rate: rate) }
+    ExchangeRate.expects(:find_or_fetch_rate).never
+
+    queries = capture_sql_queries do
+      assert_in_delta 2200, @statement.portfolio_value, 0.001
+      assert_in_delta 12, @statement.unrealized_gains, 0.001
+    end
+
+    assert_empty queries.grep(/SELECT DISTINCT "holdings"."currency"/)
+  end
+
   test "current_holdings includes holdings from every investment account regardless of currency" do
     usd_account = create_investment_account(balance: 2100, currency: "USD")
     eur_account = create_investment_account(balance: 2000, currency: "EUR")

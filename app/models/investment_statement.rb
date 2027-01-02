@@ -841,18 +841,23 @@ class InvestmentStatement
       end
     end
 
-    # Today's rates for every currency present on the family's investment
-    # accounts and their holdings. Mirrors BalanceSheet::AccountTotals#exchange_rates.
-    def exchange_rates
-      @exchange_rates ||= begin
-        account_currencies = investment_accounts.map(&:currency)
-        holding_currencies = Holding.where(account_id: investment_account_ids).distinct.pluck(:currency)
-        foreign = (account_currencies + holding_currencies)
-                    .compact
-                    .uniq
-                    .reject { |c| c == family.currency }
-        ExchangeRate.rates_for(foreign, to: family.currency, date: Date.current)
-      end
+    # Today's rates for the investment accounts' own currencies.
+    def account_rates
+      @account_rates ||= ExchangeRate.rates_for(account_currencies, to: family.currency, date: Date.current)
+    end
+
+    # Today's rates for the currencies that only current holdings are in. Past
+    # holdings are not read: no figure converts one, and the history can be over
+    # a million rows. Kept apart from #account_rates so that a figure needing
+    # only the accounts does not load the holdings.
+    def holding_rates
+      @holding_rates ||= ExchangeRate.rates_for(
+        current_holdings.map(&:currency) - account_currencies, to: family.currency, date: Date.current
+      )
+    end
+
+    def account_currencies
+      @account_currencies ||= investment_accounts.filter_map(&:currency).uniq
     end
 
     # Each account's last balance on or before the date, in the family currency
@@ -890,7 +895,9 @@ class InvestmentStatement
     # The one test for whether a currency converts: 1 for the family currency,
     # the latest stored rate otherwise, nil when there is none.
     def family_rate(currency)
-      currency == family.currency ? 1 : exchange_rates[currency]
+      return 1 if currency == family.currency
+
+      account_currencies.include?(currency) ? account_rates[currency] : holding_rates[currency]
     end
 
     # Positions with a value in the family currency.
