@@ -1461,7 +1461,7 @@ class TradeRepublicItemImporterTest < ActiveSupport::TestCase
 
     pea = @item.trade_republic_accounts.find_by(kind: "pea")
     assert_equal "pea:PEA-SEC", pea.trade_republic_account_id
-    assert_equal "Trade Republic PEA (PEA-SEC)", pea.name
+    assert_equal "Trade Republic PEA (•••-SEC)", pea.name
     assert_equal BigDecimal("40"), pea.cash_balance
     assert_equal BigDecimal("340"), pea.current_balance
     assert_equal [ "FR0011550185" ], pea.raw_positions_payload.map { |position| position["isin"] }

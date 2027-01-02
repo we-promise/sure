@@ -70,7 +70,7 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     assert_operator response.body.index("Apple Everyday"), :<, response.body.index("Zebra Saver")
   end
 
-  test "setup shows each account's number, currency and type under its name" do
+  test "setup shows each account's masked number, currency and type under its name" do
     Provider::Akahu.any_instance.stubs(:get_accounts).returns([])
     @akahu_item.akahu_accounts.create!(account_id: "acc_one", name: "Bills", formatted_account: "xx-xxxx-xxxx001-00", currency: "NZD", account_type: "CHECKING")
     @akahu_item.akahu_accounts.create!(account_id: "acc_two", name: "Bills", formatted_account: "xx-xxxx-xxxx002-00", currency: "NZD", account_type: "SAVINGS")
@@ -78,9 +78,10 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     get setup_accounts_akahu_item_url(@akahu_item)
 
     assert_response :success
+    refute_includes response.body, "xx-xxxx-xxxx"
     assert_select "h3", text: "Bills", count: 2
-    assert_select "h3 + p.text-xs.text-secondary", text: "xx-xxxx-xxxx001-00 · NZD · CHECKING", count: 1
-    assert_select "h3 + p.text-xs.text-secondary", text: "xx-xxxx-xxxx002-00 · NZD · SAVINGS", count: 1
+    assert_select "h3 + p.text-xs.text-secondary", text: "•••0100 · NZD · CHECKING", count: 1
+    assert_select "h3 + p.text-xs.text-secondary", text: "•••0200 · NZD · SAVINGS", count: 1
   end
 
   test "setup shows a failed account fetch" do
@@ -158,7 +159,7 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     refute_includes flash[:alert], raw_message
   end
 
-  test "select accounts lists the connection's unlinked Akahu accounts with their number, currency and type" do
+  test "select accounts lists the connection's unlinked Akahu accounts with their masked number, currency and type" do
     Provider::Akahu.any_instance.stubs(:get_accounts).returns([
       akahu_payload("acc_everyday", "Everyday", "CHECKING", formatted_account: "test-acct-0001"),
       akahu_payload("acc_saver", "Rainy Day", "SAVINGS", meta: { payment_details: { account_number: "test-acct-0002" } })
@@ -172,8 +173,9 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=hidden][name=accountable_type][value=Depository]"
     assert_select "input[type=hidden][name=return_to][value=?]", "/accounts"
     assert_select "input[type=hidden][name=akahu_item_id][value=?]", @akahu_item.id
-    assert_includes response.body, "test-acct-0001 · NZD · CHECKING"
-    assert_includes response.body, "test-acct-0002 · NZD · SAVINGS"
+    refute_includes response.body, "test-acct-"
+    assert_includes response.body, "•••0001 · NZD · CHECKING"
+    assert_includes response.body, "•••0002 · NZD · SAVINGS"
     assert_includes response.body, "ANZ - Rainy Day"
   end
 
@@ -223,9 +225,11 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
   test "an existing account links to the Akahu account chosen by its Akahu id" do
     AkahuItem.any_instance.stubs(:sync_later)
     account = @family.accounts.create!(name: "Manual Everyday", balance: 0, currency: "NZD", accountable: Depository.new)
-    Provider::Akahu.any_instance.stubs(:get_accounts).returns([ akahu_payload("acc_everyday", "Everyday", "CHECKING") ])
+    Provider::Akahu.any_instance.stubs(:get_accounts).returns([ akahu_payload("acc_everyday", "Everyday", "CHECKING", formatted_account: "12-3456-7890123-00") ])
 
     get select_existing_account_akahu_items_url, params: { akahu_item_id: @akahu_item.id, account_id: account.id }
+    refute_includes response.body, "12-3456-7890123-00"
+    assert_includes response.body, "•••2300"
     assert_select "input[type=radio][name=akahu_account_id][value=acc_everyday]"
     assert_select "input[type=hidden][name=akahu_item_id][value=?]", @akahu_item.id
 

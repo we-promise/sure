@@ -6,11 +6,12 @@ module AkahuItemsHelper
   def akahu_account_options(accounts)
     accounts.map do |account|
       account = account.with_indifferent_access
+      number = account[:formatted_account].presence || account.dig(:meta, :payment_details, :account_number)
 
       ProviderItem::AccountSelectionComponent::Option.new(
         id: account[:id],
         name: AkahuAccount.name_for(account),
-        metadata: [ account[:formatted_account].presence || account.dig(:meta, :payment_details, :account_number), account.dig(:balance, :currency), account[:type] ].compact.join(" · ")
+        metadata: [ IdentifierMask.last4(number, strip_dashes: true), account.dig(:balance, :currency), account[:type] ].compact.join(" · ")
       )
     end
   end

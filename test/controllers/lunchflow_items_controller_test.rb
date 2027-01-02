@@ -238,7 +238,7 @@ class LunchflowItemsControllerTest < ActionDispatch::IntegrationTest
     get select_accounts_lunchflow_items_url
 
     assert_response :success
-    assert_includes response.body, "•3000"
+    assert_includes response.body, "•••3000"
     refute_includes response.body, "DE89370400440532013000" # pipelock:ignore IBAN
   end
 
@@ -252,7 +252,7 @@ class LunchflowItemsControllerTest < ActionDispatch::IntegrationTest
     get select_existing_account_lunchflow_items_url(account_id: accounts(:depository).id)
 
     assert_response :success
-    assert_includes response.body, "•3000"
+    assert_includes response.body, "•••3000"
     refute_includes response.body, "DE89370400440532013000" # pipelock:ignore IBAN
   end
 
