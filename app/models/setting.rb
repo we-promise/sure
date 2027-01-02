@@ -211,8 +211,8 @@ class Setting < RailsSettings::Base
     end
 
     # The value saved for `field_name`, or nil when none is saved: never the field's default, which
-    # for several fields is this process's ENV (the AI config data migration reads only what was
-    # set in the UI).
+    # for several fields is this process's ENV (the load of an earlier release's AI settings
+    # reads only what was set in the UI).
     def stored(field_name)
       row = find_by(var: field_name.to_s)
       return unless row

@@ -2,8 +2,8 @@
 #
 # - live: this process's ENV and settings, as AI jobs have always read them;
 # - fresh: the same, the settings read past their cache, for a worker's load;
-# - stored: only the values saved in the UI and no ENV, for the data migration, which may run in a
-#   container whose ENV no AI job reads, and whose settings would fall back to that ENV.
+# - stored: only the values saved in the UI and no ENV, for the one load of an earlier release's
+#   settings, which would otherwise fall back to this worker's ENV.
 class Ai::LegacyEnvConfig::Inputs
   def self.live = new(env: ENV.to_h, setting: ->(name) { Setting.public_send(name) })
 

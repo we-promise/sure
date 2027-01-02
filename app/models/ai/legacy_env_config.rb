@@ -1,7 +1,7 @@
 # Deprecated: reads the AI ENV and `Setting` fields as an AI configuration, so installs
 # configured either way keep working. Ai::ConfigLoader writes what it builds into the ai_* tables:
-# an AI worker at boot when it finds old AI ENV (Ai::ConfigFile.boot!), and the data migration
-# from the settings an earlier release saved on the hostings page.
+# an AI worker at boot (Ai::ConfigFile.boot!), when it finds old AI ENV, or once from the settings
+# an earlier release saved on the hostings page.
 #
 # It reads only its inputs (Inputs.live or Inputs.stored), and each value resolves the way the
 # old code did: where that code has a resolver (Ai::LegacyEnvConfig::Openai, Assistant::External,
@@ -48,7 +48,7 @@ class Ai::LegacyEnvConfig
     AI_HEALTH_PROBE_CACHE_TTL LLM_MAX_HISTORY_TOKENS LLM_SYSTEM_PROMPT_RESERVE
   ].freeze
 
-  # The settings the hostings page saves and this reads, so the data migration knows an install
+  # The settings the hostings page saves and this reads, so a worker's load knows an install
   # was configured in the UI.
   SETTING_FIELDS = %i[
     openai_access_token openai_uri_base openai_model openai_request_timeout anthropic_access_token anthropic_model

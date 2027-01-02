@@ -14,7 +14,7 @@ module Ai::ConfigLoader
   # With a block instead of a structure, the block builds it under the lock: a reload reading
   # saved settings then can't write them back over a later save's reload.
   def load!(structure = nil, source:)
-    # A savepoint inside a caller's transaction (the data migration), so a structure the tables
+    # A savepoint inside a caller's transaction, so a structure the tables
     # refuse leaves nothing behind even when the caller carries on.
     written = with_lock do
       canonical = Ai::Config::Structure.from_config(Ai::Config::Structure.to_config(block_given? ? yield : structure, source:))

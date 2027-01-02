@@ -231,6 +231,53 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     Setting.openai_access_token = nil
   end
 
+  test "settings an earlier release's hostings page saved fill empty tables once, without this worker's ENV" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    AiEndpoint.destroy_all
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_uri_base = "https://gateway.example.test/v1"
+    Setting.openai_model = "gpt-4.1-mini"
+    Setting.where(var: %w[ai_config_source ai_config_digest]).delete_all
+    boot = -> { with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "OPENAI_MODEL" => "gpt-env")) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) } }
+
+    boot.call
+    config = Ai::Config.from_tables
+    assert_equal [ "openai_compatible", "sk-stored", "https://gateway.example.test/v1" ],
+                 config.endpoints.sole.then { [ _1.name, _1.api_key, _1.base_url ] }
+    assert_equal "gpt-4.1-mini", config.routes_for(:categorize).first.model.name
+    assert_equal "ui", Setting.stored(:ai_config_source)
+
+    AiEndpoint.destroy_all   # the admin deletes it on the new page
+    boot.call
+    assert_not AiEndpoint.exists?
+  end
+
+  test "a saved token from before v0.7.0, in plaintext, is copied" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    AiEndpoint.destroy_all
+    Setting.where(var: %w[ai_config_source ai_config_digest openai_access_token]).delete_all
+    Setting.create!(var: "openai_access_token", value: "sk-plaintext")
+    Setting.clear_cache
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+
+    assert_equal "sk-plaintext", Ai::Config.from_tables.endpoints.sole.api_key
+  end
+
+  test "a saved URL or timeout the tables refuse leaves them empty, and the worker still starts" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    AiEndpoint.destroy_all
+    Setting.openai_access_token = "sk-stored"
+
+    [ { openai_uri_base: "gateway.example.test/v1" }, { openai_uri_base: nil, openai_request_timeout: 3_000_000_000 } ].each do |saved|
+      saved.each { |field, value| Setting.public_send("#{field}=", value) }
+      Setting.where(var: %w[ai_config_source ai_config_digest]).delete_all
+
+      with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+      assert_not AiEndpoint.exists?
+    end
+  end
+
   test "a saved setting the tables refuse doesn't stop the worker, and leaves the tables as they were" do
     Ai::ModelRegistry.stubs(:refresh!)
     Setting.openai_uri_base = "gateway.example.test/v1"
