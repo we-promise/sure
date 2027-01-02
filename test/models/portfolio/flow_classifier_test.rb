@@ -145,29 +145,8 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
   # transfer itself, so money moved between two accounts inside the scope read
   # as money leaving the portfolio and arriving from outside it -- twice over,
   # once on each leg.
-  # Transfer validates each leg as unique, but only the pair is a unique index,
-  # so insert_all or two racing matchers can link one leg to two transfers.
-  # sql_joins promises one row per entry, which every SUM embedding it relies
-  # on, so it reads one transfer: of two on the leg's sign side, the earliest.
-  test "sql_joins gives one row per entry when a leg belongs to two transfers" do
-    transfer = create_linked_transfer(family: @family, from: @brokerage, to: @ira, amount: 400)
-    outflow = transfer.outflow_transaction.entry
-    stray_inflow = create_labelled_transaction(account: @checking, label: nil, amount: -400)
-    Transfer.insert_all([ {
-      inflow_transaction_id: stray_inflow.entryable_id,
-      outflow_transaction_id: transfer.outflow_transaction_id,
-      amount: 400, status: "confirmed",
-      created_at: transfer.created_at + 1.minute, updated_at: transfer.created_at + 1.minute
-    } ])
-
-    assert_equal 2, Transfer.where(outflow_transaction_id: transfer.outflow_transaction_id).count
-    assert_equal 1, Entry.where(id: outflow.id).joins(@family_scope.sql_joins).count,
-                 "one row per entry, whatever the transfers table holds"
-    assert_equal({ outflow.id => :internal }, @family_scope.classify_ids([ outflow.id ]),
-                 "the earliest transfer, to the IRA, is the one read")
-  end
-
-  # The same corruption can make one transaction the outflow of one transfer
+  # The unique indexes cover one role each, so rows written around the model
+  # (insert_all) can still make one transaction the outflow of one transfer
   # and the inflow of another. Both forms prefer the side the amount's sign
   # allows -- here the inflow, as the amount is negative -- before the
   # earliest; otherwise the two forms could read different transfers.
@@ -187,45 +166,6 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
     assert_equal :internal, @family_scope.classify(inflow)
     assert_equal({ inflow.id => :internal }, @family_scope.classify_ids([ inflow.id ]),
                  "the transfer the leg is the inflow of, from the IRA, is the one read")
-  end
-
-  # Of two transfers on a leg's sign side, both forms read the earliest. The
-  # stray one here is inserted second but dated first, so a lookup that takes
-  # whichever row the index returns reads the IRA transfer instead.
-  test "classify reads the earliest of two transfers a leg is the inflow of, as sql_joins does" do
-    transfer = create_linked_transfer(family: @family, from: @ira, to: @brokerage, amount: 400)
-    inflow = transfer.inflow_transaction.entry
-    stray_outflow = create_labelled_transaction(account: @checking, label: nil, amount: 400)
-    Transfer.insert_all([ {
-      inflow_transaction_id: transfer.inflow_transaction_id,
-      outflow_transaction_id: stray_outflow.entryable_id,
-      amount: 400, status: "confirmed",
-      created_at: transfer.created_at - 1.minute, updated_at: transfer.created_at - 1.minute
-    } ])
-
-    assert_equal 2, Transfer.where(inflow_transaction_id: transfer.inflow_transaction_id).count,
-                 "precondition: the inflow leg is the inflow of two transfers"
-    assert_equal({ inflow.id => :external_inflow }, @family_scope.classify_ids([ inflow.id ]),
-                 "the earlier transfer, from Checking outside the scope, is the one read")
-    assert_equal :external_inflow, @family_scope.classify(inflow.reload)
-  end
-
-  test "classify reads the earliest of two transfers a leg is the outflow of, as sql_joins does" do
-    transfer = create_linked_transfer(family: @family, from: @brokerage, to: @ira, amount: 400)
-    outflow = transfer.outflow_transaction.entry
-    stray_inflow = create_labelled_transaction(account: @checking, label: nil, amount: -400)
-    Transfer.insert_all([ {
-      inflow_transaction_id: stray_inflow.entryable_id,
-      outflow_transaction_id: transfer.outflow_transaction_id,
-      amount: 400, status: "confirmed",
-      created_at: transfer.created_at - 1.minute, updated_at: transfer.created_at - 1.minute
-    } ])
-
-    assert_equal 2, Transfer.where(outflow_transaction_id: transfer.outflow_transaction_id).count,
-                 "precondition: the outflow leg is the outflow of two transfers"
-    assert_equal({ outflow.id => :external_outflow }, @family_scope.classify_ids([ outflow.id ]),
-                 "the earlier transfer, to Checking outside the scope, is the one read")
-    assert_equal :external_outflow, @family_scope.classify(outflow.reload)
   end
 
   test "a Contribution or Withdrawal label does not outrank a linked transfer in scope" do
@@ -278,7 +218,13 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
     leg = first.inflow_transaction.entry
     leg.update!(amount: 100)
     ira_leg = create_labelled_transaction(account: @ira, label: nil, amount: -100, kind: "funds_movement")
-    Transfer.create!(outflow_transaction: leg.entryable, inflow_transaction: ira_leg.entryable, status: "confirmed")
+    # Inserted directly: Transfer rejects a leg in both roles, but the unique
+    # indexes cover one role each, so rows written around the model can still
+    # hold a leg on both sides.
+    Transfer.insert_all([ {
+      outflow_transaction_id: leg.entryable_id, inflow_transaction_id: ira_leg.entryable_id,
+      amount: 100, status: "confirmed", created_at: Time.current, updated_at: Time.current
+    } ])
 
     assert_equal [ first.id ], Transfer.where(inflow_transaction_id: leg.entryable_id).pluck(:id), "precondition: still the first transfer's inflow"
     assert_equal :internal, @family_scope.classify(leg.reload)
@@ -306,31 +252,18 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
     assert_equal({ inflow.id => :external_outflow }, @brokerage_scope.classify_ids([ inflow.id ]))
   end
 
-  # Rows written around Transfer's validations can put one transaction on
-  # several transfers. The other side is read only when the sign's side has
-  # no transfer, so extra transfers there do not multiply the entry's row,
-  # and a pending transfer on a side never hides a confirmed one there.
-  test "extra transfers written around the validations do not change a transaction's link" do
+  # Rows written around Transfer's validations can still put one transaction
+  # on a transfer in the other role (the unique indexes cover one role each).
+  # The other side is read only when the sign's side has no transfer, so the
+  # extra transfer there does not multiply the entry's row.
+  test "an extra transfer written around the validations does not change a transaction's link" do
     first = create_linked_transfer(family: @family, from: @checking, to: @brokerage, amount: 100)
     leg = first.inflow_transaction.entry
     ira_leg = create_labelled_transaction(account: @ira, label: nil, amount: -100, kind: "funds_movement")
-    savings = @family.accounts.create!(name: "Savings", balance: 5000, currency: "USD", accountable: Depository.new)
-    savings_leg = create_labelled_transaction(account: savings, label: nil, amount: -100, kind: "funds_movement")
     now = Time.current
-    Transfer.insert_all([ ira_leg, savings_leg ].map { |inflow| { inflow_transaction_id: inflow.entryable_id, outflow_transaction_id: leg.entryable_id, status: "confirmed", created_at: now, updated_at: now } })
+    Transfer.insert_all([ { inflow_transaction_id: ira_leg.entryable_id, outflow_transaction_id: leg.entryable_id, status: "confirmed", created_at: now, updated_at: now } ])
 
     assert_equal 1, Entry.where(id: leg.id).joins(@family_scope.sql_joins).count, "one row per entry"
-    assert_equal :external_inflow, @family_scope.classify(leg.reload)
-    assert_equal({ leg.id => :external_inflow }, @family_scope.classify_ids([ leg.id ]))
-
-    # The sign's side now holds a pending transfer next to the confirmed one.
-    pending_leg = create_labelled_transaction(account: @ira, label: nil, amount: 100, kind: "funds_movement")
-    Transfer.insert_all([ { inflow_transaction_id: leg.entryable_id, outflow_transaction_id: pending_leg.entryable_id, status: "pending", created_at: now - 1.day, updated_at: now } ])
-    # Written again after the pending one, so an unordered lookup meets the pending one first.
-    first_attrs = first.attributes.slice("inflow_transaction_id", "outflow_transaction_id", "status", "amount", "created_at", "updated_at")
-    Transfer.where(id: first.id).delete_all
-    Transfer.insert_all([ first_attrs ])
-
     assert_equal :external_inflow, @family_scope.classify(leg.reload)
     assert_equal({ leg.id => :external_inflow }, @family_scope.classify_ids([ leg.id ]))
   end
