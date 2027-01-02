@@ -1975,6 +1975,24 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a replay keeps the day a bank booked an upcoming transaction" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Restored", balance: "100", currency: "USD", accountable_type: "Depository" } },
+      { type: "Transaction", data: { id: "txn-1", account_id: "acct-1", date: 3.days.from_now.to_date.to_s, amount: "40.00", currency: "USD", name: "Bill", import_locked: true } }
+    ])
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+    account = @family.accounts.find_by!(name: "Restored")
+    booked_on = 2.days.from_now.to_date
+    sync = -> { Account::ProviderImportAdapter.new(account).import_transaction(external_id: "bank-1", source: "plaid", date: booked_on, amount: 40, currency: "USD", name: "BILL") }
+
+    sync.call
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+    sync.call
+
+    assert_equal [ booked_on ], account.entries.where(entryable_type: "Transaction").pluck(:date)
+  end
+
   test "session transaction reimport without tags clears the replayed transaction's tags only" do
     session = @family.import_sessions.create!(expected_chunks: 1)
     account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")

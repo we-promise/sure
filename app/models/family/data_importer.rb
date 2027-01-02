@@ -1147,6 +1147,8 @@ class Family::DataImporter
         # replayed label does, so a split the user made or changed since
         # survives, its lines still match it, and no second set is added.
         replayed_split = entry&.split_parent?
+        # A bank connection that matched the entry since gave it the day it booked.
+        keep_date = replayed_split || (entry && entry.source != session_entry_source)
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 
@@ -1181,7 +1183,7 @@ class Family::DataImporter
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
           account: account,
-          date: replayed_split ? entry.date : Date.parse(data["date"].to_s),
+          date: keep_date ? entry.date : Date.parse(data["date"].to_s),
           amount: replayed_split ? entry.amount : data["amount"].to_d,
           name: data["name"] || "Imported transaction",
           currency: replayed_split ? entry.currency : data["currency"] || account.currency,
