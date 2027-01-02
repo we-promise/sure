@@ -55,6 +55,10 @@ class Family::DataExporter
   end
 
   private
+    def trade_export_batch_size
+      1000
+    end
+
     def generate_version_txt
       <<~TEXT
         export_version: #{EXPORT_VERSION}
@@ -267,7 +271,20 @@ class Family::DataExporter
       }.merge(extra)
     end
 
+    # all.ndjson is read in one snapshot, so a change committed while it is
+    # built is not half in it: the trades' order, their rows and their lot
+    # costs come from separate queries. The CSV entries are read before it,
+    # outside the snapshot.
     def generate_ndjson
+      ActiveRecord::Base.with_connection do |connection|
+        connection.transaction(isolation: :repeatable_read) do
+          connection.execute("SET TRANSACTION READ ONLY")
+          ndjson_lines
+        end
+      end
+    end
+
+    def ndjson_lines
       lines = []
 
       # Export accounts with full accountable data
@@ -495,44 +512,55 @@ class Family::DataExporter
 
       # Export trades with full data. Lots are rebuilt from trades on sync, so
       # a trade carries only what the user set on its lot: the lot's total
-      # cost, and, on a sale, the trade whose lot it names to sell from. Trades
+      # cost with its currency, and, on a sale, the trade whose lot it names to
+      # sell from. Trades
       # go in the order Holding::PortfolioCache#trades replays them: by date,
       # then as entered, buys before sales entered together. An import stamps
       # entries in file order, so the file's order is the imported replay
       # order, and a named lot, which replays before its sale, is always
       # ahead of it, even when an import arrives in chunks.
-      lot_total_costs = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
-        .where.not(manual_total_cost: nil).pluck(:source_entry_id, :manual_total_cost).to_h
-      @family.trades.includes(:security, :lot_source_entry, entry: :account)
-        .order(Arel.sql("entries.date ASC, entries.created_at ASC, CASE WHEN trades.qty < 0 THEN 1 ELSE 0 END ASC, entries.id ASC")).each do |trade|
-        lines << {
-          type: "Trade",
-          data: {
-            id: trade.id,
-            entry_id: trade.entry.id,
-            account_id: trade.entry.account_id,
-            security_id: trade.security_id,
-            ticker: trade.security.ticker,
-            security_name: trade.security.name,
-            exchange_operating_mic: trade.security.exchange_operating_mic,
-            date: trade.entry.date,
-            qty: trade.qty,
-            price: trade.price,
-            amount: trade.entry.amount,
-            currency: trade.currency,
-            fee: trade.fee,
-            investment_activity_label: trade.investment_activity_label,
-            exchange_rate: trade.numeric_exchange_rate,
-            # The cost basis applies exchange_rate from currency (the
-            # trade's), the cash balance from amount_currency (the entry's),
-            # which can differ from it.
-            amount_currency: trade.entry.currency,
-            lot_total_cost: lot_total_costs[trade.entry.id],
-            lot_source_trade_id: trade.lot_source_entry&.entryable_id,
-            created_at: trade.created_at,
-            updated_at: trade.updated_at
-          }
-        }.to_json
+      costed_lots = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
+        .where.not(manual_total_cost: nil).index_by(&:source_entry_id)
+      # The trade records load in bounded batches, each in the replay order
+      # of its ids; the lines written from them are held with the rest.
+      trade_ids = @family.trades
+        .order(Arel.sql("entries.date ASC, entries.created_at ASC, CASE WHEN trades.qty < 0 THEN 1 ELSE 0 END ASC, entries.id ASC"))
+        .pluck(:id)
+      trade_ids.each_slice(trade_export_batch_size) do |ids|
+        batch = Trade.includes(:security, :lot_source_entry, entry: :account).where(id: ids).index_by(&:id)
+        ids.each do |id|
+          trade = batch[id]
+          lines << {
+            type: "Trade",
+            data: {
+              id: trade.id,
+              entry_id: trade.entry.id,
+              account_id: trade.entry.account_id,
+              security_id: trade.security_id,
+              ticker: trade.security.ticker,
+              security_name: trade.security.name,
+              exchange_operating_mic: trade.security.exchange_operating_mic,
+              **trade.security.slice(*Family::DataImporter::SECURITY_PRICING_ATTRIBUTES).symbolize_keys,
+              date: trade.entry.date,
+              qty: trade.qty,
+              price: trade.price,
+              amount: trade.entry.amount,
+              currency: trade.currency,
+              fee: trade.fee,
+              investment_activity_label: trade.investment_activity_label,
+              exchange_rate: trade.numeric_exchange_rate,
+              # The cost basis applies exchange_rate from currency (the
+              # trade's), the cash balance from amount_currency (the entry's),
+              # which can differ from it.
+              amount_currency: trade.entry.currency,
+              lot_total_cost: costed_lots[trade.entry.id]&.manual_total_cost,
+              lot_total_cost_currency: costed_lots[trade.entry.id]&.manual_cost_currency,
+              lot_source_trade_id: trade.lot_source_entry&.entryable_id,
+              created_at: trade.created_at,
+              updated_at: trade.updated_at
+            }
+          }.to_json
+        end
       end
 
       # Export holding snapshots for backup and portfolio verification.
@@ -549,8 +577,10 @@ class Family::DataExporter
             exchange_mic: holding.security.exchange_mic,
             exchange_acronym: holding.security.exchange_acronym,
             country_code: holding.security.country_code,
+            country_source: holding.security.country_source,
             kind: holding.security.kind,
             website_url: holding.security.website_url,
+            **holding.security.slice(*Family::DataImporter::SECURITY_PRICING_ATTRIBUTES).symbolize_keys,
             date: holding.date,
             qty: holding.qty,
             price: holding.price,
@@ -559,8 +589,20 @@ class Family::DataExporter
             cost_basis: holding.cost_basis,
             cost_basis_source: holding.cost_basis_source,
             cost_basis_locked: holding.cost_basis_locked,
+            cost_basis_carried: holding.cost_basis_carried,
+            cost_basis_locked_qty: holding.cost_basis_locked_qty,
+            cost_basis_locked_unit_cost: holding.cost_basis_locked_unit_cost,
+            cost_basis_locked_at: holding.cost_basis_locked_at&.iso8601(6),
             security_locked: holding.security_locked
           }
+        }.to_json
+      end
+
+      # Export stock plan grants, each with its vesting schedule
+      EquityGrant.joins(:account).where(accounts: { family_id: @family.id }).includes(:vests, :security).find_each do |grant|
+        lines << {
+          type: "EquityGrant",
+          data: serialize_equity_grant_for_export(grant)
         }.to_json
       end
 
@@ -684,6 +726,27 @@ class Family::DataExporter
       )
     end
 
+    # The security is named apart from the ticker, which can be typed before
+    # one is found, so an import restores the exact listing.
+    def serialize_equity_grant_for_export(grant)
+      {
+        id: grant.id,
+        account_id: grant.account_id,
+        grant_identifier: grant.grant_identifier,
+        ticker: grant.ticker,
+        grant_type: grant.grant_type,
+        grant_date: grant.grant_date,
+        total_units: grant.total_units,
+        strike_price: grant.strike_price,
+        forfeited_on: grant.forfeited_on,
+        notes: grant.notes,
+        security: grant.security&.slice(:id, :ticker, *Family::DataImporter::SECURITY_ATTRIBUTES),
+        vests: grant.vests.map { |vest| vest.as_json(only: Family::DataImporter::EQUITY_VEST_ATTRIBUTES) },
+        created_at: grant.created_at,
+        updated_at: grant.updated_at
+      }
+    end
+
     def serialize_recurring_transaction_for_export(recurring_transaction)
       {
         id: recurring_transaction.id,
@@ -720,6 +783,7 @@ class Family::DataExporter
         trial_ends_on: recurring_transaction.trial_ends_on,
         cancelled_on: recurring_transaction.cancelled_on,
         anchor_date: recurring_transaction.anchor_date,
+        declared_on: recurring_transaction.declared_on,
         end_mode: recurring_transaction.end_mode,
         end_on: recurring_transaction.end_on,
         end_after_count: recurring_transaction.end_after_count,

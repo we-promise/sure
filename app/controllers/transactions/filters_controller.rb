@@ -9,13 +9,16 @@ class Transactions::FiltersController < ApplicationController
 
   private
     def search_params
-      cleaned_params = params.fetch(:q, {})
+      q = params[:q]
+      q = ActionController::Parameters.new unless q.is_a?(ActionController::Parameters)
+
+      cleaned_params = q
               .permit(
                 :start_date, :end_date, :search, :amount,
-                :amount_operator, :active_accounts_only,
+                :amount_operator, :active_accounts_only, :budget_id,
                 accounts: [], account_ids: [],
                 categories: [], merchants: [], types: [], tags: [], status: [], ai_status: [],
-                attachment_status: []
+                attachment_status: [], reconcile_status: []
               )
               .to_h
               .compact_blank

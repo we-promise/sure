@@ -38,18 +38,20 @@
 
   <% if @twelve_data_usage.present? && @twelve_data_usage.success? %>
     <div class="space-y-4">
-      <div class="space-y-2">
-        <p class="text-sm text-secondary">
-          <%= t(".api_calls_used",
-                used: number_with_delimiter(@twelve_data_usage.data.used),
-                limit: number_with_delimiter(@twelve_data_usage.data.limit),
-                percentage: number_to_percentage(@twelve_data_usage.data.utilization, precision: 1)) %>
-        </p>
-        <div class="w-52 h-1.5 bg-surface-inset rounded-2xl">
-          <div class="h-full bg-green-500 rounded-2xl"
-               style="width: <%= @twelve_data_usage.data.utilization.clamp(2, 100) %>%;"></div>
+      <% if @twelve_data_usage.data.limit %>
+        <div class="space-y-2">
+          <p class="text-sm text-secondary">
+            <%= t(".api_calls_used",
+                  used: number_with_delimiter(@twelve_data_usage.data.used),
+                  limit: number_with_delimiter(@twelve_data_usage.data.limit),
+                  percentage: number_to_percentage(@twelve_data_usage.data.utilization, precision: 1)) %>
+          </p>
+          <div class="w-52 h-1.5 bg-surface-inset rounded-2xl">
+            <div class="h-full bg-success rounded-2xl"
+                 style="width: <%= @twelve_data_usage.data.utilization.clamp(2, 100) %>%;"></div>
+          </div>
         </div>
-      </div>
+      <% end %>
       <div class="bg-surface-inset rounded-md px-1.5 py-0.5 w-fit">
         <p class="text-xs font-medium text-secondary uppercase">
           <%= t(".plan", plan: @twelve_data_usage.data.plan) %>

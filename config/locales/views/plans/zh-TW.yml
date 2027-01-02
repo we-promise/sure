@@ -16,8 +16,16 @@ zh-TW:
       view_budget: 查看完整預算
       empty_body: 設定每月支出目標與各分類上限，就能看到本月的進度。
       set_up: 設定本月預算
+    retirement_card:
+      title: 財務自由
+      empty_title: 您什麼時候可以不用工作？
+      empty_body: 建立計畫，即可看到您的財務自由目標金額、目前的進度，以及您的儲蓄能讓您在哪一年退休。
+      set_up: 建立您的計畫
     goals_card:
       title: 您的目標
+      currency_warning:
+        one: 1 個目標未計入 %{currencies} 餘額（尚無匯率）。
+        other: '%{count} 個目標未計入 %{currencies} 餘額（尚無匯率）。'
       new_goal: 新增目標
       active_count:
         one: 1 個進行中

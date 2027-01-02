@@ -3,7 +3,7 @@ zh-TW:
   snaptrade_items:
     default_name: SnapTrade 連線
     destroy:
-      success: 已排定刪除這個 SnapTrade 連線。
+      success: SnapTrade 連線即將刪除。
     connect:
       decryption_failed: 無法讀取 SnapTrade 憑證。請刪除這個連線並重新建立。
       connection_failed: 連線到 SnapTrade 失敗：%{message}
@@ -18,13 +18,13 @@ zh-TW:
         one: 已連結 %{count} 個帳戶，有 %{failed_count} 個連結失敗。
         other: 已連結 %{count} 個帳戶，有 %{failed_count} 個連結失敗。
       link_failed: 連結帳戶失敗：%{errors}
-      no_accounts: 沒有選擇任何要連結的帳戶。
+      no_accounts: 未選擇任何要連結的帳戶。
     preload_accounts:
       not_configured: 尚未設定 SnapTrade。
     select_accounts:
       not_configured: 尚未設定 SnapTrade。
     oauth_authorize:
-      not_configured: 尚未設定 SnapTrade OAuth。請設定 SNAPTRADE_OAUTH_CLIENT_ID 與 SNAPTRADE_OAUTH_CLIENT_SECRET，重新啟動應用程式後再試。
+      not_configured: 使用 SnapTrade 瀏覽器授權時，除了 SNAPTRADE_OAUTH_CLIENT_ID，還需要 SNAPTRADE_OAUTH_CLIENT_SECRET。請設定後重新啟動，或改用裝置代碼授權。
     oauth_callback:
       success: SnapTrade 授權完成。
       access_denied: SnapTrade 授權已取消。
@@ -34,8 +34,8 @@ zh-TW:
       not_found: 找不到帳戶或 SnapTrade 設定。
       title: 連結到 SnapTrade 帳戶
       header: 連結現有帳戶
-      subtitle: 選擇要連結至此帳戶的 SnapTrade 帳戶：
-      no_accounts: 沒有可用的未連結 SnapTrade 帳戶。
+      subtitle: 選擇要連結到此帳戶的 SnapTrade 帳戶：
+      no_accounts: 目前沒有未連結的 SnapTrade 帳戶。
       connect_hint: 您可能需要先連結一家券商。
       settings_link: 前往供應商設定
       linking_to: 要連結的帳戶：
@@ -46,13 +46,14 @@ zh-TW:
       success: 已成功連結到 SnapTrade 帳戶。
       failed: 連結帳戶失敗：%{message}
       not_found: 找不到帳戶。
+      provider_account_already_linked: "此 SnapTrade 帳戶已連結到其他帳戶"
     connections:
       unknown_brokerage: 未知券商
     delete_connection:
       success: 連線刪除成功，釋出一個名額。
       failed: 刪除連線失敗：%{message}
       missing_authorization_id: 缺少授權 ID
-      api_deletion_failed: 無法從 SnapTrade 刪除這個連線 - 這個項目未經授權。該連線可能仍存在於您的 SnapTrade 帳戶中。
+      api_deletion_failed: 無法從 SnapTrade 刪除這個連線：這個項目未經授權。該連線可能仍存在於您的 SnapTrade 帳戶中。
     setup_accounts:
       title: 設定 SnapTrade 帳戶
       header: 設定您的 SnapTrade 帳戶
@@ -63,7 +64,7 @@ zh-TW:
       refresh: 重新整理
       info_title: SnapTrade 投資資料
       info_holdings: 含目前價格與數量的持股
-      info_cost_basis: 各部位的成本基礎（若有提供）
+      info_cost_basis: 各持股的成本基礎（若有提供）
       info_activities: 含活動標籤的交易紀錄（買入、賣出、股息等）
       info_history: 最多 3 年的交易紀錄
       free_tier_note: SnapTrade 免費方案可建立 20 個券商連線。
@@ -101,7 +102,8 @@ zh-TW:
       syncing: 同步中...
       requires_update: 連線需要更新
       error: 同步錯誤
-      status: 上次同步於 %{timestamp}前 - %{summary}
+      status: 上次同步：%{timestamp}前 - %{summary}
+      status_without_summary: 上次同步：%{timestamp}前
       status_never: 從未同步
       reconnect: 重新連線
       connect_brokerage: 連結券商
@@ -123,13 +125,13 @@ zh-TW:
       connection_description: 透過 SnapTrade 連結您的券商（支援 25 家以上）
       description: SnapTrade 可連結 25 家以上的主要券商（Fidelity、Vanguard、Schwab、Robinhood 等），並提供含活動標籤與成本基礎的完整交易紀錄。
       oauth_setup_step_1_html: 在 <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener noreferrer" class="underline">dashboard.snaptrade.com</a> 註冊一個 OAuth 應用程式
-      oauth_setup_step_2_html: 將這個應用程式的回呼網址（<code>%{callback_url}</code>）加入已註冊的 redirect URI
-      oauth_setup_step_3: 在環境變數中設定 SNAPTRADE_OAUTH_CLIENT_ID 與 SNAPTRADE_OAUTH_CLIENT_SECRET，然後重新啟動
-      free_tier_warning: SnapTrade 的免費方案涵蓋 20 個券商連線。
+      oauth_setup_step_2_html: 僅瀏覽器流程需要：將這個應用程式的回呼網址（<code>%{callback_url}</code>）加入已註冊的 redirect URI
+      oauth_setup_step_3: 在環境變數中設定 SNAPTRADE_OAUTH_CLIENT_ID，然後重新啟動。只設定這一項就能使用裝置代碼流程；若也要使用瀏覽器流程，請再加上 SNAPTRADE_OAUTH_CLIENT_SECRET
+      free_tier_warning: SnapTrade 的免費方案提供 20 個券商連線。
       oauth_title: SnapTrade OAuth
       oauth_status_ready: 授權 Sure 讀取您的 SnapTrade 帳戶資料。
       oauth_status_authorized: 已完成 SnapTrade 授權。
-      oauth_connect_button: 連接 SnapTrade
+      oauth_connect_button: 連結 SnapTrade
       oauth_reauthorize_button: 重新授權
       status_connected:
         one: 來自 SnapTrade 的 %{count} 個帳戶
@@ -152,7 +154,7 @@ zh-TW:
       no_connections: 找不到任何券商連線。
       delete_connection: 刪除
       delete_connection_title: 要刪除券商連線嗎？
-      delete_connection_body: 這會從 SnapTrade 永久移除 %{brokerage} 連線，該券商的所有帳戶都會取消連結。日後要再同步這些帳戶就得重新連結。
+      delete_connection_body: 這會從 SnapTrade 永久移除 %{brokerage} 連線，該券商的所有帳戶都會解除連結。之後要再同步這些帳戶，就得重新連結。
       delete_connection_confirm: 刪除連線
       manage_at_snaptrade: 在 SnapTrade 管理連線
   snaptrade_item:
@@ -175,8 +177,8 @@ zh-TW:
     syncer:
       discovering: 正在偵測帳戶...
       importing: 正在從 SnapTrade 匯入帳戶...
-      processing: 正在處理持股和活動...
+      processing: 正在處理持股與活動...
       calculating: 正在計算餘額...
       checking_config: 正在檢查帳戶設定...
-      needs_setup: '%{count} 個帳戶需要設定...'
+      needs_setup: 有 %{count} 個帳戶需要設定...
       activities_fetching_async: 正在背景取得交易活動。剛建立的券商連線可能需要一分鐘左右。

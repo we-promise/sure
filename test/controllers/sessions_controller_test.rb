@@ -56,6 +56,24 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     Faraday.stubs(:new).returns(connection)
   end
 
+  # Runs the browser half of desktop SSO and returns the minted code with its PKCE verifier.
+  def mint_desktop_sso_code
+    verifier = SecureRandom.hex(32)
+    challenge = Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false)
+    oidc_identity = oidc_identities(:bob_google)
+
+    Rails.configuration.x.auth.stubs(:sso_providers).returns([
+      { name: "openid_connect", strategy: "openid_connect", label: "Google" }
+    ])
+    setup_omniauth_mock(provider: oidc_identity.provider, uid: oidc_identity.uid, email: @user.email, name: "Bob Dylan")
+
+    get "/auth/desktop/openid_connect", params: { code_challenge: challenge }
+    get "/auth/openid_connect/callback"
+    code = Rack::Utils.parse_query(URI.parse(@response.redirect_url).query)["code"]
+    assert code.present?
+    [ code, verifier ]
+  end
+
   # Build authenticated claims that exercise provider and issuer checks in callbacks.
   def setup_omniauth_mock(provider:, uid:, email:, name:, first_name: nil, last_name: nil, email_verified: nil, raw_info: nil, issuer: "https://test.example.com", id_token: nil)
     OmniAuth.config.mock_auth[:openid_connect] = OmniAuth::AuthHash.new({
@@ -221,6 +239,17 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert cookies[:session_token].blank?
   end
 
+  test "ambiguous email does not start a web session" do
+    skip "Encryption not configured" unless User.encryption_ready?
+
+    email = store_legacy_plaintext_email(users(:empty), @user.email)
+    assert_no_difference "Session.count" do
+      post sessions_url, params: { email: email, password: user_password_test }
+    end
+    assert_response :unprocessable_entity
+    assert_equal "Invalid email or password.", flash[:alert]
+  end
+
   test "signs in a user whose email row is still legacy plaintext" do
     email = store_legacy_plaintext_email(@user)
 
@@ -331,6 +360,17 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to new_session_path
     assert_equal "Local password login is disabled. Please use single sign-on.", flash[:alert]
+  end
+
+  test "hides the sign-up tab when local signup is disabled" do
+    AuthConfig.stubs(:local_signup_enabled?).returns(false)
+    AuthConfig.stubs(:sso_providers).returns([
+      { id: "oidc", strategy: "openid_connect", name: "openid_connect", label: "Sign in with Keycloak", icon: "key" }
+    ])
+
+    get new_session_path
+    assert_response :success
+    assert_no_match(/Create account/, @response.body)
   end
 
   test "renders multiple SSO provider buttons" do
@@ -1543,6 +1583,69 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
     assert_nil session[:mfa_user_id]
     assert_not Session.exists?(user_id: @user.id)
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "desktop SSO exchange refuses a cross-site Origin and leaves the code unclaimed" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    code, verifier = mint_desktop_sso_code
+
+    assert_no_difference -> { Session.count } do
+      post desktop_sso_exchange_path, params: { code: code, code_verifier: verifier },
+                                      headers: { "Origin" => "https://evil.example" }
+    end
+    assert_redirected_to new_session_path
+    assert cookies[:session_token].blank?
+    assert Rails.cache.exist?("desktop_sso:#{code}"), "A refused request must not burn the code"
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "desktop SSO exchange refuses a null Origin" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    code, verifier = mint_desktop_sso_code
+
+    assert_no_difference -> { Session.count } do
+      post desktop_sso_exchange_path, params: { code: code, code_verifier: verifier },
+                                      headers: { "Origin" => "null" }
+    end
+    assert_redirected_to new_session_path
+    assert cookies[:session_token].blank?
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "desktop SSO exchange refuses a lookalike Origin" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    code, verifier = mint_desktop_sso_code
+
+    [ "http://www.example.com.evil.example", "http://www.example.com:8080" ].each do |origin|
+      assert_no_difference -> { Session.count }, origin do
+        post desktop_sso_exchange_path, params: { code: code, code_verifier: verifier },
+                                        headers: { "Origin" => origin }
+      end
+      assert_redirected_to new_session_path, origin
+      assert cookies[:session_token].blank?, origin
+    end
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "desktop SSO exchange accepts the instance's own Origin" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    code, verifier = mint_desktop_sso_code
+
+    assert_difference -> { Session.count }, 1 do
+      post desktop_sso_exchange_path, params: { code: code, code_verifier: verifier },
+                                      headers: { "Origin" => "http://www.example.com" }
+    end
+    assert_redirected_to root_path
+    assert cookies[:session_token].present?
   ensure
     Rails.cache = original_cache
   end

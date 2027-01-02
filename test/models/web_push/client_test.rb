@@ -65,4 +65,14 @@ class WebPushClientTest < ActiveSupport::TestCase
       ClimateControl.modify(values.merge(invalid)) { assert_not WebPush::Client.configured? }
     end
   end
+
+  test "valid_subject? accepts mailto and https contact URIs only" do
+    assert WebPush::Client.valid_subject?("mailto:operator@example.test")
+    assert WebPush::Client.valid_subject?("https://sure.example.test")
+
+    [ nil, "", "operator@example.test", "mailto:", "http://sure.example.test",
+      "https://user:pass@sure.example.test", "not a uri" ].each do |invalid|
+      assert_not WebPush::Client.valid_subject?(invalid), "Expected #{invalid.inspect} to be rejected"
+    end
+  end
 end

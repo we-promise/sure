@@ -15,9 +15,9 @@ zh-TW:
     unlock:
       success: 紀錄已解鎖，下次同步時可能會被更新。
     protection:
-      tooltip: 受同步保護
-      title: 受同步保護
-      description: 您對這筆紀錄所做的修改不會被供應商的同步覆蓋。
+      tooltip: 不會被同步覆蓋
+      title: 不會被同步覆蓋
+      description: 您對這筆紀錄所做的修改，不會被銀行或券商的自動同步覆蓋。
       locked_fields_label: 已鎖定的欄位：
       unlock_button: 允許同步更新
       unlock_confirm: 要允許同步更新這筆紀錄嗎？您的修改可能會在下次同步時被覆蓋。

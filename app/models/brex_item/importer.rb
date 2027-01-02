@@ -36,6 +36,7 @@ class BrexItem::Importer
 
       unless accounts_data.is_a?(Hash)
         Rails.logger.error "BrexItem::Importer - Invalid accounts_data format: expected Hash, got #{accounts_data.class}"
+        capture_import_failure("Invalid accounts response format")
         return nil
       end
 
@@ -45,13 +46,16 @@ class BrexItem::Importer
       Rails.logger.error "BrexItem::Importer - Brex API error: #{e.message} trace_id=#{e.trace_id}"
       # A rejected token fails the sync instead of completing it with nothing imported
       raise if credentials_error?(e)
+      capture_import_failure("Failed to fetch accounts", error: e)
       nil
     rescue JSON::ParserError => e
       Rails.logger.error "BrexItem::Importer - Failed to parse Brex API response: #{e.message}"
+      capture_import_failure("Failed to parse accounts response", error: e)
       nil
     rescue => e
       Rails.logger.error "BrexItem::Importer - Unexpected error fetching accounts: #{e.class} - #{e.message}"
       Rails.logger.error Array(e.backtrace).join("\n")
+      capture_import_failure("Unexpected error fetching accounts", error: e)
       nil
     end
 
@@ -93,6 +97,7 @@ class BrexItem::Importer
       rescue => e
         accounts_failed += 1
         Rails.logger.error "BrexItem::Importer - Failed to import account #{account_id.presence || 'unknown'}: #{e.message}"
+        capture_import_failure("Failed to import account", error: e, account_id: account_id.presence)
       end
 
       {
@@ -129,6 +134,7 @@ class BrexItem::Importer
 
         transactions_failed += 1
         Rails.logger.error "BrexItem::Importer - Failed to fetch/store transactions for account #{brex_account.account_id}: #{e.message}"
+        capture_import_failure("Failed to import transactions", error: e, brex_account: brex_account)
       end
 
       {
@@ -149,6 +155,7 @@ class BrexItem::Importer
 
       unless transactions_data.is_a?(Hash)
         Rails.logger.error "BrexItem::Importer - Invalid transactions_data format for account #{brex_account.account_id}"
+        capture_import_failure("Invalid transactions response format", brex_account: brex_account)
         return { success: false, transactions_count: 0, error: "Invalid response format" }
       end
 
@@ -161,34 +168,37 @@ class BrexItem::Importer
       Rails.logger.error "BrexItem::Importer - Brex API error for account #{brex_account.account_id}: #{e.message} trace_id=#{e.trace_id}"
       # Also when the token can list accounts but not read their transactions
       raise if credentials_error?(e)
+      capture_import_failure("Failed to fetch transactions", error: e, brex_account: brex_account)
       { success: false, transactions_count: 0, error: e.message }
     rescue JSON::ParserError => e
       Rails.logger.error "BrexItem::Importer - Failed to parse transaction response for account #{brex_account.account_id}: #{e.message}"
+      capture_import_failure("Failed to parse transactions response", error: e, brex_account: brex_account)
       { success: false, transactions_count: 0, error: "Failed to parse response" }
     rescue => e
       Rails.logger.error "BrexItem::Importer - Unexpected error fetching transactions for account #{brex_account.account_id}: #{e.class} - #{e.message}"
       Rails.logger.error Array(e.backtrace).join("\n")
+      capture_import_failure("Unexpected error fetching transactions", error: e, brex_account: brex_account)
       { success: false, transactions_count: 0, error: "Unexpected error: #{e.message}" }
     end
 
+    # A changed transaction replaces the stored one with the same ID, so a
+    # correction from Brex is processed. Stored transactions from before the window
+    # are only dropped once they have been processed.
     def store_new_transactions(brex_account, transactions, window_start_date:)
       existing_payload = brex_account.raw_transactions_payload.to_a
-      existing_transactions = transactions_in_window(existing_payload, window_start_date)
-      existing_ids = existing_transactions.map { |tx| tx.with_indifferent_access[:id] }.to_set
+      retained = existing_payload
+        .select { |tx| !tx[BrexAccount::PROCESSED_KEY] || transaction_in_window?(tx, window_start_date) }
+        .index_by { |tx| tx["id"] }
 
-      new_transactions = transactions.select do |tx|
-        tx_id = tx.with_indifferent_access[:id]
-        tx_id.present? && !existing_ids.include?(tx_id) && transaction_in_window?(tx, window_start_date)
+      fetched = transactions.index_by { |tx| tx.with_indifferent_access[:id].presence }.select do |tx_id, tx|
+        tx_id && (retained.key?(tx_id) || transaction_in_window?(tx, window_start_date))
       end
 
-      return 0 if new_transactions.empty? && existing_transactions.count == existing_payload.count
-
-      brex_account.upsert_brex_transactions_snapshot!(existing_transactions + new_transactions)
-      new_transactions.count
-    end
-
-    def transactions_in_window(transactions, window_start_date)
-      transactions.select { |transaction| transaction_in_window?(transaction, window_start_date) }
+      merged = retained.merge(fetched) do |_tx_id, stored, fresh|
+        stored.except(BrexAccount::PROCESSED_KEY) == BrexAccount.sanitize_payload(fresh) ? stored : fresh
+      end
+      brex_account.upsert_brex_transactions_snapshot!(merged.values) unless merged.values == existing_payload
+      merged.size - retained.size
     end
 
     def transaction_in_window?(transaction, window_start_date)
@@ -221,8 +231,13 @@ class BrexItem::Importer
     def determine_sync_start_date(brex_account)
       return sync_start_date if sync_start_date.present?
 
-      if brex_account.raw_transactions_payload.to_a.any?
-        brex_item.last_synced_at ? brex_item.last_synced_at - 7.days : 90.days.ago
+      stored = brex_account.raw_transactions_payload.to_a
+
+      if stored.any?
+        # Reaches back to every unprocessed transaction, so that a correction from
+        # Brex can still arrive for one that failed.
+        unprocessed_dates = stored.reject { |tx| tx[BrexAccount::PROCESSED_KEY] }.map { |tx| transaction_date_for(tx) || 90.days.ago }
+        [ brex_item.last_synced_at ? brex_item.last_synced_at - 7.days : 90.days.ago, *unprocessed_dates ].min
       else
         account_baseline = brex_account.created_at || Time.current
         [ account_baseline - 7.days, 90.days.ago ].max
@@ -239,6 +254,27 @@ class BrexItem::Importer
       brex_item.update!(status: :requires_update)
     rescue => update_error
       Rails.logger.error "BrexItem::Importer - Failed to update item status: #{update_error.message}"
+    end
+
+    # Failures the import swallows, for the debug log. Credential errors are
+    # re-raised instead, and the syncer logs those.
+    def capture_import_failure(message, error: nil, brex_account: nil, account_id: brex_account&.account_id)
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "error",
+        message: message,
+        source: self.class.name,
+        provider_key: "brex",
+        family: brex_item.family,
+        account_provider: brex_account&.account_provider,
+        metadata: {
+          brex_item_id: brex_item.id,
+          account_id: account_id,
+          error_class: error&.class&.name,
+          error_message: error&.message,
+          trace_id: error.try(:trace_id)
+        }.compact
+      )
     end
 
     def failed_result(error)

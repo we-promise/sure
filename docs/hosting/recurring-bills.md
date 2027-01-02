@@ -43,6 +43,10 @@ re-running detection never duplicates history. Background syncs never
 backfill; on an instance upgraded from a build without the Bills
 subsystem, run either detection action once to reconstruct history.
 
+A bill whose start was moved with the assistant's `update_bill` tool
+keeps the dates already due before its new start until they are paid or
+skipped.
+
 Confirming an individual suggestion likewise backfills that bill's own
 history, so a just-confirmed bill shows its lived past instead of
 starting blank.
