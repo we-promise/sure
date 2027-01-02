@@ -837,6 +837,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.integer "prompt_tokens"
     t.datetime "updated_at", null: false
     t.index ["eval_run_id", "correct"], name: "index_eval_results_on_eval_run_id_and_correct"
+    t.index ["eval_run_id", "eval_sample_id"], name: "index_eval_results_on_eval_run_id_and_eval_sample_id", unique: true
     t.index ["eval_sample_id"], name: "index_eval_results_on_eval_sample_id"
   end
 
