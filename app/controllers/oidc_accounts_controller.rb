@@ -23,8 +23,8 @@ class OidcAccountsController < ApplicationController
     @pending_invitation = Invitation.pending.find_by(email: @email) if @email.present?
 
     # Determine whether we should offer JIT account creation for this
-    # pending auth, based on JIT mode and allowed domains.
-    @allow_account_creation = @pending_invitation.present? || (!AuthConfig.jit_link_only? && AuthConfig.allowed_oidc_domain?(@email))
+    # pending auth, based on JIT mode, allowed domains and onboarding state.
+    @allow_account_creation = @pending_invitation.present? || AuthConfig.jit_account_creation_allowed?(@email)
   end
 
   # Link to a password-verified account while enforcing current issuer continuity.
@@ -122,10 +122,10 @@ class OidcAccountsController < ApplicationController
     # Check for a pending invitation for this email
     invitation = Invitation.pending.find_by(email: email)
 
-    # Respect global JIT configuration: in link_only mode or when the email
-    # domain is not allowed, block JIT account creation—unless there's a
-    # pending invitation for this user.
-    unless invitation.present? || (!AuthConfig.jit_link_only? && AuthConfig.allowed_oidc_domain?(email))
+    # Respect global JIT configuration: in link_only mode, when the email
+    # domain is not allowed or when signups are closed or invite-only, block
+    # JIT account creation—unless there's a pending invitation for this user.
+    unless invitation.present? || AuthConfig.jit_account_creation_allowed?(email)
       redirect_to new_session_path, alert: t(".account_creation_disabled")
       return
     end
@@ -233,6 +233,10 @@ class OidcAccountsController < ApplicationController
     def set_pending_auth
       # Cache-backed sessions preserve symbol keys from the OAuth callback.
       @pending_auth = session[:pending_oidc_auth]&.with_indifferent_access
+      return unless @pending_auth
+
+      # Match the address stored by Invitation on both the link page and submit.
+      @pending_auth["email"] = @pending_auth["email"]&.strip&.downcase
     end
 
     def reject_removed_identity

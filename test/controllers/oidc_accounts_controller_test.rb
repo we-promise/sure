@@ -391,6 +391,85 @@ class OidcAccountsControllerTest < ActionController::TestCase
     assert_equal "SSO account creation is disabled. Please contact an administrator.", flash[:alert]
   end
 
+  test "does not offer account creation when self-hosted signups are closed" do
+    session[:pending_oidc_auth] = new_user_auth
+
+    with_self_hosting do
+      Setting.onboarding_state = "closed"
+
+      get :link
+    end
+
+    assert_response :success
+    assert_select "button", text: "Create Account", count: 0
+  end
+
+  test "create_user redirects when self-hosted signups are closed" do
+    session[:pending_oidc_auth] = new_user_auth
+
+    with_self_hosting do
+      Setting.onboarding_state = "closed"
+
+      assert_no_difference [ "User.count", "OidcIdentity.count", "Family.count" ] do
+        post :create_user
+      end
+    end
+
+    assert_redirected_to new_session_path
+    assert_equal "SSO account creation is disabled. Please contact an administrator.", flash[:alert]
+  end
+
+  test "create_user redirects when self-hosted signups are invite-only" do
+    session[:pending_oidc_auth] = new_user_auth
+
+    with_self_hosting do
+      Setting.onboarding_state = "invite_only"
+      Setting.invite_only_default_family_id = families(:dylan_family).id
+
+      assert_no_difference [ "User.count", "OidcIdentity.count", "Family.count" ] do
+        post :create_user
+      end
+    end
+
+    assert_redirected_to new_session_path
+    assert_equal "SSO account creation is disabled. Please contact an administrator.", flash[:alert]
+  end
+
+  %w[closed invite_only].each do |state|
+    test "link offers a pending invitation for a mixed-case provider email when signups are #{state}" do
+      families(:dylan_family).invitations.create!(email: "invitee@example.com", role: "member", inviter: @user)
+      session[:pending_oidc_auth] = new_user_auth.merge("email" => " INVITEE@Example.com ")
+
+      with_self_hosting do
+        Setting.onboarding_state = state
+        get :link
+      end
+
+      assert_response :success
+      assert_select "button", text: "Accept Invitation"
+    end
+
+    test "create_user joins the invited family for a mixed-case provider email when signups are #{state}" do
+      family = families(:dylan_family)
+      invitation = family.invitations.create!(email: "invitee@example.com", role: "member", inviter: @user)
+      session[:pending_oidc_auth] = new_user_auth.merge("email" => " INVITEE@Example.com ")
+
+      with_self_hosting do
+        Setting.onboarding_state = state
+        assert_no_difference "Family.count" do
+          assert_difference [ "User.count", "OidcIdentity.count" ], 1 do
+            post :create_user
+          end
+        end
+      end
+
+      invitee = User.find_by!(email: invitation.email)
+      assert_equal family.id, invitee.family_id
+      assert_equal invitation.role, invitee.role
+      assert_predicate invitation.reload.accepted_at, :present?
+    end
+  end
+
   test "rejects create_user when provider is disabled after authentication" do
     session[:pending_oidc_auth] = new_user_auth
     AuthConfig.stubs(:sso_providers).returns([])

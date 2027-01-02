@@ -62,7 +62,8 @@ RSpec.describe 'API V1 Auth', type: :request do
       consumes 'application/json'
       produces 'application/json'
       description 'Creates a new user and family. The first user on a fresh instance is assigned ' \
-                  'the super_admin role; later family creators are assigned an admin role.'
+                  'the super_admin role; later family creators are assigned an admin role. On invite-only ' \
+                  'instances with a default family, the user joins that family as a member instead.'
       parameter name: :body, in: :body, required: true, schema: {
         type: :object,
         properties: {
@@ -207,7 +208,7 @@ RSpec.describe 'API V1 Auth', type: :request do
         run_test!
       end
 
-      response '403', 'local login is disabled: the instance is SSO-only, and this account is not a super admin using the emergency override' do
+      response '403', 'local login is disabled: the instance is SSO-only and the emergency override is off' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:body) { { email: user.email, password: password, device: device } }
@@ -464,11 +465,11 @@ RSpec.describe 'API V1 Auth', type: :request do
       tags 'Auth'
       consumes 'application/json'
       produces 'application/json'
-      description 'Creates a new user and family from a previously issued linking code. Links the SSO identity ' \
-                  'via OidcIdentity, logs the JIT account creation via SsoAuditLog, and issues mobile OAuth tokens. ' \
-                  'The provider must remain enabled and its trusted issuer must match the linking code. ' \
-                  'The linking code must have allow_account_creation enabled. The first user on a fresh instance is ' \
-                  'assigned the super_admin role; later family creators are assigned an admin-capable role.'
+      description 'Creates a user from a mobile SSO linking code and issues mobile OAuth tokens. The provider must remain enabled ' \
+                  'and its trusted issuer must match the code. A pending invitation joins the user to the inviting family. ' \
+                  'Invitation matching ignores letter case and surrounding whitespace in the provider email. ' \
+                  'Without an invitation, the code must allow account creation and the instance must still allow signups. ' \
+                  'The first user on a fresh instance becomes super_admin. Later family creators receive an admin-capable role.'
       parameter name: :body, in: :body, required: true, schema: {
         type: :object,
         properties: {

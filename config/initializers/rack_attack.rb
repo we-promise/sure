@@ -135,6 +135,12 @@ class Rack::Attack
     credential_guess_email.call(request) if request.post? && credential_guess_path.call(request, "/api/v1/auth/sso_link")
   end
 
+  # Signup takes an 8-hex-character invite code, so it is a guessing
+  # surface too.
+  throttle("api_signup/ip", limit: 10, period: 1.minute) do |request|
+    request.ip if request.post? && credential_guess_path.call(request, "/api/v1/auth/signup")
+  end
+
   # Password and MFA changes check the signed-in user's password. Resolve
   # the same account as Current.user, including during impersonation, once
   # per matching request so all of that user's sessions share a limit.
