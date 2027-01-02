@@ -231,6 +231,15 @@ class Transfer < ApplicationRecord
       # for example with an unsplit part, instead of giving its surviving leg a
       # transfer kind.
       Transfer.lock.find(id)
+
+      # Validate the current amounts and dates. Keep the legs and their entries
+      # locked through confirmation, in the same order as matching a pair.
+      leg_ids = [ inflow_transaction_id, outflow_transaction_id ]
+      Transaction.where(id: leg_ids).order(:id).lock.pluck(:id)
+      Entry.where(entryable_type: "Transaction", entryable_id: leg_ids).order(:id).lock.pluck(:id)
+      inflow_transaction.reload
+      outflow_transaction.reload
+
       update!(status: "confirmed")
 
       # The kind is determined by the DESTINATION account (inflow), matching Transfer::Creator logic

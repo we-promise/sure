@@ -104,6 +104,30 @@ class Transfer::MatcherTest < ActiveSupport::TestCase
     assert_equal :already_linked, error.code
   end
 
+  test "refuses an existing transfer's fee as either leg of a new match" do
+    outflow = create_transaction(account: @checking, amount: 100).transaction
+    inflow = create_transaction(account: @card, amount: -100).transaction
+    owner = Transfer.create!(outflow_transaction: outflow, inflow_transaction: inflow)
+    fee = create_transaction(account: @checking, amount: 5).transaction
+    fee.update!(transfer_id: owner.id)
+    opposite = create_transaction(account: @card, amount: -5).transaction
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      source_matcher = Transfer::Matcher.new(fee)
+      counterpart_matcher = Transfer::Matcher.new(opposite)
+      assert_empty source_matcher.candidates
+      assert_empty counterpart_matcher.candidates
+      error = assert_raises(Transfer::Matcher::Error) { source_matcher.match_to_account!(@card) }
+      assert_equal :transfer_fee, error.code
+      error = assert_raises(Transfer::Matcher::Error) { counterpart_matcher.match_with!(fee) }
+      assert_equal :transfer_fee, error.code
+    end
+
+    assert_equal owner.id, fee.reload.transfer_id
+    assert_nil fee.transfer
+    assert_nil opposite.reload.transfer
+  end
+
   test "refuses a transaction another match linked after it was loaded" do
     outflow = create_transaction(account: @checking, amount: 100).transaction
     inflow = create_transaction(account: @card, amount: -100).transaction
