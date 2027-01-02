@@ -833,6 +833,123 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal true, suggestion.metadata["superseded"]
   end
 
+  test "can rename both sides of a transfer" do
+    transfer = transfers(:one)
+
+    patch transfer_url(transfer), params: {
+      transfer: { outflow_name: "Rent", inflow_name: "Rent received" }
+    }
+
+    assert_redirected_to transactions_url
+    assert_equal "Transfer updated", flash[:notice]
+    assert_equal "Rent", transfer.outflow_transaction.entry.reload.name
+    assert_equal "Rent received", transfer.inflow_transaction.entry.reload.name
+  end
+
+  test "renaming a transfer replaces both rows and its drawer name in a turbo stream" do
+    transfer = transfers(:one)
+
+    patch transfer_url(transfer),
+          params: { transfer: { outflow_name: "Rent", inflow_name: "Rent" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[action=replace][target=?]", dom_id(transfer.outflow_transaction.entry)
+    assert_select "turbo-stream[action=replace][target=?]", dom_id(transfer.inflow_transaction.entry)
+    assert_select "turbo-stream[action=replace][target=?]", dom_id(transfer, :display_name) do
+      assert_select "span", text: "Rent"
+    end
+  end
+
+  test "show renders both transfer names for a writable viewer" do
+    transfer = transfers(:one)
+
+    get transfer_url(transfer)
+
+    assert_response :success
+    assert_select "details[open] textarea[name='transfer[outflow_name]']"
+    assert_select "details[open] textarea[name='transfer[inflow_name]']"
+    assert_select "textarea[name='transfer[outflow_name]']", text: transfer.outflow_transaction.entry.name
+    assert_select "textarea[name='transfer[inflow_name]']", text: transfer.inflow_transaction.entry.name
+    assert_select "textarea[name='transfer[outflow_name]'][data-autosubmit-trigger-event='change']"
+    assert_select "textarea[name='transfer[inflow_name]'][data-autosubmit-trigger-event='change']"
+    assert_select "dt", text: I18n.t("transfers.show.transaction"), count: 2
+    assert_select "label[for='transfer_outflow_name'] textarea[name='transfer[outflow_name]']"
+    assert_select "label[for='transfer_inflow_name'] textarea[name='transfer[inflow_name]']"
+    assert_select "textarea[name='transfer[outflow_name]'][aria-label=?]", I18n.t("transfers.show.transaction_name_aria", account: transfer.from_account.name)
+    assert_select "textarea[name='transfer[inflow_name]'][aria-label=?]", I18n.t("transfers.show.transaction_name_aria", account: transfer.to_account.name)
+    assert_select "p", text: I18n.t("transfers.show.transaction_name_help")
+    assert_select "#display_name_transfer_#{transfer.id}", text: "Credit card payment"
+  end
+
+  test "show hides transfer names without write access to both sides" do
+    sign_in users(:family_member)
+
+    get transfer_url(transfers(:one))
+
+    assert_response :success
+    assert_select "textarea[name='transfer[outflow_name]']", count: 0
+    assert_select "textarea[name='transfer[inflow_name]']", count: 0
+  end
+
+  test "renaming requires write permission on both transfer sides" do
+    sign_in users(:family_member)
+    transfer = transfers(:one)
+    outflow_name = transfer.outflow_transaction.entry.name
+    inflow_name = transfer.inflow_transaction.entry.name
+
+    patch transfer_url(transfer), params: {
+      transfer: { outflow_name: "Rent", inflow_name: "Rent received" }
+    }
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_equal outflow_name, transfer.outflow_transaction.entry.reload.name
+    assert_equal inflow_name, transfer.inflow_transaction.entry.reload.name
+  end
+
+  test "renaming one side leaves the other name and lock untouched" do
+    transfer = transfers(:one)
+    inflow_entry = transfer.inflow_transaction.entry
+    inflow_name = inflow_entry.name
+
+    patch transfer_url(transfer), params: { transfer: { outflow_name: "Rent" } }
+
+    assert_redirected_to transactions_url
+    assert_equal "Rent", transfer.outflow_transaction.entry.reload.name
+    assert transfer.outflow_transaction.entry.locked?(:name)
+    assert_equal inflow_name, inflow_entry.reload.name
+    assert_not inflow_entry.locked?(:name)
+  end
+
+  test "rejects a blank transfer name without changing either side" do
+    transfer = transfers(:one)
+    outflow_name = transfer.outflow_transaction.entry.name
+    inflow_name = transfer.inflow_transaction.entry.name
+
+    patch transfer_url(transfer), params: {
+      transfer: { outflow_name: "  " }
+    }
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("transfers.update.name_required"), flash[:alert]
+    assert_equal outflow_name, transfer.outflow_transaction.entry.reload.name
+    assert_equal inflow_name, transfer.inflow_transaction.entry.reload.name
+  end
+
+  test "a notes-only update leaves transfer names and locks unchanged" do
+    transfer = transfers(:one)
+    outflow_name = transfer.outflow_transaction.entry.name
+    inflow_name = transfer.inflow_transaction.entry.name
+
+    patch transfer_url(transfer), params: { transfer: { notes: "Rent split" } }
+
+    assert_equal outflow_name, transfer.outflow_transaction.entry.reload.name
+    assert_equal inflow_name, transfer.inflow_transaction.entry.reload.name
+    assert_not transfer.outflow_transaction.entry.locked?(:name)
+    assert_not transfer.inflow_transaction.entry.locked?(:name)
+  end
+
   test "confirming a transfer keeps the outflow category" do
     transfer = transfers(:one)
     transfer.outflow_transaction.update!(category: categories(:food_and_drink))
@@ -958,15 +1075,15 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     get transfer_url(transfer, view_ctx: "account", is_filtered: "0")
 
     assert_response :success
-    assert_select "input[type='hidden'][name='view_ctx'][value='account']", count: 2
-    assert_select "input[type='hidden'][name='is_filtered'][value='0']", count: 2
+    assert_select "input[type='hidden'][name='view_ctx'][value='account']", count: 4
+    assert_select "input[type='hidden'][name='is_filtered'][value='0']", count: 4
     assert_select "input#view_ctx", count: 0
     assert_select "input#is_filtered", count: 0
 
     forms = css_select("form[action='#{transfer_path(transfer)}']").select do |form|
       form.at_css("input[name='_method'][value='patch']")
     end
-    assert_equal 3, forms.size
+    assert_equal 5, forms.size
     forms.each do |form|
       expected_count = form.at_css("input[name='transfer[investment_contribution]']") ? 0 : 1
       assert_select form, "input[name='view_ctx']", count: expected_count

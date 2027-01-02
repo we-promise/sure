@@ -21,11 +21,8 @@ class TransfersController < ApplicationController
     @tags = Current.family.tags.alphabetically
     assign_compact_row_context
 
-    # Whether the current user can hit `mark_as_recurring` (feature flag on)
-    # or switch the investment contribution: both need write access to BOTH
-    # transfer endpoints. Gating the view controls on this avoids showing a
-    # CTA that the controller would reject via `require_account_permission!`
-    # for read-only sharers.
+    # Gating the view controls on this avoids showing a CTA that the controller
+    # would reject via `require_account_permission!` for read-only sharers.
     endpoint_ids = [ @transfer.from_account&.id, @transfer.to_account&.id ].compact
     # The drawer opens with access to the inflow side only; each side's own
     # transaction name is shown only to a user who can see that side's account.
@@ -34,6 +31,7 @@ class TransfersController < ApplicationController
     both_endpoints_writable = endpoint_ids.size == 2 && writable_endpoint_count == 2
     @can_mark_as_recurring_transfer = !Current.family.recurring_transactions_disabled? && both_endpoints_writable
     @can_switch_investment_contribution = both_endpoints_writable && @transfer.investment_contribution_switchable?
+    @can_rename_transfer_entries = both_endpoints_writable
   end
 
   def create
@@ -103,21 +101,31 @@ class TransfersController < ApplicationController
     # Confirming or rejecting rewrites the kind of both legs
     return unless require_account_permission!(inflow_account, redirect_path: transactions_url)
 
+    submitted_names = submitted_transfer_names
+
     begin
       # The transfer row before any leg, the order unlinking, confirm! and
       # Entry#unsplit! take them in, so an edit racing an unlink cannot deadlock.
       @transfer.with_edit_lock do
         update_transfer_status
         update_transfer_fees_and_amount
-        update_transfer_details
+        update_transfer_details(submitted_names)
         update_investment_contribution
       end
+    rescue ActiveRecord::RecordInvalid => e
+      # A blank name fails Entry's presence validation inside
+      # rename_entries!, which the model owns; surface it as an alert. Any
+      # other invalid record is a real failure and propagates.
+      raise unless submitted_names && e.record.errors.of_kind?(:name, :blank)
+
+      return redirect_after_unsaved_update(t(".name_required"))
     rescue Transfer::Removed
       return redirect_after_unsaved_update(t(".removed"))
     rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
       Rails.logger.error("Failed to update transfer #{@transfer.id}: #{e.message}")
       return redirect_after_unsaved_update(t(".busy"))
     end
+    @view_ctx = view_ctx_from_referer
 
     # Compact-aware row replaces (mirrors TransactionsController#update): a
     # bare `turbo_stream.replace(entry)` re-renders the full-size row and
@@ -137,7 +145,6 @@ class TransfersController < ApplicationController
       end
       { entry: entry, in_split_group: helpers.in_split_group?(entry, params[:grouped]), running_balance: running_balance, hide_balance: hide_balance, flat: is_flat_compact }
     end
-
     respond_to do |format|
       format.html { redirect_back_or_to transactions_url, notice: t(".success") }
       format.turbo_stream do
@@ -408,7 +415,7 @@ class TransfersController < ApplicationController
     end
 
     def transfer_update_params
-      params.require(:transfer).permit(:notes, :status, :category_id, :amount, :source_fee_amount, :destination_fee_amount, :investment_contribution)
+      params.require(:transfer).permit(:notes, :status, :category_id, :amount, :source_fee_amount, :destination_fee_amount, :investment_contribution, :outflow_name, :inflow_name)
     end
 
     def redirect_after_unsaved_update(alert)
@@ -432,7 +439,7 @@ class TransfersController < ApplicationController
       @transfer.update_investment_contribution!(ActiveModel::Type::Boolean.new.cast(transfer_update_params[:investment_contribution]))
     end
 
-    def update_transfer_details
+    def update_transfer_details(submitted_names)
       # Confirming from the transaction list sends only the status; leave the
       # category and notes alone unless the form actually submitted them.
       if transfer_update_params.key?(:category_id)
@@ -452,6 +459,15 @@ class TransfersController < ApplicationController
       if transfer_update_params.key?(:notes)
         @transfer.update!(notes: transfer_update_params[:notes])
       end
+      @transfer.rename_entries!(**submitted_names) if submitted_names
+    end
+
+    # Both leg names travel together: the form always submits both, and a
+    # request with only one is treated as invalid rather than silently leaving
+    # the other leg unchanged. Trimming and the blank rule live in
+    # Transfer#rename_entries!.
+    def submitted_transfer_names
+      transfer_update_params.slice(:outflow_name, :inflow_name).to_h.symbolize_keys.presence
     end
 
     def update_transfer_fees_and_amount

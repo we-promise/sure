@@ -314,9 +314,10 @@ class TransactionsTest < ApplicationSystemTestCase
     find("##{dom_id(outflow.entryable, :transfer_match)} [data-testid='transfer-match-pill']", visible: true).click
 
     within "dialog[open]" do
-      [ outflow, inflow ].each do |entry|
-        row = find("dd", exact_text: entry.name).find(:xpath, "ancestor::div[contains(@class, 'space-y-3')][1]")
-        assert row.has_selector?("dd", exact_text: entry.name)
+      { "transfer[outflow_name]" => outflow, "transfer[inflow_name]" => inflow }.each do |field, entry|
+        textarea = find("textarea[name='#{field}']")
+        assert_equal entry.name, textarea.value
+        row = textarea.find(:xpath, "ancestor::div[contains(@class, 'space-y-3')][1]")
         assert row.has_selector?("dd.privacy-sensitive", text: entry.amount_money.abs.format), "#{entry.name}'s amount is not beside it"
       end
     end
@@ -333,17 +334,19 @@ class TransactionsTest < ApplicationSystemTestCase
 
     find("##{dom_id(outflow.entryable, :transfer_match)} [data-testid='transfer-match-pill']", visible: true).click
 
-    name = find("dialog[open] dd", exact_text: long_reference)
+    name = find("dialog[open] textarea[name='transfer[outflow_name]']")
+    assert_equal long_reference, name.value
     fit = name.evaluate_script(<<~JS)
       (() => {
         const drawer = this.closest("dialog").getBoundingClientRect();
         const box = this.getBoundingClientRect();
-        return { cut: this.scrollWidth > this.clientWidth + 1, inside: box.left >= drawer.left && box.right <= drawer.right + 0.5,
+        return { cut: this.scrollWidth > this.clientWidth + 1 || this.scrollHeight > this.clientHeight + 1,
+                 inside: box.left >= drawer.left && box.right <= drawer.right + 0.5,
                  pageScrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth };
       })()
     JS
     assert_not fit["cut"], "the name is cut off; on a phone there is no way to read the rest"
-    assert fit["inside"], "the name runs out of the drawer"
+    assert fit["inside"], "the name's field runs out of the drawer"
     assert_not fit["pageScrolls"], "the long name makes the page scroll sideways"
   end
 
