@@ -805,6 +805,43 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
     end
   end
 
+  test "pre-link activity without a balance row opens at the previous close" do
+    account = linked_investment_account
+    tuesday = Date.new(2025, 1, 7)
+    monday = tuesday - 1
+    friday = tuesday + 3
+
+    add_activity(account, date: tuesday, amount: -100)
+    add_activity(account, date: friday, amount: -50, source: "simplefin")
+    account.balances.create!(date: monday - 1, currency: "USD", balance: 700, cash_balance: 700, start_cash_balance: 700, flows_factor: 1)
+    account.balances.create!(date: monday, currency: "USD", balance: 1_000, cash_balance: 400, start_cash_balance: 300,
+                             start_non_cash_balance: 500, cash_inflows: 100, non_cash_inflows: 100, flows_factor: 1)
+
+    { balance: [ 1_000, 1_150 ], cash_balance: [ 400, 550 ], holdings_balance: [ 600, 600 ], gains: [ 0, 0 ] }.each do |view, (opening, closing)|
+      daily = normalize_series(account, view, { tuesday => opening, friday => closing })
+      coarse = normalize_series(account, view, { monday => opening, monday + 7 => closing })
+
+      assert_equal [ tuesday, friday ], daily.values.map(&:date), view
+      assert_equal [ tuesday, monday + 7 ], coarse.values.map(&:date), view
+      [ daily, coarse ].each do |series|
+        assert_equal Money.new(opening, "USD"), series.values.first.value, view
+        assert_equal Money.new(closing - opening, "USD"), series.trend.value, view
+      end
+    end
+  end
+
+  test "pre-link activity without any earlier balance opens at zero" do
+    account = linked_investment_account
+    start = Date.new(2025, 1, 7)
+    add_activity(account, date: start, amount: -100)
+    add_activity(account, date: start + 3, amount: -50, source: "simplefin")
+    account.balances.create!(date: start + 3, currency: "USD", balance: 150, cash_balance: 150, start_cash_balance: 100, cash_inflows: 50, flows_factor: 1)
+
+    series = normalize_series(account, :balance, { start => 0, start + 3 => 150 })
+
+    assert_equal Money.new(0, "USD"), series.values.first.value
+  end
+
   private
     def linked_investment_account
       account = families(:empty).accounts.create!(name: "Linked", balance: 0, currency: "USD", accountable: Investment.new)
