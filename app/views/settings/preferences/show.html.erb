@@ -92,6 +92,13 @@
                 "aria-labelledby": "investment_contributions_as_spending_label",
                 data: { auto_submit_form_target: "auto" } %>
           </div>
+          <%= render DS::SettingRow.new(label: t(".new_investment_transfers_as_spending"),
+                hint: t(".new_investment_transfers_as_spending_hint")) do |row| %>
+            <%= family_form.toggle :new_investment_transfers_as_spending,
+                "aria-labelledby": row.label_id,
+                "aria-describedby": row.hint_id,
+                data: { auto_submit_form_target: "auto" } %>
+          <% end %>
         <% end %>
         <% if Current.user.admin? && preview_features_enabled? %>
           <div class="flex items-center justify-between">
