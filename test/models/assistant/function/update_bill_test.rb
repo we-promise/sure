@@ -281,6 +281,18 @@ class Assistant::Function::UpdateBillTest < ActiveSupport::TestCase
     end
   end
 
+  test "a name read back with the stand-in for a hidden account keeps the stored name" do
+    series = create_series_from_transfer_fee_to_hidden_account
+
+    result = Assistant::Function::UpdateBill.new(users(:family_member)).call(
+      "bill_id" => series.id.to_s, "name" => "Transfer fee — Transfer to another account", "notes" => "Checked"
+    )
+
+    assert result[:updated], result.inspect
+    assert_equal "Transfer fee — Transfer to Hidden Savings", series.reload.name
+    assert_equal "Transfer fee — Transfer to another account", result[:bill][:name]
+  end
+
   test "re-anchoring a custom series rebuilds its open future and leaves paid history alone" do
     series = hairdresser_with_paid_history
     paid = series.recurring_occurrences.find_by!(due_on: Date.new(2026, 10, 27))
@@ -575,6 +587,16 @@ class Assistant::Function::UpdateBillTest < ActiveSupport::TestCase
     %w[2026-12 2026-W48-2 20261124].each do |value|
       assert_equal "anchor_date is not a valid date", call_tool(series.id, "anchor_date" => value)[:error], value
     end
+  end
+
+  test "names a suggested bill made from a transfer fee as the user may read it when refusing a new start" do
+    Current.reset
+    series = create_series_from_transfer_fee_to_hidden_account
+    series.update_columns(status: "suggested")
+
+    result = Assistant::Function::UpdateBill.new(users(:family_admin)).call("bill_id" => series.id.to_s, "anchor_date" => Date.current.iso8601)
+
+    assert_includes result[:error], "Transfer fee — Transfer to Hidden Savings is still a suggestion"
   end
 
   private

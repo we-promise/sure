@@ -1,6 +1,8 @@
 <%# locals: (entry:) %>
 <% merchant = entry.transaction.merchant %>
 <% category = entry.transaction.category %>
+<%# Without a merchant the rule matches the name, which cannot be the stand-in for a hidden account (Entry#name_hidden_from?). %>
+<% unless merchant.nil? && entry.name_hidden_from?(Current.accessible_account_ids) %>
 <% rule_href = new_rule_path({
   resource_type: "transaction",
   name: merchant&.name || entry.name,
@@ -21,3 +23,4 @@
     frame: :modal
   ) %>
 </div>
+<% end %>

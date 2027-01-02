@@ -246,6 +246,12 @@ class User < ApplicationRecord
     family.accounts.accessible_by(self)
   end
 
+  # Ids of #accessible_accounts, read fresh on each call, e.g. to tell whether
+  # a name may show an account (Entry#name_for).
+  def accessible_account_ids
+    Account::AccessibleIds.new(accessible_accounts.pluck(:id), user_id: id)
+  end
+
   def finance_accounts
     family.accounts.included_in_finances_for(self)
   end

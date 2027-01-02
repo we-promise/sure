@@ -22,5 +22,8 @@ en:
           opposite_amounts: "Must have opposite amounts"
           within_days: "Must be within %{count} days"
   transfer:
+    # Stands in for an account the reader cannot open: in English inside an
+    # entry's name, which Sure writes in English, and translated on its own.
+    hidden_account: another account
     name: Transfer to %{to_account}
     payment_name: Payment to %{to_account}

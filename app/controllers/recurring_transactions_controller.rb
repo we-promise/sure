@@ -156,6 +156,8 @@ class RecurringTransactionsController < ApplicationController
     # the class-level transaction (Entry#transaction is the delegated-type
     # reader, not ActiveRecord's).
     @source_entry = Current.accessible_entries.find_by(id: params[:entry_id])
+    # The name was prefilled from the entry as this user may read it.
+    @recurring_transaction.name_from_entry(@source_entry, Current.accessible_account_ids)
     saved = if @source_entry && !separate_bill_chosen?
       Entry.transaction do
         RecurringTransaction::Allocator.lock_entry!(@source_entry)
@@ -274,7 +276,7 @@ class RecurringTransactionsController < ApplicationController
     def prefill_recurring_from_entry(entry)
       @source_entry = entry
       @covering_series = covering_series_for(entry)
-      @recurring_transaction.name = entry.entryable.try(:merchant)&.name.presence || entry.name
+      @recurring_transaction.name = entry.entryable.try(:merchant)&.name.presence || entry.name_for(Current.accessible_account_ids)
       @recurring_transaction.amount = entry.amount.abs
       @recurring_transaction.currency = entry.currency
       @recurring_transaction.account_id = entry.account_id
@@ -307,7 +309,7 @@ class RecurringTransactionsController < ApplicationController
     # actually reach.
     def declare_candidates(income:)
       identifier = RecurringTransaction::Identifier.new(Current.family)
-      accessible_ids = Current.user.accessible_accounts.pluck(:id)
+      accessible_ids = Current.accessible_account_ids
 
       patterns = if income
         # Already sorted heaviest-source-first, so the paycheck leads.
@@ -325,7 +327,10 @@ class RecurringTransactionsController < ApplicationController
           latest = pattern[:entries].max_by(&:date)
 
           {
-            name: pattern[:name].presence || latest.entryable.try(:merchant)&.name.presence || latest.name,
+            # A name-keyed pattern is named after its entries, which may name
+            # an account the user cannot open (Transaction#redact_name).
+            name: pattern[:name].presence&.then { |name| latest.entryable.redact_name(name, accessible_ids) } ||
+                  latest.entryable.try(:merchant)&.name.presence || latest.name_for(accessible_ids),
             amount: pattern[:expected_amount_avg].abs,
             currency: pattern[:currency],
             last_date: pattern[:last_occurrence_date],
@@ -357,9 +362,12 @@ class RecurringTransactionsController < ApplicationController
           .where("entries.name ILIKE :q OR entries.notes ILIKE :q OR merchants.name ILIKE :q", q: pattern)
       end
 
+      # Each row shows the entry's name as the user may read it, which looks at
+      # its transaction and, on a transfer fee or a part split from one, the
+      # transfer's two accounts (Entry#name_for).
       scope.order(date: :desc, created_at: :desc)
            .limit(PICKER_SHOWN)
-           .preload(:account)
+           .preload(:account, entryable: Transaction::NAME_PRELOAD)
     end
 
     # Entries already backing a bill get a "Part of X" chip rather than being
@@ -462,7 +470,8 @@ class RecurringTransactionsController < ApplicationController
     def apply_editable_identity
       attrs = params.require(:recurring_transaction)
 
-      @recurring_transaction.name = attrs[:name] if attrs.key?(:name)
+      # The form shows the name as this user may read it (#display_name).
+      @recurring_transaction.name = @recurring_transaction.unredact_name(attrs[:name], Current.accessible_account_ids) if attrs.key?(:name)
 
       if attrs[:amount].present?
         magnitude = attrs[:amount].to_d.abs

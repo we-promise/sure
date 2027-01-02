@@ -4,7 +4,7 @@ class ReportsController < ApplicationController
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
   # Bump when the body's markup or figures change, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 9
+  REPORT_BODY_CACHE_VERSION = 10
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -712,6 +712,8 @@ class ReportsController < ApplicationController
       # currency plus the foreign-currency rows, so only those get loaded.
       candidates = expenses.where(entries: { currency: family_currency }).order(expense_amount_sql).limit(limit).to_a +
         expenses.where.not(entries: { currency: family_currency }).to_a
+      # Each row shows the entry's name as the user may read it (Entry#name_for).
+      ActiveRecord::Associations::Preloader.new(records: candidates, associations: Transaction::NAME_PRELOAD).call
 
       convert = report_amount_converter(family_currency)
       candidates.filter_map do |transaction|

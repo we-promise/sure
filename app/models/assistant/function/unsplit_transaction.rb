@@ -39,7 +39,7 @@ class Assistant::Function::UnsplitTransaction < Assistant::Function
     return error("not_authorized", "You do not have permission to unsplit this transaction.") unless permitted_to_split?(entry.account)
     return error("not_split", "Transaction is not split.") unless entry.unsplit_once!
 
-    split_response(entry, "Transaction '#{entry.name}' is no longer split.")
+    split_response(entry, accessible_account_ids) { |name| "Transaction '#{name}' is no longer split." }
   rescue Entry::SplitPartTransferredError => e
     error("split_part_transferred", e.message)
   rescue ActiveRecord::RecordInvalid => e

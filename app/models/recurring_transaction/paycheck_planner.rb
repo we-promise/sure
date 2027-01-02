@@ -170,7 +170,7 @@ class RecurringTransaction
             starts_on: starts_on,
             ends_on: next_start - 1,
             income: arrivals.sum { |occurrence| to_family_currency(occurrence.resolved_expected_amount_money) },
-            income_sources: arrivals.map { |occurrence| occurrence.recurring_transaction.display_name }.uniq,
+            income_sources: arrivals.map { |occurrence| occurrence.recurring_transaction.display_name(accessible_account_ids) }.uniq,
             items: [],
             leading: index.zero?,
             final: false
@@ -269,6 +269,12 @@ class RecurringTransaction
               .includes(recurring_transaction: :merchant)
               .to_a
               .tap { |occurrences| preload_confirmed_sums(occurrences) }
+      end
+
+      # The user's accounts, which decide what a series' name may show
+      # (RecurringTransaction#display_name).
+      def accessible_account_ids
+        @accessible_account_ids ||= user.accessible_account_ids
       end
 
       # Cash a bill can actually be paid from before the next paycheck: the

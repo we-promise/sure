@@ -156,9 +156,64 @@ class RecurringTransaction < ApplicationRecord
 
   # What the user calls this bill, which is a different question from what it
   # matches on: a typed name wins over the detected merchant, while the matcher
-  # keeps reading the merchant directly.
-  def display_name
-    name.presence || merchant&.name
+  # keeps reading the merchant directly. Read by someone who can open only the
+  # accounts in +accessible_account_ids+ (by default the current user's, and
+  # none outside a request), a name made from a transfer's leg or fee does not
+  # name the account on its other side unless they can open it.
+  def display_name(accessible_account_ids = nil)
+    name.present? ? name_as_read(name, accessible_account_ids) : merchant&.name
+  end
+
+  # +text+, one of the names this series answers to (its own, the detected
+  # one, a learned bank text), as read by someone who can open only the
+  # accounts in +accessible_account_ids+ (see #display_name). A learned text
+  # is read with the account it was learned with, any other with the series'
+  # while it still refers to it: the name the series was made with
+  # (#matcher_name), or one that still contains the account's name. A bill
+  # renamed to anything else reads as written.
+  def name_as_read(text, accessible_account_ids = nil)
+    return text if text.blank?
+
+    account = alias_named_account(text) || named_account&.then { |named| named if named.named_in?(text, matcher_name) }
+    account&.redact(text, accessible_account_ids || Current.accessible_account_ids) || text
+  end
+
+  # The name to store when someone who can open only +accessible_account_ids+
+  # sends +submitted+ for this series: the stand-in they were shown for a
+  # hidden account keeps the stored name, also when their access changed
+  # since they read it; anything else is a rename.
+  def unredact_name(submitted, accessible_account_ids)
+    return submitted unless name.present? && named_account
+
+    [ display_name(accessible_account_ids), display_name(Set.new) ].include?(submitted) ? name : submitted
+  end
+
+  # The account this series' name refers to, kept from the transfer leg or fee
+  # it was made from (Transfer::NamedAccount); nil for any other series.
+  def named_account
+    Transfer::NamedAccount.load(super)
+  end
+
+  def named_account=(value)
+    super(value.to_h)
+  end
+
+  # The account a learned bank text refers to, kept with it by
+  # Allocator#learn_from_manual_attach!.
+  def alias_named_account(text)
+    stored = matcher_hints["alias_named_accounts"] if matcher_hints.is_a?(Hash)
+    Transfer::NamedAccount.load(stored[text]) if stored.is_a?(Hash)
+  end
+
+  # Takes the name of +entry+, a transaction it is made from, as someone who
+  # can open only +accessible_account_ids+ submitted it: the stand-in for a
+  # hidden account becomes the stored name again, and the account that name
+  # refers to is kept.
+  def name_from_entry(entry, accessible_account_ids)
+    return unless entry&.transaction?
+
+    self.name = entry.unredact_name(name, accessible_account_ids) if name.present?
+    self.named_account = entry.entryable.named_account
   end
 
   # Every name this series answers to, normalised: its own, the name the
@@ -675,7 +730,7 @@ class RecurringTransaction < ApplicationRecord
   # Compare amounts only within a currency. Currency codes are case-insensitive,
   # just as they are in Money::Currency.
   def duplicate_key
-    [ display_name.to_s.downcase.gsub(/\s+/, " ").strip, currency.to_s.upcase, amount, expected_day_of_month ]
+    [ (name.presence || merchant&.name).to_s.downcase.gsub(/\s+/, " ").strip, currency.to_s.upcase, amount, expected_day_of_month ]
   end
 
   # How many whole cycles have elapsed since this was due, using the series'
@@ -972,7 +1027,8 @@ class RecurringTransaction < ApplicationRecord
       expected_amount_min: expected_min,
       expected_amount_max: expected_max,
       expected_amount_avg: expected_avg,
-      matcher_hints: transaction.merchant_id.present? ? {} : { "detected_name" => entry.name }
+      matcher_hints: transaction.merchant_id.present? ? {} : { "detected_name" => entry.name },
+      named_account: (transaction.named_account unless transaction.merchant_id.present?)
     }
 
     create!(attributes)

@@ -40,7 +40,7 @@
                 <%= render DS::Tooltip.new(text: transfer_tooltip, placement: "top", variant: :surface, html_class: "min-w-0 max-w-full") do |tooltip| %>
                   <% tooltip.with_trigger do %>
                     <%= link_to(
-                          entry.name,
+                          entry_display_name(entry),
                           transaction.transfer.present? ? transfer_path(transaction.transfer, drawer_params) : entry_path(entry, drawer_params),
                           data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
                           class: "hover:underline truncate"
@@ -52,7 +52,7 @@
                   <span class="hidden @3xl/compact-table:inline text-secondary font-normal"><%= transaction.merchant.name %> • </span>
                 <% end %>
                 <%= link_to(
-                      entry.name,
+                      entry_display_name(entry),
                       in_split_group ? entry_path(entry, drawer_params.merge(grouped: true)) : entry_path(entry, drawer_params),
                       data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
                       class: "hover:underline truncate"

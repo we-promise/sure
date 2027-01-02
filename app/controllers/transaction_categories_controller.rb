@@ -62,6 +62,8 @@ class TransactionCategoriesController < ApplicationController
     def needs_rule_notification?(transaction)
       return false if Current.user.guest?
       return false if Current.user.rule_prompts_disabled
+      # The prompt's rule matches the name; the stand-in for a hidden account matches none.
+      return false if transaction.entry.name_hidden_from?(Current.accessible_account_ids)
       return false if transaction.category_id.blank?
 
       if Current.user.rule_prompt_dismissed_at.present?

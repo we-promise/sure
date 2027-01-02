@@ -14,7 +14,7 @@ class Insight::Generators::SubscriptionAuditGenerator < Insight::Generator
 
     overdue_occurrences.map do |occurrence|
       recurring = occurrence.recurring_transaction
-      name = recurring.merchant&.name.presence || recurring.name
+      name = recurring.merchant&.name.presence || series_name(recurring)
       amount = Money.new(occurrence.resolved_expected_amount, occurrence.currency).format
       days_overdue = (Date.current - occurrence.due_on).to_i
 

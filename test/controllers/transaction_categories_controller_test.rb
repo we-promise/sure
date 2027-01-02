@@ -20,6 +20,16 @@ class TransactionCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @entry.account.family, { transaction_ids: [ @transaction.id ] } ])
   end
 
+  test "no rule prompt for a name that stands in for an account the user cannot open" do
+    fee = create_transfer_fee_to_hidden_account
+    sign_in users(:family_member)
+
+    patch transaction_category_url(fee),
+      params: { entry: { entryable_type: "Transaction", entryable_attributes: { id: fee.entryable_id, category_id: categories(:food_and_drink).id } } }
+
+    assert_nil flash[:cta]
+  end
+
   test "assigning a category touches its last_used_at" do
     category = categories(:income)
     assert_nil category.last_used_at

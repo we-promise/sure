@@ -533,6 +533,81 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert recurring.next_expected_date >= Date.current
   end
 
+  test "create_from_transaction on a transfer fee does not name the hidden account to a member" do
+    fee = create_transfer_fee_to_hidden_account
+
+    recurring = RecurringTransaction.create_from_transaction(fee.transaction)
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.name
+    assert_equal "Transfer fee — Transfer to another account", recurring.display_name(Account.accessible_by(users(:family_member)).pluck(:id).to_set)
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.display_name(Account.accessible_by(users(:family_admin)).pluck(:id).to_set)
+  end
+
+  test "create_from_transaction on a released transfer leg does not name the hidden account to a member" do
+    transfer = create_transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    transfer.reload.destroy!
+
+    recurring = RecurringTransaction.create_from_transaction(leg.reload)
+
+    assert_equal "Transfer to another account", recurring.display_name(Account.accessible_by(users(:family_member)).pluck(:id).to_set)
+  end
+
+  test "display_name names the account for the current user only when they can open it" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+
+    Current.reset
+    assert_equal "Transfer fee — Transfer to another account", recurring.display_name, "outside a request no account is open"
+    Current.session = users(:family_member).sessions.build
+    assert_equal "Transfer fee — Transfer to another account", recurring.display_name
+    Current.reset
+    Current.session = users(:family_admin).sessions.build
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.display_name
+  ensure
+    Current.reset
+  end
+
+  test "unredact_name keeps the stored name when the stand-in comes back" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+    member = Account.accessible_by(users(:family_member)).pluck(:id).to_set
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.unredact_name("Transfer fee — Transfer to another account", member)
+    assert_equal "Bank fee", recurring.unredact_name("Bank fee", member)
+  end
+
+  test "a bill named after a deleted account reads as before only for those who could open it" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+    hidden = Account.find(recurring.named_account.account_id)
+    hidden.destroy!
+
+    recurring.reload
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.display_name(users(:family_admin).accessible_account_ids)
+    assert_equal "Transfer fee — Transfer to another account", recurring.display_name(users(:family_member).accessible_account_ids)
+  end
+
+  test "unredact_name keeps the stored name when the stand-in comes back after access was granted" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings",
+                 recurring.unredact_name("Transfer fee — Transfer to another account", Account.accessible_by(users(:family_admin)).pluck(:id).to_set)
+  end
+
+  test "a bill made from a transfer fee and renamed reads as the user named it" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+    recurring.update!(name: "Payment to Gym")
+    member = users(:family_member).accessible_account_ids
+
+    assert_equal "Payment to Gym", recurring.display_name(member)
+    assert_equal "Transfer fee — Transfer to another account", recurring.name_as_read(recurring.matcher_hints["detected_name"], member)
+  end
+
+  test "a bill renamed with a name that still names the hidden account does not show it" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+    recurring.update!(name: "HIDDEN SAVINGS fees")
+
+    assert_equal "another account fees", recurring.display_name(users(:family_member).accessible_account_ids)
+  end
+
   test "create_from_transaction takes the transaction's category" do
     transaction = Transaction.create!(merchant: @merchant, category: categories(:food_and_drink))
     @account.entries.create!(

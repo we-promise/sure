@@ -372,6 +372,151 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     refute @entry.reload.excluded?
   end
 
+  test "the split editor does not name an account the user cannot open in a transfer fee's name" do
+    fee = create_transfer_fee_to_hidden_account
+    sign_in users(:family_member)
+
+    get new_transaction_split_path(fee)
+
+    assert_response :success
+    assert_match "Transfer fee — Transfer to another account", response.body
+    assert_no_match "Hidden Savings", response.body
+
+    fee.split!([ { name: "Bank charge", amount: 1 }, { name: "FX charge", amount: 1 } ])
+    get edit_transaction_split_path(fee)
+
+    assert_response :success
+    assert_match "Transfer fee — Transfer to another account", response.body
+    assert_no_match "Hidden Savings", response.body
+  end
+
+  test "parts the owner splits from a transfer fee do not name an account a member cannot open" do
+    fee = create_transfer_fee_to_hidden_account
+
+    post transaction_split_path(fee), params: { split: { splits: [
+      { name: fee.name, amount: "-1", category_id: "" },
+      { name: fee.name, amount: "-1", category_id: "" }
+    ] } }
+    assert_redirected_to transactions_url
+    part = fee.reload.child_entries.first
+    assert_equal "Transfer fee — Transfer to Hidden Savings", part.name
+
+    sign_in users(:family_member)
+
+    get transactions_url
+    assert_response :success
+    assert_no_match "Hidden Savings", response.body
+
+    [ entry_path(part), entry_path(fee), edit_transaction_split_path(fee) ].each do |path|
+      get path
+      assert_response :success
+      assert_no_match "Hidden Savings", response.body, path
+    end
+  end
+
+  test "editing only the split amounts preserves the names the owner saved" do
+    fee = create_transfer_fee_to_hidden_account
+    stored_names = [ fee.name, fee.name ]
+    fee.split!(stored_names.map { |name| { name: name, amount: 1 } })
+    sign_in users(:family_member)
+
+    get edit_transaction_split_path(fee)
+    assert_response :success
+    names = css_select('input[data-split-transaction-target="nameInput"]').map { |field| field["value"] }.select(&:present?)
+    assert_equal 2, names.size
+    assert_no_match "Hidden Savings", response.body
+
+    splits = names.zip(%w[-0.75 -1.25]).map { |name, amount| { name: name, amount: amount } }
+    patch transaction_split_path(fee), params: { split: { splits: splits } }
+
+    assert_response :redirect
+    assert_equal [ BigDecimal("0.75"), BigDecimal("1.25") ], fee.reload.child_entries.order(:amount).pluck(:amount)
+    assert_equal stored_names, fee.child_entries.order(:amount).pluck(:name)
+  end
+
+  test "a member renaming a part of a transfer fee's split stores the new name" do
+    fee = create_transfer_fee_to_hidden_account
+    fee.split!([ { name: fee.name, amount: 1 }, { name: fee.name, amount: 1 } ])
+    sign_in users(:family_member)
+
+    patch transaction_split_path(fee), params: { split: { splits: [
+      { name: "Transfer fee — Transfer to another account", amount: "-1" },
+      { name: "FX charge", amount: "-1" }
+    ] } }
+
+    assert_response :redirect
+    assert_equal [ fee.name, "FX charge" ], fee.reload.child_entries.in_split_order.pluck(:name)
+  end
+
+  test "a member splitting a transfer fee with the name the editor prefills stores the fee's name" do
+    fee = create_transfer_fee_to_hidden_account
+    sign_in users(:family_member)
+
+    get new_transaction_split_path(fee)
+    name = css_select('input[data-split-transaction-target="nameInput"]').map { |field| field["value"] }.find(&:present?)
+    assert_equal "Transfer fee — Transfer to another account", name
+
+    post transaction_split_path(fee), params: { split: { splits: [
+      { name: name, amount: "-1" },
+      { name: name, amount: "-1" }
+    ] } }
+
+    assert_response :redirect
+    assert_equal [ fee.name, fee.name ], fee.reload.child_entries.pluck(:name)
+  end
+
+  test "a member removing one of two parts that read the same keeps the other part's own name" do
+    fee = create_transfer_fee_to_hidden_account
+    fee.split!([ { name: "#{fee.name} REF A", amount: 1 }, { name: "#{fee.name} REF B", amount: 1 } ])
+    sign_in users(:family_member)
+
+    get edit_transaction_split_path(fee)
+    assert_response :success
+    rows = rendered_split_rows
+    assert_equal 1, rows.map { |row| row[:name] }.uniq.size
+    assert_no_match "Hidden Savings", response.body
+
+    patch transaction_split_path(fee), params: { split: { splits: [ rows.second.merge(amount: "-2") ] } }
+
+    assert_response :redirect
+    assert_equal [ "#{fee.name} REF B" ], fee.reload.child_entries.pluck(:name)
+  end
+
+  test "a member saving a split form opened before the split was saved elsewhere keeps the stored names" do
+    fee = create_transfer_fee_to_hidden_account
+    fee.split!([ { name: fee.name, amount: 1 }, { name: fee.name, amount: 1 } ])
+    sign_in users(:family_member)
+
+    get edit_transaction_split_path(fee)
+    rows = rendered_split_rows
+    fee.reload.resplit!([ { name: fee.name, amount: 1 }, { name: fee.name, amount: 1 } ])
+    assert_empty fee.reload.child_entries.where(id: rows.map { |row| row[:part_id] })
+
+    patch transaction_split_path(fee), params: { split: { splits: rows.zip(%w[-0.5 -1.5]).map { |row, amount| row.merge(amount: amount) } } }
+
+    assert_response :redirect
+    assert_equal [ fee.name, fee.name ], fee.reload.child_entries.pluck(:name)
+  end
+
+  test "a part released from a transfer keeps reading without the hidden account after the split is edited" do
+    entry = create_transaction(account: accounts(:depository), name: "Groceries", amount: 100)
+    entry.split!([ { name: "Transfer to Hidden Savings", amount: 60 }, { name: "Food", amount: 40 } ])
+    part = entry.child_entries.find_by!(name: "Transfer to Hidden Savings")
+    hidden = accounts(:depository).family.accounts.create!(name: "Hidden Savings", owner: users(:family_admin), balance: 0,
+                                                           currency: "USD", accountable: Depository.new)
+    part.transaction.update_columns(extra: { "named_account" => { "account_id" => hidden.id, "account_name" => hidden.name, "name" => part.name } })
+    sign_in users(:family_member)
+
+    get edit_transaction_split_path(entry)
+    assert_no_match "Hidden Savings", response.body
+    rows = rendered_split_rows
+    patch transaction_split_path(entry), params: { split: { splits: rows.zip(%w[-50 -50]).map { |row, amount| row.merge(amount: amount) } } }
+
+    assert_response :redirect
+    restored = entry.reload.child_entries.find_by!(name: "Transfer to Hidden Savings")
+    assert_equal "Transfer to another account", restored.name_for(Account.accessible_by(users(:family_member)).pluck(:id).to_set)
+  end
+
   test "destroy refuses while a part is linked as a transfer" do
     part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
     link_split_part_to_loan(part)
@@ -399,6 +544,14 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # The rows the split editor rendered for the existing parts, as the form
+    # would send them back.
+    def rendered_split_rows
+      css_select('[data-split-transaction-target="rowsContainer"] [data-split-transaction-target="row"]').map do |row|
+        { part_id: row.at_css("input[name$='[part_id]']")["value"], name: row.at_css("input[name$='[name]']")["value"] }
+      end
+    end
+
     def sql_queries(&block)
       queries = []
       ActiveSupport::Notifications.subscribed(->(*, payload) { queries << payload[:sql] }, "sql.active_record", &block)

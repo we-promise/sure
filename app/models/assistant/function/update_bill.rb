@@ -169,6 +169,9 @@ class Assistant::Function::UpdateBill < Assistant::Function
           end
         end
 
+        # A name read back from get_bills keeps the stored one where it shows
+        # the stand-in for a hidden account.
+        value = series.unredact_name(value, accessible_account_ids) if key == "name"
         series.public_send("#{attribute}=", value)
         changed << key
       end
@@ -180,7 +183,7 @@ class Assistant::Function::UpdateBill < Assistant::Function
 
       unless EDITABLE_BILL_TYPES.include?(series.bill_type)
         return {
-          error: "#{series.display_name} is #{series.bill_type} and cannot change kind here",
+          error: "#{series_name(series)} is #{series.bill_type} and cannot change kind here",
           hint: "Only bill, subscription and installment kinds are editable."
         }
       end
@@ -358,7 +361,7 @@ class Assistant::Function::UpdateBill < Assistant::Function
       # that backfill and every later one, so it has to wait for another call.
       if series.attribute_in_database("status") == "suggested"
         return {
-          error: "#{series.display_name} is still a suggestion, so its start cannot move yet",
+          error: "#{series_name(series)} is still a suggestion, so its start cannot move yet",
           hint: "Confirm it first: call update_bill with status active and no anchor_date, which links its past " \
                 "payments. Then call again with anchor_date."
         }
@@ -370,7 +373,7 @@ class Assistant::Function::UpdateBill < Assistant::Function
       # through as a one-off and drop its remaining payments.
       if (payments = counted_plan_payments(series))
         return {
-          error: "#{series.display_name} is a plan of #{payments} #{'payment'.pluralize(payments)} counted from its first one",
+          error: "#{series_name(series)} is a plan of #{payments} #{'payment'.pluralize(payments)} counted from its first one",
           hint: "Moving its start would restart that count, so installment plans cannot be re-anchored here. " \
                 "Tell the user to adjust it on the Bills page."
         }
@@ -392,7 +395,7 @@ class Assistant::Function::UpdateBill < Assistant::Function
       if last_paid && anchor < last_paid
         return {
           error: "anchor_date #{anchor.iso8601} is before #{last_paid.iso8601}, the last occurrence of " \
-                 "#{series.display_name} with a payment on it",
+                 "#{series_name(series)} with a payment on it",
           hint: "Paid cycles are history the schedule continues from. Use an anchor_date on or after #{last_paid.iso8601}."
         }
       end
@@ -462,7 +465,7 @@ class Assistant::Function::UpdateBill < Assistant::Function
         [ RecurringTransaction::FrequencyPreset::CUSTOM, [ detection.interval, detection.interval_unit ], nil ]
       when RecurringTransaction::FrequencyPreset::CUSTOM
         [ nil, nil, {
-          error: "#{series.display_name} has a cadence this tool cannot re-anchor as it is",
+          error: "#{series_name(series)} has a cadence this tool cannot re-anchor as it is",
           hint: "Pass frequency (with interval_count and interval_unit for custom) alongside anchor_date to replace it."
         } ]
       else

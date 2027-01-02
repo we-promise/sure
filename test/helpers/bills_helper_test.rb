@@ -504,8 +504,7 @@ class BillsHelperTest < ActionView::TestCase
   end
 
   test "matcher hints strip blanks and cast the tolerance" do
-    series = OpenStruct.new(matcher_hints: { "name_aliases" => [ "PEPSICO", "" ], "learned_tolerance_pct" => "7.5" },
-                            learned_amount_tolerance_pct: BigDecimal("7.5"))
+    series = RecurringTransaction.new(matcher_hints: { "name_aliases" => [ "PEPSICO", "" ], "learned_tolerance_pct" => "7.5" })
 
     hints = bills_matcher_hints(series)
 
@@ -514,31 +513,43 @@ class BillsHelperTest < ActionView::TestCase
   end
 
   test "matcher hints expose the detected name when one was stored" do
-    series = OpenStruct.new(matcher_hints: { "detected_name" => "NETFLIX.COM" })
+    series = RecurringTransaction.new(matcher_hints: { "detected_name" => "NETFLIX.COM" })
 
     assert_equal "NETFLIX.COM", bills_matcher_hints(series)[:detected_name]
   end
 
   test "matcher hints expose the bank reference when one was stored" do
-    assert_equal "VN 4711", bills_matcher_hints(OpenStruct.new(matcher_hints: { "bank_reference" => "VN 4711" }))[:reference]
-    assert_nil bills_matcher_hints(OpenStruct.new(matcher_hints: {}))[:reference]
+    assert_equal "VN 4711", bills_matcher_hints(RecurringTransaction.new(matcher_hints: { "bank_reference" => "VN 4711" }))[:reference]
+    assert_nil bills_matcher_hints(RecurringTransaction.new(matcher_hints: {}))[:reference]
   end
 
   test "matcher hints report reference-only only when a reference is set" do
-    assert bills_matcher_hints(OpenStruct.new(matcher_hints: { "bank_reference" => "VN 4711", "reference_only" => true }))[:reference_only]
-    assert_not bills_matcher_hints(OpenStruct.new(matcher_hints: { "reference_only" => true }))[:reference_only]
+    assert bills_matcher_hints(RecurringTransaction.new(matcher_hints: { "bank_reference" => "VN 4711", "reference_only" => true }))[:reference_only]
+    assert_not bills_matcher_hints(RecurringTransaction.new(matcher_hints: { "reference_only" => true }))[:reference_only]
   end
 
   test "matcher hints leave the detected name nil when none was stored" do
-    series = OpenStruct.new(matcher_hints: {})
+    series = RecurringTransaction.new(matcher_hints: {})
 
     assert_nil bills_matcher_hints(series)[:detected_name]
   end
 
   test "matcher hints hide the detected name for merchant-backed bills" do
-    series = OpenStruct.new(merchant_id: 1, matcher_hints: { "detected_name" => "NETFLIX.COM" })
+    series = RecurringTransaction.new(merchant_id: SecureRandom.uuid, matcher_hints: { "detected_name" => "NETFLIX.COM" })
 
     assert_nil bills_matcher_hints(series)[:detected_name]
+  end
+
+  test "matcher hints do not name an account the viewer cannot open" do
+    series = RecurringTransaction.new(
+      name: "Bank fees", named_account: Transfer::NamedAccount.new(account_id: SecureRandom.uuid, account_name: "Hidden Savings"),
+      matcher_hints: { "detected_name" => "Transfer fee — Transfer to Hidden Savings", "name_aliases" => [ "Top up Hidden Savings" ] }
+    )
+
+    hints = bills_matcher_hints(series)
+
+    assert_equal "Transfer fee — Transfer to another account", hints[:detected_name]
+    assert_equal [ "Top up another account" ], hints[:aliases]
   end
 
   test "plan sections split the bridge from the timeline and pick the warning state" do

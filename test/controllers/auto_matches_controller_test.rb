@@ -234,4 +234,15 @@ class AutoMatchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "investment_contribution", imported_outflow.transaction.reload.kind
     assert_equal "funds_movement", imported_inflow.transaction.reload.kind
   end
+
+  test "a pending match of a leg released from a hidden account does not name that account" do
+    transfer = match_leg_released_from_hidden_account(status: "pending")
+    sign_in users(:family_member)
+
+    get auto_matches_url
+
+    assert_response :success
+    assert_select "tr##{ActionView::RecordIdentifier.dom_id(transfer)}"
+    assert_no_match "Hidden Savings", response.body
+  end
 end

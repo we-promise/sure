@@ -382,6 +382,10 @@ class RecurringTransaction
           sync_monthly_rule_day(recurring, pattern[:expected_day_of_month])
         end
 
+        # A series detected before it kept the account its name refers to
+        # learns it here.
+        recurring.named_account ||= pattern_named_account(pattern)
+
         recurring.update!(
           last_occurrence_date: pattern[:last_occurrence_date],
           next_expected_date: recurring.schedule.next_occurrence_after(pattern[:last_occurrence_date]),
@@ -481,9 +485,18 @@ class RecurringTransaction
             category_id: income ? nil : classification.category_id,
             autopay: income ? false : classification.autopay,
             manual: false,
-        matcher_hints: pattern[:name] ? { "detected_name" => pattern[:name] } : {}
+        matcher_hints: pattern[:name] ? { "detected_name" => pattern[:name] } : {},
+            named_account: pattern_named_account(pattern)
           )
         )
+      end
+
+      # The account a name-keyed pattern's name refers to, when its entries
+      # are a transfer's fees or legs released from one (Transaction#named_account).
+      def pattern_named_account(pattern)
+        return unless pattern[:name]
+
+        pattern[:entries].lazy.filter_map { |entry| entry.entryable.named_account if entry.transaction? }.first
       end
 
       # A second series for an already-taken identity is distinguished by

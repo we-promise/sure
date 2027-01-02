@@ -5,6 +5,9 @@ class Account < ApplicationRecord
 
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
+  # After cleanup_transfers, whose releases record this account on the legs
+  # left behind, and before the shares go.
+  before_destroy { Transfer::NamedAccount.keep_readers_of(self) }
 
   after_destroy_commit :move_account_statements_to_inbox
 
@@ -127,6 +130,18 @@ class Account < ApplicationRecord
       .where("accounts.owner_id = :uid OR account_shares.user_id = :uid", uid: user.id)
       .distinct
   }
+
+  # The users who can open this account (#accessible_by): its owner and those
+  # it is shared with.
+  def reader_ids
+    [ owner_id, *account_shares.pluck(:user_id) ].compact.uniq
+  end
+
+  # Ids of the accounts every user who can open this one can open too: what
+  # text stored on it for all of them may name (Entry#name_for).
+  def account_ids_open_to_every_reader
+    User.where(id: reader_ids).map(&:accessible_account_ids).reduce(:&) || Set.new
+  end
 
   # Accounts every active member of the account's family can access (owned or
   # shared with them), the same test as accessible_by applied to all of them.

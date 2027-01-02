@@ -273,11 +273,57 @@ class Transfer < ApplicationRecord
     inflow_transaction&.entry&.account
   end
 
+  # Records on each leg the account on the other side, with its name and the
+  # leg's name then, so a leg left without this transfer still reads without
+  # that account while it keeps that name (Transaction#named_accounts). A leg
+  # that already has an account recorded for its current name keeps it: that
+  # name was given for the earlier transfer, as when a leg released from one
+  # was matched to another. Only one account is kept per name, so where the
+  # name mentions this transfer's other side and not the recorded account
+  # ("Transfer to Savings" matched to Checking first by mistake), this
+  # transfer's replaces it. Read from the database by the legs' ids, as a
+  # caller may have reloaded a leg or reset its associations, and written only
+  # to a leg whose entry still exists. Entry runs it before deleting a leg's
+  # entry, as by the time the cascade releases this transfer the deleted leg's
+  # account can no longer be read; the release runs it for an unlink.
+  def record_named_accounts
+    return if pending?
+
+    legs = [ inflow_transaction_id, outflow_transaction_id ]
+    named = Entry.where(entryable_type: "Transaction", entryable_id: legs).joins(:account)
+                 .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+                 .pluck(:entryable_id, "accounts.id", "accounts.name", "entries.name", "transactions.extra")
+                 .to_h { |leg, account_id, account_name, name, extra| [ leg, [ Transfer::NamedAccount.new(account_id:, account_name:), name, extra ] ] }
+
+    legs.zip(legs.reverse).each do |leg, other|
+      next unless named.key?(leg) && named.key?(other)
+
+      _, leg_name, extra = named[leg]
+      account = named[other].first
+      next unless extra.is_a?(Hash) && records_over?(extra["named_account"], account, leg_name)
+
+      Transaction.where(id: leg).update_all([
+        "extra = transactions.extra || jsonb_build_object('named_account', ?::jsonb), updated_at = ?",
+        account.to_h.merge("name" => leg_name).to_json, Time.current
+      ])
+    end
+  end
+
   def from_account
     outflow_transaction&.entry&.account
   end
 
   private
+    # Whether +account+, this transfer's other side, is to be recorded for the
+    # leg named +leg_name+ over what it has recorded (+recorded+, see
+    # #record_named_accounts).
+    def records_over?(recorded, account, leg_name)
+      current = Transfer::NamedAccount.applying(recorded, leg_name)
+      return true unless current
+
+      account.mentioned_in?(leg_name) && !current.mentioned_in?(leg_name)
+    end
+
     # Reads the status under the lock. When a confirm committed after the
     # caller loaded this transfer, the legs it loaded are stale too, so they are
     # read again: release_transactions resets the kinds the confirm set.
@@ -305,6 +351,7 @@ class Transfer < ApplicationRecord
     # transfer goes because one leg is being deleted (dependent: :destroy on
     # Transaction), that leg is skipped.
     def release_transactions
+      record_named_accounts
       deleted_leg_key = destroyed_by_association&.foreign_key&.to_s
 
       { "inflow_transaction_id" => inflow_transaction, "outflow_transaction_id" => outflow_transaction }.each do |key, transaction|

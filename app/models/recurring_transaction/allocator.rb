@@ -522,6 +522,10 @@ class RecurringTransaction
 
           unless known.include?(Matcher.normalize_name(entry.name))
             hints["name_aliases"] = (Array(hints["name_aliases"]) + [ entry.name ]).uniq
+            # The alias may name a transfer's other side, as a leg's or fee's
+            # name does (RecurringTransaction#name_as_read).
+            account = entry.entryable.named_account if entry.transaction?
+            hints["alias_named_accounts"] = Hash(hints["alias_named_accounts"]).merge(entry.name => account.to_h) if account
           end
         end
 

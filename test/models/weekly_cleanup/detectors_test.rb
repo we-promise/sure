@@ -21,6 +21,16 @@ class WeeklyCleanup::DetectorsTest < ActiveSupport::TestCase
     assert finding.samples.any? { |s| s.include?("Mystery Store") }
   end
 
+  test "samples do not name an account the admin cannot open in a transfer fee's name" do
+    fee = create_transfer_to_hidden_account(source_fee_amount: 2).fee_transactions.sole
+    fee.update!(category: nil)
+
+    finding = WeeklyCleanup::Detectors::UncategorizedTransactions.new(@family, user: users(:family_member)).generate
+
+    assert finding.samples.any? { |sample| sample.include?("Transfer fee — Transfer to another account") }
+    assert finding.samples.none? { |sample| sample.include?("Hidden Savings") }
+  end
+
   test "uncategorized detector ignores transfers and excluded entries" do
     create_transaction(account: @account, name: "Transfer Thing", date: 1.day.ago, amount: 50, kind: "funds_movement")
     excluded = create_transaction(account: @account, name: "Excluded Thing", date: 1.day.ago, amount: 50)
@@ -84,6 +94,19 @@ class WeeklyCleanup::DetectorsTest < ActiveSupport::TestCase
 
     assert finding
     assert_equal 2, finding.count
+  end
+
+  test "duplicate imported entries do not name an account the user cannot open" do
+    transfer = create_transfer_to_hidden_account
+    leg = transfer.outflow_transaction.entry
+    transfer.reload.destroy!
+    leg.reload.update!(import: imports(:transaction), date: 3.days.ago)
+    create_transaction(account: leg.account, name: leg.name, date: leg.date, amount: leg.amount, import: imports(:transaction))
+
+    finding = WeeklyCleanup::Detectors::DuplicateImportedEntries.new(@family, user: users(:family_member)).generate
+
+    assert finding.samples.any? { |sample| sample.include?("another account") }, finding.samples.inspect
+    assert finding.samples.none? { |sample| sample.downcase.include?("hidden savings") }, finding.samples.inspect
   end
 
   test "duplicate imported entries detector groups same account/date/amount/name imports" do

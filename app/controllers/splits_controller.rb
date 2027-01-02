@@ -34,7 +34,7 @@ class SplitsController < ApplicationController
     end
 
     set_form_options
-    @children = @entry.child_entries.in_split_order.includes(entryable: :tags)
+    @children = @entry.child_entries.in_split_order.includes(entryable: [ :tags, *Transaction::NAME_PRELOAD ])
   end
 
   def update
@@ -96,7 +96,7 @@ class SplitsController < ApplicationController
     end
 
     def split_params
-      params.require(:split).permit(splits: [ :name, :amount, :category_id, :merchant_id, :excluded, tag_ids: [] ])
+      params.require(:split).permit(splits: [ :part_id, :name, :amount, :category_id, :merchant_id, :excluded, tag_ids: [] ])
     end
 
     def set_form_options
@@ -114,14 +114,18 @@ class SplitsController < ApplicationController
       raw_splits = split_params[:splits] || []
       raw_splits = raw_splits.values if raw_splits.respond_to?(:values)
 
-      raw_splits.map do |s|
+      splits = raw_splits.map do |s|
         {
+          part_id: s[:part_id],
           name: s[:name],
           amount: s[:amount].to_d * -1,
           excluded: s[:excluded],
           **references.scope(category_id: s[:category_id], merchant_id: s[:merchant_id], tag_ids: s[:tag_ids])
         }
       end
+
+      # The editor prefills the names this user may read, which can stand in for a hidden account.
+      @entry.unredact_split_names(splits, Current.accessible_account_ids)
     end
 
     def grouped_categories

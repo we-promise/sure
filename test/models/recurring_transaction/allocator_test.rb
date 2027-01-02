@@ -51,6 +51,34 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert_not_includes Array(@rent.reload.matcher_hints["name_aliases"]), "WATSON PROPERTY MGMT"
   end
 
+  test "manual attach of a transfer fee keeps the hidden account out of the alias it learns" do
+    fee = create_transfer_to_hidden_account(amount: 1, source_fee_amount: 2000).fee_transactions.sole.entry
+
+    @allocator.allocate!(entry: fee)
+
+    @rent.reload
+    assert_includes @rent.matcher_hints["name_aliases"], "Transfer fee — Transfer to Hidden Savings"
+    member = Account.accessible_by(users(:family_member)).pluck(:id).to_set
+    assert_equal "Transfer fee — Transfer to another account", @rent.name_as_read(@rent.matcher_hints["name_aliases"].last, member)
+    assert_equal "Watson Property", @rent.display_name(member)
+  end
+
+  test "each learned alias is read with the account it names" do
+    open_account = @family.accounts.create!(name: "Open Savings", owner: users(:family_admin), balance: 0, currency: "USD", accountable: Depository.new)
+    open_account.account_shares.create!(user: users(:family_member), permission: "read_only")
+    open_fee = Transfer::Creator.new(family: @family, source_account_id: @account.id, destination_account_id: open_account.id,
+                                     date: Date.current, amount: 1, source_fee_amount: 1000).create.fee_transactions.sole.entry
+    hidden_fee = create_transfer_to_hidden_account(amount: 1, source_fee_amount: 1000).fee_transactions.sole.entry
+
+    @allocator.allocate!(entry: open_fee)
+    Allocator.new(@occurrence.reload).allocate!(entry: hidden_fee)
+
+    @rent.reload
+    member = Account.accessible_by(users(:family_member)).pluck(:id).to_set
+    assert_equal [ "Transfer fee — Transfer to Open Savings", "Transfer fee — Transfer to another account" ],
+                 @rent.matcher_hints["name_aliases"].map { |name| @rent.name_as_read(name, member) }
+  end
+
   test "a price rise does not re-target an occurrence that has already been paid against" do
     @occurrence.update!(expected_amount: nil) # inheriting from the series
     @allocator.allocate!(entry: entry_for(500))
