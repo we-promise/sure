@@ -761,9 +761,8 @@ class Family < ApplicationRecord
     ].compact.join("_")
   end
 
-  # The freshness half of build_cache_key, for entries whose key only names the
-  # result (see CacheVersion): the last completed sync and any account change.
-  # `parts` adds whatever else the result is computed from.
+  # The freshness half of build_cache_key, for CacheVersion. `parts` adds
+  # whatever else the result is computed from.
   def data_cache_version(**parts)
     CacheVersion.build(synced_at: latest_sync_completed_at&.to_f, accounts: accounts_status_version, **parts)
   end

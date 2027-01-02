@@ -13,8 +13,7 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
   # value plus a per-account-group breakdown (grouped by accountable type)
   # split into assets and liabilities, for rendering in chart tooltips.
   def breakdown_series(period:)
-    # Before the key, which loads the accounts the series is built from: an
-    # account changed after that must not be stored as current.
+    # Before the key, as in NetWorthSeriesBuilder.
     version = cache_version
 
     Rails.cache.fetch(cache_key(period), version: version) do
@@ -126,12 +125,9 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
     end
 
     def cache_version
-      # A rate stored later can bring back an account the series left out.
       family.data_cache_version(rates: ExchangeRate.updated_at_version, today: Date.current)
     end
 
-    # The account ids mean a share granted or revoked never serves the series
-    # of another account set.
     def cache_key(period)
       [
         "balance_sheet", "versioned", "net_worth_breakdown", CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION,

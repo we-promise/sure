@@ -353,9 +353,8 @@ class IncomeStatement
       family.transactions.visible.excluding_pending
     end
 
-    # What a period's totals count, scheduled entries still included: the
-    # totals queries leave those out themselves (see #scope_digest). The ids are
-    # sorted so the same filter always makes the same SQL.
+    # Scheduled entries still included: the totals queries leave those out
+    # themselves (see #scope_digest). Sorted ids make the same SQL every time.
     def counted_transactions_in(period, account_ids: nil, tag_ids: nil)
       scope = counted_transactions.in_period(period)
       scope = scope.where(entries: { account_id: account_ids.map(&:to_s).sort }) if account_ids.present?
@@ -456,18 +455,15 @@ class IncomeStatement
       end
     end
 
-    # Names a scope in the cache key by its own SQL, so any filter added to one
-    # gets its own entry without anyone having to list it. Take it before
+    # Any filter added to a scope gets its own entry this way. Take it before
     # excluding_scheduled, whose SQL holds today's date and would start a new
-    # entry every day; the version tracks the date instead.
+    # entry every day.
     def scope_digest(transactions_scope)
       Digest::MD5.hexdigest(transactions_scope.to_sql)
     end
 
-    # Every cached aggregate goes through here. The key names the result, the
-    # version says how fresh it is (see CacheVersion), so new figures replace the
-    # old ones. `freshness` adds whatever else the result reads beyond what
-    # cache_freshness_key tracks.
+    # Every cached aggregate goes through here. `identity` names the result;
+    # `freshness` is whatever it reads beyond what cache_freshness_key tracks.
     def fetch_cached(name, *identity, freshness: nil, &block)
       Rails.cache.fetch(
         [

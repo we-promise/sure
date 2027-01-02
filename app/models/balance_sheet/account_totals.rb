@@ -64,8 +64,7 @@ class BalanceSheet::AccountTotals
       end
     end
 
-    # The cached value is the set of accounts the user may see, so access is
-    # named by the version of their shares rather than by the ids.
+    # The ids are what is cached, so the shares' version stands for access.
     def cache_key
       [ "balance_sheet", "versioned", "account_ids", family.id, family.currency, user&.id, AccountShare.access_version(user) ]
     end
@@ -74,8 +73,7 @@ class BalanceSheet::AccountTotals
     # On cache miss, loads records once and writes IDs; on hit, filters by cached IDs.
     def accounts
       @accounts ||= begin
-        # Taken once, before loading, so an account changed meanwhile isn't
-        # stored as current.
+        # Before loading, so an account changed meanwhile isn't stored as current.
         key = cache_key
         version = family.data_cache_version
         ids = Rails.cache.read(key, version: version)

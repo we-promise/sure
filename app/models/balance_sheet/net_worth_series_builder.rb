@@ -9,8 +9,8 @@ class BalanceSheet::NetWorthSeriesBuilder
   end
 
   def net_worth_series(period: Period.last_30_days)
-    # Before the key, which loads the accounts the series is built from: an
-    # account changed after that must not be stored as current.
+    # Before the key, which loads the accounts: one changed after that must not
+    # be stored as current.
     version = cache_version
 
     Rails.cache.fetch(cache_key(period), version: version) do
@@ -54,8 +54,8 @@ class BalanceSheet::NetWorthSeriesBuilder
       family.data_cache_version(rates: ExchangeRate.updated_at_version, today: Date.current)
     end
 
-    # The account ids keep a narrowed series apart from the full one, and mean
-    # a share granted or revoked never serves the series of another account set.
+    # The account ids keep apart users, and `accounts:` subsets, that see
+    # different accounts.
     def cache_key(period)
       [
         "balance_sheet", "versioned", "net_worth_series", ExchangeRate::CONVERSION_CACHE_VERSION,
