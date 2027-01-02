@@ -58,6 +58,8 @@ class SplitsController < ApplicationController
     redirect_to transactions_path, notice: t("splits.update.success")
   rescue Entry::SplitPartTransferredError
     redirect_to transactions_path, alert: t("splits.edit.part_transferred")
+  rescue Entry::SplitPartsChangedError
+    redirect_to transactions_path, alert: t("splits.edit.parts_changed")
   rescue ActiveRecord::RecordInvalid => e
     redirect_to transactions_path, alert: e.message
   end
@@ -96,7 +98,7 @@ class SplitsController < ApplicationController
     end
 
     def split_params
-      params.require(:split).permit(splits: [ :name, :amount, :category_id, :merchant_id, :excluded, tag_ids: [] ])
+      params.require(:split).permit(splits: [ :id, :name, :amount, :category_id, :merchant_id, :excluded, tag_ids: [] ])
     end
 
     def set_form_options
@@ -116,6 +118,7 @@ class SplitsController < ApplicationController
 
       raw_splits.map do |s|
         {
+          id: s[:id],
           name: s[:name],
           amount: s[:amount].to_d * -1,
           excluded: s[:excluded],

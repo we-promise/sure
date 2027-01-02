@@ -1570,6 +1570,29 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Principal", transfer.reload.notes
   end
 
+  test "confirming a transfer an edit unbalanced shows an alert" do
+    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
+    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    transfer = link_split_part_to_loan(part, status: "pending")
+    part.update!(amount: 50)
+    alert = I18n.t("activerecord.errors.models.transfer.opposite_amounts")
+
+    patch transfer_url(transfer), params: { transfer: { status: "confirmed", notes: "Principal" } }, headers: { "Referer" => transactions_url }
+
+    assert_redirected_to transactions_url
+    assert_equal alert, flash[:alert]
+    assert transfer.reload.pending?
+    assert_nil transfer.notes
+    assert_equal "standard", part.transaction.reload.kind
+
+    patch transfer_url(transfer), params: { transfer: { status: "confirmed" } }, as: :turbo_stream, headers: { "Referer" => transactions_url }
+
+    assert_response :success
+    assert_match %(<turbo-stream action="redirect"), response.body
+    assert_equal alert, flash[:alert]
+    assert transfer.reload.pending?
+  end
+
   private
     # Extracts a leg row's turbo-stream from an update response, so compact
     # vs full-size row rendering can be asserted per leg.

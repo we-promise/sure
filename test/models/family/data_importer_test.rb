@@ -1140,6 +1140,22 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal imported_tag.id, @family.accounts.find_by!(name: "Round Trip Plot").property.cost_tag_id
   end
 
+  test "an export taken after a split edit unbalanced a pending match restores" do
+    source_family = Family.create!(name: "Source Split Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    checking = source_family.accounts.create!(name: "Round Trip Checking", balance: 1_000, currency: "USD", accountable: Depository.new)
+    savings = source_family.accounts.create!(name: "Round Trip Savings", balance: 1_000, currency: "USD", accountable: Depository.new)
+    parent = create_transaction(account: checking, amount: 100, name: "Payment")
+    part, other = parent.split!([ { name: "Moved", amount: 60 }, { name: "Spent", amount: 40 } ])
+    received = create_transaction(account: savings, amount: -60, name: "Received")
+    Transfer.create!(inflow_transaction: received.transaction, outflow_transaction: part.transaction, status: "pending", amount: 60)
+
+    assert parent.resplit!([ { id: part.id, name: "Moved", amount: 50 }, { id: other.id, name: "Spent", amount: 50 } ])
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    assert_equal [ 50, 50 ], @family.entries.where(name: %w[Moved Spent]).pluck(:amount)
+    assert_equal(-60, @family.entries.find_by!(name: "Received").amount)
+  end
+
   test "a property whose cost tag is not in the import is left unlinked" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "old-plot", name: "Orphan Plot", balance: "100", currency: "USD",
