@@ -25,7 +25,8 @@ es:
               blank: Indica cuántos meses de gastos debe cubrir este fondo.
               only_with_months_mode: Los meses de gastos solo se aplican cuando la meta se fija así.
             linked_accounts:
-              must_be_fundable: Todas las cuentas vinculadas deben ser cuentas de efectivo, de inversión o de criptomonedas.
+              must_be_fundable: "Todas las cuentas vinculadas deben ser cuentas de efectivo, de inversión, de criptomonedas, propiedades o vehículos."
+              reserve_must_be_liquid: "Un fondo a mantener no puede incluir propiedades ni vehículos. Desvincúlalos o conviértelo en un objetivo puntual."
               must_belong_to_family: Las cuentas vinculadas deben pertenecer a la misma familia que el objetivo.
             kind:
               locked_while_released: Reabre este objetivo antes de convertirlo en un fondo.

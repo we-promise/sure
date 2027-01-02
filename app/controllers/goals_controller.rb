@@ -29,15 +29,18 @@ class GoalsController < ApplicationController
     # entirely (rendered with filterable: false).
     @grid_goals = @active_goals + @completed_goals
 
-    @linkable_account_count = Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible.count
+    @viewer_account_ids = Current.user.accessible_accounts.pluck(:id).to_set
+    @linkable_account_count = linkable_accounts_scope.count
     @kpi = kpi_payload(@active_goals)
-    @any_pending_pledge = @active_goals.any? { |g| g.open_pledges.any? }
+    @any_pending_pledge = @active_goals.any? do |goal|
+      goal.open_pledges.any? { |pledge| @viewer_account_ids.include?(pledge.account_id) }
+    end
     @show_search = @grid_goals.size > 6
     @breadcrumbs = plan_breadcrumb_prefix + [ [ t("goals.index.title"), nil ] ]
   end
 
   def show
-    @open_pledges = @goal.open_pledges.reverse_chronological.to_a
+    @open_pledges = @goal.open_pledges.where(account_id: viewer_accounts.map(&:id)).includes(:account).reverse_chronological
     @unattributed_outflows = withdrawal_detector.unattributed_outflows.to_a
     @breadcrumbs = plan_breadcrumb_prefix + [
       [ t("goals.index.title"), goals_path ],
@@ -98,17 +101,6 @@ class GoalsController < ApplicationController
 
   def update
     account_ids = params.dig(:goal, :account_ids)
-    accounts_supplied = !account_ids.nil?
-    accounts = accounts_supplied ? lookup_accounts(account_ids) : []
-
-    if accounts_supplied && accounts.empty?
-      @goal.errors.add(:base, :at_least_one_linked_account_required)
-      @linkable_accounts = linkable_accounts_for_new
-      @pooled_allocations = Goal.pooled_allocations_for(Current.family)
-      @currently_linked_account_ids = @goal.goal_accounts.pluck(:account_id).map(&:to_s)
-      render :edit, status: :unprocessable_entity
-      return
-    end
 
     # Assign first, sync the links, then persist once. Saving the attributes
     # up front ran `must_have_at_least_one_linked_account` against the goal's
@@ -118,12 +110,20 @@ class GoalsController < ApplicationController
     # One save over the fully-assembled goal validates what the user actually
     # submitted.
     Goal.transaction do
+      Goal.lock_edit!(@goal.id)
+      @goal.reload
       @goal.assign_attributes(goal_update_params)
-      if accounts_supplied
+      unless account_ids.nil?
+        # A share may have been revoked while this edit waited for the lock.
+        accounts = lookup_accounts(account_ids)
+        if accounts.empty?
+          @goal.errors.add(:base, :at_least_one_linked_account_required)
+          raise ActiveRecord::RecordInvalid.new(@goal)
+        end
+
         sync_linked_accounts!(@goal, accounts, submitted_allocations)
-      else
-        @goal.save!
       end
+      @goal.save!
     end
 
     flash[:notice] = t(".success")
@@ -173,7 +173,7 @@ class GoalsController < ApplicationController
 
   # Renders the dialog. The write lives in its own action below.
   def consume
-    @consumption_accounts = eligible_consumption_accounts
+    @consumption_accounts = viewer_accounts
   end
 
   def record_consumption
@@ -195,7 +195,7 @@ class GoalsController < ApplicationController
     perform_transition!(:reopen)
   end
 
-  helper_method :eligible_consumption_accounts
+  helper_method :viewer_accounts
 
   private
     def set_goal
@@ -220,26 +220,24 @@ class GoalsController < ApplicationController
       return [] if ids.blank?
 
       ids = Array(ids).reject(&:blank?)
-      Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible.where(id: ids).to_a
+      linkable_accounts_scope.where(id: ids).to_a
     end
 
     def linkable_accounts_for_new
-      Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible.alphabetically.to_a
+      linkable_accounts_scope.alphabetically.to_a
+    end
+
+    def linkable_accounts_scope
+      Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible
     end
 
     def sync_linked_accounts!(goal, accounts, allocations = {})
       desired_ids = accounts.map(&:id).to_set
-      current_ids = goal.goal_accounts.pluck(:account_id).to_set
+      # The picker omits disabled accounts and accounts private to other members.
+      # Keep those links when the form submits only the accounts it displays.
+      removable_ids = linkable_accounts_scope.where(id: goal.goal_accounts.select(:account_id)).pluck(:id).to_set
 
-      # Only unlink accounts the current user can actually see in the picker.
-      # A family goal may be linked to another member's private account, which
-      # never renders as a checkbox — so its absence from the submitted set is
-      # not an intentional removal and must not destroy the link.
-      removable_ids = Current.user.accessible_accounts.where(id: current_ids.to_a).pluck(:id).to_set
-
-      ((current_ids & removable_ids) - desired_ids).each do |id|
-        goal.goal_accounts.where(account_id: id).destroy_all
-      end
+      goal.unlink_accounts!((removable_ids - desired_ids).to_a)
       goal.goal_accounts.reload
 
       # Add new links and refresh the earmark on kept links. Only touch the
@@ -255,7 +253,6 @@ class GoalsController < ApplicationController
           goal.goal_accounts.build(account: account, allocated_amount: allocations[account.id.to_s])
         end
       end
-      goal.save!
     end
 
     # { account_id_string => amount_string_or_nil } from goal[allocations].
@@ -371,20 +368,16 @@ class GoalsController < ApplicationController
     # dialog would name an account the reader is not allowed to know exists,
     # the outflow panel would list its transactions, and a POST would reduce
     # its earmark — the figures moving afterwards saying how much was in it.
-    def eligible_consumption_accounts
-      @eligible_consumption_accounts ||= begin
-        linked = @goal.linked_accounts
-        visible_ids = Current.user.accessible_accounts.where(id: linked.map(&:id)).pluck(:id).to_set
-        linked.select { |account| visible_ids.include?(account.id) }
-      end
+    def viewer_accounts
+      @viewer_accounts ||= @goal.linked_accounts_for(Current.user)
     end
 
     def withdrawal_detector
-      Goal::WithdrawalDetector.new(@goal, accounts: eligible_consumption_accounts)
+      Goal::WithdrawalDetector.new(@goal, accounts: viewer_accounts)
     end
 
     def consumption_account(txn = nil)
-      eligible = eligible_consumption_accounts
+      eligible = viewer_accounts
       raise Goal::ConsumptionRefused.new(:account_not_linked) if eligible.empty?
 
       # An attributed outflow names its own account; a typed spend names one

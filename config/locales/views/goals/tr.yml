@@ -239,6 +239,7 @@ tr:
           yakalayacak. Ya da manuel hesap bakiyenizi güncelleyin.
         heading: Henüz yatırma yok
       funding_accounts:
+        visible_shares: "Yüzdeler yalnızca görebildiğiniz hesaplar üzerinden hesaplanır."
         earmarked_of: "%{balance} bakiyenin %{earmarked} kadarı ayrıldı"
         empty:
           body: Biriktirdiğiniz mevduat hesaplarını bağlamak için hedefi düzenleyin.

@@ -228,6 +228,76 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/Private Spend/, response.body)
   end
 
+  test "funding percentages show each share of the visible accounts' backing" do
+    first = unclaimed_account("Holiday Savings")
+    second = unclaimed_account("Travel Savings")
+    private_account = unclaimed_account("Private Savings")
+    private_account.update!(owner: users(:family_member))
+    goal = @user.family.goals.create!(name: "Trip", target_amount: 3_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: first, allocated_amount: 100)
+      g.goal_accounts.build(account: second, allocated_amount: 100)
+      g.goal_accounts.build(account: private_account, allocated_amount: 800)
+    end
+
+    get goal_url(goal)
+
+    assert_response :success
+    assert_select "p", text: I18n.t!("goals.show.funding_accounts.visible_shares")
+    assert_select "p.privacy-sensitive", text: "50%", count: 2
+    assert_not_includes response.body, private_account.name
+  end
+
+  test "private property contributes only its earmark and reveals details only while shared" do
+    home = accounts(:property)
+    home.update!(owner: users(:family_member))
+    goal = @user.family.goals.create!(name: "Future", target_amount: 20_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: home, allocated_amount: 10_000)
+    end
+    pledge = goal.goal_pledges.create!(account: home, amount: 100)
+    valuation = home.balance_money.format(precision: 0)
+
+    get goal_url(goal)
+    assert_response :success
+    assert_includes response.body, Money.new(10_000, "USD").format(precision: 0)
+    assert_not_includes response.body, home.name
+    assert_not_includes response.body, valuation
+    assert_select "a[href^='#{new_goal_pledge_path(goal)}']", count: 0
+
+    home.share_with!(@user)
+    get goal_url(goal)
+    assert_includes response.body, home.name
+    assert_includes response.body, valuation
+    assert_includes response.body, renew_goal_pledge_path(goal, pledge)
+
+    home.unshare_with!(@user)
+    get goal_url(goal)
+    assert_response :success
+    assert_not_includes response.body, home.name
+    assert_not_includes response.body, valuation
+    assert_not_includes response.body, pledge.id
+    get goals_url
+    assert_response :success
+    assert_not_includes response.body, home.name
+  end
+
+  test "a restore conflict does not reveal the name of a private vehicle" do
+    vehicle = accounts(:vehicle)
+    vehicle.update!(owner: users(:family_member))
+    goal = @user.family.goals.create!(name: "Away", target_amount: 30_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: vehicle)
+    end
+    goal.archive!
+    @user.family.goals.create!(name: "Replacement", target_amount: 40_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: vehicle)
+    end
+
+    patch unarchive_goal_url(goal)
+
+    assert_redirected_to goal_path(goal)
+    assert_includes flash[:alert], "Replacement"
+    assert_not_includes flash[:alert], vehicle.name
+  end
+
   test "create rejects a same-family account not shared with the current user" do
     private_account = Account.create!(
       family: @user.family,
@@ -268,6 +338,119 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     patch goal_url(@goal), params: { goal: { account_ids: [ @connected.id ] } }
     assert_redirected_to goal_path(@goal)
     assert_equal [ @connected.id ], @goal.reload.goal_accounts.pluck(:account_id)
+  end
+
+  test "an edit cannot change an earmark when the share is revoked while waiting for the lock" do
+    home = accounts(:property)
+    home.update!(owner: users(:family_member))
+    home.share_with!(@user)
+    link = @goal.goal_accounts.create!(account: home, allocated_amount: 10_000)
+
+    revoke_share = lambda do |event|
+      home.unshare_with!(@user) if event.payload[:name] == "Goal Edit Lock"
+    end
+
+    ActiveSupport::Notifications.subscribed(revoke_share, "sql.active_record") do
+      patch goal_url(@goal), params: { goal: {
+        account_ids: [ @depository.id, @connected.id, home.id ],
+        allocations: { home.id => "1000", @connected.id => "250" }
+      } }
+    end
+
+    assert_redirected_to goal_path(@goal)
+    assert_not @user.accessible_accounts.exists?(home.id)
+    assert_equal 10_000, link.reload.allocated_amount
+    assert_equal 250, @goal.goal_accounts.find_by!(account: @connected).allocated_amount
+  end
+
+  test "replacing a funding account cancels its open pledges and preserves history" do
+    kept = @goal.goal_pledges.create!(account: @connected, amount: 50)
+    history = @goal.goal_pledges.create!(account: @depository, amount: 75, status: "matched")
+    patch goal_url(@goal), params: { goal: { account_ids: [ @connected.id, accounts(:vehicle).id ] } }
+
+    assert_redirected_to goal_path(@goal)
+    assert goal_pledges(:open_transfer).reload.status_cancelled?
+    assert history.reload.status_matched?
+    assert_equal [ kept ], @goal.reload.open_pledges.to_a
+  end
+
+  test "renaming a goal preserves a disabled account's link, earmark, and open pledge" do
+    link = goal_accounts(:vacation_italy_connected)
+    link.update!(allocated_amount: 500)
+    pledge = @goal.goal_pledges.create!(account: @connected, amount: 50)
+    @connected.disable!
+
+    get edit_goal_url(@goal)
+    assert_response :success
+    assert_select "#goal_account_ids_#{@depository.id}[checked]", 1
+    assert_select "#goal_account_ids_#{@connected.id}", 0
+
+    patch goal_url(@goal), params: { goal: { name: "Italy Fund", account_ids: [ @depository.id ] } }
+
+    assert_redirected_to goal_path(@goal)
+    assert_equal "Italy Fund", @goal.reload.name
+    assert_equal link.id, @goal.goal_accounts.find_by!(account: @connected).id
+    assert_equal 500, link.reload.allocated_amount
+    assert pledge.reload.status_open?
+  end
+
+  test "a rejected account replacement rolls back both unlinking and pledge cancellation" do
+    patch goal_url(@goal), params: { goal: { kind: "maintained", account_ids: [ accounts(:vehicle).id ] } }
+
+    assert_response :unprocessable_entity
+    assert @goal.goal_accounts.exists?(account_id: @depository.id)
+    assert goal_pledges(:open_transfer).reload.status_open?
+  end
+
+  test "an old detached pledge cannot cover the gap or return when its account is relinked" do
+    # Simulate a pre-existing detached pledge. The account is still linked to
+    # other goals, so filtering by account ID alone would keep counting it.
+    goal_accounts(:vacation_italy_depository).delete
+    goal_accounts(:vacation_italy_connected).delete
+    @goal.goal_accounts.create!(account: accounts(:vehicle), allocated_amount: 1_000)
+    @goal.update!(target_amount: 1_100, target_date: 30.days.from_now.to_date)
+    pledge = goal_pledges(:open_transfer)
+
+    assert pledge.reload.status_open?
+    assert_equal 100, @goal.reload.catch_up_delta_money.amount
+    assert_equal 0, Goal.summary_for(Goal.active_prepared_for(@user.family), currency: "USD")[:pending_count]
+
+    get goals_url
+    assert_response :success
+    assert_not_includes response.body, I18n.t("goals.index.pending_pledges_callout")
+    assert_not_includes response.body, I18n.t("goals.goal_card.pending_count", count: 1)
+
+    get goal_url(@goal)
+    assert_response :success
+    assert_not_includes response.body, pledge.id
+    assert_includes response.body, I18n.t("goals.show.status_callout.behind", amount: Money.new(100, "USD").format(precision: 0))
+
+    patch goal_url(@goal), params: { goal: { account_ids: [ @depository.id ] } }
+    assert_redirected_to goal_path(@goal)
+    assert pledge.reload.status_cancelled?
+    assert_empty @goal.reload.open_pledges
+  end
+
+  test "a vehicle edit uses the kind saved by an overlapping reserve conversion" do
+    vehicle = accounts(:vehicle)
+    linked_account_ids = @goal.goal_accounts.pluck(:account_id).sort
+    converted = false
+
+    # Save the conversion after the edit has loaded its own copy of the goal.
+    convert_to_reserve = lambda do |event|
+      next if converted || event.payload[:class_name] != "Goal"
+
+      converted = true
+      @goal.update!(kind: "maintained")
+    end
+
+    ActiveSupport::Notifications.subscribed(convert_to_reserve, "instantiation.active_record") do
+      patch goal_url(@goal), params: { goal: { account_ids: linked_account_ids + [ vehicle.id ] } }
+    end
+
+    assert_response :unprocessable_entity
+    assert @goal.reload.maintained?
+    assert_equal linked_account_ids, @goal.goal_accounts.pluck(:account_id).sort
   end
 
   test "update preserves a linked account the current user cannot access" do
@@ -885,6 +1068,39 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
 
   # The AASM guard refuses the transition; the controller must report that
   # rather than claim success or blow up.
+  test "the form offers property and vehicles under their own type" do
+    get new_goal_url
+
+    assert_select "#goal_account_ids_#{accounts(:property).id}"
+    assert_select "label", text: /#{Regexp.escape(accounts(:vehicle).name)}.*Vehicle ·/m
+  end
+
+  test "the form translates the property subtype in the group heading and account row" do
+    property = accounts(:property)
+    property.accountable.update!(subtype: "single_family_home")
+
+    get new_goal_url(locale: "fr")
+
+    assert_response :success
+    assert_select "[data-controller='goal-earmark'] > div.uppercase", text: "Maison"
+    assert_select "label:has(#goal_account_ids_#{property.id}) p", text: /\AMaison ·/
+  end
+
+  test "create links a property to a one-off goal" do
+    assert_difference "Goal.count", 1 do
+      post goals_url, params: { goal: { name: "Net worth", target_amount: 1_000_000, account_ids: [ accounts(:property).id ] } }
+    end
+    assert_equal [ accounts(:property) ], Goal.order(:created_at).last.linked_accounts.to_a
+  end
+
+  test "create refuses a reserve holding a property and says why" do
+    assert_no_difference "Goal.count" do
+      post goals_url, params: { goal: { name: "Reserve", kind: "maintained", target_amount: 1_000, account_ids: [ accounts(:property).id ] } }
+    end
+    assert_response :unprocessable_entity
+    assert_select "p.text-destructive", text: I18n.t("activerecord.errors.models.goal.attributes.linked_accounts.reserve_must_be_liquid")
+  end
+
   test "completing a reserve is refused at the controller too" do
     goal = fully_funded_goal
     goal.update_column(:kind, "maintained")

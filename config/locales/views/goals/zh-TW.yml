@@ -149,6 +149,7 @@ zh-TW:
       pledge_just_saved: 記錄一筆您已存起來的錢
       funding_accounts_heading: 資金帳戶
       funding_accounts:
+        visible_shares: "各帳戶占可見帳戶出資總額的比例"
         earmarked_of: '餘額 %{balance}，已指定 %{earmarked}'
         converted: ≈ %{amount}
         rate_unavailable: 目前還沒有匯率，因此這個帳戶未計入。

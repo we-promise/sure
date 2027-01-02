@@ -22,7 +22,8 @@ de:
             currency:
               locked_after_linked: Die Währung lässt sich nicht mehr ändern, sobald das Ziel mit Konten verknüpft ist.
             linked_accounts:
-              must_be_fundable: Alle verknüpften Konten müssen Bank-, Investment- oder Kryptokonten sein.
+              must_be_fundable: "Alle verknüpften Konten müssen Bank-, Investment-, Krypto-, Immobilien- oder Fahrzeugkonten sein."
+              reserve_must_be_liquid: "Eine Rücklage kann keine Immobilien oder Fahrzeuge enthalten. Entferne sie oder mache daraus ein einmaliges Ziel."
               must_belong_to_family: Verknüpfte Konten müssen zur selben Familie gehören wie das Ziel.
             progress_basis:
               locked_once_completed: Öffne dieses Ziel wieder oder stelle es wieder her, bevor du änderst, was dafür zählt.

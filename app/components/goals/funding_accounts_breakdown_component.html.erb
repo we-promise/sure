@@ -5,12 +5,15 @@
   </div>
 <% else %>
   <div class="space-y-4">
-    <h2 class="text-lg font-medium text-primary"><%= t("goals.show.funding_accounts_heading") %></h2>
+    <div>
+      <h2 class="text-lg font-medium text-primary"><%= t("goals.show.funding_accounts_heading") %></h2>
+      <% if rows.size > 1 %>
+        <p class="text-sm text-secondary"><%= t("goals.show.funding_accounts.visible_shares") %></p>
+      <% end %>
+    </div>
 
-    <%# Distribution bar. proportional weight of each account in this goal.
-        Color encoding is shared with the row avatar so the bar reads as a
-        legend by itself; no separate dot/name/% strip needed. %>
-    <% if rows.size > 1 && total.positive? %>
+    <%# The distribution bar uses the same colors as the row avatars. %>
+    <% if show_distribution? %>
       <div class="flex gap-1">
         <% rows.each do |row| %>
           <% next if row[:backing].to_d.zero? %>
@@ -34,7 +37,7 @@
                 <% if row[:earmarked] %>
                   <%= t("goals.show.funding_accounts.earmarked_of", earmarked: row[:native_backing_money].format(precision: 0), balance: row[:balance_money].format(precision: 0)) %>
                 <% else %>
-                  <%= accountable_label(account) %> · <%= row[:native_backing_money].format(precision: 0) %>
+                  <%= helpers.goal_funding_account_type_label(account) %> · <%= row[:native_backing_money].format(precision: 0) %>
                 <% end %>
                 <% if row[:converted] && !row[:rate_missing] %>
                   · <%= t("goals.show.funding_accounts.converted", amount: row[:backing_money].format(precision: 0)) %>

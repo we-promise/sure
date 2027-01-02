@@ -42,7 +42,7 @@
             refilled, not consumed — the model refuses it outright. Same
             question the lifecycle panel asks, off the same scoped list, so the
             two doors to this dialog cannot disagree. %>
-        <% if @goal.spendable_within?(eligible_consumption_accounts.map(&:id)) %>
+        <% if @goal.spendable_within?(viewer_accounts.map(&:id)) %>
           <% menu.with_item(variant: "link", text: t(".consume"), icon: "hand-coins",
                             href: consume_goal_path(@goal), data: { turbo_frame: :modal }) %>
         <% end %>
@@ -157,7 +157,7 @@
       <% unless @goal.completed? %>
         <p class="text-xs text-subdued tabular-nums mt-0.5 privacy-sensitive"><%= t(".ring.to_go", amount: @goal.remaining_amount_money.format(precision: 0)) %></p>
       <% end %>
-      <% unless @goal.completed? || @goal.status == :reached || @goal.status == :funded || @goal.paused? || @goal.archived? %>
+      <% unless viewer_accounts.empty? || @goal.completed? || @goal.status == :reached || @goal.status == :funded || @goal.paused? || @goal.archived? %>
         <%# Single Record pledge entry point on the page. Pre-filled with the
             catch-up delta when behind so accepting once funds the gap. %>
         <% prefill_amount = @goal.status == :behind && @goal.catch_up_delta_money.amount.positive? ? @goal.catch_up_delta_money.amount.to_f : nil %>
@@ -175,13 +175,13 @@
     </div>
 
     <%= render Goals::LifecyclePanelComponent.new(
-          goal: @goal, viewer_account_ids: eligible_consumption_accounts.map(&:id)
+          goal: @goal, viewer_account_ids: viewer_accounts.map(&:id)
         ) %>
   </section>
 
-  <% if @goal.linked_accounts.any? %>
+  <% if viewer_accounts.any? %>
     <%= render DS::Card.new do %>
-      <%= render Goals::FundingAccountsBreakdownComponent.new(goal: @goal) %>
+      <%= render Goals::FundingAccountsBreakdownComponent.new(goal: @goal, accounts: viewer_accounts) %>
     <% end %>
   <% end %>
 

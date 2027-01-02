@@ -149,6 +149,7 @@ en:
       pledge_just_saved: Log money you set aside
       funding_accounts_heading: Funding accounts
       funding_accounts:
+        visible_shares: "Percentages are based on the accounts you can see."
         earmarked_of: "%{earmarked} earmarked of %{balance}"
         converted: "≈ %{amount}"
         rate_unavailable: No exchange rate yet, so this account isn't counted.

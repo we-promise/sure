@@ -53,6 +53,14 @@ module GoalsHelper
     account.currency == goal.currency ? account.name : "#{account.name} · #{account.currency}"
   end
 
+  def goal_funding_account_type_label(account)
+    type = account.subtype.presence
+    return account.short_subtype_label if account.property? && type
+
+    type ||= account.accountable_type.underscore
+    t("goals.form.subtypes.#{type}", default: [ :"accounts.types.#{type}", type.titleize ])
+  end
+
   # Today's account-to-goal rate, so the earmark hint can show the goal-currency
   # equivalent while typing. nil when the currencies match or no rate exists.
   def earmark_conversion_rate(goal, account, currency)

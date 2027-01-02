@@ -1,6 +1,7 @@
 class Goals::CardComponent < ApplicationComponent
-  def initialize(goal:, filterable: true)
+  def initialize(goal:, viewer_account_ids: [], filterable: true)
     @goal = goal
+    @viewer_account_ids = viewer_account_ids
     @filterable = filterable
   end
 
@@ -20,7 +21,7 @@ class Goals::CardComponent < ApplicationComponent
   end
 
   def linked_accounts
-    @linked_accounts ||= goal.linked_accounts.to_a
+    @linked_accounts ||= goal.linked_accounts.select { |account| @viewer_account_ids.include?(account.id) }
   end
 
   # Open + unexpired pledges are preloaded on the index via the
@@ -31,7 +32,7 @@ class Goals::CardComponent < ApplicationComponent
   end
 
   def pending_pledges_count
-    @pending_pledges_count ||= goal.open_pledges.size
+    @pending_pledges_count ||= goal.open_pledges.count { |pledge| @viewer_account_ids.include?(pledge.account_id) }
   end
 
   def linked_accounts_count_label

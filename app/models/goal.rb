@@ -27,9 +27,7 @@ class Goal < ApplicationRecord
   has_many :goal_accounts, dependent: :destroy, autosave: true
   has_many :linked_accounts, through: :goal_accounts, source: :account
   has_many :goal_pledges, dependent: :destroy
-  has_many :open_pledges,
-           -> { where(status: "open").where("expires_at >= ?", Time.current) },
-           class_name: "GoalPledge"
+  has_many :open_pledges, -> { pending }, class_name: "GoalPledge"
 
   validates :name, presence: true, length: { maximum: 255 }
   validates :target_amount, presence: true, numericality: { greater_than: 0 }
@@ -111,7 +109,12 @@ class Goal < ApplicationRecord
   monetize :target_amount
 
   # Account types that can back a goal (see linked_accounts_must_be_fundable).
-  FUNDABLE_ACCOUNT_TYPES = %w[Depository Investment Crypto].freeze
+  FUNDABLE_ACCOUNT_TYPES = %w[Depository Investment Crypto Property Vehicle].freeze
+
+  # The fundable types that can't be spent at short notice and whose value moves
+  # by revaluation, not saving. A reserve can't hold them, and a change in their
+  # value is never pace (see balance_pace_for).
+  ILLIQUID_ACCOUNT_TYPES = %w[Property Vehicle].freeze
 
   # States in which a goal has let go of the money it was holding, and so
   # drops out of the shared pool. `completed` belongs here: reaching a goal
@@ -274,6 +277,17 @@ class Goal < ApplicationRecord
   # it is a read. Callers take this first so the read and the write that
   # follows are one step as far as any other request is concerned.
   def self.lock_whole_account_claims!(account_id)
+    transaction_lock!("goal_accounts:whole_account:#{account_id}", "Goal Whole-Account Claim Lock")
+  end
+
+  # Kind and links can change independently in the same form. Serialize edits
+  # before reading either, without taking a goal row lock ahead of the account
+  # locks that other writers acquire during validation.
+  def self.lock_edit!(goal_id)
+    transaction_lock!("goals:edit:#{goal_id}", "Goal Edit Lock")
+  end
+
+  def self.transaction_lock!(key, name)
     # Bound rather than interpolated. The key is a digest of an id and could
     # not carry a payload, but a hand-built SQL string in a model is the shape
     # a reader has to stop and verify — and Brakeman flags it, correctly.
@@ -282,16 +296,13 @@ class Goal < ApplicationRecord
     # logs a warning about on every acquisition.
     connection.exec_query(
       "SELECT 1 FROM (SELECT pg_advisory_xact_lock($1)) locked",
-      "Goal Whole-Account Claim Lock",
+      name,
       [ ActiveRecord::Relation::QueryAttribute.new(
-          "key", whole_account_claim_lock_key(account_id), ActiveRecord::Type::BigInteger.new
+          "key", Digest::SHA1.hexdigest(key).to_i(16) % (2**63), ActiveRecord::Type::BigInteger.new
         ) ]
     )
   end
-
-  def self.whole_account_claim_lock_key(account_id)
-    Digest::SHA1.hexdigest("goal_accounts:whole_account:#{account_id}").to_i(16) % (2**63)
-  end
+  private_class_method :transaction_lock!
 
   def whole_account_conflicts_on(account_ids, excluding_link_id: nil)
     ids = Array(account_ids).compact
@@ -342,6 +353,16 @@ class Goal < ApplicationRecord
 
   attr_writer :market_flows
 
+  # Transactions on property and vehicle accounts do not change their value.
+  # Count the same eligible entries for pace, the goals index and funding rows.
+  def self.savings_entries(account_ids:, range:)
+    accounts = Account.where(id: account_ids).where.not(accountable_type: ILLIQUID_ACCOUNT_TYPES)
+    Entry
+      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .where(account_id: accounts.select(:id), date: range, excluded: false)
+      .merge(Transaction.excluding_pending)
+  end
+
   # Family-wide map of each linked account's net inflow over the trailing
   # 90 days, per entry currency (account_id => { currency => net Entry#amount
   # sum }) — the same aggregate #pace computes per goal. Injected alongside
@@ -352,11 +373,7 @@ class Goal < ApplicationRecord
   def self.pace_for(family, account_ids: linked_account_ids_for(family))
     return {} if account_ids.empty?
 
-    Entry
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-      .where(account_id: account_ids, date: 90.days.ago.to_date..Date.current)
-      .where(excluded: false)
-      .merge(Transaction.excluding_pending)
+    savings_entries(account_ids: account_ids, range: 90.days.ago.to_date..Date.current)
       .group(:account_id, :currency)
       .sum(:amount)
       .each_with_object({}) do |((account_id, currency), amount), totals|
@@ -387,6 +404,9 @@ class Goal < ApplicationRecord
   # accounts with counted transactions, just none lately: their pace is a
   # measured zero. Excluded and pending ones do not count there either, as
   # they do not in pace_for.
+  # A property or vehicle always counts as dormant here: a new valuation is a
+  # price move, not saving, and one never revalued must not leave the pace of
+  # the whole goal unmeasured.
   # Any linked account in neither map (an opening balance and nothing since, a
   # recent valuation on under a year of history, or updates all older than a
   # year) has no measurable pace.
@@ -397,6 +417,9 @@ class Goal < ApplicationRecord
   def self.balance_pace_for(family, transaction_pace = pace_for(family), account_ids: linked_account_ids_for(family))
     account_ids -= transaction_pace.keys
     return { balance: {}, dormant: [] } if account_ids.empty?
+
+    illiquid_ids = Account.where(id: account_ids, accountable_type: ILLIQUID_ACCOUNT_TYPES).pluck(:id)
+    account_ids -= illiquid_ids
 
     cutoff = Date.current - BALANCE_PACE_DAYS
 
@@ -457,7 +480,7 @@ class Goal < ApplicationRecord
       .distinct
       .pluck(:account_id)
 
-    { balance: balance, dormant: dormant }
+    { balance: balance, dormant: dormant + illiquid_ids }
   end
 
   attr_writer :pooled_balance_pace
@@ -599,6 +622,22 @@ class Goal < ApplicationRecord
     linked_accounts
       .select { |account| ids.include?(account.id) }
       .sum { |account| convert_money(Money.new(account_amount_for(account), account.currency), to: currency).amount }
+  end
+
+  # Called under the goal edit lock. Keep open pledges only on links that
+  # survive the edit. This also clears old detached pledges before a new link
+  # to the same account could bring them back into the projection.
+  def unlink_accounts!(account_ids)
+    links = goal_accounts.where(account_id: account_ids).order(:id).lock.to_a
+    retained = goal_accounts.where.not(account_id: account_ids).select(:account_id)
+    goal_pledges.status_open.where.not(account_id: retained).update_all(status: "cancelled", updated_at: Time.current)
+    links.each(&:destroy!)
+  end
+
+  # Progress belongs to the family. Account details and actions are limited
+  # to the viewer's own and shared accounts, even on an existing goal.
+  def linked_accounts_for(user)
+    user.accessible_accounts.where(id: goal_accounts.select(:account_id)).includes(:account_providers).to_a
   end
 
   # Whether this reader can record a spend against this goal. Two doors lead to
@@ -962,13 +1001,10 @@ class Goal < ApplicationRecord
     end
   end
 
-  # 90-day rolling monthly pace: net inflow into linked accounts divided by
-  # three months. Transfers between linked accounts net to zero (both sides
-  # land inside this account set). Transfers from outside (e.g. checking
-  # into linked savings) net positive, which is the behaviour we want: the
-  # user records a pledge, the transfer arrives, balance goes up, pace
-  # goes up, status flips off "behind". Excludes user-flagged-excluded
-  # entries. Entry amount sign convention in Sure: inflow is negative.
+  # 90-day rolling monthly pace: net inflow into eligible linked accounts
+  # divided by three months. Property and vehicles always contribute zero.
+  # Transfers within the eligible set net to zero. Transfers into the set
+  # increase pace. Entry amounts are negative for inflows.
   #
   # An account with no counted transaction in that window is measured from its
   # balance instead: the change over the last year, divided by twelve (see
@@ -1252,16 +1288,16 @@ class Goal < ApplicationRecord
   end
 
   # "I just transferred" when any linked account resolves pledges via a transfer
-  # (synced accounts AND investment/crypto accounts, per default_pledge_kind); "I just
+  # (synced accounts AND every non-cash account, per default_pledge_kind); "I just
   # saved" only for manual cash accounts. Keyed off default_pledge_kind so the
   # copy matches the kind actually saved — a manual brokerage uses transfer, not
   # manual_save, so it must not show the "update your manual balance" path.
-  def pledge_action_label_key
-    pledges_use_transfer? ? "goals.show.pledge_just_transferred" : "goals.show.pledge_just_saved"
+  def pledge_action_label_key(accounts = linked_accounts)
+    pledges_use_transfer?(accounts) ? "goals.show.pledge_just_transferred" : "goals.show.pledge_just_saved"
   end
 
-  def pledges_use_transfer?
-    linked_accounts.any? { |a| a.default_pledge_kind == "transfer" }
+  def pledges_use_transfer?(accounts = linked_accounts)
+    accounts.any? { |a| a.default_pledge_kind == "transfer" }
   end
 
   # { account_id => palette_hex } for this goal's linked accounts. Stable
@@ -1783,12 +1819,13 @@ class Goal < ApplicationRecord
     end
 
     def linked_accounts_must_be_fundable
-      offending = goal_accounts.reject(&:marked_for_destruction?).reject do |sga|
-        FUNDABLE_ACCOUNT_TYPES.include?(sga.account&.accountable_type)
-      end
-      return if offending.empty?
+      types = goal_accounts.reject(&:marked_for_destruction?).map { |sga| sga.account&.accountable_type }
 
-      errors.add(:linked_accounts, :must_be_fundable)
+      if (types - FUNDABLE_ACCOUNT_TYPES).any?
+        errors.add(:linked_accounts, :must_be_fundable)
+      elsif maintained? && types.intersect?(ILLIQUID_ACCOUNT_TYPES)
+        errors.add(:linked_accounts, :reserve_must_be_liquid)
+      end
     end
 
     def linked_accounts_must_belong_to_family
@@ -1890,7 +1927,7 @@ class Goal < ApplicationRecord
         :base,
         :whole_account_conflict_on_restore,
         goal_name: conflict.goal.name,
-        account_name: conflict.account.name
+        account_name: Current.user&.accessible_accounts&.where(id: conflict.account_id)&.pick(:name) || Account.model_name.human
       )
     end
 

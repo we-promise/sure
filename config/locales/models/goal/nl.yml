@@ -25,7 +25,8 @@ nl:
               blank: "Geef aan hoeveel maanden aan uitgaven deze reserve moet dekken."
               only_with_months_mode: "Maanden aan uitgaven gelden alleen als het doel zo is ingesteld."
             linked_accounts:
-              must_be_fundable: "Alle gekoppelde accounts moeten contant-geld-, beleggings- of crypto-accounts zijn."
+              must_be_fundable: "Alle gekoppelde accounts moeten contant-geld-, beleggings-, crypto-, vastgoed- of voertuigaccounts zijn."
+              reserve_must_be_liquid: "Een reserve kan geen vastgoed of voertuigen bevatten. Ontkoppel ze of maak hier een eenmalig doel van."
               must_belong_to_family: "Gekoppelde accounts moeten tot hetzelfde huishouden behoren als het doel."
             kind:
               locked_while_released: "Heropen dit doel voordat u er een reserve van maakt."

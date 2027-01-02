@@ -143,6 +143,7 @@ nb:
       pledge_just_saved: Registrer penger du har satt av
       funding_accounts_heading: Finansieringskontoer
       funding_accounts:
+        visible_shares: "Prosentandelene beregnes bare ut fra kontoene du kan se."
         earmarked_of: '%{earmarked} øremerket av %{balance}'
         empty:
           heading: Ingen finansieringskontoer tilknyttet ennå

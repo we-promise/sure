@@ -149,6 +149,7 @@ pt-BR:
       pledge_just_saved: Registrar um valor guardado
       funding_accounts_heading: Contas de financiamento
       funding_accounts:
+        visible_shares: "Os percentuais são calculados apenas com base nas contas que você pode ver."
         earmarked_of: "%{earmarked} destinados de %{balance}"
         converted: ≈ %{amount}
         rate_unavailable: Ainda sem taxa de câmbio, então esta conta não é contabilizada.

@@ -1,19 +1,18 @@
 class GoalPledgesController < ApplicationController
   before_action :require_preview_features!
   before_action :set_goal
+  before_action :set_pledge_accounts, except: :create
   before_action :set_pledge, only: %i[renew destroy]
   rescue_from ActiveRecord::RecordNotFound, with: :record_not_found
 
   def new
-    # The form is dialog-only. A direct GET (F5, bookmark, deep-link
-    # gone stale) lands the user back on the goal show page with the
-    # modal auto-opened via the catch-up CTA params, rather than
-    # rendering a freestanding DS::Dialog over an empty page.
-    unless turbo_frame_request?
-      redirect_to goal_path(@goal) and return
+    # A stale modal link can outlive access to the last funding account.
+    if !turbo_frame_request? || @pledge_accounts.empty?
+      frame_redirect_to goal_path(@goal)
+      return
     end
 
-    account = preselected_account
+    account = lookup_account(params[:account_id]) || @pledge_accounts.first
     @pledge = @goal.goal_pledges.new(
       currency: @goal.currency,
       account: account,
@@ -23,12 +22,19 @@ class GoalPledgesController < ApplicationController
   end
 
   def create
-    @pledge = @goal.goal_pledges.new(pledge_params)
-    @pledge.account = lookup_account(params.dig(:goal_pledge, :account_id))
-    @pledge.kind = @pledge.account&.default_pledge_kind || "transfer"
-    @pledge.currency = @goal.currency
+    # Serialize the link check and insert with edits that cancel pledges
+    # before removing the link.
+    saved = Goal.transaction do
+      Goal.lock_edit!(@goal.id)
+      set_pledge_accounts
+      @pledge = @goal.goal_pledges.new(pledge_params)
+      @pledge.account = lookup_account(params.dig(:goal_pledge, :account_id))
+      @pledge.kind = @pledge.account&.default_pledge_kind || "transfer"
+      @pledge.currency = @goal.currency
+      @pledge.save
+    end
 
-    if @pledge.save
+    if saved
       flash[:notice] = t(".success")
       respond_to do |format|
         format.html { redirect_to goal_path(@goal) }
@@ -57,16 +63,15 @@ class GoalPledgesController < ApplicationController
 
   private
     def set_goal
-      # Preload linked accounts + their providers so any_connected_account?
-      # and the new-pledge form's per-account helpers don't trigger N+1
-      # queries on account_providers.
-      @goal = Current.family.goals
-                            .includes(:open_pledges, linked_accounts: :account_providers)
-                            .find(params[:goal_id])
+      @goal = Current.family.goals.find(params[:goal_id])
+    end
+
+    def set_pledge_accounts
+      @pledge_accounts = @goal.linked_accounts_for(Current.user)
     end
 
     def set_pledge
-      @pledge = @goal.goal_pledges.find(params[:id])
+      @pledge = @goal.goal_pledges.where(account_id: @pledge_accounts.map(&:id)).find(params[:id])
     end
 
     def pledge_params
@@ -75,12 +80,7 @@ class GoalPledgesController < ApplicationController
 
     def lookup_account(id)
       return nil if id.blank?
-      @goal.linked_accounts.find_by(id: id)
-    end
-
-    def preselected_account
-      requested = params[:account_id].presence && @goal.linked_accounts.find_by(id: params[:account_id])
-      requested || @goal.linked_accounts.first
+      @pledge_accounts.find { |account| account.id == id }
     end
 
     def record_not_found

@@ -151,9 +151,9 @@
            data-goal-earmark-headroom-value="<%= t("goals.form.earmark.headroom") %>"
            data-goal-earmark-converted-value="<%= t("goals.form.earmark.converted") %>">
         <% linked_allocation_by_account = goal.goal_accounts.index_by(&:account_id) %>
-        <% grouped = linkable_accounts.group_by { |a| a.subtype.to_s.presence || "other" } %>
-        <% grouped.each_with_index do |(subtype, accts), group_idx| %>
-          <div class="px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-secondary"><%= t("goals.form.subtypes.#{subtype}", default: subtype.titleize) %></div>
+        <% grouped = linkable_accounts.group_by { |account| goal_funding_account_type_label(account) } %>
+        <% grouped.each_with_index do |(type_label, accts), group_idx| %>
+          <div class="px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-secondary"><%= type_label %></div>
           <div class="bg-container rounded-md <%= "mb-1" if group_idx < grouped.size - 1 %>">
             <% accts.each_with_index do |account, idx| %>
               <% linked_ga = linked_allocation_by_account[account.id] %>
@@ -178,8 +178,7 @@
                   <%= render Goals::AvatarComponent.new(name: account.name, color: Goals::AvatarComponent.color_for(account.name), size: "md") %>
                   <div class="min-w-0">
                     <p class="text-sm font-medium text-primary truncate"><%= account.name %></p>
-                    <% row_subtype = account.subtype.to_s.presence || subtype %>
-                    <p class="text-xs text-secondary tabular-nums privacy-sensitive"><%= t("goals.form.subtypes.#{row_subtype}", default: row_subtype.titleize) %> · <%= Money.new(account.balance, account.currency).format %></p>
+                    <p class="text-xs text-secondary tabular-nums privacy-sensitive"><%= type_label %> · <%= Money.new(account.balance, account.currency).format %></p>
                   </div>
                 </label>
                 <%= f.fields_for :allocations do |af| %>
@@ -210,7 +209,7 @@
           account another goal already claims in full. There is no client-side
           equivalent to mirror, so this renders straight from the record rather
           than through a goal-form target (the controller is already at 10). %>
-      <% goal.errors.where(:"goal_accounts.base").each do |error| %>
+      <% (goal.errors.where(:"goal_accounts.base") + goal.errors.where(:linked_accounts)).each do |error| %>
         <p class="mt-1.5 text-xs text-destructive"><%= error.message %></p>
       <% end %>
     </div>

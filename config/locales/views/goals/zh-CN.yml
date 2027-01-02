@@ -149,6 +149,7 @@ zh-CN:
       pledge_just_saved: 记录你留出的资金
       funding_accounts_heading: 资金账户
       funding_accounts:
+        visible_shares: "各账户占可见账户出资总额的比例"
         earmarked_of: 已预留 %{earmarked}（共 %{balance}）
         converted: "≈ %{amount}"
         rate_unavailable: 暂无汇率，因此该账户未计入。

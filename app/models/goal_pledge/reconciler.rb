@@ -26,9 +26,8 @@ class GoalPledge::Reconciler
     # Older pledges resolve first. Deterministic so "first claim wins"
     # under ties doesn't depend on PK ordering (which find_each batches
     # by) — relevant the day Sure adopts ULID/UUID PKs.
-    GoalPledge
-      .where(account_id: entry.account_id, status: "open", kind: expected_kind)
-      .where("expires_at >= ?", Time.current)
+    GoalPledge.pending
+      .where(account_id: entry.account_id, kind: expected_kind)
       .order(:created_at, :id)
       .each do |pledge|
       next unless pledge.matches?(entry, valuation_delta: @valuation_delta)

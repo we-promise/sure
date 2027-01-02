@@ -99,8 +99,24 @@ Locales:
 
 A goal records a name, target amount, optional target date, color, optional
 icon, optional notes, currency, and an AASM `state` (`active` / `paused` /
-`completed` / `archived`). It links cash, investment and crypto accounts via the
-join table `goal_accounts`.
+`completed` / `archived`). It links cash, investment, crypto, property and
+vehicle accounts (`Goal::FUNDABLE_ACCOUNT_TYPES`) via the join table
+`goal_accounts`.
+
+A reserve (`kind: "maintained"`) refuses property and vehicles
+(`Goal::ILLIQUID_ACCOUNT_TYPES`), both when one is linked and when a goal that
+holds one becomes a reserve: a reserve is money to spend at short notice. A
+property or vehicle counts at its full value; a loan against it is not
+deducted. To count only the equity, earmark that amount.
+
+A goal is shared by the family. Its progress includes the earmarked share
+of a private account. Account names, balances, inflows, pledge choices and
+actions are scoped to the viewer on each request. Use
+`Goal#linked_accounts_for(user)` for details and the preloaded set of
+accessible account IDs on the index. The funding breakdown percentages
+use only the visible rows. Keep the full association for goal math. Editing
+the goal can remove only links offered in the picker. Disabled accounts
+retain their links, earmarks and open pledges.
 
 The goal's *progress* is computed live from its linked accounts. There is
 no ledger of contributions. `Goal#current_balance` sums, over the linked
@@ -129,7 +145,8 @@ snapshot and keeps the live calculation.
 Market gains come from `balances.net_market_flows`, which is derived from
 holdings, so an account synced as a bare balance with no holdings (common for
 crypto wallets) has none: its contribution progress equals its balance and
-price moves still show up.
+price moves still show up. Property and vehicles never have market flows, so
+the basis makes no difference there and a revaluation moves progress on both.
 
 A `GoalPledge` is an intent: amount, account, kind, status, expires_at.
 The status enum is `open` / `matched` / `cancelled` / `expired`. The kind
@@ -138,7 +155,7 @@ enum is `transfer` / `manual_save`; kind is decided at create time by
 
 ## Currencies and account allocations
 
-A goal can link cash, investment and crypto accounts in different currencies.
+A goal can link accounts in different currencies.
 New goals use the family's display currency, matching the target field; an
 existing goal's currency remains locked. Target, progress, consumed amount and pledges use goal
 currency. Each `GoalAccount#allocated_amount` remains in its account's currency.
@@ -192,8 +209,11 @@ claimed. No account, balance, entry or transaction is removed. Reuse
 `Goal#deletion_confirm` rather than building a second `CustomConfirm` at
 a new call site.
 
-`Goal#pace` is the rolling 90-day net inflow into the linked accounts,
-divided by three. The query joins `entries` with `transactions`
+`Goal#pace` uses the rolling 90-day net inflow into linked cash, investment
+and crypto accounts divided by three. `Goal.savings_entries` excludes property
+and vehicle transactions from pace, the index contribution total and the
+funding rows because those transactions do not change the asset's value.
+The query joins `entries` with `transactions`
 (valuations excluded by join shape), drops excluded entries, and drops
 pending provider transactions via `Transaction.excluding_pending`. This
 last filter matters: a pending Plaid deposit that later reverses would
@@ -206,7 +226,7 @@ this order:
 
 1. **Transactions.** At least one counted transaction in the 90-day
    window: the net inflow above, divided by three. Unchanged.
-2. **Balance.** Otherwise, a `reconciliation` or `current_anchor` valuation
+2. **Balance.** Otherwise, except for a property or vehicle, a `reconciliation` or `current_anchor` valuation
    in the trailing 365 days: the account's balance today minus the
    `end_balance` of its latest balance row on or before a year ago,
    divided by twelve. On the contributions basis the window's
@@ -220,6 +240,8 @@ this order:
 3. **Dormant.** Otherwise, any transaction that is neither excluded nor
    pending, at any date: a measured zero.
    A savings account nobody has paid into lately is honestly behind.
+   Property and vehicles always land here, even with recent transactions.
+   A revaluation moves progress but never the pace.
 4. **Unmeasured.** Anything else (an opening balance and nothing since,
    or valuations all older than a year).
 
@@ -278,8 +300,14 @@ The upper-bound date widens when `extend!` pushes `expires_at` forward.
 Without that widening, "Extend 7 days" would push the expiry forward but
 the actual match window would stay anchored at creation.
 
-The reconciler picks pledges by `(account_id, status: "open", kind:
-expected_kind, expires_at >= NOW())`. `expected_kind` is `"manual_save"`
+Goal edits and pledge creation take the same transaction-scoped edit lock
+before checking account access. Removing a link cancels its open pledges in
+that transaction. `GoalPledge.pending` also requires a current link for the
+same goal and account, so older detached pledges do not affect counts,
+catch-up amounts or matching. Reattaching the account cancels any such
+pledges before the link is restored.
+
+The reconciler picks pending pledges by account and expected kind. `expected_kind` is `"manual_save"`
 for valuation entries and `"transfer"` for transactions.
 
 When a pledge resolves on a transaction, the reconciler stamps
@@ -303,9 +331,10 @@ would otherwise touch `updated_at` on every matched pledge and reset the
 `simplefin_account_id`. This mirrors the `Account.manual` query scope.
 
 `Account#default_pledge_kind` is per-account: manual cash accounts get
-`manual_save`; connected accounts and every investment or crypto account
-(`balance_type == :investment`, manual or not) get `transfer`, because a
-positive valuation delta there is usually a market move, not a deposit. A
+`manual_save`; connected accounts and every account that is not cash
+(`balance_type != :cash`, manual or not) get `transfer`, because a positive
+valuation delta there is usually a market move or a revaluation, not a
+deposit. A
 goal with one manual and one connected linked account works correctly; the
 kind reflects the specific account the user picked, not the goal as a whole.
 
@@ -404,8 +433,8 @@ Accounts can fund multiple goals using fixed native-currency allocations.
 Whole-account links are exclusive while their goal remains active or paused;
 completed and archived goals release their reservation.
 
-`Goal#pace` includes paychecks, rent, debit-card spend — anything on
-the linked account. For a goal linked to primary checking, the metric
+`Goal#pace` includes paychecks, rent and debit-card spending on accounts
+eligible for transaction pace. For a goal linked to primary checking, the metric
 matches "net change in balance," not "intentional savings." A user
 living paycheck-to-paycheck shows near-zero pace even when they
 consciously transfer money in. Isolating intentional savings would need

@@ -148,6 +148,7 @@ uk:
       pledge_just_saved: Записати відкладені гроші
       funding_accounts_heading: Рахунки фінансування
       funding_accounts:
+        visible_shares: "Відсотки розраховано лише за рахунками, які ви бачите."
         earmarked_of: '%{earmarked} відкладено з %{balance}'
         empty:
           heading: Рахунки фінансування ще не пов'язано

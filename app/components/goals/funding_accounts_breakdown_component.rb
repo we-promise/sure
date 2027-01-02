@@ -2,14 +2,15 @@ class Goals::FundingAccountsBreakdownComponent < ApplicationComponent
   COLUMN_WINDOW_DAYS = 30
   TREND_WINDOW_DAYS = 90
 
-  def initialize(goal:)
+  def initialize(goal:, accounts:)
     @goal = goal
+    @accounts = accounts
   end
 
   attr_reader :goal
 
   def rows
-    @rows ||= goal.linked_accounts.sort_by { |a| -goal.account_backing(a).amount.to_d }.map do |account|
+    @rows ||= @accounts.sort_by { |a| -goal.account_backing(a).amount.to_d }.map do |account|
       totals = inflow_totals_for(account)
       backing = goal.account_backing(account).amount.to_d
       native = goal.account_native_backing(account)
@@ -30,13 +31,13 @@ class Goals::FundingAccountsBreakdownComponent < ApplicationComponent
     end
   end
 
-  def total
-    @total ||= rows.sum { |r| r[:backing].to_d }
+  def show_distribution?
+    rows.size > 1 && visible_backing_total.positive?
   end
 
   def percent_for(backing)
-    return 0 if total.zero?
-    ((backing.to_d / total) * 100).round
+    return 0 if visible_backing_total.zero?
+    ((backing.to_d / visible_backing_total) * 100).round
   end
 
   # Pull from the goal's per-goal account color map so the colors here
@@ -46,21 +47,11 @@ class Goals::FundingAccountsBreakdownComponent < ApplicationComponent
     goal.account_color_map[account.id] || Goals::AvatarComponent.color_for(account.name)
   end
 
-  # Label shown beneath the account name. Prefers the depository subtype
-  # ("Savings", "HSA"…) over the bare accountable_type ("Depository") so the
-  # subline carries useful signal. Falls back to the accountable type's i18n
-  # entry (`accounts.types.*`), and finally to a `titleize` so the row is
-  # never blank if a string is missing.
-  def accountable_label(account)
-    if account.subtype.present?
-      I18n.t("goals.form.subtypes.#{account.subtype}", default: account.subtype.titleize)
-    else
-      type = account.accountable_type.to_s
-      I18n.t("accounts.types.#{type.underscore}", default: type.titleize)
-    end
-  end
-
   private
+    def visible_backing_total
+      @visible_backing_total ||= rows.sum { |row| row[:backing] }
+    end
+
     def goal_account_by_id
       @goal_account_by_id ||= goal.goal_accounts.index_by(&:account_id)
     end
@@ -74,20 +65,16 @@ class Goals::FundingAccountsBreakdownComponent < ApplicationComponent
     # clamp ≥ 0. Converted at today's rate, like Goal#pace.
     def inflow_totals_map
       @inflow_totals_map ||= begin
-        account_ids = goal.linked_accounts.map(&:id)
+        account_ids = @accounts.map(&:id)
         return {} if account_ids.empty?
 
         cutoff_30 = COLUMN_WINDOW_DAYS.days.ago.to_date
 
-        rows = Entry
-          .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-          .where(account_id: account_ids, date: TREND_WINDOW_DAYS.days.ago.to_date..Date.current)
-          .where(excluded: false)
-          .merge(Transaction.excluding_pending)
+        rows = Goal.savings_entries(account_ids: account_ids, range: TREND_WINDOW_DAYS.days.ago.to_date..Date.current)
           .pluck(:account_id, :date, :amount, :currency)
 
         result = Hash.new { |h, k| h[k] = { last_30: 0.to_d, last_90: 0.to_d } }
-        accounts_by_id = goal.linked_accounts.index_by(&:id)
+        accounts_by_id = @accounts.index_by(&:id)
         rows.each do |aid, date, amount, currency|
           inflow = goal.convert_money(Money.new((-amount.to_d).clamp(0..), currency.presence || accounts_by_id.fetch(aid).currency)).amount
           result[aid][:last_90] += inflow
