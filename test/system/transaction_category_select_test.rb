@@ -196,6 +196,78 @@ class TransactionCategorySelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "Enter prefers an exact stored category name over a generated parent > child label" do
+    family = @user.family
+    parent = Category.create!(family: family, name: "Food", color: "#e99537")
+    child = Category.create!(family: family, name: "Dining", parent: parent, color: "#e99537")
+    literal = Category.create!(family: family, name: "Food > Dining", color: "#4da568")
+
+    transaction = transactions(:one)
+    transaction.update!(category: nil)
+    entry = transaction.entry
+
+    visit transactions_url
+
+    page.execute_script <<~JS
+      const frame = document.querySelector("turbo-frame#drawer")
+      frame.src = "#{transaction_url(entry)}"
+    JS
+
+    assert_no_difference "Category.count" do
+      within "turbo-frame#drawer", visible: :all do
+        within "[data-controller='category-select']" do
+          find("button", match: :first).click
+
+          option_ids = all("[data-category-select-target='option']", visible: :all).map { |el| el["data-category-id"] }
+          assert_operator option_ids.index(child.id.to_s), :<, option_ids.index(literal.id.to_s)
+
+          find("[data-category-select-target='search']").set("Food > Dining")
+          assert_no_selector "[data-category-select-target='createForm']"
+          find("[data-category-select-target='search']").send_keys(:enter)
+
+          assert_selector "[data-category-select-target='hiddenInput'][value='#{literal.id}']", visible: :all
+        end
+      end
+    end
+
+    assert_selector "##{ActionView::RecordIdentifier.dom_id(entry)}", text: "Food > Dining"
+    assert_equal literal.id, transaction.reload.category_id
+  end
+
+  test "Enter selects a subcategory by its generated parent > child label when no exact stored name matches" do
+    family = @user.family
+    parent = Category.create!(family: family, name: "Food", color: "#e99537")
+    child = Category.create!(family: family, name: "Dining", parent: parent, color: "#e99537")
+
+    transaction = transactions(:one)
+    transaction.update!(category: nil)
+    entry = transaction.entry
+
+    visit transactions_url
+
+    page.execute_script <<~JS
+      const frame = document.querySelector("turbo-frame#drawer")
+      frame.src = "#{transaction_url(entry)}"
+    JS
+
+    assert_no_difference "Category.count" do
+      within "turbo-frame#drawer", visible: :all do
+        within "[data-controller='category-select']" do
+          find("button", match: :first).click
+
+          find("[data-category-select-target='search']").set("Food > Dining")
+          assert_no_selector "[data-category-select-target='createForm']"
+          find("[data-category-select-target='search']").send_keys(:enter)
+
+          assert_selector "[data-category-select-target='hiddenInput'][value='#{child.id}']", visible: :all
+        end
+      end
+    end
+
+    assert_selector "##{ActionView::RecordIdentifier.dom_id(entry)}", text: "Dining"
+    assert_equal child.id, transaction.reload.category_id
+  end
+
   test "a subcategory row names its parent only while a search hides the parent's row" do
     visit new_transaction_url
     find("[data-controller='category-select'] button").click
