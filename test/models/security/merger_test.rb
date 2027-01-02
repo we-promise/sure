@@ -52,6 +52,24 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_equal [ tags(:one).id, tags(:two).id ].sort, Tagging.where(taggable: @listed).pluck(:tag_id).sort
   end
 
+  # The target's own rows were materialized from its trades alone. The
+  # source's trades now count too and can close the position a transfer
+  # left unknown, so the mark goes until the account's sync works it out.
+  test "the trades moved onto the target clear its rows' unknown-cost marks in the accounts they reach" do
+    kept = create_holding(@listed, date: 1.day.ago.to_date, qty: 1)
+    kept.update_columns(cost_basis_unknown: true)
+    elsewhere = accounts(:crypto).holdings.create!(security: @listed, date: 1.day.ago.to_date, qty: 1, price: 10, amount: 10,
+                                                   currency: "USD", cost_basis_unknown: true)
+    create_trade(@placeholder, account: @account, qty: -1, date: 2.days.ago.to_date, price: 10)
+    updated_at = kept.reload.updated_at
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!(sync: false)
+
+    assert_not kept.reload.cost_basis_unknown?
+    assert_equal updated_at, kept.updated_at, "a cleared mark is no new write: updated_at decides collisions"
+    assert elsewhere.reload.cost_basis_unknown?, "an account the merge never reached keeps its mark"
+  end
+
   test "repoints provider securities and drops remaps onto the security itself" do
     other = Security.create!(ticker: "MRGY", exchange_operating_mic: "XNAS")
     remapped_to_listed = create_holding(@listed, date: Date.current, qty: 1, provider_security: @placeholder, security_locked: true)

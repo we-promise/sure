@@ -892,6 +892,20 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal false, calculated.price_at_parity
   end
 
+  test "a provider adopting a calculated holding on collision clears its unknown cost mark" do
+    investment_account = accounts(:investment)
+    adapter = Account::ProviderImportAdapter.new(investment_account)
+    security = securities(:aapl)
+    date = Date.today - 10.days
+    account_provider = AccountProvider.create!(account: investment_account, provider: plaid_accounts(:one))
+    calculated = investment_account.holdings.create!(security: security, date: date, qty: 10, price: 140, amount: 1400, currency: "USD", cost_basis_unknown: true)
+
+    holding = adapter.import_holding(security: security, quantity: 10, amount: 1500, currency: "USD", date: date, price: 150, source: "plaid", external_id: "ext-unknown", account_provider_id: account_provider.id)
+
+    assert_equal calculated.id, holding.id
+    assert_not calculated.reload.cost_basis_unknown?
+  end
+
   test "keeps same-day holdings of one ticker listed on two exchanges apart" do
     account, adapter, account_provider = provider_holding_setup
     nyse = Security.create!(ticker: "DUAL", name: "Dual Holdings Inc", exchange_operating_mic: "XNYS")

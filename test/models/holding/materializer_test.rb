@@ -121,6 +121,44 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
     assert_equal 150, latest_holding.cost_basis.to_d
   end
 
+  # The calculators know a transferred-in position's cost is unknown, and the
+  # row says so: #avg_cost would otherwise replay every trade on each render
+  # to reach the same answer. The replay still agrees, so the mark changes no
+  # figure, only what it costs to reach it.
+  test "a position holding transferred-in units is stored as unknown, so its cost is not replayed" do
+    create_trade(@aapl, account: @account, qty: 1, price: 200, date: 3.days.ago.to_date)
+    transfer = create_trade(@aapl, account: @account, qty: 1, price: 100, date: 2.days.ago.to_date)
+    transfer.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    materialize
+
+    holding = latest_holding
+    assert holding.cost_basis_unknown?
+    assert_nil holding.send(:calculate_avg_cost), "the replay and the calculators disagree"
+    holding.account
+    assert_empty capture_sql_queries { assert_nil holding.avg_cost }
+
+    batch = [ latest_holding ]
+    assert_empty capture_sql_queries { Holding.preload_avg_costs(batch) }
+    assert_nil batch.first.avg_cost
+  end
+
+  # The mark falls with the calculators' own: a sale that closes the position
+  # leaves a rebuy that can be costed again.
+  test "a position closed after a transfer in loses the unknown mark" do
+    transfer = create_trade(@aapl, account: @account, qty: 1, price: 100, date: 3.days.ago.to_date)
+    transfer.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    materialize
+    assert latest_holding.cost_basis_unknown?, "precondition"
+
+    create_trade(@aapl, account: @account, qty: -1, price: 120, date: 2.days.ago.to_date)
+    create_trade(@aapl, account: @account, qty: 1, price: 150, date: 1.day.ago.to_date)
+    materialize
+
+    assert_not latest_holding.cost_basis_unknown?
+    assert_equal 150, latest_holding.avg_cost&.amount
+    assert @account.holdings.find_by!(security: @aapl, date: 3.days.ago.to_date).cost_basis_unknown?, "the transfer's own day is still unknown"
+  end
+
   # An ordinary purchase is untouched: the exclusion keys off the label, and
   # most rows carry none at all.
   test "an ordinary purchase still gets its calculated basis" do
