@@ -243,6 +243,7 @@ class Entry < ApplicationRecord
       .where(accounts: { status: %w[draft active] })
       .where(transactions: { category_id: nil })
       .where.not(transactions: { kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS })
+      .where(Refund::NOT_CONFIRMED_REFUND_SQL)
       .where(entries: { excluded: false })
   }
 
@@ -785,6 +786,7 @@ class Entry < ApplicationRecord
     with_split_lock do
       next false unless split_parent?
 
+      splits = splits_keeping_refund_kinds(splits)
       unsplit!
       split!(splits)
       true
@@ -844,7 +846,7 @@ class Entry < ApplicationRecord
           category_id: split_attrs[:category_id],
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
-          kind: entryable.try(:kind),
+          kind: split_attrs[:kind] || entryable.try(:kind),
           investment_activity_label: entryable.try(:investment_activity_label)
         )
         if lock_attributes
@@ -1088,6 +1090,12 @@ class Entry < ApplicationRecord
                   attrs.delete(:entryable_attributes)
                 end
               end
+            end
+
+            # A linked refund's category is its purchase's.
+            if attrs[:entryable_attributes]&.key?(:category_id) && entry.transaction? && entry.transaction.category_set_on_refunded_purchase?
+              attrs[:entryable_attributes] = attrs[:entryable_attributes].except(:category_id)
+              attrs.delete(:entryable_attributes) if attrs[:entryable_attributes].empty?
             end
 
             if attrs.present?

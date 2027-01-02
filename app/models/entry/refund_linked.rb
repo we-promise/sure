@@ -14,6 +14,28 @@ module Entry::RefundLinked
   end
 
   private
+    # Editing a split makes its parts anew, and each part can be a refund on
+    # its own. A row keeps the kind of the part it stands for: the one
+    # `part_id` names, else one with its name and amount that no other row
+    # stands for. A new row takes the kind the parts share, else the parent's.
+    def splits_keeping_refund_kinds(splits)
+      parts = child_entries.where(entryable_type: "Transaction").in_split_order.includes(:entryable).to_a
+      kinds = [ entryable, *parts.map(&:entryable) ].map(&:kind).uniq
+      return splits unless kinds.include?("refund")
+
+      part_kinds = parts.map { |part| part.entryable.kind }.uniq
+      # Each part stands for one row. The ids go first, so a part a later row
+      # names isn't taken by an equal one.
+      take = ->(&matches) { parts.index(&matches)&.then { |index| parts.delete_at(index) } }
+      named = splits.map { |split| take.call { |part| part.id == split[:part_id] } }
+      splits.zip(named).map do |split, part|
+        part ||= take.call { |candidate| candidate.name == split[:name] && candidate.amount == split[:amount].to_d }
+        kind = part ? part.entryable.kind : (part_kinds.one? ? part_kinds.first : entryable.kind)
+        kind = "standard" if kind == "refund" && !split[:amount].to_d.negative?
+        split.merge(kind: kind)
+      end
+    end
+
     def amount_sign_changing?
       transaction? && persisted? && will_save_change_to_amount? && amount_in_database && amount &&
         (amount_in_database <=> 0) != (amount <=> 0)

@@ -1,0 +1,15 @@
+<%# One transaction on either side of a refund link, laid out like a compact
+    list row: its name, then date, account and (given `category`) category,
+    with the amount on the right, green for money in. `amount` defaults to the
+    entry's own, signed as the list shows it; `note` goes under it. %>
+<% amount = local_assigns.fetch(:amount) { -entry.amount_money } %>
+<%= tag.div class: class_names("flex items-center justify-between gap-3", local_assigns[:class]), data: local_assigns[:data] do %>
+  <div class="min-w-0">
+    <p class="text-sm font-medium text-primary truncate"><%= entry.name %></p>
+    <p class="text-xs text-secondary truncate"><%= refund_entry_details(entry, category: local_assigns[:category]) %></p>
+  </div>
+  <div class="text-right shrink-0">
+    <p class="<%= class_names("text-sm privacy-sensitive", entry.amount.negative? ? "text-success" : "text-primary") %>"><%= format_money(amount) %></p>
+    <%= local_assigns[:note] %>
+  </div>
+<% end %>

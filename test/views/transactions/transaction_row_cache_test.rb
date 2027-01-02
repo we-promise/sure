@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Transactions::TransactionRowCacheTest < ActionView::TestCase
-  include TransactionsHelper, EntriesTestHelper
+  include TransactionsHelper, RefundsHelper, EntriesTestHelper
 
   setup do
     Current.session = Session.create!(user: users(:family_admin))
@@ -181,8 +181,19 @@ class Transactions::TransactionRowCacheTest < ActionView::TestCase
     end
   end
 
+  test "a refunded purchase's key follows its refunds" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, date: 5.days.ago.to_date)
+    refund = create_transaction(account: accounts(:depository), amount: -80, date: 2.days.ago.to_date)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+    base = row_key(entry: purchase)
+
+    Entry.where(id: refund.id).update_all(amount: -150) # an edit that touches only the refund
+    assert_not_equal base, row_key(entry: purchase)
+  end
+
   private
     def row_key(entry: @entry, view_ctx: "global", in_split_group: false)
+      @refund_row_labels = nil
       transaction_row_cache_key(entry.reload, view_ctx: view_ctx, in_split_group: in_split_group)
     end
 

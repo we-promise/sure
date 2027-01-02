@@ -7,6 +7,24 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     @family = families(:dylan_family)
   end
 
+  test "a repeat import leaves a linked refund the category of its purchase" do
+    clothing = @family.categories.create!(name: "Clothing")
+    import = lambda do
+      @adapter.import_transaction(external_id: "refund_1", amount: -80, currency: "USD", date: Date.current, name: "Zalando", source: "plaid", category_id: categories(:income).id)
+    end
+    refund = import.call.transaction
+    purchase = @account.entries.create!(name: "Zalando", date: 3.days.ago.to_date, amount: 200, currency: "USD", entryable: Transaction.new(category: clothing)).transaction
+    link = Refund.link!(refund: refund, purchase: purchase)
+
+    import.call
+    assert_equal clothing, refund.reload.category
+    found = Transaction::Search.new(@family, filters: { categories: [ "Clothing" ] }).transactions_scope
+    assert_includes found, refund
+
+    link.reload.destroy!
+    assert_equal clothing, refund.reload.category
+  end
+
   test "imports transaction with all parameters" do
     category = categories(:income)
     merchant = ProviderMerchant.create!(

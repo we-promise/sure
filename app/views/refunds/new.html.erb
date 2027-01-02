@@ -1,0 +1,34 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle")) %>
+  <% dialog.with_body do %>
+    <div class="space-y-4">
+      <% if @blocker %>
+        <%= render DS::Alert.new(message: t(".blocked.#{@blocker}"), variant: :warning) %>
+      <% elsif @purchase_entry %>
+        <%= render "refunds/confirm", entry: @entry, purchase_entry: @purchase_entry, refund_link: @refund_link, summary: @summary %>
+      <% else %>
+        <%= render "refunds/transaction_card", entry: @entry, heading: t(".refund_heading"), label: t("transactions.transaction.refund") %>
+
+        <h3 class="text-xs font-medium uppercase text-secondary"><%= t(".purchase_heading") %></h3>
+        <%= form_with url: new_transaction_refund_path(@entry), method: :get,
+                      data: { controller: "auto-submit-form", turbo_frame: "refund_purchases" } do %>
+          <%= render DS::SearchInput.new(
+                name: "q",
+                value: params[:q],
+                placeholder: t(".search_placeholder"),
+                autofocus: true,
+                data: {
+                  "auto-submit-form-target": "auto",
+                  autosubmit_trigger_event: "input",
+                  autosubmit_debounce_timeout: 300
+                }
+              ) %>
+        <% end %>
+
+        <%= turbo_frame_tag "refund_purchases" do %>
+          <%= render "refunds/purchases", entry: @entry, search: @search %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

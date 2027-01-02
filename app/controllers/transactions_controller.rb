@@ -53,7 +53,9 @@ class TransactionsController < ApplicationController
                              inflow_transaction: { entry: :account },
                              outflow_transaction: [ :category, { entry: :account } ]
                            }
-                         }
+                         },
+                         # A linked refund shows its purchase's category.
+                         { refund_as_inflow: { outflow_transaction: :category } }
                        )
 
     effective_per_page = if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
@@ -73,6 +75,9 @@ class TransactionsController < ApplicationController
     # AccountsController#show we intentionally don't compute running balances
     # here — it would be an extra Balance query whose result is never displayed.
     @transfer_hint_transaction_ids = Current.family.transaction_ids_with_transfer_candidates(@transactions, user: Current.user)
+    # Confirmed refund links touching the page, with both sides, for the rows'
+    # refund labels and tooltips.
+    @refund_links_by_inflow, @refund_links_by_outflow = Refund.for_page(@transactions.map(&:id))
 
     # Preload split parent data
     entry_ids = @transactions.map { |t| t.entry.id }
@@ -164,6 +169,8 @@ class TransactionsController < ApplicationController
     end
 
     @entry = account.entries.new(entry_params_with_idempotency_key(idempotency_key))
+    # As in permitted_entry_params: a new refund needs Preview features.
+    @entry.transaction.kind = "standard" if @entry.entryable.try(:refund?) && !preview_features_enabled?
 
     if @entry.save
       @entry.sync_account_later
@@ -271,6 +278,7 @@ class TransactionsController < ApplicationController
               partial: "transactions/notes",
               locals: { entry: @entry, can_annotate: can_annotate_entry? }
             ) if params[:entry]&.key?(:notes) && notes_changed),
+            (turbo_stream.replace(dom_id(@entry, :kind_toggles), partial: "transactions/kind_toggles", locals: { entry: @entry }) if can_edit_entry?),
             (turbo_stream.replace(
               dom_id(@entry, :mark_recurring),
               partial: "transactions/mark_recurring",
@@ -286,7 +294,10 @@ class TransactionsController < ApplicationController
               partial: "transactions/category_provenance",
               locals: { entry: @entry }
             ),
+            (turbo_stream.update(dom_id(@entry, :refund), partial: "transactions/refund", locals: { entry: @entry }) if helpers.refund_section_title(@entry)),
+            *helpers.refund_category_streams(@entry.transaction),
             entry_row_stream,
+            *helpers.refund_counterpart_row_streams(@entry, grouped: params[:grouped], compact: is_compact),
             *flash_notification_stream_items
           ].compact
         end
@@ -884,17 +895,27 @@ class TransactionsController < ApplicationController
         {} # read_only — no edits allowed
       end
 
-      # A split part's amount, currency and kind belong to the split; the editor
+      # A split part's amount and currency belong to the split; the editor
       # disables them, and a change would make the parts stop adding up to the
-      # parent or turn a transfer leg back into a plain transaction.
+      # parent. Its kind changes only between a plain transaction and a refund:
+      # anything else could turn a transfer leg back into a plain transaction.
       if @entry.split_child?
         permitted = permitted.except(:amount, :currency)
-        permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:kind) if permitted[:entryable_attributes]
+        kinds = [ @entry.transaction.kind, permitted.dig(:entryable_attributes, :kind) ]
+        permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:kind) if kinds.last && (kinds - %w[standard refund]).any?
+      end
+
+      # Marking money as a refund is a Preview feature, also for a form opened
+      # before the preview was turned off. Taking the mark off is not.
+      if permitted.dig(:entryable_attributes, :kind) == "refund" && !@entry.transaction.refund? && !preview_features_enabled?
+        permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:kind)
       end
 
       # A matched transfer's category lives on its outflow leg; a category
       # sent for the inflow leg would look saved but never reach a budget.
-      if permitted[:entryable_attributes]&.key?(:category_id) && @entry.transaction.category_set_on_transfer_outflow?
+      # A linked refund's category is its purchase's, the same way.
+      if permitted[:entryable_attributes]&.key?(:category_id) &&
+          (@entry.transaction.category_set_on_transfer_outflow? || @entry.transaction.category_set_on_refunded_purchase?)
         permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:category_id)
       end
 

@@ -37,9 +37,20 @@ module CategoriesHelper
     transaction.transfer.outflow_transaction.category || Category.uncategorized
   end
 
+  # The purchase's category a linked refund shows read-only
+  # (Transaction#category_set_on_refunded_purchase?), or nil for any other
+  # transaction. The refund holds a copy, so it reveals nothing the refund's
+  # own row doesn't.
+  def refunded_purchase_category(transaction)
+    return unless transaction.category_set_on_refunded_purchase?
+
+    transaction.refund_as_inflow.outflow_transaction.category || Category.uncategorized
+  end
+
   # The badge a transaction shows when its category is not editable.
   def read_only_category(transaction)
-    transfer_outflow_category(transaction) || (transaction.payment? ? payment_category : transfer_category)
+    refunded_purchase_category(transaction) || transfer_outflow_category(transaction) ||
+      (transaction.payment? ? payment_category : transfer_category)
   end
 
   def family_categories
