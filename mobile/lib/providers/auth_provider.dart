@@ -12,9 +12,29 @@ import '../services/api_config.dart';
 import '../services/log_service.dart';
 import '../services/telemetry_service.dart';
 
+enum AuthCleanupFailure { pendingCleanup, unsafeSession }
+
 class AuthProvider with ChangeNotifier {
-  final AuthService _authService = AuthService();
-  final DeviceService _deviceService = DeviceService();
+  final AuthService _authService;
+  final DeviceService _deviceService;
+  final Future<void> Function(String? owner, bool discard)? _clearSessionData;
+  final Future<void> Function(String owner)? _restorePendingTransactions;
+  final Future<void> Function()? _clearSessionMemory;
+  final VoidCallback? _invalidateSessionWork;
+  Future<void> _sessionQueue = Future<void>.value();
+  Future<bool>? _pendingTokenRefresh;
+  late final Future<void> _storedAuthLoad;
+  int _nextSessionMarker = 0;
+  int? _sessionMarker;
+  String? _sessionOwnerId;
+  int _signInGeneration = 0;
+  String? _cacheOwnerId;
+  bool _cacheIsEmpty = false;
+  bool _cleanupStateLoaded = false;
+  bool _localDataClearPending = false;
+  bool _discardPendingWork = false;
+  bool _credentialClearPending = false;
+  bool _memoryClearPending = false;
 
   User? _user;
   AuthTokens? _tokens;
@@ -23,6 +43,7 @@ class AuthProvider with ChangeNotifier {
   bool _isLoading = true;
   bool _isInitializing = true; // Track initial auth check separately
   String? _errorMessage;
+  AuthCleanupFailure? _cleanupFailure;
   bool _mfaRequired = false;
   bool _showMfaInput = false; // Track if we should show MFA input field
 
@@ -46,6 +67,7 @@ class AuthProvider with ChangeNotifier {
       (_isApiKeyAuth && _apiKey != null) ||
       (_tokens != null && !_tokens!.isExpired);
   String? get errorMessage => _errorMessage;
+  AuthCleanupFailure? get cleanupFailure => _cleanupFailure;
   bool get mfaRequired => _mfaRequired;
   bool get showMfaInput => _showMfaInput; // Expose MFA input state
 
@@ -57,9 +79,23 @@ class AuthProvider with ChangeNotifier {
   String? get ssoLastName => _ssoLastName;
   bool get ssoAllowAccountCreation => _ssoAllowAccountCreation;
   bool get ssoHasPendingInvitation => _ssoHasPendingInvitation;
+  int? get sessionMarker => _sessionMarker;
+  String? get sessionOwnerId => _sessionOwnerId;
 
-  AuthProvider() {
-    _loadStoredAuth();
+  AuthProvider({
+    AuthService? authService,
+    DeviceService? deviceService,
+    Future<void> Function(String? owner, bool discard)? clearSessionData,
+    Future<void> Function(String owner)? restorePendingTransactions,
+    Future<void> Function()? clearSessionMemory,
+    VoidCallback? invalidateSessionWork,
+  })  : _authService = authService ?? AuthService(),
+        _deviceService = deviceService ?? DeviceService(),
+        _clearSessionData = clearSessionData,
+        _restorePendingTransactions = restorePendingTransactions,
+        _clearSessionMemory = clearSessionMemory,
+        _invalidateSessionWork = invalidateSessionWork {
+    _storedAuthLoad = _loadStoredAuth();
   }
 
   void _logAuthException(String operation, Object error) {
@@ -75,31 +111,51 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      final authMode = await _authService.getStoredAuthMode();
+      await _serializeSessionChange(() async {
+        await _loadCleanupState();
+        await _finishPendingCleanup();
 
-      if (authMode == 'api_key') {
-        _apiKey = await _authService.getStoredApiKey();
-        if (_apiKey != null) {
-          _isApiKeyAuth = true;
-          ApiConfig.setApiKeyAuth(_apiKey!);
+        final authMode = await _authService.getStoredAuthMode();
+        final apiKey =
+            authMode == 'api_key' ? await _authService.getStoredApiKey() : null;
+        final tokens =
+            authMode == 'api_key' ? null : await _authService.getStoredTokens();
+        final user = tokens == null ? null : await _authService.getStoredUser();
+        final owner = _ownerIdentity(user, apiKey);
+        if (owner != null && (_cacheOwnerId == null || _cacheOwnerId == owner)) {
+          if (_cacheOwnerId == null) {
+            // Retained credentials identify the session, but cannot vouch
+            // for rows left by versions that did not record a cache owner.
+            _localDataClearPending = true;
+            await _finishPendingCleanup();
+            await _authService.saveSessionOwner(owner);
+            _cacheOwnerId = owner;
+          }
+          _cacheIsEmpty = false;
+          await _restorePendingTransactions?.call(owner);
+          if (_isCurrentSignIn(0)) {
+            _activateSession(owner, tokens: tokens, user: user, apiKey: apiKey);
+          }
+        } else if (apiKey != null || tokens != null) {
+          _credentialClearPending = true;
+          _localDataClearPending = true;
+          await _finishPendingCleanup();
         }
-      } else {
-        _tokens = await _authService.getStoredTokens();
-        _user = await _authService.getStoredUser();
+      });
 
-        // If tokens exist but are expired, try to refresh only when online
-        if (_tokens != null && _tokens!.isExpired) {
-          final results = await Connectivity().checkConnectivity();
-          final isOnline = results.any((r) =>
-              r == ConnectivityResult.mobile ||
-              r == ConnectivityResult.wifi ||
-              r == ConnectivityResult.ethernet ||
-              r == ConnectivityResult.vpn ||
-              r == ConnectivityResult.bluetooth);
+      if (_tokens?.isExpired == true && _signInGeneration == 0) {
+        final results = await Connectivity().checkConnectivity();
+        if (_signInGeneration == 0 && _tokens != null) {
+          final isOnline = results.any((result) =>
+              result == ConnectivityResult.mobile ||
+              result == ConnectivityResult.wifi ||
+              result == ConnectivityResult.ethernet ||
+              result == ConnectivityResult.vpn ||
+              result == ConnectivityResult.bluetooth);
           if (isOnline) {
             await _refreshToken();
           } else {
-            await logout();
+            await _invalidateAuthentication();
           }
         }
       }
@@ -113,19 +169,12 @@ class AuthProvider with ChangeNotifier {
         },
       );
     } catch (e, stackTrace) {
-      _captureTelemetryException(
-        e,
-        stackTrace,
-        operation: 'auth.load_stored',
-      );
-      _tokens = null;
-      _user = null;
-      _apiKey = null;
-      _isApiKeyAuth = false;
+      _captureTelemetryException(e, stackTrace, operation: 'auth.load_stored');
+      _clearActiveCredentials();
       _clearTelemetryUser();
     }
 
-    _isLoading = false;
+    if (_signInGeneration == 0) _isLoading = false;
     _isInitializing = false;
     notifyListeners();
   }
@@ -135,7 +184,9 @@ class AuthProvider with ChangeNotifier {
     required String password,
     String? otpCode,
   }) async {
+    final generation = ++_signInGeneration;
     _errorMessage = null;
+    _cleanupFailure = null;
     _mfaRequired = false;
     _isLoading = true;
     // Don't reset _showMfaInput if we're submitting OTP code
@@ -144,14 +195,18 @@ class AuthProvider with ChangeNotifier {
     }
     notifyListeners();
 
+    if (!await _prepareSignIn(generation)) return false;
+
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
+      if (!_isCurrentSignIn(generation)) return false;
       final result = await _authService.login(
         email: email,
         password: password,
         deviceInfo: deviceInfo,
         otpCode: otpCode,
       );
+      if (!_isCurrentSignIn(generation)) return false;
 
       LogService.instance.debug(
         'AuthProvider',
@@ -159,8 +214,14 @@ class AuthProvider with ChangeNotifier {
       );
 
       if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
-        _user = result['user'] as User?;
+        if (!await _recordAuthenticatedSession(
+              generation,
+              tokens: result['tokens'] as AuthTokens?,
+              user: result['user'] as User?,
+            ) ||
+            !_isCurrentSignIn(generation)) {
+          return false;
+        }
         _mfaRequired = false;
         _showMfaInput = false; // Reset on successful login
         _updateTelemetryUser(_user);
@@ -184,6 +245,7 @@ class AuthProvider with ChangeNotifier {
           } else {
             // First time requesting MFA - don't show error message, it's a normal flow
             _errorMessage = null;
+            _cleanupFailure = null;
           }
         } else {
           _errorMessage = result['error'] as String?;
@@ -205,6 +267,7 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
     } catch (e, stackTrace) {
+      if (!_isCurrentSignIn(generation)) return false;
       _logAuthException('Login', e);
       _captureTelemetryException(
         e,
@@ -219,15 +282,18 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> loginWithApiKey({
-    required String apiKey,
-  }) async {
+  Future<bool> loginWithApiKey({required String apiKey}) async {
+    final generation = ++_signInGeneration;
     _errorMessage = null;
+    _cleanupFailure = null;
     _isLoading = true;
     notifyListeners();
 
+    if (!await _prepareSignIn(generation)) return false;
+
     try {
       final result = await _authService.loginWithApiKey(apiKey: apiKey);
+      if (!_isCurrentSignIn(generation)) return false;
 
       LogService.instance.debug(
         'AuthProvider',
@@ -235,9 +301,10 @@ class AuthProvider with ChangeNotifier {
       );
 
       if (result['success'] == true) {
-        _apiKey = apiKey;
-        _isApiKeyAuth = true;
-        ApiConfig.setApiKeyAuth(apiKey);
+        if (!await _recordAuthenticatedSession(generation, apiKey: apiKey) ||
+            !_isCurrentSignIn(generation)) {
+          return false;
+        }
         _clearTelemetryUser();
         _addTelemetryBreadcrumb(
           'auth',
@@ -257,6 +324,7 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
     } catch (e, stackTrace) {
+      if (!_isCurrentSignIn(generation)) return false;
       _logAuthException('API key login', e);
       _captureTelemetryException(
         e,
@@ -278,12 +346,17 @@ class AuthProvider with ChangeNotifier {
     required String lastName,
     String? inviteCode,
   }) async {
+    final generation = ++_signInGeneration;
     _errorMessage = null;
+    _cleanupFailure = null;
     _isLoading = true;
     notifyListeners();
 
+    if (!await _prepareSignIn(generation)) return false;
+
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
+      if (!_isCurrentSignIn(generation)) return false;
       final result = await _authService.signup(
         email: email,
         password: password,
@@ -292,10 +365,17 @@ class AuthProvider with ChangeNotifier {
         deviceInfo: deviceInfo,
         inviteCode: inviteCode,
       );
+      if (!_isCurrentSignIn(generation)) return false;
 
       if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
-        _user = result['user'] as User?;
+        if (!await _recordAuthenticatedSession(
+              generation,
+              tokens: result['tokens'] as AuthTokens?,
+              user: result['user'] as User?,
+            ) ||
+            !_isCurrentSignIn(generation)) {
+          return false;
+        }
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb('auth', 'signup_success');
         _isLoading = false;
@@ -309,6 +389,7 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
     } catch (e, stackTrace) {
+      if (!_isCurrentSignIn(generation)) return false;
       _logAuthException('Signup', e);
       _captureTelemetryException(
         e,
@@ -327,12 +408,17 @@ class AuthProvider with ChangeNotifier {
       _authService.fetchSsoProviders();
 
   Future<void> startSsoLogin(String provider) async {
+    final generation = ++_signInGeneration;
     _errorMessage = null;
+    _cleanupFailure = null;
     _isLoading = true;
     notifyListeners();
 
+    if (!await _prepareSignIn(generation)) return;
+
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
+      if (!_isCurrentSignIn(generation)) return;
       final ssoUrl = _authService.buildSsoUrl(
         provider: provider,
         deviceInfo: deviceInfo,
@@ -345,34 +431,45 @@ class AuthProvider with ChangeNotifier {
         'sso_launch_result',
         data: {'launched': launched},
       );
-      if (!launched) {
+      if (_isCurrentSignIn(generation) && !launched) {
         _errorMessage = 'Unable to open browser for sign-in.';
       }
     } catch (e, stackTrace) {
       _logAuthException('SSO launch', e);
-      _captureTelemetryException(
-        e,
-        stackTrace,
-        operation: 'auth.sso_launch',
-      );
-      _errorMessage = 'Unable to start sign-in. Please try again.';
+      _captureTelemetryException(e, stackTrace, operation: 'auth.sso_launch');
+      if (_isCurrentSignIn(generation)) {
+        _errorMessage = 'Unable to start sign-in. Please try again.';
+      }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_isCurrentSignIn(generation)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<bool> handleSsoCallback(Uri uri) async {
+    final generation = ++_signInGeneration;
     _errorMessage = null;
+    _cleanupFailure = null;
     _isLoading = true;
     notifyListeners();
 
+    if (!await _prepareSignIn(generation)) return false;
+
     try {
       final result = await _authService.handleSsoCallback(uri);
+      if (!_isCurrentSignIn(generation)) return false;
 
       if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
-        _user = result['user'] as User?;
+        if (!await _recordAuthenticatedSession(
+              generation,
+              tokens: result['tokens'] as AuthTokens?,
+              user: result['user'] as User?,
+            ) ||
+            !_isCurrentSignIn(generation)) {
+          return false;
+        }
         _ssoOnboardingPending = false;
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -413,6 +510,7 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
     } catch (e, stackTrace) {
+      if (!_isCurrentSignIn(generation)) return false;
       _logAuthException('SSO callback', e);
       _captureTelemetryException(
         e,
@@ -436,9 +534,13 @@ class AuthProvider with ChangeNotifier {
       return false;
     }
 
+    final generation = ++_signInGeneration;
     _errorMessage = null;
+    _cleanupFailure = null;
     _isLoading = true;
     notifyListeners();
+
+    if (!await _prepareSignIn(generation)) return false;
 
     try {
       final result = await _authService.ssoLink(
@@ -446,10 +548,17 @@ class AuthProvider with ChangeNotifier {
         email: email,
         password: password,
       );
+      if (!_isCurrentSignIn(generation)) return false;
 
       if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
-        _user = result['user'] as User?;
+        if (!await _recordAuthenticatedSession(
+              generation,
+              tokens: result['tokens'] as AuthTokens?,
+              user: result['user'] as User?,
+            ) ||
+            !_isCurrentSignIn(generation)) {
+          return false;
+        }
         _clearSsoOnboardingState();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -467,6 +576,7 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
     } catch (e, stackTrace) {
+      if (!_isCurrentSignIn(generation)) return false;
       _logAuthException('SSO link', e);
       _captureTelemetryException(
         e,
@@ -490,9 +600,13 @@ class AuthProvider with ChangeNotifier {
       return false;
     }
 
+    final generation = ++_signInGeneration;
     _errorMessage = null;
+    _cleanupFailure = null;
     _isLoading = true;
     notifyListeners();
+
+    if (!await _prepareSignIn(generation)) return false;
 
     try {
       final result = await _authService.ssoCreateAccount(
@@ -500,10 +614,17 @@ class AuthProvider with ChangeNotifier {
         firstName: firstName,
         lastName: lastName,
       );
+      if (!_isCurrentSignIn(generation)) return false;
 
       if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
-        _user = result['user'] as User?;
+        if (!await _recordAuthenticatedSession(
+              generation,
+              tokens: result['tokens'] as AuthTokens?,
+              user: result['user'] as User?,
+            ) ||
+            !_isCurrentSignIn(generation)) {
+          return false;
+        }
         _clearSsoOnboardingState();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -524,6 +645,7 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
     } catch (e, stackTrace) {
+      if (!_isCurrentSignIn(generation)) return false;
       _logAuthException('SSO create account', e);
       _captureTelemetryException(
         e,
@@ -552,44 +674,345 @@ class AuthProvider with ChangeNotifier {
     _ssoHasPendingInvitation = false;
   }
 
-  Future<void> logout() async {
-    await _authService.logout();
+  bool _isCurrentSignIn(int generation) => generation == _signInGeneration;
+
+  Future<T> _serializeSessionChange<T>(Future<T> Function() change) {
+    final next = _sessionQueue.then((_) => change());
+    _sessionQueue = next.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return next;
+  }
+
+  Future<bool> _prepareSignIn(int generation) async {
+    await _storedAuthLoad;
+    if (!_isCurrentSignIn(generation)) return false;
+    try {
+      await _serializeSessionChange(() async {
+        await _loadCleanupState();
+        await _finishPendingCleanup();
+      });
+      return _isCurrentSignIn(generation);
+    } catch (error, stackTrace) {
+      return _signInCleanupFailed(
+        generation, error, stackTrace, AuthCleanupFailure.pendingCleanup,
+      );
+    }
+  }
+
+  Future<bool> _recordAuthenticatedSession(
+    int generation, {
+    AuthTokens? tokens,
+    User? user,
+    String? apiKey,
+  }) async {
+    try {
+      return await _serializeSessionChange(() async {
+        if (!_isCurrentSignIn(generation)) return false;
+        final owner = _ownerIdentity(user, apiKey);
+        if (owner == null || (apiKey == null && tokens == null)) {
+          throw StateError('Missing authenticated identity');
+        }
+
+        if (_sessionMarker != null ||
+            (!_cacheIsEmpty && _cacheOwnerId != owner)) {
+          _invalidateSessionWork?.call();
+          _memoryClearPending = true;
+        }
+        _clearActiveCredentials();
+
+        if (!_cacheIsEmpty && _cacheOwnerId != owner) {
+          _localDataClearPending = true;
+          _credentialClearPending = true;
+        }
+        await _finishPendingCleanup();
+        if (!_isCurrentSignIn(generation)) return false;
+
+        await _authService.saveSessionOwner(owner);
+        _cacheOwnerId = owner;
+        if (!_isCurrentSignIn(generation)) return false;
+
+        // The persisted owner must identify active rows even if the app exits
+        // before the credential write. A future owner will reconcile them.
+        _cacheIsEmpty = false;
+        await _restorePendingTransactions?.call(owner);
+        if (!_isCurrentSignIn(generation)) return false;
+
+        // A partial secure-storage write must be cleared before another
+        // attempt, including after the app is restarted.
+        _credentialClearPending = true;
+        await _authService.saveAuthenticatedSession(
+          tokens: tokens,
+          user: user,
+          apiKey: apiKey,
+        );
+        _credentialClearPending = false;
+        if (!_isCurrentSignIn(generation)) return false;
+
+        _activateSession(owner, tokens: tokens, user: user, apiKey: apiKey);
+        return true;
+      });
+    } catch (error, stackTrace) {
+      return _signInCleanupFailed(
+        generation, error, stackTrace, AuthCleanupFailure.unsafeSession,
+      );
+    }
+  }
+
+  bool _signInCleanupFailed(
+    int generation,
+    Object error,
+    StackTrace stackTrace,
+    AuthCleanupFailure failure,
+  ) {
+    if (!_isCurrentSignIn(generation)) return false;
+    _logAuthException('Session reconciliation', error);
+    _captureTelemetryException(
+      error,
+      stackTrace,
+      operation: 'auth.session_reconciliation',
+    );
+    _cleanupFailure = failure;
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  void _activateSession(
+    String owner, {
+    AuthTokens? tokens,
+    User? user,
+    String? apiKey,
+  }) {
+    _tokens = tokens;
+    _user = user;
+    _apiKey = apiKey;
+    _isApiKeyAuth = apiKey != null;
+    if (apiKey != null) ApiConfig.setApiKeyAuth(apiKey);
+    _cacheIsEmpty = false;
+    _sessionOwnerId = owner;
+    _sessionMarker = ++_nextSessionMarker;
+  }
+
+  String? _ownerIdentity(User? user, String? apiKey) {
+    final server = ApiConfig.baseUrl;
+    if (apiKey != null && apiKey.isNotEmpty) {
+      return '$server|api_key:${_fingerprintApiKey(apiKey)}';
+    }
+    if (user == null || user.id.isEmpty || user.id == 'null') return null;
+    return '$server|user:${user.id}';
+  }
+
+  /// Produces a stable identifier without retaining the API key after an
+  /// automatic authentication invalidation. Two independent 32-bit FNV-1a
+  /// passes keep collision risk negligible for session ownership checks.
+  String _fingerprintApiKey(String apiKey) {
+    var left = 0x811c9dc5;
+    var right = 0x9e3779b9;
+    for (final codeUnit in apiKey.codeUnits) {
+      left = ((left ^ codeUnit) * 0x01000193) & 0xffffffff;
+      right = ((right ^ codeUnit) * 0x85ebca6b) & 0xffffffff;
+    }
+    return '${left.toRadixString(16).padLeft(8, '0')}'
+        '${right.toRadixString(16).padLeft(8, '0')}';
+  }
+
+  Future<void> logout() => _endSession(clearLocalData: true);
+
+  /// Clears the in-memory session without erasing persisted local data such as
+  /// pending offline transactions. Use this when a session expired or the
+  /// server rejected it, as opposed to an explicit user sign-out via [logout],
+  /// so queued offline work survives until the user authenticates again.
+  Future<void> invalidateAuthentication() => _invalidateAuthentication();
+
+  Future<bool> logoutIfCurrentSession({
+    required int marker,
+    String? userId,
+  }) async {
+    // Decide from the session that is actually established now, not from the
+    // authentication-attempt counter: an attempt that merely started and then
+    // failed bumps the counter without recording a replacement session, and
+    // the deleted session's data must still be cleared in that case.
+    //
+    // A successful login/signup after the deletion request records a new
+    // session marker (and may change the owner). Only then is the deleted
+    // session gone and the replacement must be preserved.
+    final replacedByNewSession =
+        _sessionMarker != null && marker != _sessionMarker;
+    final differentUserSignedIn =
+        userId != null && _sessionOwnerId != null && userId != _sessionOwnerId;
+    if (replacedByNewSession || differentUserSignedIn) {
+      return false;
+    }
+    await _endSession(clearLocalData: true, discard: true);
+    return true;
+  }
+
+  Future<void> _invalidateAuthentication() =>
+      _endSession(clearLocalData: false);
+
+  void _clearActiveCredentials() {
     _tokens = null;
     _user = null;
     _apiKey = null;
     _isApiKeyAuth = false;
-    _errorMessage = null;
-    _mfaRequired = false;
+    _pendingTokenRefresh = null;
     ApiConfig.clearApiKeyAuth();
-    _safeTelemetry(() async {
-      TelemetryService.instance.addBreadcrumb('auth', 'logout');
-      await TelemetryService.instance.clearUser();
-    });
-    notifyListeners();
   }
 
-  Future<bool> _refreshToken() async {
-    if (_tokens == null) return false;
+  Future<void> _endSession({
+    required bool clearLocalData,
+    bool discard = false,
+  }) {
+    final generation = ++_signInGeneration;
+    _invalidateSessionWork?.call();
+    _clearActiveCredentials();
+    _errorMessage = null;
+    _cleanupFailure = null;
+    _mfaRequired = false;
+    _showMfaInput = false;
+    _isLoading = false;
+    _clearSsoOnboardingState();
+    if (clearLocalData) {
+      _sessionMarker = null;
+      _sessionOwnerId = null;
+    }
+    _clearTelemetryUser();
 
+    final cleanup = _serializeSessionChange(() async {
+      _localDataClearPending |= clearLocalData;
+      _discardPendingWork |= discard;
+      _credentialClearPending = true;
+      _memoryClearPending = true;
+      try {
+        await _finishPendingCleanup();
+      } catch (error, stackTrace) {
+        _logAuthException('Local session cleanup', error);
+        _captureTelemetryException(
+          error,
+          stackTrace,
+          operation: 'auth.local_session_cleanup',
+        );
+        if (_isCurrentSignIn(generation)) {
+          _cleanupFailure = AuthCleanupFailure.pendingCleanup;
+          notifyListeners();
+        }
+        rethrow;
+      }
+    });
+    notifyListeners();
+    return cleanup;
+  }
+
+  Future<void> _loadCleanupState() async {
+    if (_cleanupStateLoaded) return;
+    _cacheOwnerId = await _authService.getStoredSessionOwner();
+    final discard = await _authService.pendingLocalCleanupDiscardsWork();
+    _localDataClearPending |= discard != null;
+    _discardPendingWork |= discard == true;
+    _credentialClearPending |= _localDataClearPending ||
+        await _authService.hasPendingCredentialWrite();
+    _cleanupStateLoaded = true;
+  }
+
+  Future<void> _finishPendingCleanup() async {
+    Object? firstError;
+    StackTrace? firstStackTrace;
+
+    Future<void> attempt(Future<void> Function() step) async {
+      try {
+        await step();
+      } catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
+      }
+    }
+
+    if (_localDataClearPending) {
+      await attempt(() => _authService.markLocalCleanupPending(
+            discard: _discardPendingWork,
+          ));
+    }
+    if (_credentialClearPending) {
+      await attempt(() async {
+        await _authService.logout();
+        await _authService.clearPendingCredentialWrite();
+        _credentialClearPending = false;
+      });
+    }
+
+    if (_localDataClearPending) {
+      // Local cleanup can succeed even when secure storage is unavailable.
+      // Keep the owner and the durable marker until every step finishes.
+      await attempt(() async {
+        await _clearSessionData?.call(_cacheOwnerId, _discardPendingWork);
+        _memoryClearPending = false;
+      });
+      if (firstError == null) {
+        await attempt(() async {
+          await _authService.clearSessionOwner();
+          await _authService.clearLocalCleanupPending();
+          _cacheOwnerId = null;
+          _cacheIsEmpty = true;
+          _localDataClearPending = false;
+          _discardPendingWork = false;
+        });
+      }
+    } else if (_memoryClearPending) {
+      await attempt(() async {
+        await _clearSessionMemory?.call();
+        _memoryClearPending = false;
+      });
+    }
+
+    final failed = firstError;
+    if (failed != null) Error.throwWithStackTrace(failed, firstStackTrace!);
+  }
+
+  Future<bool> _refreshToken() {
+    final tokens = _tokens;
+    if (tokens == null) return Future.value(false);
+    final pending = _pendingTokenRefresh;
+    if (pending != null) return pending;
+    final refresh = _refreshSession(tokens);
+    _pendingTokenRefresh = refresh;
+    return refresh.whenComplete(() {
+      if (identical(_pendingTokenRefresh, refresh)) _pendingTokenRefresh = null;
+    });
+  }
+
+  Future<bool> _refreshSession(AuthTokens original) async {
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
+      if (!identical(_tokens, original)) return false;
       final result = await _authService.refreshToken(
-        refreshToken: _tokens!.refreshToken,
+        refreshToken: original.refreshToken,
         deviceInfo: deviceInfo,
       );
-
-      if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
-        return true;
-      } else {
-        // Token refresh failed, clear auth state
-        await logout();
-        return false;
+      final replacement =
+          result['success'] == true ? result['tokens'] as AuthTokens? : null;
+      if (replacement != null) {
+        return await _serializeSessionChange(() async {
+          if (!identical(_tokens, original)) return false;
+          await _authService.saveRefreshedTokens(replacement);
+          if (!identical(_tokens, original)) return false;
+          _tokens = replacement;
+          return true;
+        });
       }
-    } catch (e) {
-      await logout();
-      return false;
+    } catch (error) {
+      _logAuthException('Token refresh', error);
     }
+
+    if (identical(_tokens, original)) {
+      try {
+        await _invalidateAuthentication();
+      } catch (_) {
+        // Teardown already reported the failure and retained cleanup for retry.
+      }
+    }
+    return false;
   }
 
   Future<void> _setTelemetryUser(User? user) async {
@@ -658,36 +1081,53 @@ class AuthProvider with ChangeNotifier {
     if (_tokens == null) return null;
 
     if (_tokens!.isExpired) {
+      final marker = _sessionMarker;
       final refreshed = await _refreshToken();
-      if (!refreshed) return null;
+      if (!refreshed || marker != _sessionMarker) return null;
     }
 
     return _tokens?.accessToken;
   }
 
   Future<bool> enableAi() async {
+    final marker = _sessionMarker;
     final accessToken = await getValidAccessToken();
     if (accessToken == null) {
       _errorMessage = 'Session expired. Please login again.';
       notifyListeners();
       return false;
     }
+    if (marker != _sessionMarker) return false;
 
     final result = await _authService.enableAi(accessToken: accessToken);
-    if (result['success'] == true) {
-      _user = result['user'] as User?;
-      _errorMessage = null;
-      notifyListeners();
-      return true;
-    }
+    try {
+      return await _serializeSessionChange(() async {
+        if (!isAuthenticated || marker != _sessionMarker) return false;
+        final user = result['user'] as User?;
+        if (result['success'] == true && user != null && user.id == _user?.id) {
+          await _authService.saveUser(user);
+          if (!isAuthenticated || marker != _sessionMarker) return false;
+          _user = user;
+          _errorMessage = null;
+          _cleanupFailure = null;
+          notifyListeners();
+          return true;
+        }
 
-    _errorMessage = result['error'] as String?;
-    notifyListeners();
-    return false;
+        _errorMessage = result['error'] as String?;
+        notifyListeners();
+        return false;
+      });
+    } catch (error, stackTrace) {
+      _logAuthException('Save AI preference', error);
+      _captureTelemetryException(error, stackTrace, operation: 'auth.enable_ai');
+      return false;
+    }
   }
 
   void clearError() {
     _errorMessage = null;
+    _cleanupFailure = null;
     notifyListeners();
   }
 }

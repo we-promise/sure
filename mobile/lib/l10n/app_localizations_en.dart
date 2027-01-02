@@ -376,6 +376,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSignOutTitle => 'Sign Out';
 
   @override
+  String get authCleanupPending =>
+      'Sign-in is paused while local cleanup finishes. Please try again.';
+
+  @override
+  String get authCleanupUnsafeSession =>
+      'Could not safely finish sign-in. Please try again.';
+
+  @override
   String get settingsSignOutContent => 'Are you sure you want to sign out?';
 
   @override

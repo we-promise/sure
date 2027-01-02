@@ -15,6 +15,9 @@ class AuthService {
   static const String _userKey = 'user_data';
   static const String _apiKeyKey = 'api_key';
   static const String _authModeKey = 'auth_mode';
+  static const String _sessionOwnerKey = 'offline_session_owner';
+  static const String _cleanupPendingKey = 'offline_cleanup_pending';
+  static const String _credentialWritePendingKey = 'auth_write_pending';
 
   String _responseErrorMessage(dynamic responseData, String fallback) {
     if (responseData is! Map) return fallback;
@@ -72,19 +75,6 @@ class AuthService {
     return User.fromJson(rawUser);
   }
 
-  Future<void> _saveSession(AuthTokens tokens, User? user) async {
-    try {
-      await _saveTokens(tokens);
-      if (user != null) {
-        await _saveUser(user);
-      }
-    } catch (_) {
-      await _storage.delete(key: _tokenKey);
-      await _storage.delete(key: _userKey);
-      rethrow;
-    }
-  }
-
   Future<Map<String, dynamic>> login({
     required String email,
     required String password,
@@ -122,8 +112,6 @@ class AuthService {
       if (response.statusCode == 200) {
         final tokens = AuthTokens.fromJson(responseData);
         final user = _parseResponseUser(responseData, 'login');
-
-        await _saveSession(tokens, user);
 
         return {
           'success': true,
@@ -221,8 +209,6 @@ class AuthService {
         final tokens = AuthTokens.fromJson(responseData);
         final user = _parseResponseUser(responseData, 'signup');
 
-        await _saveSession(tokens, user);
-
         return {
           'success': true,
           'tokens': tokens,
@@ -295,8 +281,6 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final tokens = AuthTokens.fromJson(responseData);
-        await _saveTokens(tokens);
-
         return {
           'success': true,
           'tokens': tokens,
@@ -360,7 +344,6 @@ class AuthService {
           'API key login response status: ${response.statusCode}');
 
       if (response.statusCode == 200) {
-        await _saveApiKey(apiKey);
         return {
           'success': true,
         };
@@ -499,8 +482,6 @@ class AuthService {
         throw const FormatException('Missing user payload');
       }
 
-      await _saveSession(tokens, user);
-
       return {
         'success': true,
         'tokens': tokens,
@@ -551,8 +532,6 @@ class AuthService {
       if (response.statusCode == 200) {
         final tokens = AuthTokens.fromJson(responseData);
         final user = _parseResponseUser(responseData, 'sso_link');
-
-        await _saveSession(tokens, user);
 
         return {
           'success': true,
@@ -606,8 +585,6 @@ class AuthService {
         final tokens = AuthTokens.fromJson(responseData);
         final user = _parseResponseUser(responseData, 'sso_create_account');
 
-        await _saveSession(tokens, user);
-
         return {
           'success': true,
           'tokens': tokens,
@@ -650,7 +627,6 @@ class AuthService {
       if (response.statusCode == 200) {
         _logUserPayloadShape('enable_ai', responseData['user']);
         final user = User.fromJson(responseData['user']);
-        await _saveUser(user);
         return {
           'success': true,
           'user': user,
@@ -671,11 +647,66 @@ class AuthService {
   }
 
   Future<void> logout() async {
-    await _storage.delete(key: _tokenKey);
-    await _storage.delete(key: _userKey);
-    await _storage.delete(key: _apiKeyKey);
-    await _storage.delete(key: _authModeKey);
+    Object? firstError;
+    StackTrace? firstStackTrace;
+
+    for (final key in [_tokenKey, _userKey, _apiKeyKey, _authModeKey]) {
+      try {
+        await _storage.delete(key: key);
+      } catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
+      }
+    }
+
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStackTrace!);
+    }
   }
+
+  Future<bool?> pendingLocalCleanupDiscardsWork() async {
+    final marker = await _storage.read(key: _cleanupPendingKey);
+    return marker == null ? null : marker == 'discard';
+  }
+
+  Future<void> markLocalCleanupPending({required bool discard}) =>
+      _storage.write(
+        key: _cleanupPendingKey,
+        value: discard ? 'discard' : 'preserve',
+      );
+
+  Future<void> clearLocalCleanupPending() =>
+      _storage.delete(key: _cleanupPendingKey);
+
+  Future<bool> hasPendingCredentialWrite() async =>
+      await _storage.read(key: _credentialWritePendingKey) != null;
+
+  Future<void> clearPendingCredentialWrite() =>
+      _storage.delete(key: _credentialWritePendingKey);
+
+  Future<void> saveAuthenticatedSession({
+    AuthTokens? tokens,
+    User? user,
+    String? apiKey,
+  }) async {
+    await _storage.write(key: _credentialWritePendingKey, value: 'true');
+    await logout();
+    if (apiKey != null) {
+      await _saveApiKey(apiKey);
+    } else {
+      await saveRefreshedTokens(tokens!);
+      await saveUser(user!);
+    }
+    await clearPendingCredentialWrite();
+  }
+
+  Future<String?> getStoredSessionOwner() =>
+      _storage.read(key: _sessionOwnerKey);
+
+  Future<void> saveSessionOwner(String owner) =>
+      _storage.write(key: _sessionOwnerKey, value: owner);
+
+  Future<void> clearSessionOwner() => _storage.delete(key: _sessionOwnerKey);
 
   Future<AuthTokens?> getStoredTokens() async {
     final tokensJson = await _storage.read(key: _tokenKey);
@@ -699,14 +730,14 @@ class AuthService {
     }
   }
 
-  Future<void> _saveTokens(AuthTokens tokens) async {
+  Future<void> saveRefreshedTokens(AuthTokens tokens) async {
     await _storage.write(
       key: _tokenKey,
       value: jsonEncode(tokens.toJson()),
     );
   }
 
-  Future<void> _saveUser(User user) async {
+  Future<void> saveUser(User user) async {
     await _storage.write(
       key: _userKey,
       value: jsonEncode(user.toJson()),

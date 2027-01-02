@@ -117,6 +117,7 @@ void main() {
     // The split is replaced on the server: A's children are gone.
     sync.serverIds = {'parent', 'new_child_1', 'new_child_2'};
     final refresh = provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
       accessToken: 't',
       accountId: 'acct',
       removedChildIds: const ['old_child_1', 'old_child_2'],
@@ -135,11 +136,13 @@ void main() {
     sync.gates.addAll([first, second]);
 
     final a = provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
       accessToken: 't',
       accountId: 'acct',
       removedChildIds: const ['c1'],
     );
     final b = provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
       accessToken: 't',
       accountId: 'acct',
       removedChildIds: const ['c2'],
@@ -161,6 +164,7 @@ void main() {
     storage.failingDeletes.add('c1');
 
     await provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
       accessToken: 't',
       accountId: 'acct',
       removedChildIds: const ['c1', 'c2', 'c3'],
@@ -182,6 +186,7 @@ void main() {
     storage.ids.add('existing'); // non-empty cache: a plain load skips sync
     sync.succeed = false;
     await provider.refreshAfterSplitChange(
+      session: provider.sessionGeneration,
       accessToken: 't',
       accountId: 'acct',
       removedChildIds: const ['c1'],

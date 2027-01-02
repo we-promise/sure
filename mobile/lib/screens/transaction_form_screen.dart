@@ -139,7 +139,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
               backgroundColor: Colors.red,
             ),
           );
-          await authProvider.logout();
+          await authProvider.invalidateAuthentication();
         }
         return;
       }

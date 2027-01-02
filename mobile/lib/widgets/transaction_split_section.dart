@@ -250,8 +250,11 @@ class _TransactionSplitSectionState extends State<TransactionSplitSection> {
     if (confirmed != true || !mounted) return;
 
     setState(() => _working = true);
+    final session = transactionsProvider.sessionGeneration;
+    final cacheEpoch = transactionsProvider.cacheEpoch;
     final accessToken = await authProvider.getValidAccessToken();
-    if (accessToken == null) {
+    if (accessToken == null ||
+        session != transactionsProvider.sessionGeneration) {
       if (mounted) setState(() => _working = false);
       messenger.showSnackBar(
         SnackBar(
@@ -266,7 +269,15 @@ class _TransactionSplitSectionState extends State<TransactionSplitSection> {
       accessToken: accessToken,
       transactionId: split.transactionId,
     );
+    if (result.success &&
+        (!mounted || session != transactionsProvider.sessionGeneration)) {
+      transactionsProvider.recordSplitRemovals(cacheEpoch, result.removedChildIds);
+    }
     if (!mounted) return;
+    if (session != transactionsProvider.sessionGeneration) {
+      setState(() => _working = false);
+      return;
+    }
     setState(() => _working = false);
 
     if (!result.success) {
@@ -281,6 +292,7 @@ class _TransactionSplitSectionState extends State<TransactionSplitSection> {
 
     transactionsProvider.refreshAfterSplitChange(
       accessToken: accessToken,
+      session: session,
       accountId: widget.transaction.accountId,
       removedChildIds: result.removedChildIds,
     );

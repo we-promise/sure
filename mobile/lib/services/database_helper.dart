@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
@@ -11,6 +12,8 @@ class DatabaseHelper {
   static Database? _database;
   static final Map<String, Map<String, dynamic>> _memoryTransactions = {};
   static final Map<String, Map<String, dynamic>> _memoryAccounts = {};
+  static final Map<String?, Map<String, Map<String, dynamic>>>
+      _memoryRetainedTransactions = {};
   static bool _webStorageLogged = false;
   final LogService _log = LogService.instance;
 
@@ -72,7 +75,7 @@ class DatabaseHelper {
 
       return await openDatabase(
         path,
-        version: 6,
+        version: 7,
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
       );
@@ -165,6 +168,7 @@ class DatabaseHelper {
         CREATE INDEX idx_transactions_server_id
         ON transactions(server_id)
       ''');
+      await _createRetainedTransactions(db);
     } catch (e, stackTrace) {
       _log.error(
         'DatabaseHelper',
@@ -262,6 +266,7 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 7) await _createRetainedTransactions(db);
   }
 
   // Transaction CRUD operations
@@ -621,6 +626,78 @@ class DatabaseHelper {
   }
 
   // Utility methods
+  static const _retainedTable = 'retained_transactions';
+
+  Future<void> _createRetainedTransactions(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS retained_transactions (
+        cache_owner TEXT,
+        payload TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_retained_transactions_owner '
+        'ON retained_transactions(cache_owner)');
+  }
+
+  /// Moves unsynced work out of the active cache. Rows with no verified
+  /// owner remain quarantined and never enter a subsequent session.
+  Future<void> clearSessionCache(String? owner, {required bool discard}) async {
+    if (_useInMemoryStore) {
+      if (!discard || owner == null) {
+        final retained = _memoryRetainedTransactions.putIfAbsent(owner, () => {});
+        retained.addEntries(_memoryTransactions.entries.where(
+            (entry) => entry.value['sync_status'] != 'synced'));
+      } else {
+        _memoryRetainedTransactions.remove(owner);
+      }
+      await clearAllData();
+      return;
+    }
+
+    final db = await database;
+    await db.transaction((txn) async {
+      if (!discard || owner == null) {
+        final pending = await txn.query(
+          'transactions', where: 'sync_status != ?', whereArgs: ['synced'],
+        );
+        final batch = txn.batch();
+        for (final row in pending) {
+          batch.insert(_retainedTable, {
+            'cache_owner': owner,
+            'payload': jsonEncode(row),
+          });
+        }
+        await batch.commit(noResult: true);
+      } else {
+        await txn.delete(_retainedTable, where: 'cache_owner = ?', whereArgs: [owner]);
+      }
+      await txn.delete('transactions');
+      await txn.delete('accounts');
+    });
+  }
+
+  Future<void> restorePendingTransactions(String owner) async {
+    if (_useInMemoryStore) {
+      _memoryTransactions.addAll(_memoryRetainedTransactions.remove(owner) ?? {});
+      return;
+    }
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        _retainedTable, where: 'cache_owner = ?', whereArgs: [owner],
+      );
+      for (final row in rows) {
+        await txn.insert(
+          'transactions', Map<String, Object?>.from(
+            jsonDecode(row['payload'] as String) as Map,
+          ),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await txn.delete(_retainedTable, where: 'cache_owner = ?', whereArgs: [owner]);
+    });
+  }
+
   Future<void> clearAllData() async {
     if (_useInMemoryStore) {
       _ensureWebStoreReady();

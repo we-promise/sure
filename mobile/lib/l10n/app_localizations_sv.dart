@@ -383,6 +383,14 @@ class AppLocalizationsSv extends AppLocalizations {
   String get settingsSignOutTitle => 'Logga ut';
 
   @override
+  String get authCleanupPending =>
+      'Inloggningen är pausad medan lokala data rensas. Försök igen.';
+
+  @override
+  String get authCleanupUnsafeSession =>
+      'Det gick inte att slutföra inloggningen säkert. Försök igen.';
+
+  @override
   String get settingsSignOutContent => 'Vill du verkligen logga ut?';
 
   @override

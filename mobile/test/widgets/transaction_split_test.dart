@@ -74,6 +74,7 @@ class _RecordingTransactionsProvider extends TransactionsProvider {
   @override
   Future<void> refreshAfterSplitChange({
     required String accessToken,
+    required int session,
     required String accountId,
     List<String> removedChildIds = const [],
   }) async {

@@ -113,6 +113,8 @@
   "settingsDeleteAccountTitle": "Supprimer le compte",
   "settingsDeleteAccount": "Supprimer le compte",
   "settingsSignOutTitle": "Se déconnecter",
+  "authCleanupPending": "La connexion est suspendue pendant le nettoyage des données locales. Réessayez.",
+  "authCleanupUnsafeSession": "Impossible de terminer la connexion en toute sécurité. Réessayez.",
   "settingsSignOutContent": "Voulez-vous vraiment vous déconnecter ?",
   "settingsSignOut": "Se déconnecter",
   "settingsDebugLogs": "Journaux de diagnostic",
