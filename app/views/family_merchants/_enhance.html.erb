@@ -1,0 +1,6 @@
+<%# locals: (count:) %>
+<%# Looks up websites and logos with AI, when someone asks. %>
+<div class="flex flex-wrap items-center justify-between gap-2">
+  <p class="min-w-0 max-w-prose text-sm text-secondary"><%= t("family_merchants.index.enhance_info", count:) %></p>
+  <%= render DS::Button.new(text: t("family_merchants.index.enhance_button"), variant: :outline, size: :sm, icon: "sparkles", href: enhance_family_merchants_path) %>
+</div>

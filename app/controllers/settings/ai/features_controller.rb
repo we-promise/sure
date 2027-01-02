@@ -1,6 +1,8 @@
 # What AI does for this household. A family admin turns each feature on or off, seeing what it sends
 # and to whom, and chooses its models and options.
 class Settings::Ai::FeaturesController < Settings::Ai::BaseController
+  include AutomaticStepsPanel
+
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_features"), nil ])
     load_rows
@@ -18,6 +20,8 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
 
     notice = params[:on] == "1" ? turn_on([ key ]) : turn_off(key)
     return redirect_to(settings_ai_documents_path, notice:) if key == :embed
+
+    return respond_with_panel(key, notice:) if params[:panel].present? && Family::AiSettings::AI_RULE_ACTIONS.key?(key)
 
     respond(Ai::Routes.row_key(key), notice:)
   end

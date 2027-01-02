@@ -38,6 +38,8 @@
   <% end %>
 <% end %>
 
+<%= render "rules/automatic_steps", feature: :categorize if Current.user&.admin? %>
+
 <div class="bg-container rounded-xl shadow-border-xs p-4">
   <% if Current.family.categories_locked? %>
     <div class="mb-4">

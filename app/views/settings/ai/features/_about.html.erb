@@ -17,19 +17,14 @@
       </div>
       <%# With nothing to run it there's nothing to turn on, but consent can always be withdrawn. %>
       <% if on || can_run %>
-        <%= form_with url: settings_ai_features_path, method: :patch, data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do %>
-          <%= hidden_field_tag :key, feature, id: nil %>
-          <%= render DS::Toggle.new(id: toggle_id, name: "on", checked: on, "aria-label": t("settings.ai.features.row.use_for", feature: name), data: { "auto-submit-form-target": "auto" }) %>
-        <% end %>
+        <%= render "settings/ai/features/switch", feature:, on:, id: toggle_id %>
       <% end %>
     </div>
 
     <% if !on %>
       <p class="text-sm text-secondary">
         <% if can_run %>
-          <%= ai_feature_sends(feature) %>
-          <% if Current.family.ai_rule_state(feature) == :missing %><%= t("settings.ai.features.row.adds_rule") %><% end %>
-          <% if Ai::Routes.background?(feature) %><%= t("settings.ai.features.row.emails") %><% end %>
+          <%= ai_feature_offer(feature) %>
         <% else %>
           <%= t("settings.ai.features.about.#{feature}") %>
           <% if ai_features_can_run? %><%= t("settings.ai.features.row.needs_model") %><% end %>

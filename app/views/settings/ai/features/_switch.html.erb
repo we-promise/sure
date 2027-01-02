@@ -1,0 +1,7 @@
+<%# locals: (feature:, on:, id:, panel: false) %>
+<%# Turns the feature on or off. `panel`: from the Categories or Merchants page, which is redrawn instead. %>
+<%= form_with url: settings_ai_features_path, method: :patch, data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do %>
+  <%= hidden_field_tag :key, feature, id: nil %>
+  <%= hidden_field_tag :panel, 1, id: nil if panel %>
+  <%= render DS::Toggle.new(id:, name: "on", checked: on, "aria-label": t("settings.ai.features.row.use_for", feature: feature_name(feature)), data: { "auto-submit-form-target": "auto" }) %>
+<% end %>

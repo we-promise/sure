@@ -68,6 +68,16 @@ class Family::BayesEvaluation
     result if result&.dig("version") == RESULT_VERSION
   end
 
+  # The share of its answers that were right in the latest test, or nil without one for today's settings.
+  def self.right_share(family)
+    result = cached(family)
+    settings = family.bayes_settings_object
+    return unless result && result["digest"] == settings.digest
+
+    row = result.dig("current", "sweep").find { _1["threshold"] == settings.threshold }
+    row["right"].fdiv(row["right"] + row["wrong"]) if row && (row["right"] + row["wrong"]).positive?
+  end
+
   def self.running?(family)
     Rails.cache.read(running_key(family)).present?
   end

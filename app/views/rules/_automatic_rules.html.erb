@@ -1,0 +1,4 @@
+<%# locals: (feature:) %>
+<%= render DS::SettingRow.new(label: t("rules.automatic_steps.rules.label")) do %>
+  <%= render DS::Link.new(text: t("rules.automatic_steps.rules.active", count: active_rules_count(AutomaticStepsHelper::AUTOMATIC_STEPS.dig(feature, :rules))), href: rules_path, variant: :ghost, size: :sm) %>
+<% end %>
