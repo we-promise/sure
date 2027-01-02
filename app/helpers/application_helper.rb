@@ -128,6 +128,32 @@ module ApplicationHelper
     current_page?(path) || (request.path.start_with?(path) && path != "/")
   end
 
+  # As many entries as the phone bottom bar fits side by side.
+  BOTTOM_BAR_LIMIT = 6
+
+  # The main navigation (outside intro mode), in order. Each entry's `key:` is
+  # one of User::BOTTOM_BAR_KEYS. Entries the family or the user can't use are
+  # already left out; #bottom_bar_items applies the user's bottom-bar choice.
+  def main_nav_items
+    [
+      { key: "home", name: t("layouts.application.nav.home"), path: root_path, icon: "pie-chart", icon_custom: false, active: page_active?(root_path) },
+      { key: "transactions", name: t("layouts.application.nav.transactions"), path: transactions_path, icon: "credit-card", icon_custom: false, active: page_active?(transactions_path) },
+      bills_nav_item,
+      { key: "reports", name: t("layouts.application.nav.reports"), path: reports_path, icon: "chart-bar", icon_custom: false, active: page_active?(reports_path) },
+      plan_nav_item,
+      portfolio_nav_item,
+      ({ key: "assistant", name: t("layouts.application.nav.assistant"), path: chats_path, icon: "icon-assistant", icon_custom: true, active: page_active?(chats_path), mobile_only: true } if Current.family.assistant_enabled?)
+    ].compact
+  end
+
+  # The `items` on the phone bottom bar: without those the user took off, and
+  # never more than it fits. Portfolio, which starts off the bar, gives way if
+  # an entry that was unavailable when it was chosen would make one too many.
+  def bottom_bar_items(items)
+    chosen = items.reject { |item| Current.user.bottom_bar_hidden_keys.include?(item[:key]) }
+    chosen.size > BOTTOM_BAR_LIMIT ? chosen.reject { |item| item[:key] == "portfolio" } : chosen
+  end
+
   # Wraps a nav-item hash so a single call performs both halves of a
   # preview-gated entry: returns `nil` for users without the flag (so the
   # entry never reaches the rendered nav), and stamps `preview: true` on
@@ -148,6 +174,7 @@ module ApplicationHelper
 
     preview_gated_nav_item(
       {
+        key: "bills",
         name: t("layouts.application.nav.bills"),
         path: bills_path,
         icon: "receipt",
@@ -166,6 +193,7 @@ module ApplicationHelper
   def plan_nav_item
     if preview_features_enabled?
       {
+        key: "plan",
         name: t("layouts.application.nav.plan"),
         path: plan_path,
         icon: "compass",
@@ -175,6 +203,7 @@ module ApplicationHelper
       }
     else
       {
+        key: "plan",
         name: t("layouts.application.nav.budgets"),
         path: budgets_path,
         icon: "map",
@@ -184,20 +213,18 @@ module ApplicationHelper
     end
   end
 
-  # The family-wide investment hub. Preview-gated (hidden entirely without the
-  # flag) and desktop-only: the bottom bar already carries five entries at the
-  # width it has, and the hub is a wide, multi-section page. `desktop_only`
-  # is filtered out of the mobile bar in the layout, the mirror of the
-  # `mobile_only` flag the Assistant entry uses.
+  # The family-wide investment hub. Preview-gated: hidden entirely without the
+  # flag, violet-dotted with it. It starts off the phone bottom bar, where the
+  # user can choose it in Settings > Appearance.
   def portfolio_nav_item
     preview_gated_nav_item(
       {
+        key: "portfolio",
         name: t("layouts.application.nav.portfolio"),
         path: portfolio_path,
         icon: "briefcase",
         icon_custom: false,
-        active: page_active?(portfolio_path),
-        desktop_only: true
+        active: page_active?(portfolio_path)
       }
     )
   end

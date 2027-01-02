@@ -855,12 +855,16 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
                   update_preferences_portfolio_path, "portfolio"
   end
 
-  test "the nav shows Portfolio on desktop only, and never without the preview flag" do
+  test "the nav shows Portfolio in the sidebar, in the bottom bar once chosen, and never without the preview flag" do
     get portfolio_path
 
     assert_response :success
     assert_select "ul li a[href=?]", portfolio_path, minimum: 1
     assert_select "nav[data-viewport-target=bottomNav] a[href=?]", portfolio_path, count: 0
+
+    @user.update_bottom_bar(hidden: %w[reports], shown: %w[portfolio])
+    get portfolio_path
+    assert_select "nav[data-viewport-target=bottomNav] a[href=?]", portfolio_path, count: 1
 
     disable_preview(@user)
     get root_path
@@ -869,9 +873,8 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", portfolio_path, count: 0
   end
 
-  # Portfolio is the only desktop-only entry, so every other item still
-  # reaches both bars: the mobile bar is the desktop rail without Portfolio,
-  # plus the mobile-only Assistant.
+  # Until the user changes it, the mobile bar is the desktop rail without
+  # Portfolio, plus the mobile-only Assistant.
   test "every other nav item still renders in both bars" do
     get root_path
     assert_response :success
