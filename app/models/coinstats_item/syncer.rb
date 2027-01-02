@@ -41,6 +41,7 @@ class CoinstatsItem::Syncer
     if linked_accounts.any?
       sync.update!(status_text: I18n.t("models.coinstats_item.syncer.processing_holdings")) if sync.respond_to?(:status_text)
       coinstats_item.process_accounts
+      coinstats_item.import_price_history
 
       # CoinStats provides transactions but not activity labels (Buy, Sell, Dividend, etc.)
       # Warn users that this may affect budget accuracy

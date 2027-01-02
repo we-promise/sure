@@ -74,6 +74,21 @@ class Provider::CoinstatsTest < ActiveSupport::TestCase
     assert_equal 406, result.error.details[:status_code]
   end
 
+  test "gets a coin's whole price history" do
+    response = Struct.new(:code, :body, :headers)
+    @provider.stubs(:min_request_interval).returns(0)
+    Provider::Coinstats.expects(:get)
+      .with("#{Provider::Coinstats::BASE_URL}/coins/some%2Fcoin/charts", has_entries(query: { period: "all" }))
+      .twice
+      .returns(
+        response.new(200, [ [ 1_736_931_600, 2000.5, 0.05, 1 ] ].to_json, {}),
+        response.new(404, { statusCode: 404, message: "Not found" }.to_json, {})
+      )
+
+    assert_equal [ [ 1_736_931_600, 2000.5, 0.05, 1 ] ], @provider.get_coin_chart("some/coin").data
+    assert_equal 404, @provider.get_coin_chart("some/coin").error.details[:status_code]
+  end
+
   test "extract_wallet_balance finds matching wallet by address and connectionId" do
     bulk_data = [
       {

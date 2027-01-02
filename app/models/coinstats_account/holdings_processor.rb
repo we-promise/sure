@@ -30,13 +30,13 @@ class CoinstatsAccount::HoldingsProcessor
       return if coinstats_account.fiat_asset?
 
       quantity = coinstats_account.asset_quantity
-      return if quantity.zero?
+      return close_single_asset_holding if quantity.zero?
 
       security = resolve_security(coinstats_account.asset_symbol, coinstats_account.asset_name)
       return unless security
 
       import_adapter.import_holding(
-        security: security,
+        security: wallet_coin_security(security),
         quantity: quantity.abs,
         amount: coinstats_account.inferred_current_balance,
         currency: coinstats_account.inferred_currency,
@@ -45,6 +45,37 @@ class CoinstatsAccount::HoldingsProcessor
         cost_basis: coinstats_account.average_buy_price,
         external_id: single_asset_external_id,
         account_provider_id: account_provider&.id,
+        source: "coinstats",
+        delete_future_holdings: false
+      )
+    end
+
+    # A coin that can't share the security of its symbol is reported under one of its own
+    # once CoinstatsAccount::PriceHistory has given it one.
+    def wallet_coin_security(shared_security)
+      own_security = Security.find_by(ticker: coinstats_account.own_security_ticker(shared_security))
+      return shared_security unless own_security && account.holdings.exists?(provider_security: own_security)
+
+      own_security
+    end
+
+    # The last quantity reported counts as today's, so a position that is gone has to be
+    # reported once more, as empty.
+    def close_single_asset_holding
+      return if account_provider.blank?
+
+      last_holding = account.holdings.where(account_provider_id: account_provider.id).order(:date).last
+      return if last_holding.nil? || last_holding.qty.zero?
+
+      import_adapter.import_holding(
+        security: last_holding.provider_security || last_holding.security,
+        quantity: 0,
+        amount: 0,
+        currency: last_holding.currency,
+        date: holding_date,
+        price: 0,
+        external_id: single_asset_external_id,
+        account_provider_id: account_provider.id,
         source: "coinstats",
         delete_future_holdings: false
       )

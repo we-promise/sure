@@ -347,4 +347,25 @@ class CoinstatsAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       assert result[:success]
     end
   end
+
+  test "includes transactions of other coins whose network fee was paid in this one" do
+    @coinstats_account.update!(
+      raw_payload: { address: "0x123abc", blockchain: "ethereum", symbol: "ETH" },
+      raw_transactions_payload: [ "ethereum", "matic-network" ].map do |fee_coin|
+        {
+          type: "Sent",
+          date: "2025-01-15T10:00:00.000Z",
+          coinData: { count: -100, symbol: "USDC", currentValue: 100 },
+          hash: { id: "0x#{fee_coin}" },
+          fee: { coin: { id: fee_coin, symbol: "ETH" }, count: 0.01, totalWorth: 20 },
+          transactions: [ { action: "Sent", items: [ { coin: { id: "usd-coin", symbol: "USDC" }, count: -100, totalWorth: 100 } ] } ]
+        }
+      end
+    )
+
+    result = CoinstatsAccount::Transactions::Processor.new(@coinstats_account).process
+
+    assert_equal 1, result[:imported]
+    assert_equal [ [ "coinstats_0xethereum", "Fee 0.01 ETH" ] ], @account.entries.pluck(:external_id, :name)
+  end
 end
