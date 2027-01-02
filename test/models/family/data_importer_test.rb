@@ -1993,6 +1993,26 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ booked_on ], account.entries.where(entryable_type: "Transaction").pluck(:date)
   end
 
+  test "a replay keeps the amount a bank settled a pending charge for" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Restored", balance: "100", currency: "USD", accountable_type: "Depository" } },
+      { type: "Transaction", data: { id: "txn-1", account_id: "acct-1", date: "2024-01-15", amount: "40.00", currency: "USD", name: "Dinner" } }
+    ])
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+    account = @family.accounts.find_by!(name: "Restored")
+    { "hold-1" => 40, "bank-1" => 48 }.each do |external_id, amount|
+      Account::ProviderImportAdapter.new(account).import_transaction(
+        external_id: external_id, source: "plaid", date: Date.new(2024, 1, 15), amount: amount, currency: "USD", name: "DINNER",
+        pending_transaction_id: ("hold-1" if external_id == "bank-1"), extra: { "plaid" => { "pending" => external_id == "hold-1" } }
+      )
+    end
+
+    2.times { Family::DataImporter.new(@family, ndjson, import_session: session).import! }
+
+    assert_equal [ [ 48, "bank-1" ] ], account.entries.where(entryable_type: "Transaction").pluck(:amount, :external_id)
+  end
+
   test "session transaction reimport without tags clears the replayed transaction's tags only" do
     session = @family.import_sessions.create!(expected_chunks: 1)
     account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")
