@@ -1190,4 +1190,28 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
       # is more explicit and reliable for checking if a method is actually defined
     end
   end
+
+  test "Enable Banking panel offers Reconnect while the stored session still looks valid" do
+    item = EnableBankingItem.create!(
+      family: families(:dylan_family),
+      name: "Test Enable Banking",
+      country_code: "AT",
+      application_id: "test_app_id",
+      client_certificate: "test_cert",
+      session_id: "test_session",
+      session_expires_at: 1.day.from_now,
+      status: :good
+    )
+
+    get settings_providers_url
+    assert_response :success
+    assert_select "form[action='#{reauthorize_enable_banking_item_path(item)}']", count: 1
+    assert_select "p", text: I18n.t("settings.providers.enable_banking_panel.session_expired_reconnect"), count: 0
+
+    item.update!(status: :requires_update)
+
+    get settings_providers_url
+    assert_select "p", text: I18n.t("settings.providers.enable_banking_panel.session_expired_reconnect")
+    assert_select "form[action='#{reauthorize_enable_banking_item_path(item)}']", count: 1
+  end
 end

@@ -326,4 +326,75 @@ class EnableBankingItem::ImporterErrorHandlingTest < ActiveSupport::TestCase
     assert_not result
     assert_not @enable_banking_item.reload.requires_update?
   end
+
+  test "handle_sync_error per-account EXPIRED_SESSION flips requires_update" do
+    error = Provider::EnableBanking::EnableBankingError.new("Invalid credentials or expired JWT", :unauthorized, response_data: { error: "EXPIRED_SESSION" })
+    message = @importer.send(:handle_sync_error, error)
+
+    assert_equal I18n.t("enable_banking_items.errors.session_invalid"), message
+    assert @enable_banking_item.reload.requires_update?
+  end
+
+  test "handle_sync_error ignores EXPIRED_SESSION from a replaced session" do
+    error = Provider::EnableBanking::EnableBankingError.new("Invalid credentials or expired JWT", :unauthorized, response_data: { error: "EXPIRED_SESSION" })
+    # Reauthorization installs a new session after the importer captured the old one.
+    @enable_banking_item.update!(session_id: "replacement_session")
+
+    message = @importer.send(:handle_sync_error, error)
+
+    assert_equal I18n.t("enable_banking_items.errors.session_invalid"), message
+    assert @enable_banking_item.reload.good?
+  end
+
+  test "load_linked_accounts guards the session the accounts were read under" do
+    @enable_banking_item.update!(session_id: "replacement_session")
+
+    @importer.send(:load_linked_accounts)
+    error = Provider::EnableBanking::EnableBankingError.new("Invalid credentials or expired JWT", :unauthorized, response_data: { error: "EXPIRED_SESSION" })
+    @importer.send(:handle_sync_error, error)
+
+    assert @enable_banking_item.reload.requires_update?
+  end
+
+  test "load_linked_accounts retries when the session changes during the load" do
+    @importer.stubs(:current_session_id).returns("session_a", "session_b", "session_b", "session_b")
+
+    @importer.send(:load_linked_accounts)
+
+    assert_equal "session_b", @importer.instance_variable_get(:@session_id)
+  end
+
+  test "fetch_and_update_balance flips requires_update on EXPIRED_SESSION" do
+    enable_banking_account = EnableBankingAccount.new(uid: "test_uid")
+    def @mock_provider.get_account_balances(**args)
+      raise Provider::EnableBanking::EnableBankingError.new("Unauthorized", :unauthorized, response_data: { error: "EXPIRED_SESSION" })
+    end
+
+    assert_not @importer.send(:fetch_and_update_balance, enable_banking_account)
+    assert @enable_banking_item.reload.requires_update?
+  end
+
+  test "account balance HTTP 401 EXPIRED_SESSION body parsed by the provider flips requires_update" do
+    importer = importer_with_real_provider(code: 401, body: { error: "EXPIRED_SESSION" }.to_json)
+
+    assert_not importer.send(:fetch_and_update_balance, EnableBankingAccount.new(uid: "test_uid"))
+    assert @enable_banking_item.reload.requires_update?
+    assert @enable_banking_item.session_expires_at.future?
+  end
+
+  test "account balance bare HTTP 401 parsed by the provider keeps the connection good" do
+    importer = importer_with_real_provider(code: 401, body: "")
+
+    assert_not importer.send(:fetch_and_update_balance, EnableBankingAccount.new(uid: "test_uid"))
+    assert @enable_banking_item.reload.good?
+  end
+
+  private
+
+    def importer_with_real_provider(code:, body:)
+      key = OpenSSL::PKey::RSA.new(2048)
+      provider = Provider::EnableBanking.new(application_id: "test_app_id", client_certificate: key.to_pem)
+      Provider::EnableBanking.stubs(:get).returns(OpenStruct.new(code: code, body: body))
+      EnableBankingItem::Importer.new(@enable_banking_item, enable_banking_provider: provider)
+    end
 end
