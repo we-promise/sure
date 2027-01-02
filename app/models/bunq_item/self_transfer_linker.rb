@@ -19,48 +19,6 @@ class BunqItem::SelfTransferLinker
   MAX_LOGGED_PROBLEMS = 20
 
   class << self
-    # Whether the linker would link this transfer's legs again on the next sync: one of
-    # the links it makes between two accounts of a single connection. Removing such a
-    # link has to reject the pair (TransfersController#destroy) rather than destroy it,
-    # otherwise the next sync recreates exactly what the person removed.
-    def relinks?(transfer)
-      entries = legs(transfer)
-      return false unless entries.all? { |entry| entry&.source == "bunq" }
-
-      item_ids = BunqAccount
-        .joins(:account_provider)
-        .where(account_providers: { account_id: entries.map(&:account_id) })
-        .distinct
-        .pluck(:bunq_item_id)
-      return false unless item_ids.one?
-
-      account_numbers = BunqAccount
-        .joins(:account_provider)
-        .where(bunq_item_id: item_ids.first)
-        .pluck("account_providers.account_id", :account_number)
-        .to_h
-
-      system_link?(transfer, account_numbers)
-    end
-
-    # Whether this transfer is one the linker made: both legs are bunq payments of the
-    # same connection, each naming the other's account as its counterparty, with nothing
-    # a person added to it.
-    # The two legs of one move between this connection's own accounts: each one's
-    # counterparty IBAN is the other's account number. Notes or a fee on the
-    # transfer do not change that — the next sync pairs the same legs again, so a
-    # removal has to reject the pair instead of deleting and recreating it.
-    def system_link?(transfer, account_numbers_by_account_id)
-      outflow, inflow = legs(transfer)
-      return false unless outflow && inflow && outflow.account_id != inflow.account_id
-
-      outflow_iban = account_numbers_by_account_id[outflow.account_id]
-      inflow_iban = account_numbers_by_account_id[inflow.account_id]
-      return false if outflow_iban.blank? || inflow_iban.blank?
-
-      iban_of(outflow) == inflow_iban && iban_of(inflow) == outflow_iban
-    end
-
     # The counterparty IBAN bunq reported for the entry, when it carried one.
     def iban_of(entry)
       entry.transaction&.extra&.dig("bunq", "counterparty_iban").presence

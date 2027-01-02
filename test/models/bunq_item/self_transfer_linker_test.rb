@@ -129,26 +129,6 @@ class BunqItem::SelfTransferLinkerTest < ActiveSupport::TestCase
     assert_equal 1, stats["transfers_linked"]
   end
 
-  test "recognises its own link so removing it can reject the pair" do
-    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
-    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
-    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
-
-    assert BunqItem::SelfTransferLinker.relinks?(transfer)
-  end
-
-  # A note or a fee on the transfer does not stop the next sync from pairing the
-  # same two legs again, so removing such a transfer has to reject the pair.
-  test "still recognises its own link after a person annotated it" do
-    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
-    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
-    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
-    transfer.update!(notes: "our own move")
-
-    assert BunqItem::SelfTransferLinker.relinks?(transfer),
-      "an annotated link must be rejected, not deleted and recreated"
-  end
-
   # Without an IBAN an account cannot identify a counterparty; keying both under
   # nil would pair two unrelated payments that mirror each other on the same day.
   test "never pairs two accounts that carry no IBAN" do
@@ -159,25 +139,6 @@ class BunqItem::SelfTransferLinkerTest < ActiveSupport::TestCase
 
     assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
     assert_empty family_transfers
-  end
-
-  # A note on the transfer does not stop the next sync from pairing the same legs,
-  # so the pair must be rejected on removal rather than deleted and recreated.
-  test "recognises a link it made even when a person annotated it" do
-    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
-    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
-    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
-    transfer.update!(notes: "moved for rent")
-
-    assert BunqItem::SelfTransferLinker.relinks?(transfer)
-  end
-
-  test "does not claim a transfer whose legs are not bunq payments" do
-    outgoing = create_transaction(account: @main, amount: 25, date: Date.new(2026, 12, 1), currency: "EUR")
-    incoming = create_transaction(account: @savings, amount: -25, date: Date.new(2026, 12, 1), currency: "EUR")
-    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
-
-    refute BunqItem::SelfTransferLinker.relinks?(transfer)
   end
 
   private
