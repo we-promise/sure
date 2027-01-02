@@ -11,7 +11,8 @@ class Onchain::CosmosSdkChainsTest < ActiveSupport::TestCase
   test "each chain is detected by its bech32 prefix alone" do
     {
       "cosmos" => "cosmos1", "osmosis" => "osmo1", "injective" => "inj1",
-      "neutron" => "neutron1", "dydx" => "dydx1", "celestia" => "celestia1"
+      "neutron" => "neutron1", "dydx" => "dydx1", "celestia" => "celestia1",
+      "dymension" => "dym1"
     }.each do |chain, prefix|
       assert_equal [ chain ], Onchain::Chains.matching("#{prefix}#{KEY_DATA}").map(&:key), "#{prefix} should match #{chain} only"
     end
@@ -31,7 +32,7 @@ class Onchain::CosmosSdkChainsTest < ActiveSupport::TestCase
 
       assert_equal data[:symbol], definition.native.symbol
       assert_equal data[:decimals], definition.native.decimals
-      assert_not definition.supports_tokens?
+      assert_equal "ibc", definition.token_kind
       assert I18n.exists?("onchain.chains.#{data[:key]}", :en), "#{data[:key]} has no English label"
     end
   end
@@ -74,8 +75,8 @@ class Onchain::CosmosSdkChainsTest < ActiveSupport::TestCase
 
   test "an unreachable node is reported as unreachable for any chain" do
     address = "celestia1#{KEY_DATA}"
-    stub_request(:get, "https://celestia-rest.publicnode.com/cosmos/bank/v1beta1/balances/#{address}/by_denom")
-      .with(query: { denom: "utia" }).to_timeout
+    stub_request(:get, "https://celestia-rest.publicnode.com/cosmos/bank/v1beta1/balances/#{address}")
+      .with(query: { "pagination.limit" => "200" }).to_timeout
 
     assert_raises Onchain::Chains::UnreachableError do
       snapshot_on_default_node("celestia", address)
@@ -97,8 +98,8 @@ class Onchain::CosmosSdkChainsTest < ActiveSupport::TestCase
     end
 
     def stub_chain(base_url, address, denom:, spendable:, delegated: nil, unbonding: nil, rewards: [])
-      stub_json(base_url, "/cosmos/bank/v1beta1/balances/#{address}/by_denom", { denom: denom },
-        { "balance" => { "denom" => denom, "amount" => spendable } })
+      stub_json(base_url, "/cosmos/bank/v1beta1/balances/#{address}", { "pagination.limit" => "200" },
+        { "balances" => [ { "denom" => denom, "amount" => spendable } ] })
       stub_json(base_url, "/cosmos/staking/v1beta1/delegations/#{address}", { "pagination.limit" => "200" },
         { "delegation_responses" => Array(delegated).map { |amount| { "balance" => { "denom" => denom, "amount" => amount } } } })
       stub_json(base_url, "/cosmos/staking/v1beta1/delegators/#{address}/unbonding_delegations", { "pagination.limit" => "200" },

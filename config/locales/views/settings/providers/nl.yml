@@ -197,7 +197,7 @@ nl:
         disconnect_all_confirm: "Hiermee worden alle gevolgde adressen en de bijbehorende accounts verwijderd. Doorgaan?"
         etherscan_api_key_label: "Etherscan-API-sleutel (optioneel)"
         etherscan_api_key_placeholder: "Plak een Etherscan-API-sleutel"
-        etherscan_hint: "Ethereum-gegevens kunnen zonder sleutel worden gelezen. Een Etherscan-sleutel verhoogt alleen de rate limit voor Ethereum."
+        etherscan_hint: "De meeste netwerken werken zonder sleutel. Met een Etherscan-sleutel worden Ethereum, Arbitrum en Polygon via Etherscan gelezen, en kan Monad, dat geen bron zonder sleutel heeft, worden gevolgd."
         keep_etherscan_api_key: "Laat leeg om de bestaande sleutel te behouden"
         manage_wallets: "Wallets beheren"
         keyless_body: "Sure leest alleen openbare blockchaingegevens. Er zijn geen sleutels, seedphrases of handtekeningen bij betrokken en er kan niets worden uitgegeven."

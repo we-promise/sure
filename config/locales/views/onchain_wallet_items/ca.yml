@@ -22,6 +22,7 @@ ca:
       address_required: Introdueix una adreça de cartera.
       already_linked: Aquesta adreça ja se segueix en aquesta xarxa. Fes servir «Revisa els tokens» per canviar quins actius se segueixen.
       chain_unreachable: No s'ha pogut accedir a l'explorador públic d'aquesta xarxa. Torna-ho a provar d'aquí a un moment.
+      etherscan_key_required: "%{chain} només es pot llegir amb una clau API d'Etherscan. Afegeix-ne una a Avançat, a la configuració de les carteres en cadena."
       rate_limited: L'explorador públic està limitant les sol·licituds en aquest moment. Torna-ho a provar d'aquí a uns minuts.
       unexpected: S'ha produït un error en llegir aquesta cartera. Els detalls s'han registrat per al servei d'assistència.
       unrecognized_address: No sembla una adreça de cap de les xarxes compatibles.

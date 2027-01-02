@@ -348,7 +348,7 @@ ru:
         disconnect_all_confirm: Все отслеживаемые адреса и их счета будут удалены. Продолжить?
         etherscan_api_key_label: API-ключ Etherscan (необязательно)
         etherscan_api_key_placeholder: Вставьте API-ключ Etherscan
-        etherscan_hint: Данные Ethereum читаются и без ключа. Ключ Etherscan лишь повышает лимит запросов для Ethereum.
+        etherscan_hint: "Большинство сетей работают без ключа. С ключом Etherscan данные Ethereum, Arbitrum и Polygon читаются через Etherscan, а Monad, у которой нет источника без ключа, становится доступна для отслеживания."
         keep_etherscan_api_key: Оставьте пустым, чтобы сохранить текущий ключ
         manage_wallets: Управление кошельками
         keyless_body: Sure только читает публичные данные блокчейна. Ключи, сид-фразы и подписи не используются, и ничего не может быть потрачено.

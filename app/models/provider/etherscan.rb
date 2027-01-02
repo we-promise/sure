@@ -1,12 +1,16 @@
 # frozen_string_literal: true
 
-# Keyed EVM data source backed by Etherscan's v2 API.
+# Keyed EVM data source backed by Etherscan's v2 API, for every chain the
+# registry gives an Etherscan chain id. With the family's key it reads the whole
+# wallet, and it is the only source for a chain that has no keyless explorer.
 #
-# A history-only backend: optional, and only for the chain the registry gives an
-# Etherscan chain id. A key buys a higher rate limit on the paginated half of the
-# work and nothing else, so balances and activity detection stay on the keyless
-# indexer and this class refuses to answer them. Provider::Routescan reuses its
-# history reading for a keyless Etherscan-compatible API that does answer them.
+# The free tier has no endpoint that lists an address's tokens, so the tokens
+# come from its transfer history and each one's balance is then read from the
+# token contract itself. That balance is exact, rebasing tokens included; what
+# the history cannot show is a token whose transfers lie beyond the page budget,
+# which is why a truncated history also marks the token list truncated.
+# Provider::Routescan reuses this for a keyless Etherscan-compatible API that
+# does list tokens.
 class Provider::Etherscan
   include Provider::EvmExplorer
   include HTTParty
@@ -25,6 +29,9 @@ class Provider::Etherscan
   MIN_REQUEST_INTERVAL = 0.4
   MAX_RETRIES = 3
   RETRY_BASE_DELAY = 0.5
+  # Each token's balance is its own request, so an address full of airdrops
+  # would otherwise cost one per airdrop on every sync.
+  MAX_TOKEN_BALANCES = 50
 
   base_uri BASE_URL
   default_options.merge!({ timeout: 30 }.merge(httparty_ssl_options))
@@ -34,30 +41,50 @@ class Provider::Etherscan
   # True when a walk stopped on the page budget rather than on its last page.
   attr_reader :truncated
 
-  def initialize(api_key:, chain_id:, max_pages: DEFAULT_MAX_PAGES)
+  # True when #token_balances may have missed a held token.
+  attr_reader :token_list_truncated
+
+  def initialize(api_key:, chain_id:, max_pages: DEFAULT_MAX_PAGES, request_timeout: nil, max_retries: MAX_RETRIES)
     @api_key = api_key.to_s.strip
     @chain_id = chain_id.to_s
     @max_pages = max_pages
-    @max_retries = MAX_RETRIES
+    @request_timeout = request_timeout
+    @max_retries = max_retries
     @truncated = false
+    @token_list_truncated = false
     raise AuthenticationError, "Etherscan API key is required" if @api_key.blank?
   end
 
-  # Not implemented on purpose. Etherscan's one-request answer is the native
-  # balance, which reports "nothing here" for a wallet holding only ERC-20
-  # tokens, and the alternative is reading transfer history. Detection therefore
-  # stays on the keyless indexer, whose address summary answers correctly in one
-  # request.
-  def has_activity?(_address)
-    raise NotImplementedError, "Etherscan cannot answer activity in one request; use the keyless backend"
+  # A second request only for an address with no native balance: it asks for the
+  # first token transfer, so a wallet holding only ERC-20 tokens is still found.
+  def has_activity?(address)
+    native_balance(address).to_i.positive? ||
+      Array(api_get(action: "tokentx", address: address, page: 1, offset: 1, sort: "desc")).any?
   end
 
-  # Not implemented on purpose. Etherscan has no free endpoint that enumerates an
-  # address's tokens, and summing transfer history cannot see a rebasing token's
-  # current balance — nor anything older than the history cap. Balances always
-  # come from the keyless indexer, so both backends agree on what is held.
-  def token_balances(_address)
-    raise NotImplementedError, "Etherscan cannot enumerate token balances; use the keyless backend"
+  def native_balance(address)
+    api_get(action: "balance", address: address, tag: "latest").to_s
+  end
+
+  # Tokens this address has moved, each with its balance read from the token
+  # contract. Net receivers come first, then the tokens it used most, so a wallet
+  # full of airdrops keeps its real holdings within MAX_TOKEN_BALANCES.
+  def token_balances(address)
+    candidates = token_candidates(address)
+    @token_list_truncated = truncated || candidates.size > MAX_TOKEN_BALANCES
+
+    candidates.first(MAX_TOKEN_BALANCES).map do |token|
+      token.merge(
+        raw_amount: api_get(action: "tokenbalance", contractaddress: token[:contract], address: address, tag: "latest").to_s,
+        market_cap: nil,
+        rate: nil
+      )
+    end
+  end
+
+  # Etherscan's free tier reports no token prices.
+  def reports_prices?
+    false
   end
 
   def transfers(address)
@@ -66,6 +93,21 @@ class Provider::Etherscan
   end
 
   private
+    def token_candidates(address)
+      transfers(address).select { |transfer| transfer[:contract] }.group_by { |transfer| transfer[:contract] }.map do |contract, moves|
+        latest = moves.max_by { |move| move[:timestamp].to_i }
+        {
+          contract: contract,
+          symbol: latest[:symbol],
+          name: latest[:name],
+          decimals: latest[:decimals],
+          net: moves.sum { |move| move[:raw_amount] },
+          moves: moves.size
+        }
+      end.sort_by { |token| [ token[:net].positive? ? 0 : 1, -token[:moves], token[:contract] ] }
+        .map { |token| token.except(:net, :moves) }
+    end
+
     def native_transfers(address)
       paged_get(action: "txlist", address: address).filter_map do |transaction|
         # A reverted transaction keeps its value field but moved nothing.
@@ -189,7 +231,7 @@ class Provider::Etherscan
     end
 
     def request_options(**options)
-      options
+      @request_timeout ? options.merge(timeout: @request_timeout) : options
     end
 
     def throttle_request

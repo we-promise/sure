@@ -18,6 +18,13 @@ module Onchain::ChainAdapter
     address.to_s.strip
   end
 
+  # Whether this chain can be read with the credentials the adapter was given. A
+  # chain that cannot is left out of detection, and reading it raises
+  # Onchain::Chains::CredentialsRequiredError.
+  def readable?
+    true
+  end
+
   # @param address [String]
   # @return [Onchain::Snapshot]
   def fetch_snapshot(_address)

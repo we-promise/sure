@@ -10,11 +10,13 @@ module OnchainWalletItem::Provided
     Onchain::Chains.adapter_for(chain, credentials: onchain_credentials)
   end
 
-  # Chains whose address format matches, paired with their adapter. Used by the
-  # linking flow to work out which chain(s) an address could belong to.
+  # Chains whose address format matches and that this family can read, paired
+  # with their adapter. Used by the linking flow to work out which chain(s) an
+  # address could belong to.
   def matching_chain_adapters(address)
-    Onchain::Chains.matching(address).map do |definition|
-      [ definition, definition.adapter(credentials: onchain_credentials) ]
+    Onchain::Chains.matching(address).filter_map do |definition|
+      adapter = definition.adapter(credentials: onchain_credentials)
+      [ definition, adapter ] if adapter.readable?
     end
   end
 

@@ -22,6 +22,7 @@ pt-BR:
       address_required: Informe o endereço da carteira.
       already_linked: Este endereço já está sendo acompanhado nesta rede. Use Revisar tokens para alterar quais ativos são acompanhados.
       chain_unreachable: Não foi possível acessar o explorador público desta rede. Tente novamente em instantes.
+      etherscan_key_required: "%{chain} só pode ser lida com uma chave de API do Etherscan. Adicione uma em Avançado, nas configurações das carteiras on-chain."
       rate_limited: O explorador público está limitando as requisições no momento. Tente novamente em alguns minutos.
       unexpected: Algo deu errado ao ler esta carteira. Os detalhes foram registrados para o suporte.
       unrecognized_address: Isso não parece ser um endereço de nenhuma rede compatível.

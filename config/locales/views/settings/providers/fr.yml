@@ -250,7 +250,7 @@ fr:
         disconnect_all_confirm: Cette action supprime toutes les adresses suivies et leurs comptes. Continuer ?
         etherscan_api_key_label: Clé d'API Etherscan (facultative)
         etherscan_api_key_placeholder: Collez une clé d'API Etherscan
-        etherscan_hint: La lecture d'Ethereum fonctionne sans clé. Ajouter une clé Etherscan ne fait qu'augmenter la limite de débit pour Ethereum.
+        etherscan_hint: "La plupart des réseaux fonctionnent sans clé. Avec une clé Etherscan, Ethereum, Arbitrum et Polygon sont lus via Etherscan, et Monad, qui n'a aucune source sans clé, peut être suivi."
         keep_etherscan_api_key: Laissez vide pour conserver la clé existante
         keyless_body: Sure ne lit que des données publiques de la chaîne. Aucune clé, phrase de récupération ni signature n'est en jeu, et rien ne peut être dépensé.
         keyless_title: Lecture seule, aucune clé requise

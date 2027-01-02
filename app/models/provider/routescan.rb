@@ -35,8 +35,8 @@ class Provider::Routescan < Provider::Etherscan
       Array(api_get(action: "addresstokenbalance", address: address, page: 1, offset: 1)).any?
   end
 
-  def native_balance(address)
-    api_get(action: "balance", address: address, tag: "latest").to_s
+  def reports_prices?
+    true
   end
 
   # `truncated` reports transfer history only, so a capped token list is

@@ -5,6 +5,7 @@ require "test_helper"
 class Onchain::CosmosAdapterTest < ActiveSupport::TestCase
   ADDRESS = "cosmos1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5lzv7xu"
   MODULE_ADDRESS = "cosmos1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5z5tpwxqergd3c8g7rusqqlvp8l"
+  BALANCES_QUERY = { "pagination.limit" => "200" }.freeze
 
   setup do
     @adapter = Onchain::Chains.adapter_for(Onchain::Chains::COSMOS)
@@ -56,6 +57,34 @@ class Onchain::CosmosAdapterTest < ActiveSupport::TestCase
     assert_empty snapshot.movements
   end
 
+  test "tracks IBC USDC by its trace and leaves out IBC tokens Sure cannot name" do
+    usdc = "ibc/498A0751C798A0D9A389AA3691123DADA57DAA4FE165D5C75894505B876BA6E4"
+    routed_usdc = "ibc/1111111111111111111111111111111111111111111111111111111111111111"
+    stub_balance("1000000", [
+      { "denom" => usdc, "amount" => "59987250" },
+      { "denom" => routed_usdc, "amount" => "2500000" },
+      { "denom" => "ibc/EC3A4ACBA1CFBEE698472D3563B70985AEA5A7144C319B61B3EBDFB57B5E1535", "amount" => "831640" },
+      { "denom" => "ibc/2222222222222222222222222222222222222222222222222222222222222222", "amount" => "5" }
+    ])
+    stub_delegations([])
+    stub_unbondings([])
+    stub_trace(usdc, "transfer/channel-536", "uusdc")
+    stub_trace(routed_usdc, "transfer/channel-1/transfer/channel-750", "uusdc")
+    stub_trace("ibc/EC3A4ACBA1CFBEE698472D3563B70985AEA5A7144C319B61B3EBDFB57B5E1535", "transfer/channel-101635", "ubbn")
+    stub_request(:get, "#{base_url}/ibc/apps/transfer/v1/denom_traces/2222222222222222222222222222222222222222222222222222222222222222").to_return(status: 404)
+
+    snapshot = @adapter.fetch_snapshot(ADDRESS)
+    direct = snapshot.find_asset(kind: "ibc", contract: usdc)
+    routed = snapshot.find_asset(kind: "ibc", contract: routed_usdc)
+
+    assert_equal BigDecimal("1"), snapshot.assets.find(&:native?).quantity
+    assert_equal [ usdc, routed_usdc ].sort, snapshot.assets.reject(&:native?).map(&:contract).sort
+    assert_equal [ "USDC", 6, BigDecimal("59.98725") ], [ direct.symbol, direct.decimals, direct.quantity ]
+    assert direct.notable?
+    assert_equal BigDecimal("2.5"), routed.quantity
+    assert_not routed.notable?
+  end
+
   test "unclaimed staking rewards are part of the balance, whole uatom only" do
     stub_balance("1000000")
     stub_delegations([ { "balance" => { "denom" => "uatom", "amount" => "2000000" } } ])
@@ -102,8 +131,8 @@ class Onchain::CosmosAdapterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3"), @adapter.fetch_snapshot(ADDRESS).assets.sole.quantity
   end
 
-  test "a response without a balance is not read as zero" do
-    stub_json("/cosmos/bank/v1beta1/balances/#{ADDRESS}/by_denom", { denom: "uatom" }, {})
+  test "a response without balances is not read as zero" do
+    stub_json("/cosmos/bank/v1beta1/balances/#{ADDRESS}", BALANCES_QUERY, {})
 
     assert_raises Onchain::Chains::UnreachableError do
       @adapter.fetch_snapshot(ADDRESS)
@@ -121,7 +150,7 @@ class Onchain::CosmosAdapterTest < ActiveSupport::TestCase
   end
 
   test "an address the node rejects is reported as invalid, not unreachable" do
-    stub_request(:get, "#{base_url}/cosmos/bank/v1beta1/balances/#{ADDRESS}/by_denom").with(query: { denom: "uatom" }).to_return(status: 400)
+    stub_request(:get, "#{base_url}/cosmos/bank/v1beta1/balances/#{ADDRESS}").with(query: BALANCES_QUERY).to_return(status: 400)
 
     error = assert_raises(Onchain::Chains::Error) { @adapter.fetch_snapshot(ADDRESS) }
     assert_not_kind_of Onchain::Chains::UnreachableError, error
@@ -134,7 +163,7 @@ class Onchain::CosmosAdapterTest < ActiveSupport::TestCase
   end
 
   test "a timed-out node is reported as unreachable" do
-    stub_request(:get, "#{base_url}/cosmos/bank/v1beta1/balances/#{ADDRESS}/by_denom").with(query: { denom: "uatom" }).to_timeout
+    stub_request(:get, "#{base_url}/cosmos/bank/v1beta1/balances/#{ADDRESS}").with(query: BALANCES_QUERY).to_timeout
 
     assert_raises Onchain::Chains::UnreachableError do
       @adapter.fetch_snapshot(ADDRESS)
@@ -143,7 +172,7 @@ class Onchain::CosmosAdapterTest < ActiveSupport::TestCase
 
   test "a node that keeps throttling is reported as rate limited" do
     Provider::CosmosRest.any_instance.stubs(:sleep)
-    stub_request(:get, "#{base_url}/cosmos/bank/v1beta1/balances/#{ADDRESS}/by_denom").with(query: { denom: "uatom" }).to_return(status: 429)
+    stub_request(:get, "#{base_url}/cosmos/bank/v1beta1/balances/#{ADDRESS}").with(query: BALANCES_QUERY).to_return(status: 429)
 
     assert_raises Onchain::Chains::RateLimitedError do
       @adapter.fetch_snapshot(ADDRESS)
@@ -155,8 +184,12 @@ class Onchain::CosmosAdapterTest < ActiveSupport::TestCase
       Provider::CosmosRest.base_url
     end
 
-    def stub_balance(amount)
-      stub_json("/cosmos/bank/v1beta1/balances/#{ADDRESS}/by_denom", { denom: "uatom" }, { "balance" => { "denom" => "uatom", "amount" => amount } })
+    def stub_balance(amount, others = [])
+      stub_json("/cosmos/bank/v1beta1/balances/#{ADDRESS}", BALANCES_QUERY, { "balances" => [ { "denom" => "uatom", "amount" => amount }, *others ] })
+    end
+
+    def stub_trace(denom, path, base_denom)
+      stub_json("/ibc/apps/transfer/v1/denom_traces/#{denom.delete_prefix("ibc/")}", {}, { "denom_trace" => { "path" => path, "base_denom" => base_denom } })
     end
 
     def stub_delegations(responses)

@@ -35,6 +35,21 @@ class Provider::DefiLlama
     end
   end
 
+  # @return [Hash{String => BigDecimal}] today's USD price per lowercase
+  #   contract, for the contracts DefiLlama prices with confidence
+  def current_usd_prices(chain:, contracts:)
+    coins = contracts.map { |contract| "#{chain}:#{contract.to_s.downcase}" }
+    return {} if coins.empty?
+
+    body = get_json("/prices/current/#{ERB::Util.url_encode(coins.join(","))}", {})
+    body.fetch("coins", {}).each_with_object({}) do |(coin, quote), prices|
+      next unless quote.is_a?(Hash) && quote["confidence"].to_f >= MIN_CONFIDENCE
+
+      price = quote["price"].to_s.to_d
+      prices[coin.delete_prefix("#{chain}:")] = price if price.positive?
+    end
+  end
+
   private
     # Asked from midday UTC: points land close to the requested time, and one
     # requested at midnight comes back stamped on the previous day.

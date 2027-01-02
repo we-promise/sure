@@ -250,8 +250,7 @@ pl:
         disconnect_all_confirm: To usunie wszystkie śledzone adresy i ich konta. Kontynuować?
         etherscan_api_key_label: Klucz API Etherscan (opcjonalnie)
         etherscan_api_key_placeholder: Wklej klucz API Etherscan
-        etherscan_hint: Odczyt danych Ethereum działa bez klucza. Dodanie klucza Etherscan
-          tylko podnosi limit zapytań dla Ethereum.
+        etherscan_hint: "Większość sieci działa bez klucza. Z kluczem Etherscan Ethereum, Arbitrum i Polygon są odczytywane przez Etherscan, a Monad, który nie ma źródła bez klucza, można śledzić."
         keep_etherscan_api_key: Zostaw puste, aby zachować obecny klucz
         keyless_body: Sure wyłącznie odczytuje publiczne dane blockchaina. Nie są
           potrzebne żadne klucze, frazy seed ani podpisy, i nic nie może zostać wydane.

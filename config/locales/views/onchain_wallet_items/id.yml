@@ -22,6 +22,7 @@ id:
       address_required: Masukkan alamat dompet.
       already_linked: Alamat tersebut sudah dilacak di jaringan ini. Gunakan Tinjau token untuk mengubah aset yang dilacak.
       chain_unreachable: Penjelajah publik untuk jaringan ini tidak dapat dijangkau. Coba lagi sebentar lagi.
+      etherscan_key_required: "%{chain} hanya dapat dibaca dengan kunci API Etherscan. Tambahkan di Lanjutan pada pengaturan dompet on-chain."
       rate_limited: Penjelajah publik sedang membatasi permintaan saat ini. Coba lagi dalam beberapa menit.
       unexpected: Terjadi kesalahan saat membaca dompet ini. Detail telah dicatat untuk bantuan teknis.
       unrecognized_address: Alamat tersebut tidak tampak seperti alamat di jaringan mana pun yang didukung.

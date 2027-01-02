@@ -13,6 +13,8 @@ class Provider::CosmosRest
   class InvalidAddressError < Error; end
   class RateLimitError < Error; end
   class ApiError < Error; end
+  class NotFoundError < ApiError; end
+  class NotImplementedByNodeError < ApiError; end
 
   DEFAULT_BASE_URL = "https://cosmos-rest.publicnode.com"
   # Delegations and unbondings are one entry per validator.
@@ -34,12 +36,25 @@ class Provider::CosmosRest
     @base_url = base_url.to_s.chomp("/")
   end
 
-  # @return [String] the spendable amount of `denom`, in its smallest unit
-  def balance(address, denom)
-    amount = get_json("/cosmos/bank/v1beta1/balances/#{encode(address)}/by_denom", denom: denom).dig("balance", "amount")
-    raise ApiError, "Cosmos REST returned no balance" if amount.nil?
+  # Every denom the address holds, native and bridged; zero balances are absent.
+  # @return [Array<Hash>] Coins: { "denom" => ..., "amount" => "1500000" }
+  def balances(address)
+    all_pages("/cosmos/bank/v1beta1/balances/#{encode(address)}", "balances")
+  end
 
-    amount
+  # Where an ibc/<hash> denom came from, or nil when the node has no trace of it.
+  # ibc-go v10 nodes dropped denom_traces for the denoms endpoint, so a node
+  # that has not implemented the first is asked the second.
+  # @return [Hash, nil] { path: "transfer/channel-750", base_denom: "uusdc" }
+  def ibc_denom(hash)
+    trace = get_json("/ibc/apps/transfer/v1/denom_traces/#{encode(hash)}").fetch("denom_trace", {})
+    { path: trace["path"].to_s, base_denom: trace["base_denom"].to_s }
+  rescue NotImplementedByNodeError
+    denom = get_json("/ibc/apps/transfer/v1/denoms/#{encode(hash)}").fetch("denom", {})
+    hops = Array(denom["trace"]).map { |hop| "#{hop["port_id"]}/#{hop["channel_id"]}" }
+    { path: hops.join("/"), base_denom: denom["base"].to_s }
+  rescue NotFoundError
+    nil
   end
 
   def delegations(address)
@@ -106,6 +121,10 @@ class Provider::CosmosRest
         body
       when 400
         raise InvalidAddressError, "Cosmos REST rejected the address"
+      when 404
+        raise NotFoundError, "Cosmos REST found nothing there"
+      when 501
+        raise NotImplementedByNodeError, "Cosmos REST node does not implement this endpoint"
       when 429
         raise RateLimitError, "Cosmos REST rate limit exceeded"
       else

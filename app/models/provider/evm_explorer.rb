@@ -13,8 +13,8 @@ module Provider::EvmExplorer
   # this is called once per candidate network every time someone pastes a 0x
   # address, so a history walk here would turn linking into dozens of requests.
   # The one exception is an API with no endpoint reporting both the coin and the
-  # tokens (Provider::Routescan), which may ask for the tokens when the coin
-  # balance is zero.
+  # tokens (Provider::Routescan, Provider::Etherscan), which may ask for the
+  # tokens when the coin balance is zero.
   # @return [Boolean]
   def has_activity?(_address)
     raise NotImplementedError, "#{self.class} must implement #has_activity?"
@@ -36,6 +36,13 @@ module Provider::EvmExplorer
   # @return [Boolean]
   def token_list_truncated
     false
+  end
+
+  # Whether #token_balances carries the source's own USD price (`rate`). When it
+  # does not, the adapter asks the price source instead.
+  # @return [Boolean]
+  def reports_prices?
+    true
   end
 
   # Signed transfers, native and ERC-20 together. Positive raw_amount means the

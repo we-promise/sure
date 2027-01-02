@@ -203,6 +203,13 @@ class OnchainWalletItemsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "blockscout down", response.body
   end
 
+  test "a chain that needs an Etherscan key says so rather than rejecting the address" do
+    post preview_wallet_onchain_wallet_items_url, params: { address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", chain: "monad" }
+
+    assert_response :unprocessable_entity
+    assert_match CGI.escapeHTML(I18n.t("onchain_wallet_items.errors.etherscan_key_required", chain: "Monad")), response.body
+  end
+
   test "a data source that times out reads as unreachable, not as our own failure" do
     OnchainTestHelper::FakeAdapter.error = Provider::MempoolSpace::ApiError.new("MempoolSpace is unavailable (Net::ReadTimeout)")
     OnchainTestHelper::FakeAdapter.provider_error_classes = [ Provider::MempoolSpace::RateLimitError, Provider::MempoolSpace::Error ]

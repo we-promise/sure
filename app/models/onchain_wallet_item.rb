@@ -26,8 +26,9 @@ class OnchainWalletItem < ApplicationRecord
 
   before_validation :strip_credentials
 
-  # Self-custody needs no credentials: every chain is readable keyless. The
-  # optional Etherscan key only raises Ethereum's rate limit.
+  # Self-custody needs no credentials to connect. The optional Etherscan key
+  # moves the chains Etherscan serves onto it, and is what makes a chain with no
+  # keyless source readable at all.
   def credentials_configured?
     true
   end

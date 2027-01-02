@@ -22,6 +22,7 @@ zh-CN:
       address_required: 请输入钱包地址。
       already_linked: 该地址已在此网络上被追踪。请使用“检查代币”来更改追踪的资产。
       chain_unreachable: 无法连接此网络的公共区块浏览器。请稍后重试。
+      etherscan_key_required: "%{chain} 只能通过 Etherscan API 密钥读取。请在链上钱包设置的“高级”中添加密钥。"
       rate_limited: 公共区块浏览器目前正在对请求进行限流。请在几分钟后重试。
       unexpected: 读取此钱包时发生错误。详情已记录以供技术支持。
       unrecognized_address: 该地址似乎不属于任何受支持的网络。

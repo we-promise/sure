@@ -237,6 +237,9 @@ class OnchainWalletItemsController < ApplicationController
     rescue Onchain::Chains::UnreachableError
       @provider_error = t("onchain_wallet_items.errors.chain_unreachable")
       nil
+    rescue Onchain::Chains::CredentialsRequiredError
+      @provider_error = t("onchain_wallet_items.errors.etherscan_key_required", chain: Onchain::Chains.find!(chain).label)
+      nil
     rescue Onchain::Chains::Error
       @provider_error = t("onchain_wallet_items.errors.unrecognized_address")
       nil

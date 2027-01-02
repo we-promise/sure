@@ -15,6 +15,8 @@ module Onchain
     # above all — never need to know one chain's error types from another's.
     UnreachableError = Class.new(Error)
     RateLimitedError = Class.new(Error)
+    # The chain can only be read with a credential the family has not added.
+    CredentialsRequiredError = Class.new(Error)
 
     # Assets identified by their address alone.
     NATIVE_KIND = "native"
@@ -23,7 +25,7 @@ module Onchain
     # (see CreateOnchainWalletItemsAndAccounts). Registering a chain whose
     # tokens don't fit one of these would silently lose DB-level uniqueness,
     # so `register` refuses it.
-    INDEXED_TOKEN_KINDS = %w[erc20 spl].freeze
+    INDEXED_TOKEN_KINDS = %w[erc20 spl ibc].freeze
 
     # Token kinds whose contract identifier carries no case: an EVM contract is
     # hex, so 0xAbC and 0xabc are one token. An SPL mint is a Base58 public key
@@ -86,19 +88,21 @@ module Onchain
     ETHEREUM = "ethereum"
 
     # Every EVM network shares one adapter; what makes them different is data.
-    # `etherscan_chain_id` is set only where a family-supplied Etherscan key is
-    # accepted, which today is Ethereum alone. `explorer_backend` names the
-    # keyless data source when it is not Blockscout.
+    # `etherscan_chain_id` is set where Etherscan's free tier serves the chain:
+    # with the family's key, Etherscan then reads the whole wallet there. A chain
+    # without an `explorer_url` has no keyless source and needs that key.
+    # `explorer_backend` names the keyless data source when it is not Blockscout.
     EVM = [
       { key: ETHEREUM, symbol: "ETH",  name: "Ethereum", price_chain: "ethereum", explorer_url: "https://eth.blockscout.com",      etherscan_chain_id: "1" },
       { key: "base",     symbol: "ETH",  name: "Ethereum", price_chain: "base", explorer_url: "https://base.blockscout.com" },
-      { key: "arbitrum", symbol: "ETH",  name: "Ethereum", price_chain: "arbitrum", explorer_url: "https://arbitrum.blockscout.com" },
+      { key: "arbitrum", symbol: "ETH",  name: "Ethereum", price_chain: "arbitrum", explorer_url: "https://arbitrum.blockscout.com", etherscan_chain_id: "42161" },
       { key: "optimism", symbol: "ETH",  name: "Ethereum", price_chain: "optimism", explorer_url: "https://optimism.blockscout.com" },
-      { key: "polygon",  symbol: "POL",  name: "Polygon",  price_chain: "polygon", explorer_url: "https://polygon.blockscout.com" },
+      { key: "polygon",  symbol: "POL",  name: "Polygon",  price_chain: "polygon", explorer_url: "https://polygon.blockscout.com", etherscan_chain_id: "137" },
       { key: "gnosis",   symbol: "XDAI", name: "xDai",     price_chain: "xdai", explorer_url: "https://gnosis.blockscout.com" },
       { key: "avalanche", symbol: "AVAX", name: "Avalanche", price_chain: "avax", explorer_url: "https://api.routescan.io/v2/network/mainnet/evm/43114", explorer_backend: "routescan" },
       { key: "mantle",   symbol: "MNT",  name: "Mantle",   price_chain: "mantle", explorer_url: "https://api.routescan.io/v2/network/mainnet/evm/5000", explorer_backend: "routescan" },
-      { key: "zksync",   symbol: "ETH",  name: "Ethereum", price_chain: "era", explorer_url: "https://block-explorer-api.mainnet.zksync.io", explorer_backend: "zksync" }
+      { key: "zksync",   symbol: "ETH",  name: "Ethereum", price_chain: "era", explorer_url: "https://block-explorer-api.mainnet.zksync.io", explorer_backend: "zksync" },
+      { key: "monad",    symbol: "MON",  name: "Monad",    price_chain: "monad", etherscan_chain_id: "143" }
     ].freeze
 
     SOLANA = "solana"
@@ -109,6 +113,7 @@ module Onchain
     # (LCD) node, overridable per chain, and is told apart by its bech32 prefix
     # alone, so detection never needs a request. `decimals` is the exponent of
     # the base denom: 6 for most chains, 18 where the denom is an "atto" unit.
+    # Tokens bridged in over IBC are "ibc" tokens, keyed by their ibc/<hash> denom.
     COSMOS_SDK = [
       { key: COSMOS,      prefix: "cosmos",   denom: "uatom",  decimals: 6,  symbol: "ATOM", name: "Cosmos Hub",
         rest_url: "https://cosmos-rest.publicnode.com",    rest_url_env: "COSMOS_REST_URL" },
@@ -122,7 +127,10 @@ module Onchain
       { key: "neutron",   prefix: "neutron",  denom: "untrn",  decimals: 6,  symbol: "NTRN", name: "Neutron",
         rest_url: "https://neutron-api.polkachu.com",      rest_url_env: "NEUTRON_REST_URL" },
       { key: "celestia",  prefix: "celestia", denom: "utia",   decimals: 6,  symbol: "TIA",  name: "Celestia",
-        rest_url: "https://celestia-rest.publicnode.com",  rest_url_env: "CELESTIA_REST_URL" }
+        rest_url: "https://celestia-rest.publicnode.com",  rest_url_env: "CELESTIA_REST_URL" },
+      # publicnode does not serve Dymension.
+      { key: "dymension", prefix: "dym",      denom: "adym",   decimals: 18, symbol: "DYM",  name: "Dymension",
+        rest_url: "https://rest.lavenderfive.com/dymension", rest_url_env: "DYMENSION_REST_URL" }
     ].freeze
 
     POLKADOT = "polkadot"
@@ -161,7 +169,7 @@ module Onchain
         Definition.new(
           key: cosmos[:key],
           native: NativeAsset.new(symbol: cosmos[:symbol], name: cosmos[:name], decimals: cosmos[:decimals]),
-          token_kind: nil,
+          token_kind: "ibc",
           adapter_class_name: "Onchain::CosmosAdapter",
           adapter_options: cosmos.slice(:key, :prefix, :denom, :decimals, :rest_url, :rest_url_env).transform_keys(key: :chain)
         )

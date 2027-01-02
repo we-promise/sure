@@ -22,6 +22,7 @@ nb:
       address_required: Skriv inn en lommebokadresse.
       already_linked: Denne adressen følges allerede på dette nettverket. Bruk «Gjennomgå tokens» for å endre hvilke eiendeler som følges.
       chain_unreachable: Fikk ikke kontakt med den offentlige blokkutforskeren for dette nettverket. Prøv igjen om et øyeblikk.
+      etherscan_key_required: "%{chain} kan bare leses med en Etherscan API-nøkkel. Legg til en under Avansert i innstillingene for lommebøker på kjeden."
       rate_limited: Den offentlige blokkutforskeren begrenser antall forespørsler akkurat nå. Prøv igjen om noen minutter.
       unexpected: Noe gikk galt under lesing av denne lommeboken. Detaljene er registrert for kundestøtte.
       unrecognized_address: Dette ser ikke ut som en adresse på noe støttet nettverk.

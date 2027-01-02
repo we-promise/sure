@@ -29,6 +29,7 @@ pl:
         tokeny, aby zmienić śledzone aktywa.
       chain_unreachable: Nie udało się połączyć z publicznym eksploratorem tej sieci.
         Spróbuj ponownie za chwilę.
+      etherscan_key_required: "%{chain} można odczytać tylko z kluczem API Etherscan. Dodaj go w sekcji Zaawansowane w ustawieniach portfeli on-chain."
       rate_limited: Publiczny eksplorator obecnie ogranicza liczbę żądań. Spróbuj
         ponownie za kilka minut.
       unexpected: Coś poszło nie tak podczas odczytu tego portfela. Szczegóły zostały

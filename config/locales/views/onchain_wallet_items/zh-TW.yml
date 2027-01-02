@@ -22,6 +22,7 @@ zh-TW:
       address_required: 請輸入錢包地址。
       already_linked: 這個地址已在此網路上追蹤中。請使用「檢視代幣」變更要追蹤的資產。
       chain_unreachable: 無法連上此網路的公開區塊鏈瀏覽器。請稍後再試。
+      etherscan_key_required: "%{chain} 只能透過 Etherscan API 金鑰讀取。請在鏈上錢包設定的「進階」中加入金鑰。"
       rate_limited: 公開區塊鏈瀏覽器目前正在限制請求次數。請過幾分鐘再試一次。
       unexpected: 讀取這個錢包時發生錯誤。詳細資料已記錄下來，供技術支援參考。
       unrecognized_address: 這看起來不是任何支援網路上的地址。

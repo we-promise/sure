@@ -24,7 +24,7 @@ class Onchain::ChainsTest < ActiveSupport::TestCase
 
     assert_equal "AVAX", definition.native.symbol
     assert_equal "Avalanche", definition.label
-    assert_instance_of Provider::Routescan, definition.adapter.balance_backend
+    assert_instance_of Provider::Routescan, definition.adapter.backend
   end
 
   test "Mantle reads through Routescan and zkSync Era through its own explorer" do
@@ -33,10 +33,30 @@ class Onchain::ChainsTest < ActiveSupport::TestCase
 
     assert_equal "MNT", mantle.native.symbol
     assert_equal "Mantle", mantle.label
-    assert_instance_of Provider::Routescan, mantle.adapter.balance_backend
+    assert_instance_of Provider::Routescan, mantle.adapter.backend
     assert_equal "ETH", zksync.native.symbol
     assert_equal "ZKsync Era", zksync.label
-    assert_instance_of Provider::ZksyncExplorer, zksync.adapter.balance_backend
+    assert_instance_of Provider::ZksyncExplorer, zksync.adapter.backend
+  end
+
+  test "Monad has no keyless source and is read through Etherscan's chain 143" do
+    monad = Onchain::Chains.find!("monad")
+    keyed = monad.adapter(credentials: { etherscan_api_key: "key" })
+
+    assert_equal "MON", monad.native.symbol
+    assert_equal "Monad", monad.label
+    assert_equal "monad", monad.price_chain
+    assert_nil monad.adapter.backend
+    assert_instance_of Provider::Etherscan, keyed.backend
+    assert_equal "143", keyed.backend.chain_id
+  end
+
+  test "Dymension reads DYM in adym from its own node" do
+    dymension = Onchain::Chains.find!("dymension")
+
+    assert_equal "Dymension", dymension.label
+    assert_equal [ "DYM", 18 ], [ dymension.native.symbol, dymension.native.decimals ]
+    assert_equal [ "dymension" ], Onchain::Chains.matching("dym15zpk0yexezknedy0gcamz59xp34g0k89kluh37").map(&:key)
   end
 
   test "EVM chains name their network at the historical price source" do

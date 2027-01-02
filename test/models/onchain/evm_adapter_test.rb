@@ -5,6 +5,7 @@ require "test_helper"
 class Onchain::EvmAdapterTest < ActiveSupport::TestCase
   ADDRESS = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
   USDC = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+  SPAM = "0x5555555555555555555555555555555555555555"
 
   setup do
     @adapter = Onchain::Chains.adapter_for(Onchain::Chains::ETHEREUM)
@@ -322,44 +323,91 @@ class Onchain::EvmAdapterTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 1, 5), movements[2].date
   end
 
-  test "a key moves history onto Etherscan but never balances" do
-    assert_instance_of Provider::Blockscout, @adapter.balance_backend
-    assert_instance_of Provider::Blockscout, @adapter.history_backend
+  test "a key moves every read onto Etherscan on the networks it serves" do
+    assert_instance_of Provider::Blockscout, @adapter.backend
 
-    keyed = Onchain::Chains.adapter_for(Onchain::Chains::ETHEREUM, credentials: { etherscan_api_key: "key" })
-
-    assert_instance_of Provider::Blockscout, keyed.balance_backend
-    assert_instance_of Provider::Etherscan, keyed.history_backend
+    [ Onchain::Chains::ETHEREUM, "arbitrum", "polygon" ].each do |chain|
+      assert_instance_of Provider::Etherscan, Onchain::Chains.adapter_for(chain, credentials: { etherscan_api_key: "key" }).backend, chain
+    end
   end
 
   test "an Etherscan key is ignored on networks the registry does not enable it for" do
-    polygon = Onchain::Chains.adapter_for("polygon", credentials: { etherscan_api_key: "key" })
+    base = Onchain::Chains.adapter_for("base", credentials: { etherscan_api_key: "key" })
 
-    assert_instance_of Provider::Blockscout, polygon.history_backend
+    assert_instance_of Provider::Blockscout, base.backend
   end
 
-  test "with a key configured, balances still come from the indexer and history from Etherscan" do
+  test "with a key, each token's balance comes from its contract and its price from DefiLlama" do
     keyed = Onchain::Chains.adapter_for(Onchain::Chains::ETHEREUM, credentials: { etherscan_api_key: "key" })
-    stub_summary(coin_balance: "3000000000000000000")
-    stub_token_balances([ erc20(contract: USDC, symbol: "USDC", name: "USD Coin", value: "7000000") ])
-    etherscan_history = stub_etherscan_history
+    stub_etherscan(
+      balance: "3000000000000000000",
+      token_balances: { USDC => "7000000", SPAM => "1000000000000000000000" }
+    )
+    prices = stub_request(:get, %r{\Ahttps://coins\.llama\.fi/prices/current/})
+      .to_return(status: 200, body: { coins: { "ethereum:#{USDC}" => { price: 0.9998, confidence: 0.99 } } }.to_json, headers: { "Content-Type" => "application/json" })
+
+    snapshot = keyed.fetch_snapshot(ADDRESS)
+    usdc = snapshot.find_asset(kind: "erc20", contract: USDC)
+    spam = snapshot.find_asset(kind: "erc20", contract: SPAM)
+
+    assert_equal BigDecimal("3"), snapshot.find_asset(kind: "native").quantity
+    # The transfers alone add up to 1 USDC; the contract reports what is held now.
+    assert_equal BigDecimal("7"), usdc.quantity
+    assert_equal BigDecimal("0.9998"), usdc.usd_price
+    assert usdc.notable?
+    assert_equal BigDecimal("1000"), spam.quantity
+    assert_not spam.notable?
+    assert_equal [ "0xkeyed", "0xkeyedtoken_#{USDC}", "0xspam_#{SPAM}" ], snapshot.movements.map(&:external_id)
+    assert_not snapshot.assets_truncated?
+    assert_requested prices, times: 1
+  end
+
+  test "a price source that fails leaves Etherscan's tokens listed but unpriced" do
+    keyed = Onchain::Chains.adapter_for(Onchain::Chains::ETHEREUM, credentials: { etherscan_api_key: "key" })
+    stub_etherscan(balance: "0", token_balances: { USDC => "7000000", SPAM => "0" })
+    stub_request(:get, %r{\Ahttps://coins\.llama\.fi/prices/current/}).to_return(status: 500)
 
     snapshot = keyed.fetch_snapshot(ADDRESS)
 
-    # Summing Etherscan's transfers would report 1 USDC, not the 7 actually held:
-    # the indexer is the only backend that can answer this.
-    assert_equal BigDecimal("7"), snapshot.find_asset(kind: "erc20", contract: USDC).quantity
-    assert_equal BigDecimal("3"), snapshot.find_asset(kind: "native").quantity
-    assert_equal [ "0xkeyed", "0xkeyedtoken_#{USDC}" ], snapshot.movements.map(&:external_id)
-    assert_requested etherscan_history, times: 2
+    assert_equal [ USDC ], snapshot.assets.reject(&:native?).map(&:contract_key)
+    assert_nil snapshot.find_asset(kind: "erc20", contract: USDC).usd_price
   end
 
-  test "Etherscan refuses to answer token balances rather than approximating them" do
-    keyed = Onchain::Chains.adapter_for(Onchain::Chains::ETHEREUM, credentials: { etherscan_api_key: "key" })
+  test "Monad cannot be read or detected without a key" do
+    monad = Onchain::Chains.adapter_for("monad")
 
-    assert_raises NotImplementedError do
-      keyed.history_backend.token_balances(ADDRESS)
-    end
+    assert_not monad.readable?
+    assert_equal false, monad.has_activity?(ADDRESS)
+    assert_raises(Onchain::Chains::CredentialsRequiredError) { monad.fetch_snapshot(ADDRESS) }
+    assert_not_includes OnchainWalletItem.new.matching_chain_adapters(ADDRESS).map { |definition, _| definition.key }, "monad"
+    assert_includes OnchainWalletItem.new(etherscan_api_key: "key").matching_chain_adapters(ADDRESS).map { |definition, _| definition.key }, "monad"
+  end
+
+  test "with a key, Monad is read through Etherscan's chain 143" do
+    monad = Onchain::Chains.adapter_for("monad", credentials: { etherscan_api_key: "key" })
+    requests = stub_etherscan(balance: "238888000000000000000000", token_balances: {}, tokentx: [], chain_id: "143")
+
+    snapshot = monad.fetch_snapshot(ADDRESS)
+
+    assert_equal [ "MON", BigDecimal("238888") ], [ snapshot.assets.sole.symbol, snapshot.assets.sole.quantity ]
+    assert_requested requests, times: 3
+  end
+
+  test "Etherscan detects a wallet holding only tokens with one more request" do
+    keyed = Onchain::Chains.adapter_for("polygon", credentials: { etherscan_api_key: "key" })
+    requests = stub_etherscan(balance: "0", token_balances: {}, chain_id: "137")
+
+    assert keyed.has_activity?(ADDRESS)
+    assert_requested requests, times: 2
+  end
+
+  test "Etherscan marks the token list truncated when the history it comes from is" do
+    keyed = Onchain::Chains.adapter_for(Onchain::Chains::ETHEREUM, credentials: { etherscan_api_key: "key" })
+    keyed.backend.stubs(:truncated).returns(true)
+    stub_etherscan(balance: "0", token_balances: { USDC => "7000000", SPAM => "0" })
+    stub_request(:get, %r{\Ahttps://coins\.llama\.fi/}).to_return(status: 200, body: { coins: {} }.to_json)
+
+    assert keyed.fetch_snapshot(ADDRESS).assets_truncated?
   end
 
   test "each network reads its own explorer" do
@@ -436,27 +484,38 @@ class Onchain::EvmAdapterTest < ActiveSupport::TestCase
       stub_items("#{explorer_url}/api/v2/addresses/#{ADDRESS}/token-transfers?type=ERC-20", items)
     end
 
-    # One stub for both Etherscan actions; the query string differs only by action.
-    def stub_etherscan_history
+    # One stub for every Etherscan action; the query string differs by action,
+    # and `tokenbalance` by contract.
+    def stub_etherscan(balance:, token_balances:, tokentx: default_tokentx, chain_id: "1")
       stub_request(:get, "#{Provider::Etherscan::BASE_URL}/api")
-        .with(query: hash_including({ "module" => "account" }))
+        .with(query: hash_including({ "module" => "account", "chainid" => chain_id }))
         .to_return do |request|
-          action = CGI.parse(URI(request.uri).query)["action"].first
-          result = case action
+          query = CGI.parse(URI(request.uri).query).transform_values(&:first)
+          result = case query["action"]
           when "txlist"
             [ { "hash" => "0xkeyed", "from" => "0xother", "to" => ADDRESS.downcase, "value" => "1000000000000000000", "timeStamp" => Time.utc(2026, 1, 2).to_i.to_s } ]
-          when "tokentx"
-            [ {
-              "hash" => "0xkeyedtoken", "from" => "0xother", "to" => ADDRESS.downcase,
-              "contractAddress" => USDC, "tokenSymbol" => "USDC", "tokenDecimal" => "6",
-              "value" => "1000000", "timeStamp" => Time.utc(2026, 1, 3).to_i.to_s
-            } ]
-          else
-            []
+          when "tokentx" then tokentx
+          when "tokenbalance" then token_balances.fetch(query["contractaddress"])
+          when "balance" then balance
           end
 
           { status: 200, body: { "status" => "1", "message" => "OK", "result" => result }.to_json, headers: { "Content-Type" => "application/json" } }
         end
+    end
+
+    def default_tokentx
+      [
+        {
+          "hash" => "0xkeyedtoken", "from" => "0xother", "to" => ADDRESS.downcase,
+          "contractAddress" => USDC, "tokenSymbol" => "USDC", "tokenName" => "USD Coin", "tokenDecimal" => "6",
+          "value" => "1000000", "timeStamp" => Time.utc(2026, 1, 3).to_i.to_s
+        },
+        {
+          "hash" => "0xspam", "from" => "0xother", "to" => ADDRESS.downcase,
+          "contractAddress" => SPAM, "tokenSymbol" => "CLAIM", "tokenDecimal" => "18",
+          "value" => "1000000000000000000000", "timeStamp" => Time.utc(2026, 1, 4).to_i.to_s
+        }
+      ]
     end
 
     def token_transfer(hash:, log_index:, value:, contract: USDC)
