@@ -1,0 +1,2 @@
+/* Shown by iOS when the app asks to use Face ID. */
+"NSFaceIDUsageDescription" = "使用 Face ID 解鎖 app";
