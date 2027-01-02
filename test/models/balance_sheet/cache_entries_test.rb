@@ -159,6 +159,18 @@ class BalanceSheet::CacheEntriesTest < ActiveSupport::TestCase
       assert_fresh reader(name)
     end
 
+    # A builder loads its accounts once, and may be asked for several periods.
+    test "#{name}: an account disabled between two periods from one builder isn't missed" do
+      earlier = Period.custom(start_date: @past.start_date - 10, end_date: @past.end_date)
+      builder = builder_for(name, Family.find(@family.id), User.find(@owner.id))
+      build_series(name, builder, earlier)
+      later { @own.update!(status: "disabled", disabled_at: @past.start_date + 5) }
+      stale = build_series(name, builder, @past)
+
+      assert_not_equal stale, reader(name).call
+      assert_fresh reader(name)
+    end
+
     test "#{name}: a slower reader from before a sync only costs a rebuild" do
       family_before = Family.find(@family.id)
       later do
@@ -204,16 +216,22 @@ class BalanceSheet::CacheEntriesTest < ActiveSupport::TestCase
       cache_keys.grep(/sync_status/)
     end
 
+    def builder_for(name, family, user)
+      (name == :net_worth_series ? BalanceSheet::NetWorthSeriesBuilder : BalanceSheet::NetWorthBreakdownSeriesBuilder).new(family, user: user)
+    end
+
+    def build_series(name, builder, period)
+      (name == :net_worth_series ? builder.net_worth_series(period: period) : builder.breakdown_series(period: period)).to_json
+    end
+
     # A fresh family and user each time, as each page load has.
     def reader(name, user: @owner, period: @past, family: nil)
       lambda do
         fresh_family = family || Family.find(@family.id)
         fresh_user = user && User.find(user.id)
         case name
-        when :net_worth_series
-          BalanceSheet::NetWorthSeriesBuilder.new(fresh_family, user: fresh_user).net_worth_series(period: period).to_json
-        when :net_worth_breakdown
-          BalanceSheet::NetWorthBreakdownSeriesBuilder.new(fresh_family, user: fresh_user).breakdown_series(period: period).to_json
+        when *CHARTS
+          build_series(name, builder_for(name, fresh_family, fresh_user), period)
         when :account_totals
           BalanceSheet.new(fresh_family, user: fresh_user).assets.account_groups.flat_map { |group| group.accounts.map(&:name) }.sort
         when :sync_status

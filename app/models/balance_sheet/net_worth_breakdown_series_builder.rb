@@ -124,8 +124,9 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
       @historical_accounts ||= BalanceSheet::HistoricalAccountScope.new(family, user: user).relation.to_a
     end
 
+    # Once per builder, as in NetWorthSeriesBuilder.
     def cache_version
-      family.data_cache_version(rates: ExchangeRate.updated_at_version, today: Date.current)
+      @cache_version ||= family.data_cache_version(rates: ExchangeRate.updated_at_version, today: Date.current)
     end
 
     def cache_key(period)

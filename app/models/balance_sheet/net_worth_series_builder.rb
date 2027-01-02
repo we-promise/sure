@@ -49,9 +49,11 @@ class BalanceSheet::NetWorthSeriesBuilder
       @historical_account_scope ||= BalanceSheet::HistoricalAccountScope.new(family, user: user)
     end
 
+    # Once per builder, like the accounts it loads: a later version must not be
+    # stored with the accounts of an earlier one.
     def cache_version
       # A rate stored later can bring back an account the series left out.
-      family.data_cache_version(rates: ExchangeRate.updated_at_version, today: Date.current)
+      @cache_version ||= family.data_cache_version(rates: ExchangeRate.updated_at_version, today: Date.current)
     end
 
     # The account ids keep apart users, and `accounts:` subsets, that see
