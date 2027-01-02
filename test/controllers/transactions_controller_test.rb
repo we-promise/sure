@@ -21,6 +21,23 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[merchants][]']", count: 0
   end
 
+  test "day headers use the family's date format" do
+    @user.family.update!(date_format: "%Y/%m/%d")
+    date = Date.current
+    entry = create_transaction(account: accounts(:depository), date: date)
+    recurring = recurring_transactions(:netflix_subscription)
+
+    get transactions_url
+    assert_select "#entry-group-#{date} p.uppercase span", text: date.strftime("%Y/%m/%d")
+
+    get transactions_url(tab: "upcoming")
+    upcoming = recurring.next_expected_date
+    assert_select "#upcoming-group-#{upcoming} p.uppercase span", text: upcoming.strftime("%Y/%m/%d")
+
+    get account_url(entry.account, tab: "activity")
+    assert_select "summary p.uppercase span", text: date.strftime("%Y/%m/%d")
+  end
+
   test "index counts its pages without joining entries twice" do
     queries = []
     ActiveSupport::Notifications.subscribed(->(*, payload) { queries << payload[:sql] }, "sql.active_record") do
@@ -116,6 +133,14 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "#transactions-search input[name='q[budget_id]']", count: 0
+  end
+
+  test "index ignores a q param that is not a hash of filters" do
+    get "#{transactions_url}?q[]=foo"
+    assert_response :success
+
+    get transactions_url(q: "foo")
+    assert_response :success
   end
 
   test "show disables the calculator and operator buttons of a locked amount" do
@@ -1519,6 +1544,27 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
   overflow_count = css_select("turbo-frame[id^='entry_']").count
   assert_operator overflow_count, :>, 0, "Overflow should show some transactions"
 end
+
+  test "index treats invalid page numbers as the first page" do
+    [ 0, -1, "abc" ].each do |page|
+      get transactions_url(page: page)
+      assert_response :success
+    end
+  end
+
+  test "restoring a stored invalid page redirects to the first page" do
+    get transactions_url(page: 0)
+    assert_response :success
+    assert_equal 1, @user.sessions.order(:updated_at).last.prev_transaction_page_params["page"]
+
+    @user.sessions.order(:updated_at).last.update!(prev_transaction_page_params: { "q" => {}, "page" => "0" })
+
+    get transactions_url
+    assert_response :redirect
+    assert_equal "1", Rack::Utils.parse_nested_query(URI(response.location).query)["page"]
+    follow_redirect!
+    assert_response :success
+  end
 
   test "filtered requests without per_page keep the stored page size" do
     family = families(:empty)

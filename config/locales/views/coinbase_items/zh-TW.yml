@@ -7,7 +7,7 @@ zh-TW:
     update:
       success: Coinbase 設定更新成功。
     destroy:
-      success: 已排定刪除這個 Coinbase 連線。
+      success: Coinbase 連線即將刪除。
     setup_accounts:
       title: 匯入 Coinbase 錢包
       subtitle: 選擇要追蹤哪些錢包
@@ -24,7 +24,7 @@ zh-TW:
       success:
         one: 已匯入 %{count} 個錢包
         other: 已匯入 %{count} 個錢包
-      none_selected: 沒有選擇任何錢包
+      none_selected: 未選擇任何錢包
       no_accounts: 沒有可匯入的錢包
     coinbase_item:
       provider_name: Coinbase
@@ -37,8 +37,8 @@ zh-TW:
           one: 已同步 %{count} 個帳戶
           other: 已同步 %{count} 個帳戶
         partial_sync: 已同步 %{linked_count} 個，%{unlinked_count} 個需要設定
-      status: 上次同步於 %{timestamp}前
-      status_with_summary: 上次同步於 %{timestamp}前 - %{summary}
+      status: 上次同步：%{timestamp}前
+      status_with_summary: 上次同步：%{timestamp}前 - %{summary}
       status_never: 從未同步
       update_credentials: 更新憑證
       delete: 刪除
@@ -57,7 +57,7 @@ zh-TW:
       wait_for_sync: 請等待 Coinbase 同步完成
       check_provider_health: 請檢查您的 Coinbase API 憑證是否有效
       balance: 餘額
-      currently_linked_to: 目前連結至：%{account_name}
+      currently_linked_to: 目前連結到：%{account_name}
       link: 連結
       cancel: 取消
     link_existing_account:
@@ -68,7 +68,7 @@ zh-TW:
   coinbase_item:
     syncer:
       checking_credentials: 正在檢查憑證...
-      credentials_invalid: API 憑證無效，請檢查您的 API 金鑰與 Secret。
+      credentials_invalid: API 憑證無效，請檢查您的 API 金鑰與 API Secret。
       importing_accounts: 正在從 Coinbase 匯入帳戶...
       checking_configuration: 正在檢查帳戶設定...
       accounts_need_setup:

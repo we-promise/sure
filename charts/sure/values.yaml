@@ -515,7 +515,7 @@ pipelock:
   image:
     repository: ghcr.io/pipelab-org/pipelock
     # Stable release pinned to its multi-architecture manifest digest.
-    tag: "3.8.0@sha256:9ac2bdf26ca104a5b2f5dfe4e90f0396ec9feb554152d50aac42f75ec268197f"
+    tag: "3.10.0@sha256:0504fbea32749f91f299c0034fbd4f7e52deecb9ac24818ae81504343260c744"
     pullPolicy: IfNotPresent
     imagePullSecrets: []
   replicas: 1
@@ -590,9 +590,8 @@ pipelock:
   # Request body scanning: detects prompt-injection payloads in cleartext HTTP,
   # reverse-proxy, and WebSocket bodies. It cannot inspect encrypted HTTPS tunnel
   # bodies unless TLS interception is separately configured and its CA trusted.
-  # In enforce mode, prompt-injection findings hard-block non-provider
-  # destinations even when action is "warn"; trusted provider hosts (OpenAI,
-  # Anthropic, etc.) remain exempt via the response_scanning exemption list.
+  # Since 3.9, warn logs and forwards outbound prompt-injection wording.
+  # To refuse those requests, use block with enforcement enabled.
   requestBodyScanning:
     enabled: true
     action: warn               # warn or block

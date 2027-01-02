@@ -21,7 +21,11 @@ class RuleRunTest < ActiveSupport::TestCase
     rule_run.await_ai!(3)
     rule_run.reload
 
-    assert_raises(ActiveRecord::RecordInvalid) { rule_run.ai_handled!(handled: 1, modified: -1) }
+    def rule_run.save!(*)
+      raise ActiveRecord::RecordInvalid.new(self)
+    end
+    assert_raises(ActiveRecord::RecordInvalid) { rule_run.ai_handled!(handled: 1, modified_ids: [ SecureRandom.uuid ]) }
+    rule_run.singleton_class.send(:remove_method, :save!)
     rule_run.ai_handled!(handled: 3)
     rule_run.fail_job!(error: RuntimeError.new("gave up"), source: "Family::AutoCategorizer")
 
@@ -39,7 +43,9 @@ class RuleRunTest < ActiveSupport::TestCase
     end
 
     assert_raises(ActiveRecord::Deadlocked) do
-      ActiveRecord::Base.transaction(requires_new: true) { rule_run.ai_handled!(handled: 1, modified: 1) }
+      ActiveRecord::Base.transaction(requires_new: true) do
+        rule_run.ai_handled!(handled: 1, modified_ids: [ SecureRandom.uuid ])
+      end
     end
   end
 
@@ -235,18 +241,105 @@ class RuleRunTest < ActiveSupport::TestCase
     rule_run.fail_job!(error: StandardError.new("provider down"), source: "test")
   end
 
+  test "an immediate run finished after an older worker's AI change still offers the result" do
+    rule_run = create_rule_run
+    rule_run.update!(execution_type: "immediate")
+    # What a worker from before ai_changed leaves: a count but no flag.
+    rule_run.update_columns(job_transactions_modified: 1, ai_changed: false)
+
+    RuleRun.expects(:offer_immediate_result).with(@rule.family).once
+    rule_run.complete_job!
+  end
+
+  test "an immediate mixed run offers AI results when AI only changed an already counted transaction" do
+    transaction_id = SecureRandom.uuid
+    rule_run = create_rule_run(pending_jobs_count: 1, transactions_modified: 1)
+    rule_run.update!(execution_type: "immediate")
+    rule_run.record_modified_ids([ transaction_id ])   # the synchronous action's change
+
+    RuleRun.expects(:offer_immediate_result).with(@rule.family).once
+    rule_run.ai_handled!(handled: 1, modified_ids: [ transaction_id ])
+    rule_run.complete_job!
+
+    rule_run.reload
+    assert_predicate rule_run, :ai_changed?
+    assert_equal 0, rule_run.job_transactions_modified
+    assert_equal 1, rule_run.transactions_modified
+  end
+
   test "an immediate mixed run offers what its AI jobs changed" do
     rule_run = create_rule_run(pending_jobs_count: 2, transactions_modified: 2)
     rule_run.update!(execution_type: "immediate")
 
     RuleRun.expects(:offer_immediate_result).with(@rule.family).once
-    rule_run.ai_handled!(handled: 1, modified: 1)
+    rule_run.ai_handled!(handled: 1, modified_ids: [ SecureRandom.uuid ])
     rule_run.complete_job!
     rule_run.fail_job!(error: StandardError.new("provider down"), source: "test")
 
     rule_run.reload
     assert_equal 1, rule_run.job_transactions_modified
     assert_equal 3, rule_run.transactions_modified
+  end
+
+  test "overlapping AI batches count distinct changes within each rule run" do
+    ids = Array.new(3) { SecureRandom.uuid }
+    run = create_rule_run(pending_jobs_count: 2)
+    run.ai_handled!(handled: 3, modified_ids: ids.first(2))
+    run.complete_job!
+    run.ai_handled!(handled: 3, modified_ids: ids.last(2))
+    run.complete_job!
+
+    assert_equal 3, run.reload.transactions_modified
+    assert_equal 3, run.job_transactions_modified
+    assert_predicate run, :success?
+
+    other = create_rule_run
+    other.ai_handled!(handled: 3, modified_ids: ids)
+    assert_equal 3, other.reload.transactions_modified
+  end
+
+  test "duplicate transaction ids in one AI batch count once" do
+    run = create_rule_run(pending_jobs_count: 1)
+    id = SecureRandom.uuid
+
+    run.ai_handled!(handled: 2, modified_ids: [ id, id ])
+
+    assert_equal 1, run.reload.transactions_modified
+    assert_equal 1, run.job_transactions_modified
+  end
+
+  test "modification rows are kept while jobs are pending and cleared when the last job completes" do
+    ids = Array.new(2) { SecureRandom.uuid }
+    run = create_rule_run(pending_jobs_count: 2)
+    run.ai_handled!(handled: 2, modified_ids: ids)
+    assert_equal 2, RuleRun::Modification.where(rule_run_id: run.id).count
+
+    run.complete_job!
+    assert_equal 2, RuleRun::Modification.where(rule_run_id: run.id).count
+
+    run.ai_handled!(handled: 2, modified_ids: ids)
+    run.complete_job!
+
+    assert_empty RuleRun::Modification.where(rule_run_id: run.id)
+    run.reload
+    assert_equal 2, run.transactions_modified
+    assert_equal 2, run.job_transactions_modified
+    assert_equal 0, run.pending_jobs_count
+    assert_predicate run, :success?
+  end
+
+  test "modification rows are cleared when the last job fails" do
+    run = create_rule_run(pending_jobs_count: 2)
+    run.ai_handled!(handled: 1, modified_ids: [ SecureRandom.uuid ])
+    assert_equal 1, RuleRun::Modification.where(rule_run_id: run.id).count
+
+    run.fail_job!(error: StandardError.new("provider down"), source: "test")
+    assert_equal 1, RuleRun::Modification.where(rule_run_id: run.id).count
+
+    run.fail_job!(error: StandardError.new("provider down"), source: "test")
+
+    assert_empty RuleRun::Modification.where(rule_run_id: run.id)
+    assert_equal [ 0, "failed" ], run.reload.values_at(:pending_jobs_count, :status)
   end
 
   test "complete_job never records more modified than the run matched" do
@@ -261,7 +354,7 @@ class RuleRunTest < ActiveSupport::TestCase
   test "ai_handled never records more modified than the run matched" do
     rule_run = create_rule_run(transactions_modified: 19)
 
-    rule_run.ai_handled!(handled: 5, modified: 5)
+    rule_run.ai_handled!(handled: 5, modified_ids: Array.new(5) { SecureRandom.uuid })
 
     assert_equal 20, rule_run.reload.transactions_modified
     assert_equal 5, rule_run.job_transactions_modified
@@ -272,7 +365,7 @@ class RuleRunTest < ActiveSupport::TestCase
 
     assert_equal 0, rule_run.transactions_blocked
 
-    rule_run.ai_handled!(handled: 3, modified: 3)
+    rule_run.ai_handled!(handled: 3, modified_ids: Array.new(3) { SecureRandom.uuid })
     assert_equal 0, rule_run.reload.transactions_blocked
 
     rule_run.complete_job!
@@ -288,7 +381,7 @@ class RuleRunTest < ActiveSupport::TestCase
     assert_equal "failed", rule_run.reload.status
     assert_equal 0, rule_run.transactions_blocked
 
-    rule_run.ai_handled!(handled: 3, modified: 3)
+    rule_run.ai_handled!(handled: 3, modified_ids: Array.new(3) { SecureRandom.uuid })
     rule_run.complete_job!
 
     assert_equal 15, rule_run.reload.transactions_blocked

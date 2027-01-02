@@ -15,6 +15,11 @@ module Api
         with: :render_invalid_sso_linking_code
 
       def signup
+        unless AuthConfig.local_signup_enabled?
+          render json: { error: "Local account creation is disabled. Please use SSO." }, status: :forbidden
+          return
+        end
+
         # RegistrationsController refuses to register a user while the instance
         # is closed. That gate is declared `if: :self_hosted?`, but
         # onboarding_state only ever reaches "closed" on a self-hosted
@@ -24,14 +29,19 @@ module Api
           return
         end
 
+        if params[:invite_code].present? && invite_code_param.nil?
+          render json: { error: "Invalid invite code" }, status: :forbidden
+          return
+        end
+
         # Check if invite code is required
-        if invite_code_required? && params[:invite_code].blank?
+        if invite_code_required? && invite_code_param.blank?
           render json: { error: "Invite code is required" }, status: :forbidden
           return
         end
 
         # Validate invite code if provided
-        if params[:invite_code].present? && !InviteCode.exists?(token: params[:invite_code]&.downcase)
+        if invite_code_param.present? && !InviteCode.exists?(token: invite_code_param.downcase)
           render json: { error: "Invalid invite code" }, status: :forbidden
           return
         end
@@ -63,7 +73,7 @@ module Api
               render json: { errors: user.errors.full_messages }, status: :unprocessable_entity
               raise ActiveRecord::Rollback
             end
-            InviteCode.claim!(params[:invite_code]) if params[:invite_code].present?
+            InviteCode.claim!(invite_code_param) if invite_code_param.present?
             device = MobileDevice.upsert_device!(user, device_params)
             token_response = device.issue_token!
           end
@@ -150,18 +160,8 @@ module Api
       # way as the web sign-in page.
       def sso_providers
         providers = AuthConfig.sso_providers.map do |provider|
-          name = provider[:name].to_s
-          strategy = provider[:strategy].to_s
-          id = provider[:id].to_s
-          default_label = if id == "google" || strategy == "google_oauth2"
-            I18n.t("sessions.new.google_auth_connect")
-          elsif id.present?
-            I18n.t("sessions.new.#{id}", default: name.titleize)
-          else
-            name.titleize
-          end
-
-          { name: name, strategy: strategy, label: provider[:label].presence || default_label }
+          display = AuthConfig.sso_provider_display(provider)
+          { name: display[:name], strategy: provider[:strategy].to_s, label: display[:label] }
         end
 
         render json: { providers: providers }
@@ -400,7 +400,7 @@ module Api
         new_token = begin
           user&.with_active_lock! do
             access_token.with_lock do
-              next false if access_token.revoked?
+              next false if access_token.revoked? || Oauth::LegacyMcpScope.expired_refresh?(access_token)
 
               token = Doorkeeper::AccessToken.create!( # pipelock:ignore Credential in URL
                 application: access_token.application,
@@ -449,9 +449,14 @@ module Api
           params.require(:user).permit(:email, :password, :first_name, :last_name)
         end
 
+        def invite_code_param
+          code = params[:invite_code]
+          code if code.is_a?(String)
+        end
+
         def valid_device_info?
           device = params[:device]
-          return false if device.nil?
+          return false unless device.is_a?(ActionController::Parameters)
 
           required_fields = %w[device_id device_name device_type os_version app_version]
           return false unless required_fields.all? { |field| device[field].present? }

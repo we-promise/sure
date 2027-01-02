@@ -313,6 +313,44 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to @entry.account
   end
 
+  # The settlement is queued once the dividend has committed. A queue failure
+  # there must not look like a failed request, which would invite a second one.
+  test "creating a dividend succeeds when only the placeholder settlement cannot be queued" do
+    Security.create!(ticker: "PNDY", offline: true, offline_reason: "resolution_pending")
+    listed = Security.create!(ticker: "PNDY", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "PNDY", name: "Pending Co", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    ])
+    failing_adapter = stub
+    failing_adapter.stubs(:enqueue).raises(StandardError, "queue unavailable")
+    SecurityPlaceholderSettlementJob.stubs(:queue_adapter).returns(failing_adapter)
+
+    assert_enqueued_with(job: SyncJob) do
+      assert_difference [ "Entry.count", "Trade.count" ], 1 do
+        post trades_url(account_id: @entry.account_id), params: {
+          model: {
+            type: "dividend",
+            date: Date.current,
+            amount: 25,
+            currency: "USD",
+            manual_ticker: "PNDY"
+          }
+        }
+      end
+    end
+
+    assert_redirected_to @entry.account
+    assert_equal I18n.t("entries.create.success"), flash[:notice]
+
+    dividend = Entry.order(created_at: :desc).first
+    assert_equal listed, dividend.trade.security
+    assert dividend.locked?(:amount)
+    assert dividend.user_modified?
+
+    failure = DebugLogEntry.where(category: "security_resolution", level: "error").sole
+    assert_equal @user.family, failure.family
+  end
+
   test "creating dividend without security returns error" do
     assert_no_difference [ "Entry.count", "Trade.count" ] do
       post trades_url(account_id: @entry.account_id), params: {

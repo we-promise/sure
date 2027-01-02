@@ -62,7 +62,7 @@ class TransactionsController < ApplicationController
       stored_params["per_page"]
     end
 
-    @pagy, @transactions = pagy(base_scope, limit: safe_per_page(effective_per_page))
+    @pagy, @transactions = pagy(base_scope, page: safe_page, limit: safe_per_page(effective_per_page))
     Transaction::ActivitySecurityPreloader.new(@transactions).preload
 
     @compact_view = Current.user.preview_features_enabled? && Current.user.transactions_compact?
@@ -904,7 +904,10 @@ class TransactionsController < ApplicationController
     # Permitted search filters from the q param, with blank values and
     # unsupported ai_status / attachment_status values dropped.
     def search_params
-      cleaned_params = params.fetch(:q, {})
+      q = params[:q]
+      q = ActionController::Parameters.new unless q.is_a?(ActionController::Parameters)
+
+      cleaned_params = q
               .permit(
                 :start_date, :end_date, :search, :amount,
                 :amount_operator, :active_accounts_only, :budget_id,
@@ -935,7 +938,7 @@ class TransactionsController < ApplicationController
         params_to_restore = {}
 
         params_to_restore[:q] = stored_params["q"].presence || {}
-        params_to_restore[:page] = stored_params["page"].presence || 1
+        params_to_restore[:page] = [ stored_params["page"].to_i, 1 ].max
         preview_per_page = Current.user.transactions_per_page if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
         params_to_restore[:per_page] = preview_per_page.presence || stored_params["per_page"].presence || 50
 
@@ -957,7 +960,7 @@ class TransactionsController < ApplicationController
         Current.session.update!(
           prev_transaction_page_params: {
             q: search_params,
-            page: params[:page],
+            page: params[:page].presence && safe_page,
             per_page: params[:per_page].presence || stored_params["per_page"]
           }
         )

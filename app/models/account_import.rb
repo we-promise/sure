@@ -15,10 +15,12 @@ class AccountImport < Import
           balance: row.amount.to_d,
           currency: row.currency,
           accountable: accountable_class.new,
-          import: self
+          import: self,
+          owner: publisher
         )
 
         account.save!
+        account.auto_share_with_family! if family.share_all_by_default?
 
         manager = Account::OpeningBalanceManager.new(account)
 

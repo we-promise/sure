@@ -1,4 +1,6 @@
 class Oauth::TokensController < Doorkeeper::TokensController
+  before_action :preserve_legacy_mcp_refresh_scope, only: :create
+
   private
 
     # A password change takes the user row lock and revokes every token it
@@ -47,5 +49,26 @@ class Oauth::TokensController < Doorkeeper::TokensController
       credential.reload
     rescue ActiveRecord::RecordNotFound
       raise Doorkeeper::Errors::InvalidGrantReuse
+    end
+
+    def preserve_legacy_mcp_refresh_scope
+      return unless params[:grant_type] == "refresh_token" && params[:refresh_token].present?
+
+      token = Doorkeeper::AccessToken.by_refresh_token(params[:refresh_token])
+      return if token.nil? || token.revoked?
+
+      return unless Oauth::LegacyMcpScope.restricted_refresh?(token)
+
+      # Never issue a broad or unusable empty token after the cutoff.
+      unless Oauth::LegacyMcpScope.active?
+        render json: { error: "invalid_scope" }, status: :bad_request
+        return
+      end
+      return if params[:scope].present? || params[:scopes].present?
+
+      # Doorkeeper otherwise intersects the old token scope with the migrated
+      # application's mcp:read_write scope and issues an empty scope. Its normal
+      # client, token ownership and scope validation still apply to this request.
+      request.parameters["scope"] = "read_write"
     end
 end
