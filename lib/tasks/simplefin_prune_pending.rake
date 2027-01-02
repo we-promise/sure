@@ -3,11 +3,12 @@
 # Maintenance task to prune pending transactions from the SimpleFin cumulative
 # raw_transactions_payload store.
 #
-# Why: SimplefinAccount#raw_transactions_payload accumulates transactions across syncs
-# and is never pruned. When pending inclusion is disabled, the API stops returning pending
-# rows but ones already stored here keep getting (re)created as entries on every sync -
-# including ones a user manually deleted. SimplefinEntry::Processor now skips pending rows
-# while pending is disabled, but the stale rows remain in the store. This task removes them.
+# Why: SimplefinAccount#raw_transactions_payload accumulates transactions across syncs, and
+# pending rows are only dropped while pending inclusion is enabled. When it is disabled, the
+# API stops returning pending rows but ones already stored here keep getting (re)created as
+# entries on every sync - including ones a user manually deleted. SimplefinEntry::Processor
+# now skips pending rows while pending is disabled, but the stale rows remain in the store.
+# This task removes them.
 #
 # Pending detection delegates to SimplefinEntry::Processor.pending?:
 #   - pending: true (explicit flag), OR
