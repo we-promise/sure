@@ -12,7 +12,7 @@
 #     <% stat.with_value { tag.p(t(".none"), class: "text-sm text-warning") } %>
 #   <% end %>
 class DS::Stat < DesignSystemComponent
-  SIZES = { lg: "text-2xl", xl: "text-3xl" }.freeze
+  SIZES = { sm: "text-sm", lg: "text-2xl", xl: "text-3xl" }.freeze
   TONES = { primary: "text-primary", success: "text-success", warning: "text-warning" }.freeze
 
   renders_one :value
@@ -22,7 +22,8 @@ class DS::Stat < DesignSystemComponent
   # @param label [String] what the figure is
   # @param value [String, nil] the figure; omit when using the value slot
   # @param hint [String, nil] a line of context beneath the figure
-  # @param size [Symbol] :lg (default) or :xl, for a page's lead figure
+  # @param size [Symbol] :lg (default), :xl for a page's lead figure, or :sm
+  #   for a figure that sits beside one
   # @param tone [Symbol] :primary (default), :success or :warning
   # @param value_class [String, nil] extra classes for the figure, e.g. "privacy-sensitive"
   # @param value_opts [Hash] attributes for the figure's element, e.g. data;

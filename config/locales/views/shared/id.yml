@@ -80,3 +80,11 @@ id:
     ai_turn_on:
       button: "Aktifkan AI"
       description: "%{feature} menggunakan AI, yang sedang nonaktif untuk Anda."
+    holding_value:
+      no_exchange_rate: "tanpa nilai tukar"
+      unavailable: "—"
+      unvalued_positions:
+        one: "%{count} posisi tanpa nilai tukar"
+        other: "%{count} posisi tanpa nilai tukar"
+    pagination:
+      per_page: "Baris per halaman"

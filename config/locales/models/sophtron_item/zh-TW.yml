@@ -5,4 +5,4 @@ zh-TW:
         sophtron_item:
           attributes:
             base_url:
-              official_hosts_only: 必須留空，或設為 https://api.sophtron.com/api
+              official_hosts_only: 必須留白，或設為 https://api.sophtron.com/api

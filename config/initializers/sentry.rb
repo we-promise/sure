@@ -1,3 +1,5 @@
+require Rails.root.join("lib/sentry_redis_throttle")
+
 if ENV["SENTRY_DSN"].present?
   Sentry.init do |config|
     config.dsn = ENV["SENTRY_DSN"]
@@ -7,6 +9,9 @@ if ENV["SENTRY_DSN"].present?
 
     # Send what Rails.error reports: off by default in sentry-rails, so handled errors reached no one.
     config.rails.register_error_subscriber = true
+
+    # A Redis outage can raise an error on nearly every request.
+    config.before_send = SentryRedisThrottle.new
 
     # Enable sending logs to Sentry
     config.enable_logs = true

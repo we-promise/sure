@@ -20,7 +20,7 @@ class Family::Syncer
   end
 
   def perform_post_sync
-    family.auto_match_transfers!
+    match_transfers
     family.backfill_provider_merchant_logos
 
     Rails.logger.info("Applying rules for family #{family.id}")
@@ -44,6 +44,17 @@ class Family::Syncer
   end
 
   private
+    # The accounts in this sync left their matching to this one, so a failure is
+    # retried in a job. Post-sync runs in the transaction that finishes the sync,
+    # and the savepoint keeps a database error from undoing that as well.
+    def match_transfers
+      Family.transaction(requires_new: true) { family.auto_match_transfers! }
+    rescue => e
+      Rails.logger.error("Error matching transfers for family #{family.id}, retrying in a job: #{e.message}")
+      Sentry.capture_exception(e) { |scope| scope.set_tags(family_id: family.id) }
+      AutoMatchTransfersJob.perform_later(family)
+    end
+
     def child_syncables
       provider_items = self.class.syncable_item_associations.flat_map do |association|
         family.public_send(association).syncable

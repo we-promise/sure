@@ -86,7 +86,67 @@ class GoalsHelperTest < ActionView::TestCase
     assert_not whole_account_claimed_by_other_goals?(@account, pooled: pooled, current_goal: mine)
   end
 
+  test "the account count comes with the locale that supplied it" do
+    with_translations(
+      en: { one: "1 account", other: "%{count} accounts" },
+      vi: { other: "%{count} translated" }
+    ) do
+      I18n.with_locale(:vi) do
+        assert_equal({ locale: :vi, forms: { other: "%{count} translated" } }, goal_account_count_translation)
+      end
+    end
+  end
+
+  test "an untranslated account count falls back to English forms and rules" do
+    with_translations(en: { one: "1 account", other: "%{count} accounts" }, vi: nil) do
+      I18n.with_locale(:vi) do
+        assert_equal(
+          { locale: :en, forms: { one: "1 account", other: "%{count} accounts" } },
+          goal_account_count_translation
+        )
+      end
+    end
+  end
+
+  test "the account count skips a fallback parent that is not an available locale" do
+    with_translations(en: { one: "1 account", other: "%{count} accounts" }, "pt-BR": nil) do
+      assert_includes I18n.fallbacks[:"pt-BR"], :pt
+      assert_not_includes I18n.available_locales, :pt
+
+      I18n.with_locale(:"pt-BR") do
+        assert_equal :en, goal_account_count_translation[:locale]
+      end
+    end
+  end
+
+  # The hint fills {accounts} with the whole phrase, noun included.
+  test "the pace hint does not repeat the account noun around the count" do
+    { tr: "hesap", uk: "рахунк" }.each do |locale, noun|
+      hint = I18n.t("goals.form.suggested_with_date", locale: locale, fallback: false)
+
+      assert_includes hint, "{accounts}"
+      assert_not_includes hint, noun
+    end
+  end
+
   private
+    # A catalog of its own, so translating the real files can't change what
+    # these tests cover. A nil value is a locale without the account forms.
+    def with_translations(forms_by_locale)
+      original_backend, original_locales = I18n.backend, I18n.available_locales
+      # Without this, the first lookup also loads the real locale files.
+      backend = I18n::Backend::Simple.new
+      backend.define_singleton_method(:init_translations) { }
+      forms_by_locale.each do |locale, forms|
+        goal_card = forms ? { accounts: forms } : { left: "left" }
+        backend.store_translations(locale, goals: { goal_card: goal_card })
+      end
+      I18n.backend, I18n.available_locales = backend, forms_by_locale.keys
+      yield
+    ensure
+      I18n.backend, I18n.available_locales = original_backend, original_locales
+    end
+
     def build_goal(name, allocated)
       @family.goals.create!(name: name, target_amount: 10_000, currency: "USD") do |g|
         g.goal_accounts.build(account: @account, allocated_amount: allocated)

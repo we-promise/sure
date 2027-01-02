@@ -10,7 +10,7 @@ class TransactionAttachmentsController < ApplicationController
 
   def create
     unless @can_upload
-      redirect_back_or_to transaction_path(@transaction), alert: t("accounts.not_authorized")
+      redirect_back_or_to transaction_path(@transaction.entry), alert: t("accounts.not_authorized")
       return
     end
 
@@ -18,39 +18,39 @@ class TransactionAttachmentsController < ApplicationController
     Transaction::AttachmentUpload.new(@transaction).call(files, deduplicate: false)
     message = files.one? ? t("transactions.attachments.uploaded_one") : t("transactions.attachments.uploaded_many", count: files.size)
     respond_to do |format|
-      format.html { redirect_back_or_to transaction_path(@transaction), notice: message }
+      format.html { redirect_back_or_to transaction_path(@transaction.entry), notice: message }
       format.turbo_stream { flash.now[:notice] = message }
     end
   rescue Transaction::AttachmentUpload::Invalid => e
     message = e.is_a?(Transaction::AttachmentUpload::InvalidFile) ? t("transactions.attachments.failed_upload", error: e.message) : e.message
     respond_to do |format|
-      format.html { redirect_back_or_to transaction_path(@transaction), alert: message }
+      format.html { redirect_back_or_to transaction_path(@transaction.entry), alert: message }
       format.turbo_stream { flash.now[:alert] = message }
     end
   rescue => e
     log_attachment_failure(e)
     respond_to do |format|
-      format.html { redirect_back_or_to transaction_path(@transaction), alert: t("transactions.attachments.upload_failed") }
+      format.html { redirect_back_or_to transaction_path(@transaction.entry), alert: t("transactions.attachments.upload_failed") }
       format.turbo_stream { flash.now[:alert] = t("transactions.attachments.upload_failed") }
     end
   end
 
   def destroy
     unless @can_delete
-      redirect_back_or_to transaction_path(@transaction), alert: t("accounts.not_authorized")
+      redirect_back_or_to transaction_path(@transaction.entry), alert: t("accounts.not_authorized")
       return
     end
 
     @transaction.purge_attachment(@attachment)
     message = t("transactions.attachments.attachment_deleted")
     respond_to do |format|
-      format.html { redirect_back_or_to transaction_path(@transaction), notice: message }
+      format.html { redirect_back_or_to transaction_path(@transaction.entry), notice: message }
       format.turbo_stream { flash.now[:notice] = message }
     end
   rescue => e
     log_attachment_failure(e)
     respond_to do |format|
-      format.html { redirect_back_or_to transaction_path(@transaction), alert: t("transactions.attachments.delete_failed") }
+      format.html { redirect_back_or_to transaction_path(@transaction.entry), alert: t("transactions.attachments.delete_failed") }
       format.turbo_stream { flash.now[:alert] = t("transactions.attachments.delete_failed") }
     end
   end
