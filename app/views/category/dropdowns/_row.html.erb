@@ -8,6 +8,8 @@
       class: ["filterable-item flex justify-between items-center border-none rounded-lg px-2 py-1 group w-full hover:bg-container-inset-hover",
               { "bg-container-inset": is_selected }],
       data: { filter_name: category.display_name } do %>
+  <%# button_to puts `class` on the <button>; the <form> needs its own width so
+      the whole row, not only the badge, takes the click. %>
   <%= button_to transaction_category_path(
         @transaction.entry,
         grouped: params[:grouped],
@@ -18,6 +20,7 @@
       ),
       method: :patch,
       data: { turbo_frame: "category_dropdown" },
+      form_class: "flex-1 min-w-0",
       class: "flex w-full items-center gap-1.5 cursor-pointer" do %>
 
     <span class="flex items-center justify-center w-5 h-5 shrink-0">
