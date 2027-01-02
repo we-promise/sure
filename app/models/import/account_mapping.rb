@@ -14,10 +14,11 @@ class Import::AccountMapping < Import::Mapping
     end
   end
 
-  # The accounts the current user can import into, and the account already
-  # matched if they can see it, so that a read only match still shows its name.
+  # The accounts the current user can import into, without archived ones, and
+  # the account already matched if they can see it, so that a read only or
+  # archived match still shows its name.
   def selectable_values
-    accounts = import.family.accounts.manual
+    accounts = import.family.accounts.manual.selectable_or_including(mappable_id)
     if Current.user
       accounts = accounts.where(id: Account.writable_by(Current.user).select(:id))
         .or(accounts.where(id: Account.accessible_by(Current.user).where(id: mappable_id).select(:id)))
