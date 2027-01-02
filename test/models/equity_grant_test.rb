@@ -183,6 +183,28 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_equal securities(:aapl), apple.reload.security
   end
 
+  test "takes a listing stored in the other form of its ticker, when the exchange is known" do
+    @account.family.update!(country: "CH")
+    { "NESN" => "NESN.SW", "ROG.SW" => "ROG" }.each do |ticker, stored_ticker|
+      stored = Security.create!(ticker: stored_ticker, exchange_operating_mic: "XSWX", country_code: "CH", price_provider: "yahoo_finance")
+      Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: "XSWX", country_code: "CH") ])
+      Security.any_instance.stubs(:price_data_provider).returns(Provider::YahooFinance.new)
+      grant = @account.equity_grants.create!(ticker: ticker)
+
+      assert_no_difference("Security.count") { grant.resolve_security! }
+      assert_equal stored, grant.reload.security
+    end
+  end
+
+  test "doesn't take a suffixed ticker found without a known exchange" do
+    @account.family.update!(country: "US")
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "ACME.SW", name: "Acme AG", exchange_operating_mic: "XSWX", country_code: "CH") ])
+
+    @grant.resolve_security!
+
+    assert_nil @grant.reload.security_id
+  end
+
   test "prefers a listing in the family's country, and looks everywhere without one" do
     abroad = Security.new(ticker: "ACME", country_code: "CA", exchange_operating_mic: "XTSE")
     home = Security.new(ticker: "ACME", country_code: "US", exchange_operating_mic: "XNAS")

@@ -29,6 +29,12 @@ class Security::Resolver
     provider_search_technical_failure_keys.any?
   end
 
+  # Whether the symbol that was looked up names this security, in either form of
+  # the ticker. resolve can also return the closest listing, which it doesn't.
+  def names?(security)
+    security.ticker.upcase == symbol || yahoo_symbol_for?(security)
+  end
+
   private
     attr_reader :symbol, :exchange_operating_mic, :country_code, :price_provider
 

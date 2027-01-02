@@ -202,7 +202,7 @@ class EquityGrant < ApplicationRecord
       match = resolver.resolve
       pending = match&.offline_reason == "resolution_pending"
       abroad = home && match && listing_country(home) != listing_country(match)
-      return match if match&.ticker&.upcase == ticker && !pending && !abroad
+      return match if match && resolver.names?(match) && !pending && !abroad
 
       raise SecurityLookupFailed, ticker if !last_try && (pending || abroad || resolver.provider_search_technical_failure?)
     end
