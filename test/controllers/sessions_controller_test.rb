@@ -1352,6 +1352,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "account_not_linked", params["status"]
       assert_equal "false", params["allow_account_creation"]
       assert_equal "false", params["has_pending_invitation"]
+      assert_equal "email_not_verified", params["reason"]
 
       cached = Rails.cache.read("mobile_sso_link:#{params['linking_code']}")
       assert_equal false, cached[:allow_account_creation]

@@ -288,6 +288,7 @@
   "ssoOnboardingSignedInAs": "Inloggad som {email}",
   "ssoOnboardingGoogleVerified": "Google-kontot har verifierats",
   "ssoOnboardingLinkCredentialsNote": "Ange uppgifterna för ditt befintliga användarkonto för att koppla det till Google-inloggning.",
+  "ssoOnboardingEmailNotVerifiedNote": "Din identitetsleverantör har inte bekräftat din e-postadress, så du kan bara länka ett befintligt konto. Kontakta en administratör för att skapa ett konto eller acceptera en inbjudan.",
   "ssoOnboardingPendingInvitationNote": "Du har en väntande inbjudan. Acceptera den för att gå med i ett befintligt hushåll.",
   "ssoOnboardingCreateIdentityNote": "Skapa ett nytt användarkonto med din Google-identitet.",
   "ssoOnboardingFirstNameRequired": "Förnamn krävs",

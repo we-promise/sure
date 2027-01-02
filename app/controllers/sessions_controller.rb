@@ -586,7 +586,7 @@ class SessionsController < ApplicationController
         expires_in: 10.minutes
       )
 
-      mobile_sso_redirect(
+      onboarding = {
         status: "account_not_linked",
         linking_code: linking_code,
         email: email,
@@ -594,7 +594,12 @@ class SessionsController < ApplicationController
         last_name: auth.info&.last_name,
         allow_account_creation: allow_creation,
         has_pending_invitation: has_pending_invitation
-      )
+      }
+      # Tells the app why it can only offer linking, under the same condition as
+      # the web link page.
+      onboarding[:reason] = "email_not_verified" if email.present? && !email_verified
+
+      mobile_sso_redirect(onboarding)
     end
 
     # Record a sign-in that would have been offered account creation or an

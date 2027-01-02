@@ -1370,7 +1370,7 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :forbidden
-    assert_match "did not confirm your email", JSON.parse(response.body)["error"]
+    assert_equal I18n.t("oidc_accounts.create_user.email_not_verified"), JSON.parse(response.body)["error"]
     assert_nil invitation.reload.accepted_at
     log = SsoAuditLog.by_event("jit_blocked").recent.first
     assert_equal "email_not_verified", log.metadata["reason"]

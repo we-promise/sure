@@ -165,6 +165,32 @@ class _SsoOnboardingScreenState extends State<SsoOnboardingScreen> {
                     const SizedBox(height: 24),
                   ],
 
+                  // Why only linking is offered
+                  if (authProvider.ssoEmailNotVerified) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer
+                            .withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.info_outline, color: colorScheme.primary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              AppLocalizations.of(context)
+                                  .ssoOnboardingEmailNotVerifiedNote,
+                              style: TextStyle(color: colorScheme.onSurface),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
                   // Link existing account form
                   if (_showLinkForm) _buildLinkForm(authProvider, colorScheme),
 

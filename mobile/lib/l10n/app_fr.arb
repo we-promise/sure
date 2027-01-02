@@ -288,6 +288,7 @@
   "ssoOnboardingSignedInAs": "Connecté avec {email}",
   "ssoOnboardingGoogleVerified": "Compte Google vérifié",
   "ssoOnboardingLinkCredentialsNote": "Saisissez les identifiants de votre compte existant pour l'associer à la connexion avec Google.",
+  "ssoOnboardingEmailNotVerifiedNote": "Votre fournisseur d'identité n'a pas confirmé votre adresse e-mail : vous pouvez seulement associer un compte existant. Pour en créer un ou accepter une invitation, contactez un administrateur.",
   "ssoOnboardingPendingInvitationNote": "Une invitation vous attend. Acceptez-la pour rejoindre un foyer existant.",
   "ssoOnboardingCreateIdentityNote": "Créez un nouveau compte à partir de votre identité Google.",
   "ssoOnboardingFirstNameRequired": "Le prénom est obligatoire",

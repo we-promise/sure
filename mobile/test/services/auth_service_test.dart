@@ -60,6 +60,22 @@ void main() {
     expect(await authService.getStoredUser(), isNull);
   });
 
+  test('handleSsoCallback reports an email the provider did not verify',
+      () async {
+    const callback = 'sureapp://oauth/callback?status=account_not_linked'
+        '&linking_code=abc&allow_account_creation=false'
+        '&has_pending_invitation=false';
+
+    final unverified = await AuthService()
+        .handleSsoCallback(Uri.parse('$callback&reason=email_not_verified'));
+    final withoutReason =
+        await AuthService().handleSsoCallback(Uri.parse(callback));
+
+    expect(unverified['account_not_linked'], isTrue);
+    expect(unverified['email_not_verified'], isTrue);
+    expect(withoutReason['email_not_verified'], isFalse);
+  });
+
   test('fetchSsoProviders parses configured providers', () async {
     final providers = await _withServer(
       '/api/v1/auth/sso_providers',

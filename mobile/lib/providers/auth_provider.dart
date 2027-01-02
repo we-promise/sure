@@ -34,6 +34,7 @@ class AuthProvider with ChangeNotifier {
   String? _ssoLastName;
   bool _ssoAllowAccountCreation = false;
   bool _ssoHasPendingInvitation = false;
+  bool _ssoEmailNotVerified = false;
 
   User? get user => _user;
   bool get isIntroLayout => _user?.isIntroLayout ?? false;
@@ -57,6 +58,7 @@ class AuthProvider with ChangeNotifier {
   String? get ssoLastName => _ssoLastName;
   bool get ssoAllowAccountCreation => _ssoAllowAccountCreation;
   bool get ssoHasPendingInvitation => _ssoHasPendingInvitation;
+  bool get ssoEmailNotVerified => _ssoEmailNotVerified;
 
   AuthProvider() {
     _loadStoredAuth();
@@ -391,6 +393,7 @@ class AuthProvider with ChangeNotifier {
         _ssoLastName = result['last_name'] as String?;
         _ssoAllowAccountCreation = result['allow_account_creation'] == true;
         _ssoHasPendingInvitation = result['has_pending_invitation'] == true;
+        _ssoEmailNotVerified = result['email_not_verified'] == true;
         _addTelemetryBreadcrumb(
           'auth',
           'sso_onboarding_required',
@@ -550,6 +553,7 @@ class AuthProvider with ChangeNotifier {
     _ssoLastName = null;
     _ssoAllowAccountCreation = false;
     _ssoHasPendingInvitation = false;
+    _ssoEmailNotVerified = false;
   }
 
   Future<void> logout() async {

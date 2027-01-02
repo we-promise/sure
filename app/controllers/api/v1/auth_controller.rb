@@ -292,7 +292,7 @@ module Api
             reason: "email_not_verified",
             metadata: { client: "mobile" }
           )
-          render json: { error: "Your identity provider did not confirm your email address, so no account can be created. Please contact an administrator." }, status: :forbidden
+          render json: { error: t("oidc_accounts.create_user.email_not_verified") }, status: :forbidden
           return
         end
 

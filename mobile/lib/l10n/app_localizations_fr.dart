@@ -998,6 +998,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Saisissez les identifiants de votre compte existant pour l\'associer à la connexion avec Google.';
 
   @override
+  String get ssoOnboardingEmailNotVerifiedNote =>
+      'Votre fournisseur d\'identité n\'a pas confirmé votre adresse e-mail : vous pouvez seulement associer un compte existant. Pour en créer un ou accepter une invitation, contactez un administrateur.';
+
+  @override
   String get ssoOnboardingPendingInvitationNote =>
       'Une invitation vous attend. Acceptez-la pour rejoindre un foyer existant.';
 

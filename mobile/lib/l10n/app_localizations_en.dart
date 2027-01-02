@@ -969,6 +969,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter your existing account credentials to link with Google Sign-In.';
 
   @override
+  String get ssoOnboardingEmailNotVerifiedNote =>
+      'Your identity provider did not confirm your email address, so you can only link an existing account. To create one or accept an invitation, contact an administrator.';
+
+  @override
   String get ssoOnboardingPendingInvitationNote =>
       'You have a pending invitation. Accept it to join an existing household.';
 
