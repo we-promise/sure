@@ -62,7 +62,7 @@ class MercuryItem < ProviderItem
     results = []
     mercury_accounts.joins(:account).merge(Account.visible).each do |mercury_account|
       begin
-        result = MercuryAccount::Processor.new(mercury_account).process
+        result = MercuryAccount::Processor.new(mercury_account, balance_reading: balance_readings[mercury_account.id]).process
         results << { mercury_account_id: mercury_account.id, success: true, result: result }
       rescue => e
         Rails.logger.error "MercuryItem #{id} - Failed to process account #{mercury_account.id}: #{e.message}"

@@ -12,6 +12,8 @@ class BrexItem::Importer
   def import
     Rails.logger.info "BrexItem::Importer - Starting import for item #{brex_item.id}"
 
+    brex_item.balance_readings.clear
+    @accounts_read_on = Date.current
     accounts_data = fetch_accounts_data
     return failed_result("Failed to fetch accounts data") unless accounts_data
 
@@ -115,6 +117,8 @@ class BrexItem::Importer
       brex_account.name ||= BrexAccount.name_for(account_data)
       brex_account.currency ||= BrexAccount.currency_code_from_money(account_data[:current_balance] || account_data[:available_balance] || account_data[:account_limit])
       brex_account.upsert_brex_snapshot!(account_data)
+      # The sync stops before processing if any account's payments can't be fetched.
+      brex_item.balance_read(brex_account, on: @accounts_read_on, payments_fetched: true)
       brex_account
     end
 

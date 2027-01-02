@@ -110,7 +110,7 @@ class Loan < ApplicationRecord
     rate_changes = variable_rates
     return false if rate_changes.empty?
 
-    loan_origination_date = start_date
+    loan_origination_date = start_date || first_synced_on
     unless loan_origination_date.present?
       # Do not call `account` here. Loan validations can run before a separate
       # Account is attached; caching that missing has_one result leaves the
@@ -682,10 +682,11 @@ class Loan < ApplicationRecord
 
   # The date the loan was drawn down. Recorded explicitly when the borrower
   # knows it -- a loan is often drawn down before the account tracking it is
-  # created -- and otherwise taken from the account's first valuation (the
-  # opening balance), falling back to the opening anchor.
+  # created -- and otherwise taken from the first sync, whose valuation moves
+  # with each later one, or the account's first valuation (the opening
+  # balance), falling back to the opening anchor.
   def origination_date
-    start_date || account.first_valuation&.date || account.opening_anchor_date
+    start_date || first_synced_on || account.first_valuation&.date || account.opening_anchor_date
   end
 
   # What the loan was written for, which is not always what the account has
@@ -706,13 +707,16 @@ class Loan < ApplicationRecord
   # amortised from the real origination date -- so the error was spread across
   # the loan's actual history rather than being visibly recent.
   #
-  # Falls back to the first tracked valuation when no principal was recorded,
-  # which is every loan whose import does not send one. Non-positive counts as
+  # Falls back to the first tracked balance when no principal was recorded,
+  # which is every loan whose import does not send one: the one the first sync
+  # read, or the first valuation. The loan may have been partly repaid by then,
+  # so it is an estimate, stored apart from the terms. Non-positive counts as
   # unrecorded: an import can write a zero or a negative, and neither is an
   # amount borrowed.
   def original_balance
     recorded_principal = initial_balance
     return Money.new(recorded_principal, account.currency) if recorded_principal&.positive?
+    return Money.new(first_synced_balance, account.currency) if first_synced_balance&.positive?
 
     Money.new(account.first_valuation_amount, account.currency)
   end

@@ -47,6 +47,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
         start_date: Date.new(2025, 3, 1),
         down_payment: 4_000,
         initial_balance: 20_000,
+        first_synced_balance: 19_000,
+        first_synced_on: Date.new(2025, 9, 1),
         insurance_rate: 0.35,
         insurance_rate_type: "level_term",
         day_count_convention: "actual_365",
@@ -65,6 +67,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Date.new(2025, 3, 1), loan.start_date
     assert_equal BigDecimal("4000"), loan.down_payment
     assert_equal BigDecimal("20000"), loan.initial_balance
+    assert_equal BigDecimal("19000"), loan.first_synced_balance
+    assert_equal Date.new(2025, 9, 1), loan.first_synced_on
     assert_equal BigDecimal("0.35"), loan.insurance_rate
     assert_equal "level_term", loan.insurance_rate_type
     assert_equal "actual_365", loan.day_count_convention

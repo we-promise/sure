@@ -107,4 +107,11 @@ class MercuryAccountTest < ActiveSupport::TestCase
     assert_equal "Mercury Checking ••1234", MercuryAccount.name_for(nickname: " ", name: "Mercury Checking ••1234", legalBusinessName: "Acme LLC")
     assert_equal "Acme LLC", MercuryAccount.name_for(nickname: nil, name: "", legalBusinessName: "Acme LLC")
   end
+
+  test "balance_reported? needs a finite balance" do
+    reported = ->(value) { MercuryAccount.new(raw_payload: { currentBalance: value }).balance_reported? }
+
+    assert reported.(0)
+    [ nil, "n/a", "NaN", "Infinity" ].each { |value| assert_not reported.(value), value.inspect }
+  end
 end

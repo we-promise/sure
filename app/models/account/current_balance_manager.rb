@@ -71,7 +71,9 @@ class Account::CurrentBalanceManager
     # Instead, we use a combination of "auto-update strategies" to set the current balance according to the user's intent.
     #
     # The "auto-update strategies" are:
-    # 1. Value tracking - If the account has a reconciliation already, we assume they are tracking the account value primarily with reconciliations, so we append a new one
+    # 1. Value tracking - If the account has a reconciliation already, we assume they are tracking the account value primarily with reconciliations, so we append a new one.
+    #                     The current anchor a provider left on a disconnected account counts as one: it sets the value from its date on, so an adjusted opening balance
+    #                     would not reach today.
     # 2. Transaction adjustment - If the account doesn't have recons, we assume user is tracking with transactions, so we adjust the opening balance with a delta until it
     #                             gets us to the desired balance. This ensures we don't append unnecessary reconciliations to the account, which "reset" the value from that
     #                             date forward (not user's intent).
@@ -79,7 +81,7 @@ class Account::CurrentBalanceManager
     # For more documentation on these auto-update strategies, see the test cases.
     def set_current_balance_for_manual_account(balance)
       # If we're dealing with a cash account that has no reconciliations, use "Transaction adjustment" strategy (update opening balance to "back in" to the desired current balance)
-      if account.balance_type == :cash && account.valuations.reconciliation.empty?
+      if account.balance_type == :cash && account.valuations.where(kind: %w[reconciliation current_anchor]).empty?
         adjust_opening_balance_with_delta(new_balance: balance, old_balance: account.balance)
       else
         existing_reconciliation = account.entries.valuations.find_by(date: Date.current)

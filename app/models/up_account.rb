@@ -42,11 +42,15 @@ class UpAccount < ProviderAccount
     {}
   end
 
+  # Loan balances are stored as positive debt in Sure regardless of Up's sign.
+  def balance_for(accountable_type)
+    accountable_type == "Loan" ? super.abs : super
+  end
+
   # A loan starts at the amount owed, and cash starts as all of the balance.
   # An account of the type Up suggests takes its suggested subtype, unless setup chose one.
   def new_account_attributes(accountable_type, attributes)
-    balance = current_balance || 0
-    balance = balance.abs if accountable_type == "Loan"
+    balance = balance_for(accountable_type)
     subtype = suggested_subtype if accountable_type == suggested_account_type
 
     attributes.merge(
@@ -55,6 +59,13 @@ class UpAccount < ProviderAccount
       currency: currency.presence || "AUD",
       accountable_attributes: attributes[:accountable_attributes].presence || (subtype.present? ? { subtype: subtype } : {})
     )
+  end
+
+  # Whether the latest snapshot holds a usable balance. A missing or malformed
+  # one is stored as 0, like a balance that really is 0.
+  def balance_reported?
+    balance = raw_payload.to_h.with_indifferent_access[:balance]
+    balance.is_a?(Hash) && BigDecimal(balance[:value].to_s, exception: false)&.finite?
   end
 
   # Suggested Sure accountable type derived from Up's account type, or nil.

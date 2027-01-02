@@ -58,7 +58,7 @@ class BrexItem < ProviderItem
     results = []
     brex_accounts.joins(:account).includes(:account).merge(Account.visible).each do |brex_account|
       begin
-        result = BrexAccount::Processor.new(brex_account).process
+        result = BrexAccount::Processor.new(brex_account, balance_reading: balance_readings[brex_account.id]).process
         if result.is_a?(Hash) && result[:success] == false
           error = result[:error] || result.dig(:errors, 0, :error) || "Failed to process transactions"
           capture_processing_failure(brex_account, error, failed_transactions: result[:errors].to_a)

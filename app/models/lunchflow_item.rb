@@ -57,7 +57,7 @@ class LunchflowItem < ProviderItem
     # Only process accounts that are linked and have active status
     lunchflow_accounts.joins(:account).merge(Account.visible).each do |lunchflow_account|
       begin
-        result = LunchflowAccount::Processor.new(lunchflow_account).process
+        result = LunchflowAccount::Processor.new(lunchflow_account, balance_reading: balance_readings[lunchflow_account.id]).process
         results << { lunchflow_account_id: lunchflow_account.id, success: true, result: result }
       rescue => e
         Rails.logger.error "LunchflowItem #{id} - Failed to process account #{lunchflow_account.id}: #{e.message}"

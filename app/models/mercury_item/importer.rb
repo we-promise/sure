@@ -23,6 +23,8 @@ class MercuryItem::Importer
     @import_started_at = Time.current
 
     # Step 1: Fetch all accounts from Mercury
+    mercury_item.balance_readings.clear
+    accounts_read_on = Date.current
     accounts_data = fetch_accounts_data
     unless accounts_data
       Rails.logger.error "MercuryItem::Importer - Failed to fetch accounts data for item #{mercury_item.id}"
@@ -41,7 +43,8 @@ class MercuryItem::Importer
     accounts_updated = 0
     accounts_created = 0
     accounts_failed = 0
-    updated_account_ids = Set.new
+    # By account ID, the balance this import read. Setup can change the stored one later.
+    imported_balances = {}
 
     if accounts_data[:accounts].present?
       # Get linked mercury account IDs (ones actually imported/used by the user)
@@ -64,9 +67,8 @@ class MercuryItem::Importer
         if linked_account_ids.include?(account_id)
           # Update existing linked accounts
           begin
-            import_account(account_data)
+            imported_balances[account_id] = import_account(account_data)&.current_balance
             accounts_updated += 1
-            updated_account_ids << account_id
           rescue => e
             accounts_failed += 1
             Rails.logger.error "MercuryItem::Importer - Failed to update account #{account_id}: #{e.message}"
@@ -91,7 +93,7 @@ class MercuryItem::Importer
       end
     end
 
-    accounts_failed += unrefreshed_linked_credit_accounts_count(updated_account_ids)
+    accounts_failed += unrefreshed_linked_credit_accounts_count(imported_balances.keys)
 
     Rails.logger.info "MercuryItem::Importer - Updated #{accounts_updated} accounts, created #{accounts_created} new (#{accounts_failed} failed)"
 
@@ -111,6 +113,10 @@ class MercuryItem::Importer
         transactions_failed += 1
         Rails.logger.error "MercuryItem::Importer - Failed to fetch/store transactions for account #{mercury_account.account_id}: #{e.message}"
         # Continue with other accounts even if one fails
+      end
+
+      if imported_balances.key?(mercury_account.account_id)
+        mercury_item.balance_read(mercury_account, on: accounts_read_on, balance: imported_balances[mercury_account.account_id], payments_fetched: result.present? && result[:success] && !result[:leaves_gap])
       end
     end
 
@@ -269,6 +275,8 @@ class MercuryItem::Importer
         Rails.logger.error "MercuryItem::Importer - Failed to save mercury_account: #{e.message}"
         raise StandardError.new("Failed to save account: #{e.message}")
       end
+
+      mercury_account
     end
 
     def fetch_and_store_transactions(mercury_account)
@@ -288,15 +296,18 @@ class MercuryItem::Importer
         transactions_count = transactions_data[:transactions]&.count || 0
         Rails.logger.info "MercuryItem::Importer - Fetched #{transactions_count} transactions for account #{mercury_account.account_id}"
 
-        mercury_account.with_lock do
+        # A window that starts after the earliest day still to fetch leaves the
+        # days between them unfetched, so that day stays the next start.
+        leaves_gap = mercury_account.with_lock do
           store_transactions(mercury_account, transactions_data[:transactions]) if transactions_count.positive?
           resume_from = mercury_account.transactions_sync_start_date
           if start_date <= resume_from
             mercury_account.update!(transactions_sync_start_date: [ resume_from, fetched_on - 7.days ].max)
           end
+          start_date > resume_from
         end
 
-        { success: true, transactions_count: transactions_count }
+        { success: true, transactions_count: transactions_count, leaves_gap: leaves_gap }
       rescue Provider::Mercury::MercuryError => e
         # A token that can list accounts but not read their transactions still needs updating.
         mark_requires_update if e.error_type == :unauthorized || e.error_type == :access_forbidden

@@ -78,4 +78,14 @@ class BrexItem::AccountFlow < ProviderItem::AccountFlow
 
       expected.any? { |attribute, value| brex_account.public_send(attribute) != value }
     end
+
+    # The import brings the account's history, and the balance recorded with it
+    # anchors it (ProviderAccount#record_current_balance).
+    def anchor_new_accounts?
+      false
+    end
+
+    def account_created(account)
+      AccountProvider.find_by!(account: account).provider.record_linked_balance
+    end
 end

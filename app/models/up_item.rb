@@ -58,7 +58,7 @@ class UpItem < ProviderItem
     return [] if up_accounts.empty?
 
     up_accounts.joins(:account).merge(Account.visible).map do |up_account|
-      result = UpAccount::Processor.new(up_account).process
+      result = UpAccount::Processor.new(up_account, balance_reading: balance_readings[up_account.id]).process
       if result.is_a?(Hash) && result.with_indifferent_access[:success] == false
         { up_account_id: up_account.id, success: false, error: I18n.t("up_item.errors.account_processing_failed") }
       else

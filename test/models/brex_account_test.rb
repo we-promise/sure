@@ -207,4 +207,17 @@ class BrexAccountTest < ActiveSupport::TestCase
 
     assert_equal brex_account.account, brex_account.linked_account
   end
+
+  test "balance_reported? needs a finite balance, from every card in a total" do
+    money = ->(amount) { { current_balance: { amount: amount, currency: "USD" } } }
+    reported = ->(payload) { BrexAccount.new(raw_payload: payload).balance_reported? }
+
+    assert reported.(money.(0))
+    assert reported.(money.(60_000).merge(raw_card_accounts: [ money.(60_000), money.(0) ]))
+    assert_not reported.(money.(60_000).merge(raw_card_accounts: [ money.(60_000), { current_balance: nil } ]))
+    [ nil, "n/a", "NaN", "Infinity" ].each do |amount|
+      assert_not reported.(money.(amount)), amount.inspect
+      assert_not reported.(money.(0).merge(raw_card_accounts: [ money.(amount) ])), amount.inspect
+    end
+  end
 end

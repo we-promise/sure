@@ -3,11 +3,12 @@ class UpAccount::Processor
 
   SanitizedProcessingError = Class.new(StandardError)
 
-  attr_reader :up_account
+  attr_reader :up_account, :balance_reading
 
-  # Build a processor for the given +up_account+.
-  def initialize(up_account)
+  # Build a processor for the given +up_account+ and what the import read of its balance.
+  def initialize(up_account, balance_reading: nil)
     @up_account = up_account
+    @balance_reading = balance_reading
   end
 
   # Sync the linked account's balance and process its transactions. No-op when
@@ -18,8 +19,8 @@ class UpAccount::Processor
       return
     end
 
-    process_account!
-    process_transactions
+    balance = process_account!
+    process_transactions.tap { |result| up_account.record_current_balance(balance, balance_reading, result) }
   rescue StandardError => e
     Rails.logger.error "UpAccount::Processor - Failed to process account up_account_id=#{up_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")
@@ -28,13 +29,11 @@ class UpAccount::Processor
 
   private
 
-    # Update the linked Sure account's balance/currency from the Up snapshot.
+    # Update the linked Sure account's balance/currency from the Up snapshot,
+    # and return the balance, or nil when Up did not report one.
     def process_account!
       account = up_account.current_account
-      balance = up_account.current_balance || 0
-
-      # Loan balances are stored as positive debt in Sure regardless of Up's sign.
-      balance = balance.abs if account.accountable_type == "Loan"
+      balance = up_account.balance_for(account.accountable_type)
       currency = parse_currency(up_account.currency) || account.currency || "AUD"
 
       account.update!(
@@ -42,6 +41,8 @@ class UpAccount::Processor
         cash_balance: balance,
         currency: currency
       )
+
+      balance if up_account.balance_reported?
     end
 
     # Delegate to the transactions processor, capturing and logging failures.

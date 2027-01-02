@@ -47,4 +47,15 @@ class UpItem::AccountFlow < ProviderItem::AccountFlow
     def remember_skipped_account(up_account)
       up_account.update!(ignored: true)
     end
+
+    # The import brings the account's history, and the balance recorded with it
+    # anchors it (ProviderAccount#record_current_balance).
+    def anchor_new_accounts?
+      false
+    end
+
+    def account_created(account)
+      # Up's new accounts already start with the balance Up listed.
+      AccountProvider.find_by!(account: account).provider.record_linked_balance(account.balance)
+    end
 end

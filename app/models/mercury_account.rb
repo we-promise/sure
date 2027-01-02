@@ -35,6 +35,13 @@ class MercuryAccount < ProviderAccount
     accountable_type.in?(%w[CreditCard Loan]) ? -balance : balance
   end
 
+  # Whether the latest snapshot holds a usable balance. A missing one is stored as 0,
+  # like a balance that really is 0.
+  def balance_reported?
+    snapshot = raw_payload.to_h.with_indifferent_access
+    BigDecimal((snapshot[:currentBalance] || snapshot[:current_balance]).to_s, exception: false)&.finite?
+  end
+
   def upsert_mercury_snapshot!(account_snapshot)
     # Convert to symbol keys or handle both string and symbol keys
     snapshot = account_snapshot.with_indifferent_access
