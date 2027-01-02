@@ -80,6 +80,25 @@
   </div>
 <% end %>
 
+<%= settings_section title: t(".zen_mode_title"), subtitle: t(".zen_mode_subtitle") do %>
+  <div>
+    <%= form_with url: settings_appearance_path, method: :patch,
+          class: "p-3",
+          data: { controller: "auto-submit-form" } do |f| %>
+      <%= render DS::SettingRow.new(label: t(".zen_mode_toggle_title"), hint: t(".zen_mode_toggle_description")) do |row| %>
+        <%= render DS::Toggle.new(
+              id: "user_zen_mode",
+              name: "user[zen_mode]",
+              checked: @user.zen_mode?,
+              data: { auto_submit_form_target: "auto" },
+              "aria-labelledby": row.label_id,
+              "aria-describedby": row.hint_id
+        ) %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
+
 <%= settings_section title: t(".modals_title"), subtitle: t(".modals_subtitle") do %>
   <div>
     <%= form_with url: settings_appearance_path, method: :patch,
