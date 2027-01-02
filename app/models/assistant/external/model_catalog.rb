@@ -5,7 +5,7 @@ require "json"
 class Assistant::External::ModelCatalog
   Error = Class.new(StandardError)
   CONNECTION_ERRORS = [
-    *Assistant::External::Client::TRANSIENT_ERRORS,
+    Net::OpenTimeout, Net::ReadTimeout, Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::EHOSTUNREACH, SocketError,
     Timeout::Error,
     OpenSSL::SSL::SSLError,
     IOError,

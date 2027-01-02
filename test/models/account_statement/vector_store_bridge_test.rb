@@ -37,7 +37,7 @@ class AccountStatement::VectorStoreBridgeTest < ActiveSupport::TestCase
   # uploader's own AI switch is on.
   def upload_as(ai_enabled:, embed: true)
     user = users(:family_admin)
-    user.stubs(:ai_enabled?).returns(ai_enabled)
+    user.ai_enabled = ai_enabled
     Current.stubs(:user).returns(user)
     embed ? use_ai_routes : use_ai_routes(embed: [])
   end
@@ -179,7 +179,7 @@ class AccountStatement::VectorStoreBridgeTest < ActiveSupport::TestCase
     statement = build_statement
     statement.save!
     use_ai_routes
-    User.any_instance.stubs(:ai_enabled?).returns(false)
+    User.update_all(ai_enabled: false)
     Family.any_instance.expects(:upload_document).never
 
     IndexAccountStatementJob.perform_now(statement.id)

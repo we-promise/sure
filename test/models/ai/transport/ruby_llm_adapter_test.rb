@@ -58,6 +58,11 @@ class Ai::Transport::RubyLlmAdapterTest < ActiveSupport::TestCase
     assert_requested(:post, CHAT_URL) { |request| request.headers["X-Team"] == "home" && !request.headers.key?("X-Opencode-Session") }
   end
 
+  test "a persisted chat's run counts as crashed only after a request could have waited its whole timeout" do
+    assert_operator Ai::Transport.for(ai_endpoint(name: "agent", timeout_seconds: 900)).send(:ruby_llm_context).config.max_run_time, :>, 900
+    assert_equal 600, @transport.send(:ruby_llm_context, timeout: 30).config.max_run_time
+  end
+
   # RubyLLM strips one provider's reasoning before another sees it, so each endpoint is a provider
   # of its own, and each reads its own protocol setting.
   test "each endpoint chats as a RubyLLM provider of its own, on its own protocol" do

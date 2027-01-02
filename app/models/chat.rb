@@ -180,8 +180,9 @@ class Chat < ApplicationRecord
       before ? replies.where("(messages.created_at, messages.id) > (?, ?)", before.created_at, before.id) : replies
     end
 
-    # The last reply when it didn't finish: empty, cut short (`cancelled`), or broken off by a
-    # failure (`error`).
+    # The last reply when it didn't finish: empty, or cut short (`cancelled`). RubyLLM saves a
+    # reply's text only once it's whole, so `error` comes only from replies the external assistant
+    # client wrote before it moved onto RubyLLM's chat.
     def unfinished_reply
       last = messages.last
       last if last&.role == "assistant" && !tool_round?(last) && (last.content.blank? || last.finish_reason.to_s.in?(%w[cancelled error]))
