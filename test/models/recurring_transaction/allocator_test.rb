@@ -735,6 +735,100 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert_equal category, entry.transaction.reload.category
   end
 
+  test "a confirmed auto match replaces the entry's suggestions, on this cycle and others" do
+    entry = entry_for(2000)
+    @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    other = free_occurrence
+
+    Allocator.new(other).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    allocation = RecurringAllocation.where(entry_id: entry.id).sole
+    assert allocation.allocation_confirmed?
+    assert_equal other.id, allocation.recurring_occurrence_id
+    assert_equal 2000, allocation.allocated_amount
+    assert other.reload.paid?
+  end
+
+  test "a confirmed auto match on the suggestion's own cycle keeps the suggestion's id" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+
+    allocation = Allocator.new(@occurrence).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    assert_equal suggestion.id, allocation.id
+    assert_equal allocation, RecurringAllocation.where(entry_id: entry.id).sole
+    assert allocation.reload.allocation_confirmed?
+    assert allocation.from_auto_matched?
+    assert_equal 1, allocation.match_confidence.to_f
+    assert_equal 2000, allocation.allocated_amount
+    assert_equal 2000, allocation.source_amount
+    assert @occurrence.reload.paid?
+  end
+
+  test "a confirmed auto match leaves a cycle someone settled after the matcher chose it" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    stale = RecurringOccurrence.find(@occurrence.id)
+    Allocator.new(@occurrence).mark_paid!
+
+    assert_nil Allocator.new(stale).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    assert suggestion.reload.allocation_suggested?
+    assert_equal [ 2000 ], @occurrence.allocations.confirmed.pluck(:allocated_amount)
+    assert @occurrence.reload.paid?
+  end
+
+  test "Not this one on a suggestion confirmed since the form was shown removes the payment" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    Allocator.new(@occurrence).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+    assert @occurrence.reload.paid?
+
+    Allocator.new(@occurrence).reject_suggestion!(suggestion)
+
+    assert_not RecurringAllocation.exists?(entry_id: entry.id)
+    assert RecurringMatchRejection.exists?(recurring_transaction: @rent, entry: entry)
+    assert @occurrence.reload.scheduled?
+  end
+
+  test "Not this one on a suggestion rehomed to another cycle while in flight removes the payment there" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    Allocator.new(@occurrence).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    # Reference reconciliation rehomes the superseded payment to another open
+    # cycle while the reject request was in flight: the row now belongs to
+    # `other`, which took the payment and closed, and the captured cycle lost
+    # it and reopened.
+    other = free_occurrence
+    suggestion.update!(recurring_occurrence_id: other.id)
+    Allocator.new(@occurrence).refresh_close_state!
+    Allocator.new(other).refresh_close_state!
+    assert other.reload.paid?
+    assert @occurrence.reload.scheduled?
+
+    # The request had captured the old cycle before the move committed.
+    Allocator.new(@occurrence).reject_suggestion!(suggestion)
+
+    assert_not RecurringAllocation.exists?(entry_id: entry.id)
+    assert RecurringMatchRejection.exists?(recurring_transaction: @rent, entry: entry)
+    assert other.reload.scheduled?, "the destination cycle must not stay paid without its payment"
+    assert @occurrence.reload.scheduled?
+  end
+
+  test "rejecting a suggestion another cycle already removed records the rejection without raising" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    # A reference confirmation on another cycle supersedes suggestions on the
+    # same entry while this request was in flight; the row is gone by now.
+    suggestion.destroy!
+
+    Allocator.new(@occurrence).reject_suggestion!(suggestion)
+
+    assert RecurringMatchRejection.exists?(recurring_transaction: @rent, entry: entry)
+    assert_not RecurringAllocation.exists?(entry_id: entry.id)
+  end
+
   test "a suggested match leaves the category alone until the suggestion is confirmed" do
     category = bill_category!
     entry = entry_for(2000)
