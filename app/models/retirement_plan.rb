@@ -225,6 +225,33 @@ class RetirementPlan < ApplicationRecord
     }
   end
 
+  # Saves settings, the funding accounts and the first seeding of the streams
+  # together, so a failure part-way leaves none of them behind. The assets are
+  # converted first, so a provider call for a missing rate is not made under
+  # the row lock. The lock reloads, so it is taken before the settings are
+  # assigned: two saves of a saved plan at once queue on it, and the second
+  # replaces the first's funding links rather than adding to them.
+  #
+  # `funding_account_ids` nil leaves the links alone; a list replaces them
+  # with the accounts in it the plan can draw on, any other id dropped, and
+  # an empty list returns the plan to the default set. False when a setting
+  # is refused. A first save racing another on the one-plan-per-user index
+  # raises ActiveRecord::RecordNotUnique; the caller saves onto the plan the
+  # other created.
+  def save_settings(attributes, funding_account_ids: nil, as_of: Date.current)
+    convert_assets(as_of: as_of)
+
+    saved = self.class.transaction do
+      lock!
+      update(attributes) || raise(ActiveRecord::Rollback)
+      replace_funding_links(funding_account_ids) unless funding_account_ids.nil?
+      seed_streams!(as_of: as_of)
+      true
+    end
+
+    saved == true
+  end
+
   # The accounts a user may fund the plan from: the ones the default funding
   # set draws on. Anything else, a property say, has no balance the funding
   # total counts, so linking it would leave the plan with nothing.
@@ -312,6 +339,12 @@ class RetirementPlan < ApplicationRecord
     return false unless year && line&.amount_set_by_user && (line.start_year..line.end_year).cover?(year)
 
     converted_stream(line, as_of).nil?
+  end
+
+  # Whether the FI number reads the Living costs line the user set, rather
+  # than the last 12 months' spending.
+  def living_costs_from_line?(as_of:)
+    living_costs_line(as_of).present?
   end
 
   # Whether the plan has years to plan: its owner born by the reference year
@@ -446,6 +479,13 @@ class RetirementPlan < ApplicationRecord
       @funding_assets[as_of] ||= begin
         linked = eligible_funding_accounts.where(id: funding_links.select(:account_id))
         linked.exists? ? asset_total(as_of, linked) : assets_as_of(as_of)
+      end
+    end
+
+    def replace_funding_links(account_ids)
+      funding_links.destroy_all
+      eligible_funding_accounts.where(id: Array(account_ids).compact_blank).find_each do |account|
+        funding_links.create!(account: account)
       end
     end
 
