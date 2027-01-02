@@ -209,6 +209,8 @@ class PortfoliosComparisonTest < ActionDispatch::IntegrationTest
   # Each line costs a return computation, so the cost stops at the limit.
   test "past five accounts another one adds no query" do
     5.times { |i| broker "Broker #{i}", opening: 1_000, gain: i }
+    # The AI configuration's snapshot is built once per change, not per request.
+    Ai::Config.current
     five = capture_sql_queries { get portfolio_path(period: "last_30_days") }
     broker "Broker 5", opening: 1_000, gain: 5
     six = capture_sql_queries { get portfolio_path(period: "last_30_days") }

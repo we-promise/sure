@@ -331,6 +331,8 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
 
   test "the number of queries does not grow with the securities that paid" do
     pay 30, on: Date.new(2026, 9, 5)
+    # The AI configuration's snapshot is built once per change, not per request.
+    Ai::Config.current
     one = capture_sql_queries { get portfolio_path(period: "last_30_days") }
     3.times { |i| pay 5, on: Date.new(2026, 9, 6), security: Security.create!(ticker: "MORE#{i}", name: "More #{i}") }
     four = capture_sql_queries { get portfolio_path(period: "last_30_days") }
