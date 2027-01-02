@@ -13,12 +13,6 @@
 # old security's holdings would hide that security from a retry, since its
 # trades already point at the asset, and leave those holdings counted twice.
 class BinanceAccount::SecurityRepair
-  # What a user sets when they enter a holding's cost themselves.
-  COST_BASIS_LOCK_ATTRIBUTES = %w[
-    cost_basis cost_basis_source cost_basis_locked cost_basis_carried
-    cost_basis_locked_qty cost_basis_locked_unit_cost cost_basis_locked_at
-  ].freeze
-
   def initialize(binance_account, spot:, futures:, p2p:)
     @binance_account = binance_account
     @spot = spot
@@ -145,7 +139,7 @@ class BinanceAccount::SecurityRepair
     def carry_cost_basis_lock(from:, to:)
       return unless from.cost_basis_locked? && !to.cost_basis_locked?
 
-      to.update!(from.slice(*COST_BASIS_LOCK_ATTRIBUTES))
+      to.update!(from.slice(*Holding::COST_BASIS_LOCK_ATTRIBUTES))
     end
 
     def legacy_security_for?(security, symbol)

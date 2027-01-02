@@ -452,7 +452,8 @@ class Account::ProviderImportAdapter
   # @param source [String] Provider name
   # @param account_provider_id [String, nil] The AccountProvider ID that owns this holding (optional)
   # @param delete_future_holdings [Boolean] Whether to delete holdings after this date (default: false)
-  # @param minor_unit_currency [String, nil] Original quote unit for corrections on earlier holdings
+  # @param minor_unit_currency [String, nil] Minor unit of currency (GBX for GBP) that an earlier row can still be
+  #   stored in. Corrections on such a row are carried forward and rescaled
   # @return [Holding] The created or updated holding
   def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false, minor_unit_currency: nil)
     raise ArgumentError, "security is required" if security.nil?
@@ -568,7 +569,8 @@ class Account::ProviderImportAdapter
       end
 
       # A new row for a later day starts without the user's corrections, which
-      # live on the earlier day's row. Carry them forward from that row.
+      # live on the earlier day's row. Carry them forward from that row, which
+      # can still be stored in the minor unit.
       if holding.new_record?
         conversion = MinorUnitQuotes::MINOR_UNIT_CURRENCIES[minor_unit_currency] if minor_unit_currency && account_provider_id.present?
         carried = previous_holding_for(security: security, currency: currency, date: date, account_provider_id: account_provider_id,
@@ -1258,10 +1260,15 @@ class Account::ProviderImportAdapter
     # remaps (A onto B, B onto C) an incoming B matches both the B->C row and
     # the A->B row on the same date. `id` settles anything left, so the pick
     # never depends on the query plan.
+    #
+    # alternate_currency is the minor unit of `currency` (GBX for GBP). An
+    # earlier row stays in that unit when another provider row exists for the
+    # same security and day, so rows in either unit match, in whatever case the
+    # unit was stored. Of two equal matches on a day, the row in `currency` wins.
     def previous_holding_for(security:, currency:, date:, account_provider_id:, alternate_currency: nil)
       scope = account.holdings.where(currency: currency)
       if alternate_currency
-        scope = scope.or(account.holdings.where(currency: alternate_currency, external_id: nil))
+        scope = scope.or(account.holdings.where("UPPER(holdings.currency) = ?", alternate_currency).where(external_id: nil))
       end
       scope = scope.where("holdings.date < ?", date)
         .where(

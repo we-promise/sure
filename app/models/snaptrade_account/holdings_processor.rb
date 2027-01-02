@@ -13,7 +13,7 @@ class SnaptradeAccount::HoldingsProcessor
 
     # Even a cached payload is imported below. Only a fresh one can close positions.
     fresh = @snaptrade_account.last_holdings_sync&.after?(1.hour.ago)
-    normalize_stored_pence if fresh || holdings_data.present?
+    convert_stored_minor_units if fresh || holdings_data.present?
 
     if holdings_data.present?
       Rails.logger.info "SnaptradeAccount::HoldingsProcessor - Processing #{holdings_data.size} holdings"
@@ -52,25 +52,66 @@ class SnaptradeAccount::HoldingsProcessor
   private
 
     # Currency is part of the adapter's lookup key. Convert earlier snapshots
-    # before matching today's row or carrying a lock forward. Two rows for the
-    # same day in different units need review rather than an automatic merge.
-    def normalize_stored_pence
+    # before matching today's row or carrying a lock forward.
+    def convert_stored_minor_units
       provider_id = @snaptrade_account.account_provider&.id or return
-      currency, scale = normalize_minor_units("GBX", 1)
-      rows = account.holdings.where(account_provider_id: provider_id, currency: "GBX", external_id: nil)
-      rows = rows.where(<<~SQL.squish, currency)
-        NOT EXISTS (
-          SELECT 1 FROM holdings AS other
-          WHERE other.account_id = holdings.account_id AND other.security_id = holdings.security_id
-            AND other.date = holdings.date AND other.currency = ?
-        )
-      SQL
+      stored = account.holdings.where(account_provider_id: provider_id, external_id: nil)
 
-      # A manual lock has its own per-unit amount. Its quantity stays in shares.
-      # Investment statements use updated_at to identify the latest provider import day.
-      rows.update_all([ "currency = :currency, price = price * :scale, amount = amount * :scale, " \
-        "cost_basis = cost_basis * :scale, cost_basis_locked_unit_cost = cost_basis_locked_unit_cost * :scale",
-        { currency: currency, scale: scale } ])
+      MINOR_UNIT_CURRENCIES.each do |unit, conversion|
+        rows = stored.where("UPPER(holdings.currency) = ?", unit)
+        next unless rows.exists?
+
+        currency, scale = conversion.values_at(:currency, :multiplier)
+        Holding.transaction do
+          remove_duplicate_spellings(rows)
+
+          # Two provider rows for the same security and day need review rather
+          # than an automatic merge.
+          convertible = rows.where(<<~SQL.squish, [ unit, currency ])
+            NOT EXISTS (
+              SELECT 1 FROM holdings AS other
+              WHERE other.account_id = holdings.account_id AND other.security_id = holdings.security_id
+                AND other.date = holdings.date AND other.id <> holdings.id
+                AND other.account_provider_id IS NOT NULL AND UPPER(other.currency) IN (?)
+            )
+          SQL
+          replaced = remove_calculated_rows(rows, convertible, currency)
+
+          # A manual lock has its own per-unit amount. Its quantity stays in shares.
+          # Investment statements use updated_at to identify the latest provider import day.
+          convertible.update_all([ "currency = :currency, price = price * :scale, amount = amount * :scale, " \
+            "cost_basis = cost_basis * :scale, cost_basis_locked_unit_cost = cost_basis_locked_unit_cost * :scale",
+            { currency: currency, scale: scale } ])
+
+          replaced.each do |row|
+            stored.with_unlocked_cost_basis.where(row.slice(:security_id, :date, :currency))
+              .update_all(row.slice(*Holding::COST_BASIS_LOCK_ATTRIBUTES))
+          end
+        end
+      end
+    end
+
+    # A position has one row per day, unless its unit was stored in two
+    # spellings. Keep the row the user corrected, or else the later import.
+    def remove_duplicate_spellings(rows)
+      kept = rows.select("DISTINCT ON (#{PROVIDER_ROW_SECURITY_ID_SQL}, holdings.date) holdings.id")
+        .order(Arel.sql(PROVIDER_ROW_SECURITY_ID_SQL), :date, security_locked: :desc, cost_basis_locked: :desc, updated_at: :desc)
+      rows.where.not(id: kept).delete_all
+    end
+
+    # The import adopts a calculated row it finds. Beside a row in the minor
+    # unit that counts the position twice, so the provider's row replaces it,
+    # as in Holding::Materializer. Returns the removed rows that hold a cost
+    # the user entered, which the provider's row takes over.
+    def remove_calculated_rows(rows, convertible, currency)
+      calculated = account.holdings.where(account_provider_id: nil, currency: currency)
+      same_day = calculated.where("(holdings.security_id, holdings.date) IN (?)", convertible.select(:security_id, :date))
+
+      # Today's calculated row misses a lock stored in the minor unit, which a
+      # new row carries.
+      today = calculated.with_unlocked_cost_basis.where(security_id: rows.with_locked_cost_basis.select(:security_id), date: Date.current)
+
+      same_day.with_locked_cost_basis.to_a.tap { same_day.or(today).delete_all }
     end
 
     # The latest provider snapshot is the account's current holdings, so a
@@ -164,14 +205,19 @@ class SnaptradeAccount::HoldingsProcessor
     end
 
     # The adapter looks up the provider security first, then carries the user's
-    # remap forward. A same-day collision may have left that remap in pence.
-    def pound_position_conflict?(security, provider_id, currency)
+    # remap forward. A same-day collision may have left that remap in the minor unit.
+    def position_security_ids(security, provider_id, currencies)
       destination = account.holdings
-        .where(account_provider_id: provider_id, external_id: nil, currency: [ "GBX", currency ], date: ..Date.current)
+        .where(account_provider_id: provider_id, external_id: nil, date: ..Date.current)
+        .where("UPPER(holdings.currency) IN (?)", currencies)
         .where("#{PROVIDER_ROW_SECURITY_ID_SQL} = ?", security.id)
         .order(date: :desc, id: :asc).pick(:security_id)
 
-      account.holdings.where(security_id: [ security.id, destination ].compact, date: Date.current, currency: currency)
+      [ security.id, destination ].compact.uniq
+    end
+
+    def held_by_another_provider?(security_ids, provider_id, currency)
+      account.holdings.where(security_id: security_ids, date: Date.current, currency: currency)
         .where.not(account_provider_id: [ nil, provider_id ]).exists?
     end
 
@@ -203,15 +249,20 @@ class SnaptradeAccount::HoldingsProcessor
       price = parse_decimal(data["price"] || data[:price])
       return if price.nil?
 
-      currency, multiplier, converted = position_currency_and_multiplier(data, symbol_data, account.currency)
+      currency, multiplier, minor_unit = position_currency_and_multiplier(data, symbol_data, account.currency)
       provider_id = @snaptrade_account.account_provider&.id
-      if converted && pound_position_conflict?(security, provider_id, currency)
-        DebugLogEntry.capture(
-          category: "provider_sync", level: "warn", provider_key: "snaptrade", source: self.class.name,
-          message: "Skipped pence quote because another provider holds this security in pounds",
-          account: account, account_provider_id: provider_id, metadata: { ticker: ticker }
-        )
-        return
+      if minor_unit
+        security_ids = position_security_ids(security, provider_id, [ minor_unit, currency ])
+        if held_by_another_provider?(security_ids, provider_id, currency)
+          DebugLogEntry.capture(
+            category: "provider_sync", level: "warn", provider_key: "snaptrade", source: self.class.name,
+            message: "Skipped #{minor_unit} quote because another provider holds this security in #{currency}",
+            account: account, account_provider_id: provider_id, metadata: { ticker: ticker }
+          )
+          # While the broker reports units, a row stored for the position is not a closed one.
+          (@imported ||= []).concat(security_ids) if quantity.positive?
+          return true
+        end
       end
 
       price *= multiplier
@@ -228,7 +279,7 @@ class SnaptradeAccount::HoldingsProcessor
         date: Date.current,
         price: price,
         cost_basis: cost && cost * multiplier,
-        minor_unit_currency: converted ? "GBX" : nil,
+        minor_unit_currency: MINOR_UNIT_CURRENCIES.find { |_, to| to[:currency] == currency }&.first,
         account_provider_id: provider_id,
         source: "snaptrade",
         delete_future_holdings: false
