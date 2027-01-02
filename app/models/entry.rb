@@ -11,10 +11,6 @@ class Entry < ApplicationRecord
   DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
-  # Key in transactions.extra marking a pending the sync excluded on its own, as
-  # stale or as the duplicate of a booking.
-  AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
-
   # Key in transactions.extra marking an exclusion the user made by hand.
   USER_EXCLUDED_KEY = "user_excluded".freeze
 
@@ -25,6 +21,10 @@ class Entry < ApplicationRecord
   class SplitPartTransferredError < StandardError; end
 
   attr_accessor :unsplitting
+
+  # Why a sync may exclude an entry on its own; recorded as a "sync"
+  # DataEnrichment on `excluded` (see #exclude_automatically!).
+  AUTO_EXCLUSION_REASONS = %w[stale_pending posted_match].freeze
 
   monetize :amount
 
@@ -213,6 +213,14 @@ class Entry < ApplicationRecord
     pending.where("entries.date < ?", days.days.ago.to_date)
   }
 
+  # Stale pendings the sync may still exclude: included, and not kept included
+  # by the user (turning Exclude off locks `excluded`). The column is nullable,
+  # hence the COALESCE: a NULL must not hide the entry from the cleanup.
+  scope :excludable_stale_pending, ->(days: 8) {
+    stale_pending(days: days).where(excluded: false)
+      .where.not("COALESCE(entries.locked_attributes, '{}'::jsonb) ? 'excluded'")
+  }
+
   # Ids among `entry_ids` that have split children, as a Set, in one query that
   # loads no child rows. Shared by the web and API list views to avoid N+1.
   def self.split_parent_ids_among(entry_ids)
@@ -265,34 +273,24 @@ class Entry < ApplicationRecord
   # Called during sync to clean up pending transactions that never posted
   # @param account [Account] The account to clean up
   # @param days [Integer] Number of days after which pending is considered stale (default: 8)
-  # @param mark [Boolean] Remember on the transaction that the exclusion was automatic,
-  #   so an import that later books the same bank id can re-activate the entry
-  #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
+  # Records the exclusion as a "sync" DataEnrichment (see #auto_exclusion), so an
+  # import that later books the same bank id can re-activate the entry (see
+  # Account::ProviderImportAdapter). Entries excluded by the user carry no record.
   # @return [Integer] Number of entries excluded
-  def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
-    stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
-    count = stale_entries.count
+  def self.auto_exclude_stale_pending(account:, days: 8)
+    count = 0
 
-    if count > 0
-      if mark
-        transaction do
-          # Re-check under a row lock: an entry the user excluded, or the import
-          # claimed, since the query above keeps its state and gets no mark.
-          # Transactions first, then entries: the same order as a Transaction
-          # save, which touches its entry, so the two cannot deadlock.
-          transaction_ids = Transaction.where(id: stale_entries.select(:entryable_id)).order(:id).lock.pluck(:id)
-          ids = stale_entries.where(entryable_id: transaction_ids).order(:id).lock("FOR UPDATE OF entries").pluck(:id)
+    transaction do
+      # Only the entries rows are locked: the sync never writes transactions
+      # here, so it cannot deadlock with a normal save.
+      rows = account.entries.excludable_stale_pending(days: days).lock("FOR UPDATE OF entries").pluck(:id, :source)
+      next if rows.empty?
 
-          Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
-            .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
-          count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
-        end
-      else
-        stale_entries.update_all(excluded: true, updated_at: Time.current)
-      end
-      Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
+      record_auto_exclusions(rows, reason: "stale_pending", days: days)
+      count = where(id: rows.map(&:first)).update_all(excluded: true, updated_at: Time.current)
     end
 
+    Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
     count
   end
 
@@ -301,10 +299,11 @@ class Entry < ApplicationRecord
     super
   end
 
-  # True for a pending entry that auto_exclude_stale_pending(mark: true) or
-  # reconcile_pending_duplicates excluded.
+  # Both stale pendings and apparent duplicates can book under their own id.
+  # Only look up the explanation if the entry is still excluded and pending.
   def auto_excluded_pending?
-    excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
+    excluded? && entryable.is_a?(Transaction) && entryable.pending? &&
+      auto_exclusion.present?
   end
 
   # Excluded by hand, not by a cleanup or a rule. The `excluded` lock cannot tell:
@@ -324,21 +323,6 @@ class Entry < ApplicationRecord
 
     entryable.extra = (entryable.extra || {}).merge(USER_EXCLUDED_KEY => true)
     entryable.clear_attribute_changes([ :extra ])
-  end
-
-  # Excludes a pending that looks like the duplicate of a booking, and marks the
-  # exclusion as automatic: amount and date can also match a different purchase,
-  # which then books under its own id and must be re-activated by the import.
-  # Returns false, changing nothing, when the entry was excluded or booked since
-  # it was loaded.
-  def exclude_reconciled_pending!
-    with_split_lock do |txn|
-      next false if excluded? || !txn&.pending?
-
-      # Mark last: writing `excluded` clears the mark.
-      update!(excluded: true)
-      txn.update!(extra: txn.extra.merge(AUTO_EXCLUDED_PENDING_KEY => true))
-    end
   end
 
   # Makes an automatically excluded pending a normal entry again. Re-checks the
@@ -406,7 +390,8 @@ class Entry < ApplicationRecord
           account: acct.name,
           match_type: "exact"
         }
-        next unless dry_run || pending_entry.exclude_reconciled_pending!
+        # Skip entries excluded or deleted since they were loaded.
+        next if !dry_run && !pending_entry.exclude_automatically!(reason: "posted_match", matched_entry_id: posted_match.id)
 
         stats[:details] << detail
         stats[:reconciled] += 1
@@ -491,6 +476,49 @@ class Entry < ApplicationRecord
     end
 
     stats
+  end
+
+  # Records why a sync excluded each [entry id, provider] row as a "sync"
+  # DataEnrichment on `excluded`; a repeat exclusion refreshes the record.
+  def self.record_auto_exclusions(rows, reason:, **details)
+    now = Time.current
+    DataEnrichment.upsert_all(
+      rows.map do |id, provider|
+        {
+          enrichable_type: "Entry", enrichable_id: id, source: "sync", attribute_name: "excluded", value: true,
+          metadata: { reason: reason, provider: provider, **details }, created_at: now, updated_at: now
+        }
+      end,
+      unique_by: %i[enrichable_id enrichable_type source attribute_name],
+      update_only: %w[value metadata updated_at]
+    )
+  end
+
+  # Excludes the entry on behalf of a sync and records why, so support and the
+  # user can tell it apart from a manual exclusion. Returns false when the entry
+  # is gone, already excluded or no longer pending.
+  def exclude_automatically!(reason:, **details)
+    raise ArgumentError, "unknown auto-exclusion reason: #{reason}" unless reason.in?(AUTO_EXCLUSION_REASONS)
+
+    # The pending may have booked or been excluded by hand since the match.
+    with_split_lock do |txn|
+      next false if excluded? || !txn&.pending?
+
+      # Exclude first: the write of `excluded` drops any earlier record (see
+      # clear_exclusion_marks), so the record must come after it.
+      update!(excluded: true)
+      self.class.record_auto_exclusions([ [ id, source ] ], reason: reason, **details)
+      true
+    end
+  rescue ActiveRecord::RecordNotFound
+    false
+  end
+
+  # The "sync" enrichment explaining why this entry is excluded, or nil.
+  def auto_exclusion
+    return unless excluded?
+
+    data_enrichments.sync_exclusion.first
   end
 
   # True when no other live pending could claim this posted entry: the same
@@ -1163,20 +1191,20 @@ class Entry < ApplicationRecord
   end
 
   private
-    # Works on the stored row: the loaded transaction may predate the sync
-    # that wrote the mark.
+    # The loaded transaction may predate a manual exclusion on the stored row.
     def clear_exclusion_marks
-      return unless entryable_type == "Transaction" && entryable_id
+      return if new_record?
 
-      keys = [ AUTO_EXCLUDED_PENDING_KEY ]
-      keys << USER_EXCLUDED_KEY if will_save_change_to_excluded?
+      if will_save_change_to_excluded? && entryable_type == "Transaction" && entryable_id
+        Transaction.where(id: entryable_id).where("transactions.extra ? :key", key: USER_EXCLUDED_KEY)
+          .update_all([ "extra = extra - ?::text", USER_EXCLUDED_KEY ])
 
-      Transaction.where(id: entryable_id).where("transactions.extra ?| ARRAY[:keys]", keys: keys)
-        .update_all([ "extra = extra - ARRAY[?]", keys ])
-
-      if association(:entryable).loaded? && entryable.extra&.keys&.intersect?(keys)
-        entryable.extra = entryable.extra.except(*keys)
+        if association(:entryable).loaded? && entryable.extra&.key?(USER_EXCLUDED_KEY)
+          entryable.extra = entryable.extra.except(USER_EXCLUDED_KEY)
+        end
       end
+
+      data_enrichments.sync_exclusion.delete_all
     end
 
     # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always

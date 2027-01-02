@@ -466,7 +466,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     # A booking that claimed an automatically excluded pending keeps the mark, and
     # the next import would include it again.
     @posted_entry.update!(excluded: true)
-    @posted_entry.transaction.update!(extra: { Entry::AUTO_EXCLUDED_PENDING_KEY => true })
+    Entry.record_auto_exclusions([ [ @posted_entry.id, @posted_entry.source ] ], reason: "stale_pending", days: 8)
     @pending_entry.update!(excluded: true)
     @pending_entry.lock_saved_attributes!
 
@@ -474,7 +474,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
 
     @posted_entry = Entry.find(@posted_entry.id)
     assert @posted_entry.user_excluded?
-    assert_not @posted_entry.transaction.extra.key?(Entry::AUTO_EXCLUDED_PENDING_KEY)
+    assert_nil @posted_entry.auto_exclusion
   end
 
   test "does not exclude a posted entry the user un-excluded" do
@@ -497,8 +497,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
   end
 
   test "does not carry over a marked stale-pending exclusion" do
-    @pending_entry.update!(excluded: true)
-    @pending_entry.transaction.update!(extra: @pending_entry.transaction.extra.merge(Entry::AUTO_EXCLUDED_PENDING_KEY => true))
+    assert @pending_entry.exclude_automatically!(reason: "stale_pending", days: 8)
 
     assert @pending_entry.transaction.merge_with_duplicate!
     assert_not @posted_entry.reload.excluded?
