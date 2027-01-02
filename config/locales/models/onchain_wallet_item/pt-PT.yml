@@ -18,6 +18,7 @@ pt-PT:
       polkadot: Polkadot
       polygon: Polygon
       solana: Solana
+      ultra: Ultra
     institution_name: Carteiras de autocustódia
   onchain_wallet_item:
     movement:

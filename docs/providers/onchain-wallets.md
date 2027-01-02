@@ -1,8 +1,9 @@
 # On-chain (self-custody) wallets
 
 Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
-Solana, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
-Neutron, dYdX and Celestia) — from their **public addresses only**. Nothing is signed, no key or seed
+Solana, Polkadot, Ultra and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
+Neutron, dYdX and Celestia) — from their **public addresses only** (an account
+name on Ultra). Nothing is signed, no key or seed
 phrase is ever entered, and no API key is required for any chain.
 
 This document covers where the data comes from, what needs configuring, the
@@ -89,6 +90,9 @@ listed, so the cause is visible without having to reproduce it.
 | dYdX | Public REST node (`dydx-rest.publicnode.com`) | No | `DYDX_REST_URL` |
 | Celestia | Public REST node (`celestia-rest.publicnode.com`) | No | `CELESTIA_REST_URL` |
 | Polkadot | Parity's public Asset Hub Sidecar | No | `POLKADOT_SIDECAR_URL` (must be an Asset Hub Sidecar) |
+| Ultra balances | Ultra's public chain API (`api.mainnet.ultra.io`) | No | `ULTRA_API_URL` |
+| Ultra history | EOS USA's public Hyperion v2 indexer (`ultra.eosusa.io`) | No | `ULTRA_HYPERION_URL` (must be a Hyperion v2 instance) |
+| UOS price | DefiLlama coins API (`coingecko:ultra`) | No | `DEFILLAMA_COINS_URL` |
 
 Every override expects the base URL of a compatible instance, without a trailing
 slash — useful if you run your own indexer or node, or if a public endpoint rate
@@ -123,6 +127,7 @@ address, the cost is roughly:
 | Solana | ~4 + up to 25 transaction reads |
 | Cosmos SDK chains | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
+| Ultra | 2 + 1 price + up to 10 pages of 100 transfers |
 
 History is capped by default at 10 pages per source — 250 transactions for
 Bitcoin, 10 pages per EVM collection (Avalanche's token list included) — and at
@@ -261,6 +266,10 @@ price rather than the indexer's. A few caveats:
   on-chain asset: two different tokens with the same symbol share one price;
 - Solana mints are not covered: Jupiter's per-mint price is not used yet.
 
+A native coin the provider does not list either (UOS on Ultra) is priced the
+same way: its chain names the coin's DefiLlama id, today's price is read with
+the balance and past days' prices are filled from its first transfer.
+
 The indexer's price moves on every read, so it is kept out of the change digest:
 an idle wallet stores it at most once a day per token, and assets valued this
 way are revalued when it changes.
@@ -315,6 +324,17 @@ Ethereum key, so the same key's `0x` address is a separate wallet on the EVM sid
 **Polkadot has no transfer history.** No keyless source indexes transfers, so
 only the DOT balance on Asset Hub is read, staked DOT included. Other Asset Hub
 tokens are not. Past transfers are not imported.
+
+**Ultra counts staked UOS, not RAM.** An Ultra wallet is an account name
+(`aa1aa2cg3ct4`), not a key. Its balance is the liquid UOS plus the UOS staked
+for power, for itself or for other accounts, plus an unstake waiting to be
+refunded. UOS spent on RAM is not counted. Transfers of UOS through
+`eosio.token` are imported from a Hyperion indexer; moves to and from
+`eosio.stake` are staking and are left out, since the stake stays in the balance.
+Other Ultra tokens and Uniq NFTs are not read. UOS is not listed by the crypto
+price provider, so its price, today's and past days', comes from DefiLlama
+(see "Limitations"): at UOS's price, rounding to 4 decimals costs several
+percent of the value.
 
 **Fees are not itemised.** Network fees are included in the net effect of each
 transfer rather than recorded separately. On Solana, native balance changes below

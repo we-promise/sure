@@ -34,6 +34,16 @@ class Onchain::ChainsTest < ActiveSupport::TestCase
     assert_nil Onchain::Chains.find!(Onchain::Chains::SOLANA).price_chain
   end
 
+  test "Ultra names its coin at the historical price source, which the market data provider does not list" do
+    definition = Onchain::Chains.find!(Onchain::Chains::ULTRA)
+
+    assert_equal "UOS", definition.native.symbol
+    assert_equal 8, definition.native.decimals
+    assert_equal "Ultra", definition.label
+    assert_equal "coingecko:ultra", definition.native_price_id
+    assert_nil Onchain::Chains.find!(Onchain::Chains::BITCOIN).native_price_id
+  end
+
   test "unregistering removes the chain" do
     unregister_fake_chain!
 

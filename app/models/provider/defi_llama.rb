@@ -25,14 +25,28 @@ class Provider::DefiLlama
     ENV["DEFILLAMA_COINS_URL"].presence || DEFAULT_BASE_URL
   end
 
+  # A token's coin id: its contract on a chain.
+  def self.token_coin(chain:, contract:)
+    "#{chain}:#{contract.to_s.downcase}"
+  end
+
+  # @param coin [String] a coin id: see .token_coin, or "coingecko:<id>"
   # @return [Hash{Date => BigDecimal}] USD price per day; days without a price
   #   are absent
-  def daily_usd_prices(chain:, contract:, start_date:, end_date:)
-    coin = "#{chain}:#{contract.to_s.downcase}"
-
+  def daily_usd_prices(coin:, start_date:, end_date:)
     (start_date..end_date).each_slice(MAX_POINTS_PER_REQUEST).each_with_object({}) do |dates, prices|
       prices.merge!(chart(coin, dates.first, dates.size))
     end
+  end
+
+  # @return [BigDecimal, nil] the latest USD price, or nil when DefiLlama has
+  #   none it trusts
+  def current_usd_price(coin)
+    series = get_json("/prices/current/#{ERB::Util.url_encode(coin)}", {}).fetch("coins", {})[coin]
+    return nil unless series.is_a?(Hash) && series["confidence"].to_f >= MIN_CONFIDENCE
+
+    price = series["price"].to_s.to_d
+    price.positive? ? price : nil
   end
 
   private

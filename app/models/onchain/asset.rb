@@ -23,7 +23,7 @@ module Onchain
       super
     end
 
-    def self.native(symbol:, name:, decimals:, quantity:)
+    def self.native(symbol:, name:, decimals:, quantity:, usd_price: nil)
       new(
         kind: Onchain::Chains::NATIVE_KIND,
         symbol: symbol,
@@ -31,7 +31,8 @@ module Onchain
         decimals: decimals,
         quantity: quantity,
         contract: nil,
-        notable: true
+        notable: true,
+        usd_price: usd_price
       )
     end
 
