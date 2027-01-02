@@ -54,12 +54,27 @@ class PlaidItem::ImporterRetryDiagnosticsTest < ActiveSupport::TestCase
     assert_equal 1000, @account.reload.current_balance
   end
 
+  test "an unreadable cache is reported even when a later import step rolls back" do
+    expect_page("saved-cursor", sequence("pages")).returns(transaction_page("complete"))
+    PlaidAccount.any_instance.stubs(:raw_transactions_payload).raises(ActiveRecord::Encryption::Errors::Decryption)
+    failure = StandardError.new("later import failure")
+    @importer.expects(:refresh_omitted_accounts).raises(failure)
+    incidents = DebugLogEntry.where(source: "PlaidItem::AccountsSnapshot", provider_key: "plaid",
+                                    family: @item.family).where("metadata ->> 'plaid_account_id' = ?", @account.id)
+
+    assert_same failure, assert_raises(StandardError) { @importer.import }
+    assert_equal 1000, @account.reload.current_balance
+    assert_equal @item.id, incidents.sole.metadata.fetch("plaid_item_id")
+  ensure
+    incidents&.delete_all
+  end
+
   test "retry diagnostics survive a later import rollback without advancing the cursor" do
     pages = sequence("transaction pages")
     expect_page("saved-cursor", pages).raises(mutation_error)
     expect_page("saved-cursor", pages).returns(transaction_page("complete"))
-    error = StandardError.new("Synthetic cursor persistence failure")
-    @item.expects(:update!).with(next_cursor: "complete").raises(error)
+    error = StandardError.new("Synthetic import failure")
+    @importer.expects(:refresh_omitted_accounts).raises(error)
 
     assert_difference -> { retry_logs.count }, 1 do
       assert_same error, assert_raises(StandardError) { @importer.import }
