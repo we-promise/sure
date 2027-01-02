@@ -39,9 +39,19 @@ module Ai::Routes
   # after the lanes ship.
   LEGACY_QUEUES = { "ai_high_priority" => :interactive, "ai_low_priority" => :prompt }.freeze
 
+  # The features the routes pages list, in the order every AI page uses: Chat, Categories,
+  # Merchants, Bills, PDF import. Documents (`embed`) has its own page.
+  PAGE_FEATURES = %i[chat categorize detect_merchants bill_setup extract_pdf].freeze
+
   module_function
 
   def features = MATRIX.keys
+
+  # The features a page saves with `feature`'s list: those that share its consent row and have a
+  # list of their own (enhance_merchants with detect_merchants).
+  def saved_with(feature)
+    features.select { |other| other != feature.to_sym && consent_key(other) == feature.to_sym && fetch(other)[:needs] }
+  end
 
   def fetch(feature) = MATRIX.fetch(feature.to_sym)
 
@@ -57,6 +67,13 @@ module Ai::Routes
   def source_of(feature) = fetch(feature).values_at(:shadow_of, :route_of).compact.first || feature.to_sym
 
   def needs_for(feature) = fetch(source_of(feature)).fetch(:needs)
+
+  # Whether `model` (anything with `capable?`) has what `feature` needs: either part, for a feature
+  # with parts.
+  def servable_by?(feature, model)
+    needs = needs_for(feature)
+    needs.is_a?(Hash) ? needs.values.any? { model.capable?(_1) } : model.capable?(needs)
+  end
 
   # A shadow has its own consent; `consent_as:` puts a feature under another's row.
   def consent_key(feature) = fetch(feature)[:consent_as] || feature.to_sym

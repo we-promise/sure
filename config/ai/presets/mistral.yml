@@ -1,4 +1,5 @@
 name: Mistral
+key_url: https://console.mistral.ai/api-keys
 protocol: compatible
 base_url: https://api.mistral.ai/v1
 location: cloud

@@ -10,7 +10,7 @@
     <% if Current.user.ai_available? %>
       <%= t(".available_description") %>
     <% else %>
-      <%= t(".unavailable_description_html") %>
+      <%= Current.user.chat_availability.message_for(Current.user) %>
     <% end %>
   </p>
 

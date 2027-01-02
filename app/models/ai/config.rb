@@ -3,8 +3,8 @@
 # Ai::Router; nothing else reads AI ENV or AI `Setting` fields (cop Sure/NoAiEnv).
 #
 # It's a frozen snapshot of the ai_endpoints, ai_models and ai_routes tables, so the web and the
-# workers read the same configuration. Only Ai::ConfigLoader writes those tables, from the UI, the
-# AI config file (AI_CONFIG) or the deprecated AI ENV; `source` says which.
+# workers read the same configuration. The settings pages write those tables (Ai::ConfigEdit), or
+# Ai::ConfigLoader does from the AI config file or the deprecated AI ENV; `source` says which.
 class Ai::Config
   SOURCES = %i[ui config_file legacy_env].freeze
   DEFAULT_TOOL_ROUNDS = 8
@@ -18,15 +18,18 @@ class Ai::Config
   # failing validation.
   MAX_INTEGER = 2_147_483_647
 
-  attr_reader :endpoints, :models, :routes, :vector_store_backend, :source, :max_tool_rounds, :response_timeout,
+  attr_reader :endpoints, :models, :routes, :chat_followers, :vector_store_backend, :source, :max_tool_rounds, :response_timeout,
               :local_chat_first
 
+  # chat_followers: the features that use chat's models (Ai::ChatFollowers); `routes` already holds
+  # chat's for them.
   # vector_store_backend: :openai (the `embed` route's endpoint is a vector store), :pgvector,
   # :qdrant, or nil when no store is configured.
   # max_tool_rounds and response_timeout bound a chat turn: rounds of tool calls, and seconds
   # (never under MIN_TURN_SECONDS). local_chat_first: chat goes first on local model hosts
-  # (Ai::LaneFetch, Ai::Sequencer, ChatReservation), which read it as Setting.ai_local_chat_first.
-  def initialize(endpoints: [], models: [], routes: {}, vector_store_backend: nil, source: :ui,
+  # (Ai::LaneFetch, Ai::Sequencer, ChatReservation) and a Stop cuts the turn's connection
+  # (Ai::Conversation), which read it as Setting.ai_local_chat_first.
+  def initialize(endpoints: [], models: [], routes: {}, chat_followers: [], vector_store_backend: nil, source: :ui,
                  max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS, local_chat_first: false)
     source = source.to_sym
     raise ArgumentError, "unknown source #{source.inspect}" unless SOURCES.include?(source)
@@ -34,6 +37,7 @@ class Ai::Config
     @endpoints = endpoints.freeze
     @models = models.freeze
     @routes = routes.transform_keys(&:to_sym).transform_values(&:freeze).freeze
+    @chat_followers = chat_followers.freeze
     @vector_store_backend = vector_store_backend&.to_sym
     @source = source
     @max_tool_rounds = Integer(max_tool_rounds || DEFAULT_TOOL_ROUNDS)
@@ -100,13 +104,14 @@ class Ai::Config
       def read_tables
         endpoints = AiEndpoint.order(:name).to_h { [ _1.id, _1.to_config ] }
         models = AiModel.order(:name).to_h { [ _1.id, _1.to_config(endpoints.fetch(_1.ai_endpoint_id)) ] }
-        routes = AiRoute.order(:feature, :position).group_by(&:feature).transform_values do |entries|
+        lists = AiRoute.order(:feature, :position).group_by { _1.feature.to_sym }.transform_values do |entries|
           entries.map { _1.to_config(models.fetch(_1.ai_model_id)) }
         end
+        chat_followers = Ai::ChatFollowers.following(lists)
 
-        new(endpoints: endpoints.values, models: models.values, routes:,
+        new(endpoints: endpoints.values, models: models.values, routes: Ai::ChatFollowers.apply(lists, chat_followers), chat_followers:,
             vector_store_backend: Setting.stored(:vector_store_backend).presence,
-            source: Setting.stored(:ai_config_source).presence || :ui,
+            source: Ai::ConfigEdit.source,
             max_tool_rounds: Setting.stored(:ai_max_tool_rounds),
             response_timeout: Setting.stored(:ai_response_timeout).presence,
             local_chat_first: Setting.stored(:ai_local_chat_first))
@@ -121,10 +126,12 @@ class Ai::Config
       end
   end
 
+  # Whether `feature` runs on chat's models instead of a list of its own.
+  def follows_chat?(feature) = chat_followers.include?(feature.to_sym)
+
   def routes_for(feature) = routes.fetch(feature.to_sym, [])
 
-  # How many items the feature's first route takes in one call, for callers that slice a list
-  # before it reaches a generation (the eval runners).
+  # How many items the feature's first route takes in one call.
   def batch_size_for(feature) = routes_for(feature).first&.model&.batch_size || Ai::Config::Model::DEFAULT_BATCH_SIZE
 
   # How many items one Ai::GenerationJob reads for the feature: the largest batch any of its routes
@@ -132,6 +139,20 @@ class Ai::Config
   def window_for(feature) = routes_for(feature).filter_map { _1.model&.batch_size }.max || Ai::Config::Model::DEFAULT_BATCH_SIZE
 
   def endpoint(name) = endpoints.find { _1.name == name.to_s }
+
+  # :ok, :no_model (nothing listed) or :no_capable_model (nothing listed can do it).
+  def route_status(feature)
+    list = routes_for(Ai::Routes.fetch(feature)[:route_of] || feature)
+    return :no_model if list.empty?
+
+    needs = Ai::Routes.needs_for(feature)
+    # An agent serves chat only: the router passes it over for anything else.
+    capable = list.select { _1.agent? ? feature.to_sym == :chat : _1.model_capable?(needs) }
+    part = Ai::Routes.fetch(feature)[:requires]
+    return :no_capable_model if capable.empty? || (part && capable.none? { _1.model_capable?(needs[part]) })
+
+    :ok
+  end
 
   # The model pgvector and Qdrant embed with: the `embed` route's, or one no route uses yet
   # (pgvector without its extension). Nil when documents go to a vector store endpoint.

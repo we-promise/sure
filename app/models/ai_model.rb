@@ -17,7 +17,27 @@ class AiModel < ApplicationRecord
 
   after_commit { Ai::Config.expire }
 
+  # The columns a structure's model entry (Ai::Config::Structure, a preset) sets.
+  def self.attributes_from(entry)
+    prices = entry["prices"].to_h
+    entry.except("prices").merge(PRICES.to_h { |kind, column| [ column.to_s, prices[kind.to_s] ] })
+  end
+
+  # Whether a spending limit can count this model's spend: a price of its own, else RubyLLM's.
+  def priced?
+    return true if [ input_cost_per_mtok, output_cost_per_mtok ].any?
+    return false unless ai_endpoint
+
+    Ai::Config::Model.new(endpoint: ai_endpoint.to_config, name:).rate(:input).present?
+  end
+
   def capable?(*needed) = needed.flatten.all? { capabilities.include?(_1.to_s) }
+
+  # Whether a route for `feature` may list this model: an agent answers chat only; any other model
+  # needs what the feature needs (either part, for a feature with parts).
+  def serves?(feature)
+    ai_endpoint.agent? ? feature.to_s == "chat" : Ai::Routes.servable_by?(feature, self)
+  end
 
   # The prices set for this model, by kind (Ai::Config::Model::PRICE_KINDS).
   def prices = PRICES.filter_map { |kind, column| [ kind, public_send(column).to_f ] unless public_send(column).nil? }.to_h

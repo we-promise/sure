@@ -9,10 +9,6 @@ tr:
       family_note: "Aile yöneticisi olarak bu, aileniz için yapay zeka ile kategorilendirmeyi ve satıcı tespitini de açar; bunlar işlem adlarını, notlarını, tutarlarını ve satıcı adlarını, her birinin gelir mi gider mi olduğunu, ayrıca kategori adlarınızı gönderir."
       enable_button: Yapay Zeka Sohbetlerini Etkinleştir
       title: Yapay Zeka Sohbetlerini Etkinleştir
-      unavailable_description_html: Yapay zeka asistanını kullanmak için <code class="bg-surface-inset
-        px-1 py-0.5 rounded font-mono text-xs">OPENAI_ACCESS_TOKEN</code> ortam değişkenini
-        ayarlamanız veya bunu örneğinizin Kendi Sunucunuzda Barındırma ayarlarında
-        yapılandırmanız gerekir.
     ai_greeting:
       commands_hint_html: Komutlara erişmek için <span class="bg-container border
         border-secondary px-1.5 py-0.5 rounded font-mono text-xs">/</span> kullanabilirsiniz

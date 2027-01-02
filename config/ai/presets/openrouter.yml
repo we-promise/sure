@@ -1,4 +1,5 @@
 name: OpenRouter
+key_url: https://openrouter.ai/keys
 protocol: compatible
 base_url: https://openrouter.ai/api/v1
 location: cloud

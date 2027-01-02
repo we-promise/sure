@@ -26,6 +26,16 @@ nav_sections = [
   },
   (
     Current.user&.admin? ? {
+      header: t(".ai_section_title"),
+      items: [
+        { label: t(".ai_features_label"), path: settings_ai_features_path, icon: "sparkles", searchable: true },
+        { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true },
+        { label: t(".ai_server_label"), path: settings_ai_server_path, icon: "server", searchable: true, if: Current.user.manages_instance_settings? }
+      ]
+    } : nil
+  ),
+  (
+    Current.user&.admin? ? {
       header: t(".advanced_section_title"),
       items: [
         { label: t(".ai_prompts_label"), path: settings_ai_prompts_path, icon: "bot", searchable: true },
@@ -77,7 +87,7 @@ search_pages = nav_sections.compact.flat_map { |section| section[:items] }
       <% nav_sections.compact.each do |section| %>
         <section class="space-y-2">
           <div class="flex items-center gap-2 px-3">
-            <h3 class="uppercase text-secondary font-medium text-xs"><%= section[:header] %></h3>
+            <h3 class="uppercase text-secondary font-medium text-xs whitespace-nowrap"><%= section[:header] %></h3>
             <%= render "shared/ruler", classes: "w-full" %>
           </div>
           <ul class="space-y-1">

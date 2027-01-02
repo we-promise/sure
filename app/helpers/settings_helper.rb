@@ -15,6 +15,10 @@ module SettingsHelper
     { name: -> { t("settings.settings_nav.merchants_label") }, path: :family_merchants_path },
     { name: -> { t("settings.settings_nav.recurring_transactions_label") }, path: :recurring_transactions_path },
     { name: -> { t("settings.settings_nav.statement_vault_label") }, path: :account_statements_path, condition: :admin_user? },
+    # AI settings section
+    { name: -> { t("settings.settings_nav.ai_features_label") }, path: :settings_ai_features_path, condition: :admin_user? },
+    { name: -> { t("settings.settings_nav.ai_documents_label") }, path: :settings_ai_documents_path, condition: :admin_user? },
+    { name: -> { t("settings.settings_nav.ai_server_label") }, path: :settings_ai_server_path, condition: :instance_settings_manager? },
     # Advanced section
     { name: -> { t("settings.settings_nav.ai_prompts_label") }, path: :settings_ai_prompts_path, condition: :admin_user? },
     { name: -> { t("settings.settings_nav.classifier_label") }, path: :settings_classifier_path, condition: :admin_user? },
@@ -273,6 +277,10 @@ module SettingsHelper
     end
 
     # Helper used by SETTINGS_ORDER conditions
+    def instance_settings_manager?
+      Current.user&.manages_instance_settings?
+    end
+
     def admin_user?
       Current.user&.admin?
     end

@@ -37,4 +37,12 @@ class DS::SettingRowTest < ViewComponent::TestCase
 
     assert_selector "div.flex.py-2 p#finances_label", text: "Include in finances"
   end
+
+  test "given its control's id, the label works the switch, and the tip stays outside it" do
+    render_inline(DS::SettingRow.new(label: "Use chat's models", info: "Same as chat", about: "Use chat's models for Bills", control_id: "follow")) { "" }
+
+    assert_selector "label[for=follow]", text: "Use chat's models"
+    assert_no_selector "label button"
+    assert_selector "button[aria-label=\"About Use chat's models for Bills\"]"
+  end
 end

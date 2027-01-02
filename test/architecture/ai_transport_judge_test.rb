@@ -43,6 +43,14 @@ class AiTransportJudgeTest < ActiveSupport::TestCase
     assert_equal 120, response.usage.input_tokens
   end
 
+  test "a server with no key gets no Authorization header" do
+    stub_jev(answer("Coffee Shops", 0.92))
+
+    judge({ "txn_1" => { description: "STARBUCKS 1234" } }, api_key: nil)
+
+    assert_requested(:post, URL) { |request| request.headers.exclude?("Authorization") }
+  end
+
   test "each attempt waits only what's left of the call's budget" do
     stub_jev(answer("Salary", 0.8))
     Ai::CallContext::Call.any_instance.stubs(:remaining).returns(2.5)

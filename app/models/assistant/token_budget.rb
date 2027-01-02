@@ -3,7 +3,7 @@ module Assistant::TokenBudget
 
   # Shared resolution of the model's context window so prompt assembly and the
   # provider layer agree on the same number. Precedence: ENV > Setting >
-  # default, matching Provider::Openai's historical behavior.
+  # default, matching the old OpenAI provider's behavior.
   DEFAULT_CONTEXT_WINDOW = 2048
 
   def context_window(inputs = Ai::LegacyEnvConfig::Inputs.live)

@@ -2,6 +2,7 @@
 # name (shown when an admin picks a preset), models, model_defaults, default_routes (the UI's
 # starting routes), schema_dialect and pdf_limits.
 name: OpenAI
+key_url: https://platform.openai.com/api-keys
 protocol: compatible
 location: cloud
 responses_api: true

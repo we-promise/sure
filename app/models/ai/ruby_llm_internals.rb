@@ -5,8 +5,8 @@
 # Listed rather than wrapped:
 # - test/test_helper.rb loads the model registry into each test worker's database with
 #   `RubyLLM.config.model_registry_store.write`, as `bin/rails ruby_llm:load_models` does.
-# - Not RubyLLM's, but kept with the same care: Ai::Gate::Watched reads Net::HTTP's private
-#   `@socket` (test/models/ai/gate_interrupt_test.rb).
+# - Not RubyLLM's, but kept with the same care: Ai::Transport::Cutoff::Watched reads
+#   Net::HTTP's private `@socket` (test/models/ai/gate_interrupt_test.rb).
 module Ai::RubyLlmInternals
   module_function
 
@@ -56,5 +56,11 @@ module Ai::RubyLlmInternals
     provider_class.prepend(Module.new do
       define_method(:complete) { |messages, **options, &block| super(filter.call(messages, slug), **options, &block) }
     end)
+  end
+
+  # Forgets a thinking setting made on `chat`: with_thinking refuses nil, and false asks the provider
+  # to turn thinking off, so a chat moving to a model with no setting has no public way back.
+  def clear_thinking(chat)
+    chat.instance_variable_set(:@thinking, nil)
   end
 end

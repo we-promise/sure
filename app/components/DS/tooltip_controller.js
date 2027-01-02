@@ -36,6 +36,10 @@ export default class extends Controller {
     // Esc-to-dismiss matches the WAI-ARIA Authoring Practices for the
     // tooltip pattern.
     this.element.addEventListener("keydown", this.handleKeydown);
+    // A tap shows it too: touch has no hover, and iOS doesn't focus a tapped button. A tap
+    // anywhere else hides it.
+    this.element.addEventListener("click", this.show);
+    document.addEventListener("pointerdown", this.handleOutsidePointer);
 
     // `as: :span` renders a non-focusable trigger inside an
     // already-focusable ancestor (`<summary>`, icon-only `<a>`, …).
@@ -59,6 +63,8 @@ export default class extends Controller {
     this.element.removeEventListener("focusin", this.show);
     this.element.removeEventListener("focusout", this.hide);
     this.element.removeEventListener("keydown", this.handleKeydown);
+    this.element.removeEventListener("click", this.show);
+    document.removeEventListener("pointerdown", this.handleOutsidePointer);
 
     if (this.focusableAncestor) {
       this.focusableAncestor.removeEventListener("focusin", this.show);
@@ -77,6 +83,12 @@ export default class extends Controller {
   hide = () => {
     this.tooltipTarget.classList.add("hidden");
     this.stopAutoUpdate();
+  };
+
+  handleOutsidePointer = (event) => {
+    // A mouse or keyboard has mouseleave and focusout for this.
+    if (event.pointerType !== "touch") return;
+    if (!this.element.contains(event.target)) this.hide();
   };
 
   handleKeydown = (event) => {

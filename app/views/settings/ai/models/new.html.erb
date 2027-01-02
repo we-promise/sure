@@ -1,0 +1,5 @@
+<%= ai_page_or_dialog t(".title") do %>
+  <%= ai_page_section do %>
+    <%= render "settings/ai/models/form", endpoint: @endpoint, model: @model, facts_from: @facts_from %>
+  <% end %>
+<% end %>

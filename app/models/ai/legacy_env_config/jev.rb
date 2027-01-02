@@ -14,8 +14,6 @@ module Ai::LegacyEnvConfig::Jev
     path: "only TypeSafe-style …/v1/systemone endpoints and OpenRouter's …/alpha/decisions are supported"
   }.freeze
 
-  # TypeSafe's own API. Anything else is a gateway or a self-hosted server, which the data-sharing
-  # notice names instead of claiming TypeSafe receives the data.
   VENDOR_HOST = "api.typesafe.ai".freeze
   UNREADABLE_HOST = "JEV_ENDPOINT".freeze   # in place of a URL that doesn't parse; the same in every language
 
@@ -108,10 +106,6 @@ module Ai::LegacyEnvConfig::Jev
   rescue URI::InvalidURIError
     UNREADABLE_HOST
   end
-
-  def effective_host = host_for(effective_endpoint)
-
-  def effective_proxied? = effective_host != VENDOR_HOST
 
   # The endpoint's scheme, host and port, for logs and DebugLogEntry rows, which are exported for
   # support: a gateway can carry a key anywhere in the URL, its path included.

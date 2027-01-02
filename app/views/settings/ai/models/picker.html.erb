@@ -1,0 +1,20 @@
+<%= ai_page_or_dialog t(".title", name: @endpoint.name) do %>
+  <%= ai_page_section do %>
+    <div class="space-y-4" data-controller="list-filter" data-list-filter-focus-value="false" data-list-filter-status-value="<%= t("settings.ai.matches", count: "%{count}") %>">
+      <%= form_with url: new_settings_ai_endpoint_model_path(@endpoint), method: :get, class: "space-y-2" do %>
+        <%= hidden_field_tag :return_to, params[:return_to], id: nil if params[:return_to] %>
+        <div class="flex items-center gap-2">
+          <%= render DS::SearchInput.new(name: "name", placeholder: t(".search"), autocomplete: "off", class: "grow",
+                                         data: { list_filter_target: "input", action: "input->list-filter#filter" }) %>
+          <%= render DS::Button.new(text: t(".set_up"), variant: :outline, type: "submit") %>
+        </div>
+        <p class="text-xs text-secondary"><%= t(".not_listed") %></p>
+      <% end %>
+      <p class="sr-only" role="status" data-list-filter-target="status"></p>
+      <%= turbo_frame_tag "available_models", src: available_settings_ai_endpoint_models_path(@endpoint, return_to: params[:return_to]), target: ai_dialog? ? "modal" : "_top" do %>
+        <p class="text-sm text-secondary" role="status"><%= t(".loading", name: @endpoint.name) %></p>
+      <% end %>
+      <p class="hidden text-sm text-secondary" data-list-filter-target="emptyMessage"><%= t(".none_match") %></p>
+    </div>
+  <% end %>
+<% end %>

@@ -3,10 +3,16 @@ import { normalizeSearch } from "utils/normalize_search";
 
 // Basic functionality to filter a list based on a provided text attribute.
 export default class extends Controller {
-  static targets = ["input", "list", "emptyMessage", "recentSection"];
+  static targets = ["input", "list", "emptyMessage", "recentSection", "status"];
+  static values = {
+    // Off where the list is the page: focusing would open a phone's keyboard over it.
+    focus: { type: Boolean, default: true },
+    // What the status target announces, with %{count} for how many match.
+    status: String,
+  };
 
   connect() {
-    this.inputTarget.focus();
+    if (this.focusValue) this.inputTarget.focus();
     this.highlightedIndex = -1;
     this.updateAriaActiveDescendant();
 
@@ -29,12 +35,19 @@ export default class extends Controller {
     }
   }
 
+  // A list that arrives after the page (a lazy Turbo Frame) takes what's already typed.
+  listTargetConnected() {
+    if (this.inputTarget.value) this.filter();
+  }
+
   reset() {
     this.inputTarget.value = "";
     this.filter();
   }
 
   filter() {
+    if (!this.hasListTarget) return;
+
     // Trimmed, so the space in a pasted "Rent " doesn't hide "Rent".
     // Only a genuinely empty query means "show everything". A non-empty
     // query that normalizes away to "" (e.g. a lone combining mark) must
@@ -55,7 +68,10 @@ export default class extends Controller {
       : new Set();
 
     if (this.hasRecentSectionTarget) {
-      this.recentSectionTarget.classList.toggle("hidden", filterValue.length > 0);
+      this.recentSectionTarget.classList.toggle(
+        "hidden",
+        filterValue.length > 0,
+      );
     }
 
     if (this.hasEmptyMessageTarget) {
@@ -78,9 +94,19 @@ export default class extends Controller {
       this.emptyMessageTarget.classList.remove("hidden");
     }
 
+    this.announceMatches(rawFilterValue);
+
     this.highlightedIndex = -1;
     this.clearHighlights();
     this.updateAriaActiveDescendant();
+  }
+
+  announceMatches(typed) {
+    if (!this.hasStatusTarget) return;
+
+    this.statusTarget.textContent = typed
+      ? this.statusValue.replace("%{count}", this.visibleItems.length)
+      : "";
   }
 
   handleKeydown(event) {
@@ -157,6 +183,8 @@ export default class extends Controller {
   }
 
   get visibleItems() {
+    if (!this.hasListTarget) return [];
+
     return Array.from(
       this.listTarget.querySelectorAll(".filterable-item"),
     ).filter((item) => item.style.display !== "none");

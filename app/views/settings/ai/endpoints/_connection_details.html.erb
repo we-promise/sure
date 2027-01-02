@@ -1,0 +1,4 @@
+<%# locals: (endpoint:) %>
+<%= render DS::DetailRow.new(label: t("settings.ai.endpoints.form.base_url"), value: Ai::Instrumentation::Redactor.url(endpoint.base_url) || endpoint.preset_config&.name) %>
+<%= render DS::DetailRow.new(label: t("settings.ai.endpoints.form.api_key"), value: t(endpoint.api_key.present? ? "settings.ai.yes" : "settings.ai.no")) %>
+<%= render DS::DetailRow.new(label: t("settings.ai.endpoints.form.timeout_seconds"), value: endpoint.timeout_seconds) %>

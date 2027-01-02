@@ -167,8 +167,8 @@ class AiPromptsTest < ActiveSupport::TestCase
   end
 
   test "every prompt folder is one a route can name" do
-    used = Ai::LegacyEnvConfig::PROMPTS.flat_map do |feature, base|
-      [ base, "#{base}_anthropic", *("#{base}_simple" if Ai::LegacyEnvConfig::SIMPLE_PROMPTS.include?(feature)) ]
+    used = Ai::Prompt::VARIANTS.values.flat_map do |base|
+      [ base, "#{base}_anthropic", *("#{base}_simple" if Ai::Prompt.exists?("#{base}_simple")) ]
     end
     used += Ai::Config::Model::OCR_PROMPTS.map { "ocr_#{_1}" }
     # extract_pdf's two generations each run their own folder; a route entry's prompt doesn't name them.
