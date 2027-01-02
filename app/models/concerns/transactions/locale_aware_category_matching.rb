@@ -17,23 +17,30 @@ module Transactions::LocaleAwareCategoryMatching
     def match_group(group)
       return nil unless group
 
-      match_candidates(default_category_names(group[:key])) || match_candidates(group[:aliases])
+      match_candidates(default_category_names(group[:key])) ||
+        match_candidates(any_locale_default_category_names(group[:key])) ||
+        match_candidates(group[:aliases])
     end
 
     # Sure's own name for the default category behind this group, in the family's locale
     # and in the default locale.
-    #
-    # NOTE: this is narrower than Category#any_locale_display_name_matches?, which checks
-    # every LanguagesHelper::SUPPORTED_LOCALES. Defaults bootstrapped under a member's
-    # non-family locale (CategoriesController#bootstrap uses Current.user.locale) can
-    # therefore be missed here. Tracked in #5097 so the fix lands for every provider
-    # matcher at once.
     def default_category_names(key)
       return [] if key.blank?
 
       [ locale, I18n.default_locale ].compact.map(&:to_s).uniq.filter_map do |candidate_locale|
         I18n.t("models.category.defaults.#{key}", locale: candidate_locale, default: nil)
       end
+    end
+
+    # The same name in every supported locale: a default can be persisted under a member's
+    # locale rather than the family's (CategoriesController#bootstrap uses
+    # Current.user.locale). Tried second, so a category that happens to share another
+    # language's name doesn't win over the family's own default.
+    def any_locale_default_category_names(key)
+      return [] if key.blank?
+
+      @any_locale_default_category_names ||= {}
+      @any_locale_default_category_names[key] ||= Category.localized_default_names_for("models.category.defaults.#{key}")
     end
 
     def match_candidates(candidates)
