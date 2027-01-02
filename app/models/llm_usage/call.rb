@@ -11,7 +11,10 @@ class LlmUsage::Call
   def id = first.call_id || first.id
   def created_at = first.created_at
   def operation = first.operation
+  def endpoint = last.provider
   def model = last.model
+  # Whether it ran on the family's own key, not the operator's.
+  def family_key? = last.family_key?
 
   # The last request decides: a call whose retry succeeded succeeded.
   def status = last.status
@@ -30,8 +33,6 @@ class LlmUsage::Call
     costs = requests.filter_map(&:estimated_cost)
     costs.sum if costs.any?
   end
-
-  def formatted_cost = estimated_cost.nil? ? "N/A" : "$#{estimated_cost.round(4)}"
 
   def error_message = failed_request&.error_message
   def http_status_code = failed_request&.http_status_code

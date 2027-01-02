@@ -7,7 +7,6 @@ de:
       ai_features_label: KI-Funktionen
       ai_documents_label: Dokumente
       advanced_section_title: Erweitert
-      ai_prompts_label: KI-Eingabeaufforderungen
       auto_matches_label: Automatischer Abgleich
       classifier_label: Automatische Zuordnung
       api_key_label: API-Schlüssel
@@ -35,7 +34,6 @@ de:
       appearance_label: Darstellung
       background_jobs_label: Hintergrundjobs
       debug_label: Debug
-      llm_usage_label: LLM-Nutzung
       mcp_label: MCP
       providers_label: Anbieter
       sso_providers_label: SSO-Anbieter

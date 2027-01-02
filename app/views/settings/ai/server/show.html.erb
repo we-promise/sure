@@ -29,7 +29,7 @@
           <li class="flex items-center gap-3 py-2">
             <div class="min-w-0 grow">
               <p class="text-sm font-medium text-primary break-words"><%= endpoint.name %></p>
-              <p class="text-xs"><%= render "settings/ai/spend", spent: @spend[endpoint.name].to_f, cap: endpoint.monthly_cost_cap&.to_f %></p>
+              <p class="text-xs"><%= render "settings/ai/spend", name: endpoint.name, spent: @spend[endpoint.name].to_f, cap: endpoint.monthly_cost_cap&.to_f %></p>
               <p class="text-xs text-secondary"><%= endpoint_use(endpoint) %></p>
               <%= render "settings/ai/health/provider", endpoint:, health: @health %>
               <% if endpoint.ai_models.empty? %>

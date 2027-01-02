@@ -3,6 +3,31 @@ require "test_helper"
 class Settings::Ai::FamiliesControllerTest < ActionDispatch::IntegrationTest
   setup do
     @family = families(:dylan_family)
+    LlmUsage.create!(family: @family, provider: "openai", model: "gpt-4.1-mini", operation: "chat", estimated_cost: 3.10)
+    LlmUsage.create!(family: @family, family_key: true, provider: "openai", model: "own-model", operation: "chat", estimated_cost: 8.40)
+  end
+
+  test "each household's spend opens by feature and model, and adds up to its total" do
+    LlmUsage.create!(family: @family, provider: "openai", model: "opus", operation: "categorize", estimated_cost: 2)
+    LlmUsage.create!(family: @family, provider: "openai", model: "opus", operation: "shadow_categorize", estimated_cost: 1)
+    sign_in users(:sure_support_staff)
+
+    get settings_ai_server_url
+
+    household = "##{ActionView::RecordIdentifier.dom_id(@family, :ai_spend)}"
+    assert_select "#{household} details tbody tr", 3
+    assert_select household, text: /own-model|8\.40/, count: 0
+    assert_select "#{household} details tbody tr", text: /#{I18n.t("ai.consent_rows.shadow_categorize")}/, count: 1
+    assert_equal Ai::Spend.by_family[@family.id], Ai::Spend.breakdown_by_family[@family.id].sum(&:cost).to_f
+  end
+
+  test "a provider at its own limit says so, and counts as needing attention" do
+    ai_endpoints(:openai).update!(monthly_cost_cap: 3)
+    sign_in users(:sure_support_staff)
+
+    get settings_ai_server_url
+
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.health.at_limit"))
   end
 
   test "a super admin sets the operator's limit for a household" do

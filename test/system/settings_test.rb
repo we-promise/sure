@@ -29,7 +29,6 @@ class SettingsTest < ApplicationSystemTestCase
       merchants_index = @settings_links.index([ "Merchants", family_merchants_path ])
       @settings_links.insert(merchants_index + 1, [ "Statement Vault", account_statements_path ])
       @settings_links += [
-        [ "AI Prompts", settings_ai_prompts_path ],
         [ "API Keys", settings_api_keys_path ]
       ]
     end

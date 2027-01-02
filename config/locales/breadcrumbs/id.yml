@@ -4,7 +4,6 @@ id:
     account_sharings: Berbagi rekening
     account_statements: Brankas rekening koran
     accounts: Rekening
-    ai_prompts: Prompt AI
     api_key: Kunci API
     api_keys: Kunci API
     appearance: Tampilan
@@ -45,8 +44,6 @@ id:
     invitations: Undangan
     invite_codes: Kode undangan
     kraken_items: Kraken
-    llm_usage: Penggunaan LLM
-    llm_usages: Penggunaan LLM
     loans: Pinjaman
     lunchflow_items: Lunch Flow
     mcp: Server MCP

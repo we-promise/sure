@@ -15,5 +15,6 @@ class Settings::Ai::ServerController < Settings::Ai::BaseController
     def load_households
       @families = Family.order(:name).select(:id, :name, :ai_operator_cost_cap)
       @family_spend = Ai::Spend.by_family
+      @breakdown = Ai::Spend.breakdown_by_family
     end
 end

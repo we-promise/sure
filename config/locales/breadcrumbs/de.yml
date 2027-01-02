@@ -7,7 +7,6 @@ de:
     account_sharings: Kontofreigabe
     account_statements: Auszugsarchiv
     accounts: Konten
-    ai_prompts: KI-Prompts
     ai_documents: Dokumente
     ai_features: KI-Funktionen
     api_key: API-Key
@@ -47,8 +46,6 @@ de:
     invitations: Einladungen
     invite_codes: Einladungscodes
     kraken_items: Kraken
-    llm_usage: LLM-Nutzung
-    llm_usages: LLM-Nutzung
     loans: Kredite
     lunchflow_items: Lunch Flow
     mcp: MCP-Server

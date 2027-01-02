@@ -1,0 +1,10 @@
+<%# locals: (rows:) %>
+<%= render DS::Disclosure.new(variant: :inline, class: "w-full") do |disclosure| %>
+  <% disclosure.with_summary_content do %>
+    <span class="flex items-center gap-1 text-sm text-secondary hover:text-primary">
+      <%= t("settings.ai.server.households.usage") %>
+      <%= icon "chevron-right", size: "sm", class: "group-open:rotate-90 motion-safe:transition-transform motion-safe:duration-150" %>
+    </span>
+  <% end %>
+  <%= render "settings/ai/usage_breakdown", rows: %>
+<% end %>

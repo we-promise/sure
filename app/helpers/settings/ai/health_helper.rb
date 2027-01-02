@@ -18,11 +18,15 @@ module Settings::Ai::HealthHelper
   # How many providers and features on Server AI need something done. A feature that's down because
   # its provider is counts once, as the provider.
   def ai_settings_to_fix(health)
-    providers = health.models.group_by { _1.endpoint.name }.values.count { ai_provider_problems(_1).any? }
+    broken = health.models.group_by { _1.endpoint.name }.select { |_, models| ai_provider_problems(models).any? }.keys
+    providers = (broken | ai_endpoints_at_limit).size
     return providers if health.models.empty?
 
     providers + Ai::Routes::PAGE_FEATURES.count { health.features[_1].state == :unavailable }
   end
+
+  # Providers whose own monthly limit is reached.
+  def ai_endpoints_at_limit = @ai_endpoints_at_limit ||= Ai::Spend.endpoints_at_limit
 
   # Whether the models that can be used now and passed their last check, what the feature needs from
   # them included, are enough to run it.
@@ -49,12 +53,7 @@ module Settings::Ai::HealthHelper
   end
 
   def ai_feature_names(features)
-    features.map { t("ai.consent_rows.#{Ai::Routes::SHADOW_FEATURES.include?(_1) ? _1 : Ai::Routes.row_key(_1)}") }.uniq.to_sentence
-  end
-
-  # A feature as llm_usages and ai_comparisons name it, or an older name that has no label.
-  def ai_operation_name(operation)
-    Ai::Routes::MATRIX.key?(operation.to_sym) ? ai_feature_names([ operation.to_sym ]) : operation
+    features.map { t("ai.consent_rows.#{Ai::Routes.usage_feature(_1)}") }.uniq.to_sentence
   end
 
   def ai_confidence_band(row)

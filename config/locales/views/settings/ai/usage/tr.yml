@@ -1,0 +1,24 @@
+---
+tr:
+  settings:
+    ai:
+      usage:
+        show:
+          col_cost: Maliyet
+          col_date: Tarih
+          col_model: Model
+          col_tokens: Token
+          completion: tamamlama
+          cost_estimates_title: Maliyet Tahminleri Hakkında
+          end_date: Bitiş Tarihi
+          failed: Başarısız
+          filter: Filtrele
+          no_usage_data: Seçilen dönem için kullanım verisi bulunamadı
+          prompt: istem
+          recent_usage: Son Kullanım
+          start_date: Başlangıç Tarihi
+          total_cost: Toplam Maliyet
+          total_calls: "Toplam Çağrı"
+          avg_cost_per_call: "Ort. Maliyet/Çağrı"
+          based_on_calls: "Toplam %{total} çağrının maliyet verisi bulunan %{with_cost} tanesine dayanmaktadır"
+          total_tokens: Toplam Token
