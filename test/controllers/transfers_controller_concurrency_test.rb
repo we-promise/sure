@@ -6,6 +6,10 @@ require "concurrent"
 class TransfersControllerConcurrencyTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
 
+  # Bounds a broken run. Passing tests signal each other instead of waiting it
+  # out, so it can be generous enough for a busy machine.
+  SAFETY_TIMEOUT = 60
+
   self.use_transactional_tests = false
 
   setup do
@@ -39,6 +43,7 @@ class TransfersControllerConcurrencyTest < ActionDispatch::IntegrationTest
   end
 
   test "a fee saved while Auto Match displaces the guess is refused cleanly" do
+    Transfer.stubs(:edit_lock_timeout).returns("#{SAFETY_TIMEOUT}s")
     holding = Concurrent::CountDownLatch.new(1)
 
     # Auto Match displaces the guess and holds its locks, uncommitted, until
@@ -55,7 +60,7 @@ class TransfersControllerConcurrencyTest < ActionDispatch::IntegrationTest
       end
     end
 
-    assert holding.wait(10), "Auto Match never displaced the guess"
+    assert holding.wait(SAFETY_TIMEOUT), "Auto Match never displaced the guess"
     patch transfer_url(@guess), params: { transfer: { source_fee_amount: 5 } }
 
     assert @holder.value, "the fee request never waited on the transfer's row lock"
@@ -72,27 +77,24 @@ class TransfersControllerConcurrencyTest < ActionDispatch::IntegrationTest
     released = Concurrent::CountDownLatch.new(1)
 
     # A long-running writer holds the transfer's row lock until the request
-    # has answered, or for at most 10 seconds.
+    # has answered. Its value is false if it gave up waiting for that.
     @holder = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
         Transfer.transaction do
           Transfer.lock.find(@guess.id)
           holding.count_down
-          released.wait(10)
+          released.wait(SAFETY_TIMEOUT)
         end
       end
     end
 
-    assert holding.wait(10), "the holder never took the lock"
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert holding.wait(SAFETY_TIMEOUT), "the holder never took the lock"
     patch transfer_url(@guess), params: { transfer: { source_fee_amount: 5 } }
-    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
     released.count_down
-    @holder.join
 
+    assert @holder.value, "the request waited for the holder instead of timing out"
     assert_redirected_to transactions_url
     assert_equal I18n.t("transfers.update.busy"), flash[:alert]
-    assert_operator elapsed, :<, 5, "the request waited for the holder instead of timing out"
     assert_equal 0, Entry.where(account_id: @gbp.id, amount: 5).count, "no fee transaction"
     assert Transfer.exists?(@guess.id)
   end
@@ -111,7 +113,7 @@ class TransfersControllerConcurrencyTest < ActionDispatch::IntegrationTest
   private
     # True once another backend on this database waits on a transfer's row
     # lock: a SELECT ... FOR UPDATE on transfers blocked on our transaction.
-    def wait_for_transfer_lock_waiter(timeout: 10)
+    def wait_for_transfer_lock_waiter(timeout: SAFETY_TIMEOUT)
       connection = ActiveRecord::Base.connection
       deadline = Time.current + timeout
       until Time.current > deadline
