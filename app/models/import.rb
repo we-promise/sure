@@ -922,12 +922,12 @@ class Import < ApplicationRecord
         sanitized = wrapped[1].strip
       end
 
-      # Write ".50" as "0.50". A separator right after a letter belongs to a currency
-      # abbreviation such as "Rs.500", and a Unicode minus is dropped further down,
-      # which would flip the sign. Both stay invalid.
+      # Write ".50" as "0.50". Values that the cleanup below would change into another
+      # amount stay invalid: a separator right after a letter ("Rs.500"), a Unicode minus,
+      # a parenthesis that is not read as a minus, and other digits (".5E2", "１２.50").
       if format[:separator].present? && !sanitized.match?(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/)
         separator = Regexp.escape(format[:separator])
-        sanitized = sanitized.sub(/\A(?:[^\d#{separator}]*[^\p{L}\d#{separator}])?\K#{separator}(?=\d)/) { |match| "0#{match}" }
+        sanitized = sanitized.sub(/\A(?:[^\p{N}(#{separator}]*[^\p{L}\p{N}(#{separator}])?\K#{separator}(?=\d+\P{N}*\z)/) { |match| "0#{match}" }
       end
 
       # Handle French/Scandinavian format specially

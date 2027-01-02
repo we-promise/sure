@@ -168,6 +168,12 @@ module ImportInterfaceTest
     assert_equal "", imported_amount("Rs.500", number_format: "1,234.56")
   end
 
+  test "does not add a leading zero to a number with unsupported digits" do
+    [ [ "1,234.56", "\uFF11\uFF12.50" ], [ "1,234.56", ".5\uFF12" ], [ "1,234.56", ".5E2" ], [ "1,234.56", "$.5e-2" ], [ "1.234,56", ",5E2" ], [ "1 234,56", "\uFF11\uFF12,50" ] ].each do |number_format, value|
+      assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"
+    end
+  end
+
   test "does not turn a Unicode minus without a leading zero into a positive amount" do
     [ [ "1,234.56", "\u2212.50" ], [ "1,234.56", "$\u2212.50" ], [ "1,234.56", "\uFE63.50" ], [ "1,234.56", "\uFF0D.50" ], [ "1.234,56", "\u2212,50" ], [ "1 234,56", "\u2212,50" ] ].each do |number_format, value|
       assert_equal "", imported_amount(value, number_format: number_format), "#{value.inspect} with #{number_format}"

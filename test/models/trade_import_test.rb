@@ -60,6 +60,24 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal [ "0.5", "0.0452" ], [ row.qty, row.price ]
   end
 
+  test "a parenthesized fraction does not become a positive quantity" do
+    @import.update!(
+      raw_file_str: "date,ticker,qty,price\n2024-05-15,AAPL,(.5),100\n2024-05-15,AAPL,($.5),100\n2024-05-15,AAPL,-.5,100\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%Y-%m-%d",
+      signage_convention: "inflows_positive"
+    )
+
+    @import.generate_rows_from_csv
+    rows = @import.rows.reload.order(:source_row_number)
+
+    assert_equal [ "", "", "-0.5" ], rows.map(&:qty)
+    assert_equal [ false, false, true ], rows.map(&:valid?)
+  end
+
   test "imports trades and accounts" do
     aapl_resolver = mock
     googl_resolver = mock
