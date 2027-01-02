@@ -21,6 +21,9 @@ en:
       hsa:
         long: Health Savings Account
         short: HSA
+      able:
+        long: ABLE Account (529A)
+        short: ABLE
       money_market:
         long: Money Market
         short: MM
