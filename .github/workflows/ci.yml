@@ -179,9 +179,9 @@ jobs:
           SHARD: ${{ strategy.job-index }}
           SHARDS: ${{ strategy.job-total }}
         run: |
-          # Same files as a plain `bin/rails test`, which leaves out system,
-          # dummy and fixtures tests.
-          mapfile -t all < <(find test -name '*_test.rb' -not -path 'test/system/*' -not -path 'test/dummy/*' -not -path 'test/fixtures/*' | LC_ALL=C sort)
+          # Match the ordinary Rails suite, apart from accounting E2E tests,
+          # which run separately on their own runner.
+          mapfile -t all < <(find test -name '*_test.rb' -not -path 'test/system/*' -not -path 'test/dummy/*' -not -path 'test/fixtures/*' -not -path 'test/e2e/accounting/*' | LC_ALL=C sort)
           # Fail when nothing is found at all: without file arguments,
           # `bin/rails test` would quietly run the whole suite instead.
           if [ "${#all[@]}" -eq 0 ]; then
@@ -220,19 +220,91 @@ jobs:
           printf '%s\n' "${files[@]}"
           bin/rails test "${files[@]}"
 
-  # Keeps a single "test_unit" check for branch protection and reviewers.
+  # Accounting tests use their own runner and do not need live AI or provider access.
+  test_accounting_e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    env:
+      PLAID_CLIENT_ID: foo
+      PLAID_SECRET: bar
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432 # pipelock:ignore
+      REDIS_URL: redis://localhost:6379
+      RAILS_ENV: test
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+
+      redis:
+        image: redis
+        ports:
+          - 6379:6379
+        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    steps:
+      - name: Install packages
+        timeout-minutes: 5
+        # The runner image's unused Microsoft source intermittently answers 403
+        # and fails the whole step; remove it before updating.
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
+            /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install --no-install-recommends -y curl libvips postgresql-client libpq-dev
+
+      - name: Checkout code
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Network policy guard
+        run: ruby script/ci/deny_provider_http.rb
+
+      - name: DB setup and smoke test
+        run: |
+          bin/rails db:create
+          bin/rails db:schema:load
+          bin/rails db:seed
+
+      - name: Accounting end-to-end regressions
+        run: |
+          mapfile -t files < <(find test/e2e/accounting -name '*_test.rb' | LC_ALL=C sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No accounting E2E test files found" >&2
+            exit 1
+          fi
+          printf '%s\n' "${files[@]}"
+          bin/rails test:prepare
+          DISABLE_PARALLELIZATION=true bin/rails test "${files[@]}"
+
+  # Keep the existing branch-protection check mandatory for both Rails lanes.
   test_unit:
     if: ${{ always() }}
-    needs: test_unit_shard
+    needs: [test_unit_shard, test_accounting_e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Check unit test shards
+      - name: Check unit test shards and accounting E2E
         env:
           RESULT: ${{ needs.test_unit_shard.result }}
+          ACCOUNTING_RESULT: ${{ needs.test_accounting_e2e.result }}
         run: |
           echo "Unit test shards: ${RESULT}"
-          [ "$RESULT" = "success" ]
+          echo "Accounting E2E: ${ACCOUNTING_RESULT}"
+          [ "$RESULT" = "success" ] && [ "$ACCOUNTING_RESULT" = "success" ]
 
   # The rswag specs generate docs/api/openapi.yaml. Running them checks that
   # every documented request still gets the documented response.
