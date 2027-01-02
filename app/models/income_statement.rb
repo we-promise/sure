@@ -419,7 +419,7 @@ class IncomeStatement
       entries_hash = Digest::MD5.hexdigest(excluding_entries.sort.join(",")) if excluding_entries.any?
       @family_stats ||= {}
       @family_stats[[ interval, excluding_kinds, date_range, entries_hash ]] ||= Rails.cache.fetch([
-        "income_statement", "family_stats", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key,
+        "income_statement", "family_stats", FamilyStats::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key,
         *([ "excluding", *excluding_kinds ] if excluding_kinds.any?),
         *([ "between", *date_range ] if date_range),
         *([ "without", entries_hash ] if entries_hash)

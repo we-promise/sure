@@ -161,7 +161,7 @@ true
 {{/* Pipelock image string */}}
 {{- define "sure.pipelockImage" -}}
 {{- $repo := "ghcr.io/pipelab-org/pipelock" -}}
-{{- $tag := "3.8.0@sha256:9ac2bdf26ca104a5b2f5dfe4e90f0396ec9feb554152d50aac42f75ec268197f" -}}
+{{- $tag := "3.10.0@sha256:0504fbea32749f91f299c0034fbd4f7e52deecb9ac24818ae81504343260c744" -}}
 {{- if .Values.pipelock.image -}}
 {{- $repo = .Values.pipelock.image.repository | default $repo -}}
 {{- $tag = .Values.pipelock.image.tag | default $tag -}}
