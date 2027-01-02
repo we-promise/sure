@@ -85,14 +85,23 @@ fr:
         title: Flux de trésorerie
         zoom_out: Retour à la trésorerie totale
       customize:
+        add_widget: "Ajouter un widget"
+        add_widget_with_count: "Ajouter un widget (%{count})"
+        all_hidden_add: "Utilisez Ajouter un widget pour en réafficher un."
         all_hidden_description: Personnalisez le tableau de bord pour réafficher des widgets.
         all_hidden_title: Tous les widgets sont masqués
+        columns_label: "Colonnes"
+        description: "Faites glisser les widgets pour les réorganiser. Les modifications sont enregistrées au fur et à mesure."
         done: Terminé
-        hidden_description: Réafficher un widget sur le tableau de bord.
         hidden_title: Widgets masqués
         hide: Masquer %{title}
         none_hidden: Tous les widgets sont affichés. Masquez-en un avec son bouton en forme d'œil.
+        one_column: "1 colonne"
         start: Personnaliser
+        title: "Personnaliser le tableau de bord"
+        two_columns: "2 colonnes"
+        two_columns_narrow: "Deux colonnes nécessitent une fenêtre plus large"
+        widget_label: "Widget %{title}. Appuyez sur Entrée ou Espace pour le saisir, puis utilisez les flèches pour le déplacer."
       insights_feed:
         title: Analyses
       investment_summary:
@@ -125,7 +134,7 @@ fr:
       net_worth_chart:
         data_not_available: Données indisponibles pour la période sélectionnée
         title: Patrimoine net
-      new: Nouveau
+      new: Nouveau compte
       no_account_empty_state:
         new_account: Nouveau compte
         no_account_subtitle: Comme aucun compte n'a été ajouté, il n'y a pas de données à afficher. Ajoutez vos premiers comptes pour commencer à consulter les données du tableau de bord.

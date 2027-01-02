@@ -65,7 +65,7 @@ ca:
       net_worth_chart:
         data_not_available: Dades no disponibles per al període seleccionat
         title: Patrimoni net
-      new: Nou
+      new: Nou compte
       no_account_empty_state:
         new_account: Nou compte
         no_account_subtitle: Com que no s'ha afegit cap compte, no hi ha dades per

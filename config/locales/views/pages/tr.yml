@@ -66,7 +66,7 @@ tr:
       net_worth_chart:
         data_not_available: Seçilen dönem için veri mevcut değil
         title: Net Değer
-      new: Yeni
+      new: Yeni hesap
       no_account_empty_state:
         new_account: Yeni hesap
         no_account_subtitle: Henüz hiç hesap eklenmediği için gösterilecek veri yok.

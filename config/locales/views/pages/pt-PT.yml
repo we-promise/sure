@@ -45,7 +45,7 @@ pt-PT:
           deficit: "Défice"
       welcome: "Bem-vindo(a) de volta, %{name}"
       subtitle: "Acompanhe a evolução das suas finanças"
-      new: "Novo"
+      new: "Nova conta"
       sections_aria_label: "Secções da Visão Geral"
       toggle_section: "Alternar a visibilidade da secção"
       widget_size:

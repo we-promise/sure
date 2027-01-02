@@ -64,7 +64,7 @@ ru:
       net_worth_chart:
         data_not_available: Нет данных за выбранный период
         title: Чистая стоимость
-      new: Новое
+      new: Новый счёт
       no_account_empty_state:
         new_account: Новый счёт
         no_account_subtitle: Добавьте счета, чтобы увидеть данные на панели.

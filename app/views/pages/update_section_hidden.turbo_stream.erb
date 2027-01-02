@@ -1,0 +1,13 @@
+<% if @section&.dig(:visible) %>
+  <% widget = capture { render partial: "pages/dashboard/widget", formats: [ :html ], locals: { section: @section, customizing: true, focused: true } } %>
+  <% if @next_section_key %>
+    <%= turbo_stream.before_all "[data-section-key='#{@next_section_key}']", widget %>
+  <% else %>
+    <%= turbo_stream.append "dashboard-widgets", widget %>
+  <% end %>
+<% elsif @section.nil? %>
+  <%= turbo_stream.remove_all "[data-section-key='#{@section_key}']" %>
+<% end %>
+<%= turbo_stream.replace "dashboard-add-widget" do %>
+  <%= render partial: "pages/dashboard/add_widget", formats: [ :html ], locals: { view_params: @dashboard_view_params, hidden_sections: @hidden_dashboard_sections, focused: !@section&.dig(:visible) } %>
+<% end %>

@@ -56,7 +56,7 @@ uk:
         feedback_submit: Надіслати відгук
       welcome: "З поверненням, %{name}"
       subtitle: "Ось що відбувається з вашими фінансами"
-      new: "Нове"
+      new: "Новий рахунок"
       sections_aria_label: "Розділи дашборду"
       toggle_section: "Переключити видимість розділу"
       widget_size:

@@ -40,7 +40,7 @@ it:
     dashboard:
       welcome: "Bentornato, %{name}"
       subtitle: "Ecco cosa sta succedendo con le tue finanze"
-      new: "Nuovo"
+      new: "Nuovo conto"
       sections_aria_label: "Sezioni dashboard"
       toggle_section: "Attiva/disattiva visibilità sezione"
       widget_size:

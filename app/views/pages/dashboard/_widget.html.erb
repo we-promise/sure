@@ -1,0 +1,79 @@
+<%# locals: (section:, customizing:, focused: false) %>
+<%= tag.section(
+  class: class_names(
+    "bg-container rounded-xl transition-all group",
+    "shadow-border-xs group-data-customizing/dashboard:shadow-none",
+    "group-data-customizing/dashboard:outline-1 group-data-customizing/dashboard:outline-dashed group-data-customizing/dashboard:outline-focus-ring group-data-customizing/dashboard:focus-visible:outline-2 group-data-customizing/dashboard:focus-visible:outline-solid",
+    "group-data-customizing/dashboard:cursor-grab group-data-customizing/dashboard:[-webkit-touch-callout:none]",
+    "2xl:group-data-two-column/dashboard:col-span-2" => section[:layout][:col_span] == "full"
+  ),
+  style: ("--dash-widget-h: #{section[:layout][:height_px]}px;" if section[:layout][:grow]),
+  **dashboard_widget_attributes(section, customizing: customizing, focused: focused)
+) do %>
+  <div class="px-4 py-2 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="flex items-center justify-center w-6 h-6 rounded-md text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors"
+        data-action="click->dashboard-section#toggle keydown->dashboard-section#handleToggleKeydown"
+        data-dashboard-section-target="button"
+        aria-label="<%= t("pages.dashboard.toggle_section") %>"
+        aria-expanded="<%= !Current.user.dashboard_section_collapsed?(section[:key]) %>">
+        <%= icon("chevron-down", size: "sm", class: "transition-transform", data: { dashboard_section_target: "chevron" }) %>
+      </button>
+      <h2 class="text-base font-medium">
+        <%= t(section[:title]) %>
+      </h2>
+    </div>
+    <div class="flex items-center gap-1">
+      <%# Expand/Collapse-all for the balance sheet, as the leftmost
+          icon in the header's hover cluster. Wired by the inline script
+          in _balance_sheet.html.erb (which finds it via this section). %>
+      <% if section[:key] == "balance_sheet" && @balance_sheet.classification_groups.any? { |cg| cg.account_groups.any? } %>
+        <button
+          type="button"
+          class="flex items-center justify-center w-6 h-6 rounded-md text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors opacity-0 group-hover:opacity-100 group-data-customizing/dashboard:hidden"
+          data-balance-sheet-expand-all="true"
+          data-expand-label="<%= t("pages.dashboard.balance_sheet.expand_all") %>"
+          data-collapse-label="<%= t("pages.dashboard.balance_sheet.collapse_all") %>"
+          aria-expanded="false"
+          aria-label="<%= t("pages.dashboard.balance_sheet.expand_all") %>">
+          <span data-icon="expand" aria-hidden="true"><%= icon("chevrons-up-down", size: "sm", class: "!w-3.5 !h-3.5") %></span>
+          <span data-icon="collapse" aria-hidden="true" style="display:none"><%= icon("chevrons-down-up", size: "sm", class: "!w-3.5 !h-3.5") %></span>
+        </button>
+      <% end %>
+      <% if section[:key] == "cashflow_sankey" && section[:locals][:sankey_data][:links].present? %>
+        <button
+          type="button"
+          class="flex items-center justify-center w-6 h-6 rounded-md text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors opacity-100 lg:opacity-0 lg:group-hover:opacity-100 ml-auto lg:ml-0 group-data-customizing/dashboard:hidden"
+          data-action="click->cashflow-expand#open"
+          aria-label="<%= t("global.expand") %>">
+          <%= icon("maximize-2", size: "sm", class: "!w-3.5 !h-3.5") %>
+        </button>
+        <%= render DS::ExpandToggle.new(
+          expand_label: t("pages.dashboard.cashflow_sankey.show_all_labels"),
+          collapse_label: t("pages.dashboard.cashflow_sankey.compact_labels"),
+          data: { cashflow_expand_target: "labelModeToggle", action: "click->cashflow-expand#toggleLabelMode" },
+          variant: :ghost,
+          hidden: true,
+          class_name: "opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100 group-data-customizing/dashboard:hidden"
+        ) %>
+      <% end %>
+      <div class="hidden group-data-customizing/dashboard:flex items-center gap-1">
+        <%= render "pages/dashboard/widget_controls", section: section, view_params: @dashboard_view_params %>
+      </div>
+    </div>
+  </div>
+  <%# Out of reach while customizing, so a drag can start anywhere on the widget. %>
+  <%= tag.div class: "py-4 group-data-customizing/dashboard:opacity-60", inert: customizing, data: { dashboard_section_target: "content", dashboard_customize_target: "widgetContent" } do %>
+    <%= render partial: section[:partial], locals: section[:locals] %>
+    <%# Preview features reveal the opt-in. The comparison chart itself
+        stays hidden until this user turns that preference on. %>
+    <% if section[:key] == "cashflow_sankey" && preview_features_enabled? %>
+      <%= render "pages/dashboard/cashflow_preview_opt_in" %>
+      <% if Current.user.cashflow_preview_enabled? %>
+        <%= render "pages/dashboard/cashflow_preview", period: @period, legacy_data: section[:locals][:sankey_data] %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

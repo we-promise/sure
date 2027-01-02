@@ -26,7 +26,7 @@ en:
         dashboard_title: Dashboard
         dashboard_subtitle: Customize how the dashboard is displayed
         dashboard_two_column_title: Two-column layout
-        dashboard_two_column_description: Display dashboard widgets in two columns on large screens, with per-widget width and height controls in each widget's header. When off, widgets stack in a single column.
+        dashboard_two_column_description: Display dashboard widgets in two columns on large screens. You can also switch columns, and size each widget, while customizing the dashboard. When off, widgets stack in a single column.
         dashboard_account_groups_title: Start expanded by default
         dashboard_account_groups_description: These account sections will start expanded on the dashboard and in the account sidebar. You can still collapse them manually at any time.
         split_grouped_title: Group split transactions

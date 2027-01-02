@@ -49,10 +49,19 @@ zh-TW:
         done: 完成
         hide: 隱藏 %{title}
         hidden_title: 已隱藏的小工具
-        hidden_description: 把小工具加回儀表板。
         none_hidden: 所有小工具都已顯示。點一下小工具上的眼睛按鈕即可隱藏。
         all_hidden_title: 所有小工具都已隱藏
         all_hidden_description: 自訂儀表板，把小工具加回來。
+        title: "自訂儀表板"
+        description: "拖曳小工具即可重新排序，變更會自動儲存。"
+        columns_label: "欄數"
+        one_column: "1 欄"
+        two_columns: "2 欄"
+        two_columns_narrow: "雙欄需要更寬的視窗"
+        add_widget: "新增小工具"
+        add_widget_with_count: "新增小工具 (%{count})"
+        widget_label: "%{title}小工具。按 Enter 或空白鍵拿起，再用方向鍵移動。"
+        all_hidden_add: "使用「新增小工具」把它加回來。"
       widget_size:
         label: 調整大小
         width_label: 寬度

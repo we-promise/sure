@@ -1,0 +1,10 @@
+<%# locals: (view_params:, class:) %>
+<%# The address still opens customize mode on its own, e.g. in a new tab. %>
+<%= render DS::Link.new(
+  variant: "outline",
+  icon: "layout-grid",
+  text: t("pages.dashboard.customize.start"),
+  href: root_path(view_params.merge(customize: true)),
+  class: local_assigns[:class],
+  data: { action: "dashboard-customize#enter", dashboard_customize_target: "enter", turbo_prefetch: false }
+) %>

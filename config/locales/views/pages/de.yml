@@ -15,17 +15,26 @@ de:
       welcome: "Willkommen zurück, %{name}"
       welcome_no_name: Willkommen zurück
       subtitle: "Hier siehst du, was in deinen Finanzen passiert."
-      new: "Neu"
+      new: "Neues Konto"
       toggle_section: "Sichtbarkeit des Bereichs umschalten"
       customize:
         start: "Anpassen"
         done: "Fertig"
         hide: "%{title} ausblenden"
         hidden_title: "Ausgeblendete Widgets"
-        hidden_description: "Hol ein Widget zurück aufs Dashboard."
         none_hidden: "Alle Widgets werden angezeigt. Blende eines über sein Augensymbol aus."
         all_hidden_title: "Alle Widgets sind ausgeblendet"
         all_hidden_description: "Passe das Dashboard an, um Widgets wieder einzublenden."
+        title: "Dashboard anpassen"
+        description: "Ziehe Widgets, um sie neu anzuordnen. Änderungen werden sofort gespeichert."
+        columns_label: "Spalten"
+        one_column: "1 Spalte"
+        two_columns: "2 Spalten"
+        two_columns_narrow: "Zwei Spalten brauchen ein breiteres Fenster"
+        add_widget: "Widget hinzufügen"
+        add_widget_with_count: "Widget hinzufügen (%{count})"
+        widget_label: "Widget %{title}. Drücke Enter oder Leertaste, um es aufzunehmen, und verschiebe es dann mit den Pfeiltasten."
+        all_hidden_add: "Hol eines über „Widget hinzufügen“ zurück."
       net_worth_chart:
         data_not_available: Für den ausgewählten Zeitraum sind keine Daten verfügbar.
         title: Nettovermögen

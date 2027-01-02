@@ -1,0 +1,69 @@
+<%# locals: (section:, view_params:) %>
+<%# A widget's own controls while the dashboard is being customized. %>
+<% layout = section[:layout] %>
+<% if layout[:grow] || layout[:width_toggle] %>
+  <div
+    class="flex items-center gap-1"
+    data-controller="dashboard-widget-size"
+    data-dashboard-widget-size-section-key-value="<%= section[:key] %>"
+    data-action="keydown->dashboard-widget-size#stopKeydown">
+    <% if layout[:width_toggle] %>
+      <%# Width only matters once the grid has two columns, from `2xl`. %>
+      <%= render DS::SegmentedControl.new(class: "hidden 2xl:group-data-two-column/dashboard:inline-flex", aria_label: t("pages.dashboard.widget_size.width_label")) do |sc| %>
+        <% { "single" => "half", "full" => "full" }.each do |value, i18n_key| %>
+          <% sc.with_segment(
+               t("pages.dashboard.widget_size.#{i18n_key}"),
+               active: layout[:col_span] == value,
+               data: { action: "dashboard-widget-size#selectWidth", col_span: value }
+             ) %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% if layout[:grow] %>
+      <div class="hidden lg:block">
+        <%= render DS::Popover.new(variant: :button) do |popover| %>
+          <% popover.with_button(variant: "icon", size: "sm", icon: "sliders-horizontal", aria_label: t("pages.dashboard.widget_size.label"), title: t("pages.dashboard.widget_size.label")) %>
+          <% popover.with_custom_content do %>
+            <div class="px-3 py-2 space-y-2">
+              <p class="text-xs font-medium text-secondary"><%= t("pages.dashboard.widget_size.height_label") %></p>
+              <%= render DS::SegmentedControl.new(full_width: true, aria_label: t("pages.dashboard.widget_size.height_label")) do |sc| %>
+                <% PagesController::DASHBOARD_HEIGHT_PRESETS.each do |preset, px| %>
+                  <% sc.with_segment(
+                       t("pages.dashboard.widget_size.#{preset}"),
+                       active: layout[:height_preset] == preset,
+                       data: { action: "dashboard-widget-size#selectHeight DS--popover#close", preset: preset, height: px }
+                     ) %>
+                <% end %>
+              <% end %>
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+<% hide_label = t("pages.dashboard.customize.hide", title: t(section[:title])) %>
+<%# The widget disappears on the click and comes back if the save fails. %>
+<div data-action="turbo:submit-start->dashboard-customize#hideWidget turbo:submit-end->dashboard-customize#restoreUnsavedWidget">
+  <%= render DS::Button.new(
+    variant: "icon",
+    size: "sm",
+    icon: "eye-off",
+    href: dashboard_section_hidden_path(section[:key]),
+    method: :patch,
+    params: view_params.merge(hidden: true),
+    aria_label: hide_label,
+    title: hide_label
+  ) %>
+</div>
+<%# A grab surface, not a button: clicking it does nothing. It keeps
+    cursor-grab and the colour shift, and deliberately skips the hover
+    background the other header controls use: a filled hover state
+    reads as "clickable" and would promise a click that never lands.
+    Still sized to the same 24px box so the icons stay aligned. Keys
+    only grab the section itself, so it stays out of the tab order. %>
+<span
+  class="cursor-grab active:cursor-grabbing flex items-center justify-center w-6 h-6 text-secondary hover:text-primary transition-colors"
+  aria-hidden="true">
+  <%= icon("grip-vertical", size: "sm") %>
+</span>

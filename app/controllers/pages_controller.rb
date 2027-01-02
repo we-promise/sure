@@ -48,15 +48,10 @@ class PagesController < ApplicationController
       redirect_to chats_path and return
     end
 
-    @balance_sheet = Current.family.balance_sheet
-    @investment_statement = Current.family.investment_statement
-    @accounts = Current.user.accessible_accounts.visible.with_attached_logo
-
+    load_dashboard_data
     @dashboard_view_params = dashboard_view_params
     @dashboard_sections, @hidden_dashboard_sections = build_dashboard_sections
     @customizing_dashboard = params[:customize].present?
-    @just_hidden_section = params[:hidden_section]
-    @just_shown_section = params[:shown_section]
 
     @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.dashboard"), nil ] ]
   end
@@ -87,14 +82,13 @@ class PagesController < ApplicationController
     hidden = ActiveModel::Type::Boolean.new.cast(params[:hidden])
     # Resolved before the change: hiding the spending widget would otherwise
     # skip resolving its own filter on the way out.
-    view_params = dashboard_view_params
+    @dashboard_view_params = dashboard_view_params
     Current.user.update_dashboard_section_hidden(section_key, hidden)
-    # Two param names rather than one, so hiding a widget and adding it back
-    # never redirect to the same URL: Turbo morphs a same-URL visit as a
-    # refresh, and a morph doesn't apply the autofocus that keeps keyboard
-    # users on the widget they just changed.
-    changed = hidden ? { hidden_section: section_key } : { shown_section: section_key }
-    redirect_to root_path(view_params.merge(customize: true, **changed)), status: :see_other
+
+    respond_to do |format|
+      format.turbo_stream { load_changed_dashboard_section(section_key, hidden) }
+      format.html { redirect_to root_path(@dashboard_view_params.merge(customize: true)), status: :see_other }
+    end
   end
 
   def changelog
@@ -133,6 +127,30 @@ class PagesController < ApplicationController
   end
 
   private
+    def load_dashboard_data
+      @balance_sheet = Current.family.balance_sheet
+      @investment_statement = Current.family.investment_statement
+      @accounts = Current.user.accessible_accounts.visible.with_attached_logo
+    end
+
+    # Only what the page is missing: the "Add widget" list, and the widget that
+    # was added back with the one it goes in front of.
+    def load_changed_dashboard_section(section_key, hidden)
+      load_dashboard_data
+      hidden_keys = Current.user.dashboard_hidden_sections
+      @hidden_dashboard_sections = ordered_dashboard_section_keys
+        .select { |key| hidden_keys.include?(key) }
+        .filter_map { |key| hidden_dashboard_section(key) }
+        .select { |section| section[:visible] }
+      @section_key = section_key
+      return if hidden
+
+      builders = dashboard_section_builders
+      @section = builders.fetch(section_key).call
+      following_keys = ordered_dashboard_section_keys.drop_while { |key| key != section_key }.drop(1)
+      @next_section_key = (following_keys - hidden_keys).find { |key| builders.fetch(key).call&.dig(:visible) }
+    end
+
     def preferences_params
       prefs = params.require(:preferences)
       {}.tap do |permitted|
@@ -141,6 +159,7 @@ class PagesController < ApplicationController
         permitted["dashboard_section_layout"] = prefs[:dashboard_section_layout].to_unsafe_h if prefs[:dashboard_section_layout].respond_to?(:to_unsafe_h)
         permitted["cashflow_sankey_group_by"] = prefs[:cashflow_sankey_group_by] if User::CASHFLOW_SANKEY_GROUPINGS.include?(prefs[:cashflow_sankey_group_by])
         permitted["net_cash_account_ids"] = prefs[:net_cash_account_ids].compact_blank if prefs[:net_cash_account_ids].is_a?(Array)
+        permitted["dashboard_two_column"] = ActiveModel::Type::Boolean.new.cast(prefs[:dashboard_two_column]) if prefs.key?(:dashboard_two_column)
         permitted["cashflow_preview_enabled"] = ActiveModel::Type::Boolean.new.cast(prefs[:cashflow_preview_enabled]) if prefs.key?(:cashflow_preview_enabled)
       end
     end

@@ -211,15 +211,33 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "single", @user.reload.dashboard_section_width("cashflow_sankey")
   end
 
-  test "the Customize button is an icon named for screen readers" do
+  test "the Customize and New account buttons say what they do" do
     get root_path
 
-    assert_select "a[href='#{root_path(customize: true)}']", count: 2 do |links|
-      links.each do |link|
-        assert_equal I18n.t("pages.dashboard.customize.start"), link["aria-label"]
-        assert_empty link.text.strip
-      end
-    end
+    assert_select "a[href='#{root_path(customize: true)}']", text: I18n.t("pages.dashboard.customize.start")
+    assert_select "a[href='#{new_account_path}'][data-turbo-frame='modal']", text: "New account"
+  end
+
+  test "the dashboard renders both modes, and its widgets move only while customizing" do
+    get root_path
+    assert_select "[data-controller='dashboard-customize']:not([data-customizing]) [data-testid='dashboard-edit-bar']"
+    assert_select "section[draggable='false'][data-section-key]"
+    assert_select "section[draggable='true'], section[tabindex], [data-dashboard-section-target='content'][inert]", count: 0
+
+    get root_path(customize: true)
+    assert_select "[data-controller='dashboard-customize'][data-customizing] [data-testid='dashboard-edit-bar']"
+    assert_select "section[draggable='true'][tabindex='0'] [data-dashboard-section-target='content'][inert]"
+  end
+
+  test "the saved column choice reaches the dashboard" do
+    patch dashboard_preferences_path, params: { preferences: { dashboard_two_column: true } }, as: :json
+    assert_response :ok
+    get root_path
+    assert_select "[data-controller='dashboard-customize'][data-two-column]"
+
+    patch dashboard_preferences_path, params: { preferences: { dashboard_two_column: false } }, as: :json
+    get root_path
+    assert_select "[data-controller='dashboard-customize']:not([data-two-column])"
   end
 
   test "dashboard investment summary shows the top holdings region only when there are holdings" do
@@ -264,7 +282,6 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select "section[data-section-key='net_worth_chart']", count: 0
     assert_select "section[data-section-key='balance_sheet']"
-    assert_select "form[action='#{dashboard_section_hidden_path("balance_sheet")}']", count: 0
   end
 
   test "customize mode offers hiding shown sections and re-adding hidden ones" do
@@ -318,17 +335,17 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   test "update_section_hidden hides and re-adds a section" do
     patch dashboard_section_hidden_path("net_worth_chart"), params: { hidden: true }
 
-    assert_redirected_to root_path(customize: true, hidden_section: "net_worth_chart")
+    assert_redirected_to root_path(customize: true)
     assert_equal %w[net_worth_chart], @user.reload.dashboard_hidden_sections
 
     patch dashboard_section_hidden_path("net_worth_chart"), params: { hidden: false }
 
-    assert_redirected_to root_path(customize: true, shown_section: "net_worth_chart")
+    assert_redirected_to root_path(customize: true)
 
     assert_equal [], @user.reload.dashboard_hidden_sections
   end
 
-  test "update_section_hidden keeps the dashboard's view params and focuses the changed widget" do
+  test "update_section_hidden keeps the dashboard's view params" do
     view_params = {
       start_date: "2026-08-01", end_date: "2026-08-31",
       money_flow_month: "2026-07-01", money_flow_account_ids: [ accounts(:depository).id ],
@@ -337,7 +354,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     patch dashboard_section_hidden_path("net_worth_chart"), params: view_params.merge(hidden: true)
 
-    assert_redirected_to root_path(view_params.merge(customize: true, hidden_section: "net_worth_chart"))
+    assert_redirected_to root_path(view_params.merge(customize: true))
   end
 
   test "customize mode carries the dashboard's view params through its links and buttons" do
@@ -397,14 +414,33 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_nil period_link["end_date"]
   end
 
-  test "customize mode focuses the widget that was just added back, or its re-add button once hidden" do
-    @user.update_dashboard_section_hidden("net_worth_chart", true)
+  test "hiding a widget takes only that widget off the page and offers it back" do
+    patch dashboard_section_hidden_path("net_worth_chart"), params: { hidden: true }, as: :turbo_stream
 
-    get root_path(customize: true, hidden_section: "net_worth_chart")
-    assert_select "form[action='#{dashboard_section_hidden_path("net_worth_chart")}'] button[autofocus]"
+    assert_response :ok
+    assert_select "turbo-stream", count: 2
+    assert_select "turbo-stream[action='remove'][targets=\"[data-section-key='net_worth_chart']\"]"
+    assert_select "turbo-stream[target='dashboard-add-widget'] button[autofocus]", text: I18n.t("pages.dashboard.customize.add_widget_with_count", count: 1)
+  end
 
-    get root_path(customize: true, shown_section: "balance_sheet")
-    assert_select "section[data-section-key='balance_sheet'][autofocus]"
+  test "adding a widget back puts it in front of the next widget on the page" do
+    @user.update!(preferences: (@user.preferences || {}).merge("section_order" => %w[net_worth_chart cashflow_sankey balance_sheet]))
+    %w[net_worth_chart cashflow_sankey].each { |key| @user.update_dashboard_section_hidden(key, true) }
+
+    patch dashboard_section_hidden_path("net_worth_chart"), params: { hidden: false }, as: :turbo_stream
+
+    assert_response :ok
+    assert_select "turbo-stream[action='before'][targets=\"[data-section-key='balance_sheet']\"] section", count: 1
+    assert_select "section[data-section-key='net_worth_chart'][autofocus][draggable='true'] [inert]"
+    assert_select "turbo-stream[target='dashboard-add-widget'] form[action='#{dashboard_section_hidden_path("cashflow_sankey")}']"
+  end
+
+  test "adding back the last widget appends it" do
+    PagesController::DASHBOARD_SECTION_LAYOUTS.each_key { |key| @user.update_dashboard_section_hidden(key, true) }
+
+    patch dashboard_section_hidden_path("balance_sheet"), params: { hidden: false }, as: :turbo_stream
+
+    assert_select "turbo-stream[action='append'][target='dashboard-widgets'] section[data-section-key='balance_sheet']"
   end
 
   test "dashboard points to Customize when every widget is hidden" do
@@ -414,7 +450,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_select "section[data-section-key]", count: 0
-    assert_select "p", text: I18n.t("pages.dashboard.customize.all_hidden_title")
+    assert_select "[data-controller='dashboard-customize'][data-all-hidden] p", text: I18n.t("pages.dashboard.customize.all_hidden_title")
   end
 
   test "dashboard skips the data queries of hidden widgets" do
@@ -1662,7 +1698,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
       hidden: true, spending_month: selected_month.iso8601, spending_category_ids: [ food.id, Category::UNCATEGORIZED_FILTER_VALUE ]
     }
 
-    assert_redirected_to root_path(spending_month: selected_month.iso8601, customize: true, hidden_section: "spending_trend")
+    assert_redirected_to root_path(spending_month: selected_month.iso8601, customize: true)
   end
 
   test "dashboard hides the experimental Sankey comparison unless the user opts in" do

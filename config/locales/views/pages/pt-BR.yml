@@ -67,7 +67,7 @@ pt-BR:
         sort_descending: Maiores primeiro
       welcome: "Bem-vindo(a) de volta, %{name}"
       subtitle: "Veja o que está acontecendo com suas finanças"
-      new: "Novo"
+      new: "Nova conta"
       sections_aria_label: Seções do painel
       toggle_section: "Alternar visibilidade da seção"
       customize:
@@ -75,10 +75,19 @@ pt-BR:
         done: Concluído
         hide: Ocultar %{title}
         hidden_title: Widgets ocultos
-        hidden_description: Adicione um widget de volta ao painel.
         none_hidden: Todos os widgets estão visíveis. Oculte um pelo botão de olho.
         all_hidden_title: Todos os widgets estão ocultos
         all_hidden_description: Personalize o painel para adicionar widgets de volta.
+        title: "Personalizar painel"
+        description: "Arraste os widgets para reordená-los. As alterações são salvas na hora."
+        columns_label: "Colunas"
+        one_column: "1 coluna"
+        two_columns: "2 colunas"
+        two_columns_narrow: "Duas colunas precisam de uma janela mais larga"
+        add_widget: "Adicionar widget"
+        add_widget_with_count: "Adicionar widget (%{count})"
+        widget_label: "Widget %{title}. Pressione Enter ou Espaço para pegá-lo e use as setas para movê-lo."
+        all_hidden_add: "Use Adicionar widget para trazer um de volta."
       widget_size:
         label: Ajustar tamanho
         width_label: Largura

@@ -1,0 +1,35 @@
+<%# locals: (view_params:, hidden_sections:) %>
+<%# Stands in for the dashboard's header while it is being customized. It sticks
+    below the breadcrumb bar on desktop. `z-10` keeps it under the phone's
+    account sidebar; desktop needs `z-20` to stay above the widgets' size menus. %>
+<div class="hidden group-data-customizing/dashboard:flex sticky top-2 lg:top-20 z-10 lg:z-20 mb-6 p-3 lg:pl-5 flex-wrap items-center gap-3 rounded-xl bg-inverse text-inverse shadow-border-lg" data-testid="dashboard-edit-bar">
+  <div class="flex-1 min-w-0 lg:min-w-48">
+    <h1 class="text-lg font-medium"><%= t("pages.dashboard.customize.title") %></h1>
+    <p class="hidden lg:block text-sm"><%= t("pages.dashboard.customize.description") %></p>
+  </div>
+
+  <%# Two columns only apply from `2xl`. Narrower windows show the choice
+      switched off with the reason, and phones leave it out. %>
+  <% two_column = Current.user.dashboard_two_column? %>
+  <%= render DS::SegmentedControl.new(variant: :on_inverse, class: "hidden 2xl:inline-flex", aria_label: t("pages.dashboard.customize.columns_label")) do |sc| %>
+    <% sc.with_segment(t("pages.dashboard.customize.one_column"), icon: "square", active: !two_column, data: { action: "dashboard-customize#selectColumns", dashboard_customize_two_column_param: false }) %>
+    <% sc.with_segment(t("pages.dashboard.customize.two_columns"), icon: "columns-2", active: two_column, data: { action: "dashboard-customize#selectColumns", dashboard_customize_two_column_param: true }) %>
+  <% end %>
+  <div class="hidden lg:block 2xl:hidden space-y-1">
+    <%= render DS::SegmentedControl.new(variant: :on_inverse, aria_label: t("pages.dashboard.customize.columns_label"), aria: { describedby: "dashboard-two-columns-note" }) do |sc| %>
+      <% sc.with_segment(t("pages.dashboard.customize.one_column"), icon: "square", active: true) %>
+      <% sc.with_segment(t("pages.dashboard.customize.two_columns"), icon: "columns-2", disabled: true) %>
+    <% end %>
+    <p id="dashboard-two-columns-note" class="text-xs"><%= t("pages.dashboard.customize.two_columns_narrow") %></p>
+  </div>
+
+  <%= render "pages/dashboard/add_widget", view_params: view_params, hidden_sections: hidden_sections %>
+
+  <%= render DS::Link.new(
+    variant: "on_inverse",
+    icon: "check",
+    text: t("pages.dashboard.customize.done"),
+    href: root_path(view_params),
+    data: { action: "dashboard-customize#leave", dashboard_customize_target: "leave", turbo_prefetch: false }
+  ) %>
+</div>
