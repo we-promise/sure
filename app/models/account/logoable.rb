@@ -33,11 +33,12 @@ module Account::Logoable
   attr_accessor :logo_chosen
 
   def logo_url
-    if logo_brandfetch? && brandfetch_logo_url
-      brandfetch_logo_url
-    else
-      stored_logo_url || fallback_logo_url
-    end
+    shown_logo_blob ? stored_logo_url : fallback_logo_url
+  end
+
+  # The stored logo's blob, unless Brandfetch was chosen over it.
+  def shown_logo_blob
+    logo.blob if logo.blob&.persisted? && !(logo_brandfetch? && brandfetch_logo_url)
   end
 
   # Names what #logo_url shows with a value that stays the same from one
@@ -52,10 +53,8 @@ module Account::Logoable
   # visits keeps the URL it was rendered with, so one that hasn't loaded yet
   # (in a closed group) must not be kept past its URL's expiry.
   def logo_identity
-    if logo_brandfetch? && brandfetch_logo_url
-      brandfetch_logo_url
-    elsif logo.attached? && logo.blob.persisted?
-      [ "blob:#{logo.blob.id}", (Time.current.to_date if ActiveStorage.urls_expire_in) ].compact.join(":")
+    if (blob = shown_logo_blob)
+      [ "blob:#{blob.id}", (Time.current.to_date if ActiveStorage.urls_expire_in) ].compact.join(":")
     else
       fallback_logo_url
     end

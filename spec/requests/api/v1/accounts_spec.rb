@@ -278,4 +278,54 @@ RSpec.describe 'API V1 Accounts', type: :request do
       end
     end
   end
+
+  path '/api/v1/accounts/{id}/logo' do
+    parameter name: :id, in: :path, required: true, description: 'Account ID',
+              schema: { type: :string, format: :uuid }
+    parameter name: :v, in: :query, type: :string, required: false,
+              description: 'Checksum from the account logo URL. When supplied, it must match the current logo.'
+
+    get 'Download the stored account logo' do
+      tags 'Accounts'
+      security [ { apiKeyAuth: [] } ]
+      produces(*Account::LOGO_CONTENT_TYPES)
+      description 'Returns the stored image directly, never a storage redirect. It is at most 1 MB. ' \
+                  'Requires read scope and access to the account. Cache privately; third-party logos remain external URLs.'
+
+      let(:id) { checking_account.id }
+
+      response '200', 'stored logo image' do
+        # Binary responses must not be passed to rswag's JSON body validator.
+        metadata[:response][:content] = Account::LOGO_CONTENT_TYPES.index_with do
+          { schema: { type: :string, format: :binary } }
+        end
+
+        before do
+          checking_account.logo.attach(io: File.open(Rails.root.join('test/fixtures/files/square-placeholder.png')), filename: 'logo.png', content_type: 'image/png')
+        end
+
+        run_test!
+      end
+
+      response '401', 'missing or invalid API credentials' do
+        let(:'X-Api-Key') { nil }
+
+        run_test!
+      end
+
+      response '403', 'read scope required' do
+        let(:'X-Api-Key') { api_key_without_read_scope.plain_key }
+
+        run_test!
+      end
+
+      response '404', 'account not accessible, logo missing, or checksum stale' do
+        run_test!
+      end
+
+      response '429', 'API rate limit exceeded' do
+        run_test! skip: 'Documentation only; rate limiting covered by Minitest'
+      end
+    end
+  end
 end

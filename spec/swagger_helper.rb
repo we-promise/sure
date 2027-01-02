@@ -474,6 +474,10 @@ RSpec.configure do |config|
               exclude_from_reports: { type: :boolean, readOnly: true, description: 'Whether this account is excluded from financial reports' },
               institution_name: { type: :string, nullable: true },
               institution_domain: { type: :string, nullable: true },
+              logo_url: {
+                type: :string, format: :uri, nullable: true,
+                description: 'Stored logos use the authenticated /api/v1/accounts/{id}/logo endpoint, versioned by checksum. Other logos are third-party URLs and must be fetched without API credentials. Null without a logo.'
+              },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
             }

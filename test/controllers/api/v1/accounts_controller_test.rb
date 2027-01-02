@@ -375,6 +375,127 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a stored logo is exposed by index and show as a versioned API URL" do
+    account = accounts(:depository)
+    attach_logo(account)
+    expected = logo_api_v1_account_url(account, v: account.logo.blob.checksum)
+
+    get "/api/v1/accounts", headers: api_headers(@api_key)
+    assert_equal expected, response.parsed_body["accounts"].find { |item| item["id"] == account.id }["logo_url"]
+
+    get "/api/v1/accounts/#{account.id}", headers: api_headers(@api_key)
+    assert_equal expected, response.parsed_body["logo_url"]
+  end
+
+  test "logo_url falls back to Brandfetch, and prefers it when chosen over a stored logo" do
+    account = accounts(:depository)
+    account.update!(institution_domain: nil)
+    get "/api/v1/accounts/#{account.id}", headers: api_headers(@api_key)
+    assert_nil response.parsed_body.fetch("logo_url")
+
+    Setting.stubs(:brand_fetch_client_id).returns("client")
+    account.update!(institution_domain: "example.com")
+    get "/api/v1/accounts/#{account.id}", headers: api_headers(@api_key)
+    assert_equal account.brandfetch_logo_url, response.parsed_body["logo_url"]
+
+    attach_logo(account)
+    get "/api/v1/accounts/#{account.id}", headers: api_headers(@api_key)
+    assert_equal logo_api_v1_account_url(account, v: account.logo.blob.checksum), response.parsed_body["logo_url"]
+
+    account.logo_brandfetch!
+    get "/api/v1/accounts/#{account.id}", headers: api_headers(@api_key)
+    assert_equal account.brandfetch_logo_url, response.parsed_body["logo_url"]
+  end
+
+  test "logo_url skips a stored logo of a type the endpoint refuses" do
+    account = accounts(:depository)
+    Setting.stubs(:brand_fetch_client_id).returns("client")
+    account.update!(institution_domain: "example.com")
+    attach_logo(account)
+    account.logo.blob.update!(content_type: "image/svg+xml")
+
+    get "/api/v1/accounts/#{account.id}", headers: api_headers(@api_key)
+    assert_equal account.brandfetch_logo_url, response.parsed_body["logo_url"]
+  end
+
+  test "listing stored logos doesn't query per account" do
+    get "/api/v1/accounts", headers: api_headers(@api_key) # warm up
+    logos = accounts(:depository, :credit_card, :investment)
+    attach_logo(logos.first)
+    one = capture_sql_queries { get "/api/v1/accounts", headers: api_headers(@api_key) }.grep(/active_storage/).size
+    logos.drop(1).each { |account| attach_logo(account) }
+    many = capture_sql_queries { get "/api/v1/accounts", headers: api_headers(@api_key) }.grep(/active_storage/).size
+
+    assert_equal 3, response.parsed_body["accounts"].count { |item| item["logo_url"]&.include?("/logo?v=") }
+    assert_equal one, many
+  end
+
+  test "serves the stored logo privately" do
+    account = accounts(:depository)
+    attach_logo(account)
+
+    get logo_api_v1_account_url(account, v: account.logo.blob.checksum), headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal "image/png", response.media_type
+    assert_equal file_fixture("square-placeholder.png").binread, response.body
+    assert_includes response.headers["Cache-Control"], "private"
+    assert_includes response.headers["Vary"], "X-Api-Key"
+    assert_equal "nosniff", response.headers["X-Content-Type-Options"]
+  end
+
+  test "logo requires authentication and read scope" do
+    account = accounts(:depository)
+    attach_logo(account)
+
+    get logo_api_v1_account_url(account)
+    assert_response :unauthorized
+
+    @api_key.update_column(:scopes, [])
+    get logo_api_v1_account_url(account), headers: api_headers(@api_key)
+    assert_response :forbidden
+  end
+
+  test "logo is limited to the accounts the caller can access" do
+    account = accounts(:depository)
+    attach_logo(account)
+
+    get logo_api_v1_account_url(account), headers: api_headers(@other_family_api_key)
+    assert_response :not_found
+
+    @other_family_user.update!(family: account.family)
+    account.account_shares.where(user: @other_family_user).destroy_all
+    get logo_api_v1_account_url(account), headers: api_headers(@other_family_api_key)
+    assert_response :not_found
+
+    account.account_shares.create!(user: @other_family_user, permission: "read_only")
+    get logo_api_v1_account_url(account), headers: api_headers(@other_family_api_key)
+    assert_response :success
+  end
+
+  test "logo is not found when it is absent, replaced, missing from storage or not a raster image" do
+    account = accounts(:depository)
+    missing = ->(url) do
+      get url, headers: api_headers(@api_key)
+      assert_response :not_found
+    end
+
+    missing.(logo_api_v1_account_url(account))
+    missing.(logo_api_v1_account_url(SecureRandom.uuid))
+    missing.(logo_api_v1_account_url("not-a-uuid"))
+
+    attach_logo(account)
+    missing.(logo_api_v1_account_url(account, v: "replaced"))
+
+    blob = account.logo.blob
+    blob.update!(content_type: "image/svg+xml")
+    missing.(logo_api_v1_account_url(account))
+
+    blob.update!(content_type: "image/png")
+    blob.service.delete(blob.key)
+    missing.(logo_api_v1_account_url(account))
+  end
+
   test "updates an account's name and institution" do
     account = accounts(:depository)
 
@@ -690,6 +811,10 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+    def attach_logo(account)
+      account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "logo.png", content_type: "image/png")
+    end
 
     def read_write_key(user = @user)
       user.api_keys.active.destroy_all
