@@ -146,6 +146,7 @@ en:
           you.
         no_cycle_title: No statement cycle set
         unknown: Unknown
+        under_one_percent: "<1%"
         utilization: Using %{percent} of limit
     new:
       title: Enter credit card details

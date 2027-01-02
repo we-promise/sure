@@ -119,14 +119,38 @@ class CreditCard < ApplicationRecord
     credit_limit ? Money.new(credit_limit, account.currency) : nil
   end
 
-  # The share of the credit limit the balance uses, in percent to one decimal
-  # place. A balance over the limit shows its true share; an overpaid card
-  # uses none of it. nil without a positive limit.
-  def utilization_percent
+  # Signed remaining credit: negative when the balance is over the limit; an
+  # overpaid card has more than its limit available. nil without a positive
+  # limit or a known balance.
+  def available
     return nil unless credit_limit&.positive? && account&.balance
 
-    owed = [ account.balance, 0 ].max
-    (owed / credit_limit * 100).round(1)
+    Money.new(credit_limit.to_d - account.balance.to_d, account.currency)
+  end
+
+  # The share of the credit limit the balance uses, in percent at full
+  # precision. A balance over the limit shows its true share; an overpaid card
+  # uses none of it. nil without a positive limit.
+  def utilization_percent_precise
+    return nil unless credit_limit&.positive? && account&.balance
+
+    owed = [ account.balance.to_d, BigDecimal("0") ].max
+    owed / credit_limit * 100
+  end
+
+  # Neutral until 80% of the limit is used, warning from 80%, destructive once
+  # the balance is over it. nil without a positive limit or a known balance.
+  def utilization_tone
+    percent = utilization_percent_precise
+    return nil unless percent
+
+    if percent > 100
+      :destructive
+    elsif percent >= 80
+      :warning
+    else
+      :neutral
+    end
   end
 
   # The APR in force on a day: the intro rate before its expiry, the step-up

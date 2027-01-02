@@ -18,13 +18,12 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil CreditCard.debt_from_available_credit(credit_limit: BigDecimal("0"), available_credit: BigDecimal("10"), clamp_overpayment: true)
   end
 
-  test "utilization is the share of the credit limit the balance uses, to one decimal" do
+  test "utilization is the share of the credit limit the balance uses at full precision" do
     account = accounts(:credit_card)
     account.update!(balance: 533.10)
     account.credit_card.update!(credit_limit: 6000)
 
-    # 8.885%: rounding gives 8.9, truncation would give 8.8.
-    assert_equal BigDecimal("8.9"), account.credit_card.utilization_percent
+    assert_in_delta BigDecimal("8.885"), account.credit_card.utilization_percent_precise, 1e-9
     assert_equal Money.new(6000, "USD"), account.credit_card.credit_limit_money
   end
 
@@ -33,10 +32,10 @@ class CreditCardTest < ActiveSupport::TestCase
     account.credit_card.update!(credit_limit: 6000)
 
     account.update!(balance: 4800)
-    assert_equal BigDecimal("80"), account.reload.credit_card.utilization_percent
+    assert_equal BigDecimal("80"), account.reload.credit_card.utilization_percent_precise
 
     account.update!(balance: 6600)
-    assert_equal BigDecimal("110"), account.reload.credit_card.utilization_percent
+    assert_equal BigDecimal("110"), account.reload.credit_card.utilization_percent_precise
   end
 
   test "an overpaid card uses none of its limit" do
@@ -44,7 +43,7 @@ class CreditCardTest < ActiveSupport::TestCase
     account.update!(balance: -100)
     account.credit_card.update!(credit_limit: 6000)
 
-    assert_equal BigDecimal("0"), account.credit_card.utilization_percent
+    assert_equal BigDecimal("0"), account.reload.credit_card.utilization_percent_precise
   end
 
   test "without a positive credit limit there is no utilization" do
@@ -52,14 +51,14 @@ class CreditCardTest < ActiveSupport::TestCase
     assert card.available_credit.positive?, "the fixture's available credit must not stand in for the limit"
 
     card.update!(credit_limit: nil)
-    assert_nil card.utilization_percent
+    assert_nil card.utilization_percent_precise
     assert_nil card.credit_limit_money
 
     card.update!(credit_limit: 0)
-    assert_nil card.utilization_percent
+    assert_nil card.reload.utilization_percent_precise
 
     card.credit_limit = -50
-    assert_nil card.utilization_percent
+    assert_nil card.utilization_percent_precise
   end
 
   test "a credit limit cannot be negative" do
@@ -123,6 +122,80 @@ class CreditCardTest < ActiveSupport::TestCase
     card.statement_close_day = 31
     card.due_day = 31
     assert card.valid?
+  end
+
+  test "credit limit money reads the stored column, not a linked provider" do
+    account = accounts(:credit_card)
+    provider = SimplefinAccount.new(available_balance: 40_000)
+    provider_link = Struct.new(:provider).new(provider)
+    account.stubs(:account_providers).returns([ provider_link ])
+    account.stubs(:simplefin_account).returns(provider)
+    account.update!(balance: 60_000)
+    card = account.credit_card
+    card.update!(available_credit: 40_000, credit_limit: 10_000)
+
+    assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+
+    card.update!(credit_limit: nil)
+    assert_nil card.credit_limit_money
+  end
+
+  test "available credit is derived from the balance and limit" do
+    account = accounts(:credit_card)
+    account.update!(balance: 4_000)
+    card = account.credit_card
+    card.update!(credit_limit: 10_000)
+
+    assert_equal Money.new(6_000, account.currency), card.available
+  end
+
+  test "an overpaid card keeps its credit available while utilization clamps at zero" do
+    account = accounts(:credit_card)
+    account.update!(balance: -200)
+    card = account.credit_card
+    card.update!(credit_limit: 10_000)
+
+    assert_equal Money.new(10_200, account.currency), card.available
+    assert_equal BigDecimal("0"), card.utilization_percent_precise
+  end
+
+  test "available credit is negative over the limit" do
+    account = accounts(:credit_card)
+    account.update!(balance: 10_400)
+    card = account.credit_card
+    card.update!(credit_limit: 10_000)
+
+    assert_equal Money.new(-400, account.currency), card.available
+    assert_equal BigDecimal("104"), card.utilization_percent_precise
+  end
+
+  test "available and utilization are nil without a positive limit" do
+    account = accounts(:credit_card)
+    account.update!(balance: 4_000)
+    card = account.credit_card
+    card.update!(credit_limit: nil)
+
+    assert_nil card.available
+    assert_nil card.utilization_percent_precise
+    assert_nil card.utilization_tone
+  end
+
+  test "utilization tone is neutral below 80%, warning from 80% and destructive over the limit" do
+    account = accounts(:credit_card)
+    card = account.credit_card
+    card.update!(credit_limit: 10_000)
+
+    account.update!(balance: 7_999.99)
+    assert_equal :neutral, account.reload.credit_card.utilization_tone
+
+    account.update!(balance: 8_000)
+    assert_equal :warning, account.reload.credit_card.utilization_tone
+
+    account.update!(balance: 10_000)
+    assert_equal :warning, account.reload.credit_card.utilization_tone
+
+    account.update!(balance: 10_000.01)
+    assert_equal :destructive, account.reload.credit_card.utilization_tone
   end
 
   test "a card with no account has no statement cycle" do

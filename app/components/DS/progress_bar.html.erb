@@ -1,0 +1,9 @@
+<%= tag.div class: class_names("flex h-1.5 w-full overflow-hidden rounded-full bg-surface-inset", opts[:class]),
+            **bar_aria,
+            **opts.except(:class) do %>
+  <% if clamped_percent.positive? %>
+    <%= tag.div class: "h-full rounded-full",
+                style: "width: #{fill_width}%; background-color: #{fill_color};",
+                data: { testid: "progress-bar-fill" } %>
+  <% end %>
+<% end %>
