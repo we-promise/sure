@@ -8,11 +8,13 @@
 #
 # Rails skips the version check when either side is nil, and would then serve
 # stale figures. So the parts are named and a missing one is written as null:
-# the version is never blank, and a first sync changes it.
+# the version is never blank, and a first sync changes it. Times are written as
+# seconds, because JSON keeps only their milliseconds and would miss a second
+# save within one.
 module CacheVersion
   def self.build(**parts)
     raise ArgumentError, "a cache version needs at least one part" if parts.empty?
 
-    parts.to_json
+    parts.transform_values { |part| part.acts_like?(:time) ? part.to_f : part }.to_json
   end
 end

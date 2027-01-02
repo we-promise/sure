@@ -29,6 +29,10 @@ class BalanceSheet::CacheEntriesTest < ActiveSupport::TestCase
   end
 
   CACHES.each do |name|
+    test "#{name}: an unchanged family is served from the cache" do
+      assert_served_from_cache reader(name)
+    end
+
     test "#{name}: a data change shows without adding an entry" do
       assert_replaced_in_place(reader(name)) do
         later do
@@ -74,6 +78,15 @@ class BalanceSheet::CacheEntriesTest < ActiveSupport::TestCase
       assert_operator (cache_keys - sync_status_keys).size, :>, owner_keys.size
       assert_equal uncached { reader(name, user: @owner).call }, reader(name, user: @owner).call
       assert_equal uncached { reader(name, user: @member).call }, reader(name, user: @member).call
+    end
+
+    test "#{name}: a new share shows at once" do
+      read = reader(name, user: @member)
+      before = read.call
+      later { @own.account_shares.create!(user: @member, permission: "read_only") }
+
+      assert_not_equal before, read.call
+      assert_fresh read
     end
 
     # The newest share's timestamp stays where it was, so it can't be what
@@ -132,6 +145,20 @@ class BalanceSheet::CacheEntriesTest < ActiveSupport::TestCase
       assert_fresh reader(name)
     end
 
+    test "#{name}: an account disabled once the accounts are loaded isn't missed" do
+      load_scope = BalanceSheet::HistoricalAccountScope.method(:new)
+      during_load = lambda do |*args, **options|
+        accounts = load_scope.call(*args, **options).relation.to_a
+        later { @own.update!(status: "disabled", disabled_at: @past.start_date + 5) }
+        stub(relation: accounts)
+      end
+
+      stale = BalanceSheet::HistoricalAccountScope.stub(:new, during_load) { reader(name).call }
+
+      assert_not_equal stale, reader(name).call
+      assert_fresh reader(name)
+    end
+
     test "#{name}: a slower reader from before a sync only costs a rebuild" do
       family_before = Family.find(@family.id)
       later do
@@ -175,11 +202,6 @@ class BalanceSheet::CacheEntriesTest < ActiveSupport::TestCase
 
     def sync_status_keys
       cache_keys.grep(/sync_status/)
-    end
-
-    def assert_fresh(read)
-      cached = read.call
-      assert_equal uncached { read.call }, cached
     end
 
     # A fresh family and user each time, as each page load has.

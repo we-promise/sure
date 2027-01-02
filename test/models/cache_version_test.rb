@@ -11,8 +11,8 @@ class CacheVersionTest < ActiveSupport::TestCase
   end
 
   test "times keep their fractions of a second" do
-    time = Time.current.change(usec: 100_000)
+    time = Time.current.change(usec: 100_100)
 
-    assert_not_equal CacheVersion.build(at: time.to_f), CacheVersion.build(at: (time + 0.15.seconds).to_f)
+    assert_not_equal CacheVersion.build(at: time), CacheVersion.build(at: time + 0.0003.seconds)
   end
 end

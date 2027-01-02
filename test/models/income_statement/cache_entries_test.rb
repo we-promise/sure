@@ -42,7 +42,26 @@ class IncomeStatement::CacheEntriesTest < ActiveSupport::TestCase
     later
   end
 
+  # Read one at a time, two figures that wrongly shared an entry would each
+  # look right.
+  test "figures read side by side keep to their own entries" do
+    create_transaction(account: @own, amount: 400, category: @food)
+    figures = [
+      *CACHES.map { |name| reader(name) },
+      -> { statement(@owner).expense_totals(period: @month, tag_ids: [ @tag.id ]).total },
+      -> { statement(@owner).income_totals(period: @month, tag_ids: [ @other_tag.id ]).total }
+    ]
+    figures.each(&:call)
+
+    assert_served_from_cache -> { figures.map(&:call) }
+    assert_fresh -> { figures.map(&:call) }
+  end
+
   CACHES.each do |name|
+    test "#{name}: an unchanged family is served from the cache" do
+      assert_served_from_cache reader(name)
+    end
+
     test "#{name}: a data change shows without adding an entry" do
       assert_replaced_in_place(reader(name)) { later { spend(@own, 50) } }
     end
@@ -154,12 +173,15 @@ class IncomeStatement::CacheEntriesTest < ActiveSupport::TestCase
     end
   end
 
-  test "a caller's own scope never shares an entry with a named one" do
+  # The second has the SQL of the default scope, but counts scheduled entries.
+  test "a caller's own scope never shares an entry with the default one" do
     reader(:all_totals).call
-    cheap = @family.transactions.visible.where(entries: { amount: ..100 })
+    posted = @family.transactions.visible.excluding_pending
 
-    assert_difference(-> { cache_keys.size }, 1) do
-      assert_fresh -> { statement(@owner).totals(transactions_scope: cheap, date_range: @month.date_range) }
+    [ posted.where(entries: { amount: ..100 }), posted ].each do |scope|
+      assert_difference(-> { cache_keys.size }, 1) do
+        assert_fresh -> { statement(@owner).totals(transactions_scope: scope, date_range: @month.date_range) }
+      end
     end
   end
 
@@ -210,11 +232,6 @@ class IncomeStatement::CacheEntriesTest < ActiveSupport::TestCase
 
     def statement(user)
       IncomeStatement.new(Family.find(@family.id), user: User.find(user.id))
-    end
-
-    def assert_fresh(read)
-      cached = read.call
-      assert_equal uncached { read.call }, cached
     end
 
     # A fresh statement each time, as each page load has.

@@ -36,6 +36,22 @@ module CacheEntriesTestHelper
       yield if block_given?
     end
 
+    def assert_fresh(read)
+      cached = read.call
+      assert_equal uncached { read.call }, cached
+    end
+
+    # Nothing changed, so nothing is built or stored again.
+    def assert_served_from_cache(read)
+      first = read.call
+      writes = []
+      counter = ->(*, payload) { writes << payload[:key] unless payload[:key].to_s.start_with?("rails-settings-cached") }
+      second = ActiveSupport::Notifications.subscribed(counter, "cache_write.active_support") { read.call }
+
+      assert_equal first, second
+      assert_empty writes, "nothing is stored again"
+    end
+
     # Reads, changes something, reads again: the figures must be the uncached
     # ones and sit in the entries that were already there.
     def assert_replaced_in_place(read, changes: true)
