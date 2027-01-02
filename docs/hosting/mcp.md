@@ -219,6 +219,7 @@ permissions enforced in the web UI.
 | `skip_bill_occurrence` | Mark one open occurrence skipped (a duplicate or phantom date), as Skip does on the Bills page |
 | `prepare_trade_import` | Map a broker's trade CSV to a pending trade import with the manual import's own steps, and report the mapping, detected date format, invalid rows and a sample. Nothing is imported: the import stays pending until it is published from the Imports page |
 | `suggest_security_classification` | Propose an asset class, sub-class, sector and region for held securities. Records a proposal for a person to approve and changes no security; securities classified by hand or locked are skipped. The app cannot list or approve proposals yet |
+| `get_portfolio_performance` | How the investment and crypto accounts the user counts in their finances performed over a period: time- and money-weighted return, volatility, maximum drawdown and what drove the change in value. A figure that cannot be measured is null, with the reason |
 
 Because tool calls never pass through the Bills pages' controllers, the bills
 tools re-check the family's recurring-transactions feature gate (Settings →
