@@ -91,7 +91,7 @@ search_pages = nav_sections.compact.flat_map { |section| section[:items] }
         </section>
       <% end %>
       <section>
-        <%= button_to session_path(Current.session), method: :delete, class: "flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-destructive hover:bg-surface-hover w-full" do %>
+        <%= button_to session_path(Current.session), method: :delete, form: logout_form_options, class: "flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-destructive hover:bg-surface-hover w-full" do %>
           <%= icon("log-out", color: "current") %>
           <span><%= t(".logout") %></span>
         <% end %>
@@ -116,7 +116,7 @@ search_pages = nav_sections.compact.flat_map { |section| section[:items] }
           <% end %>
         <% end %>
         <li>
-          <%= button_to session_path(Current.session), method: :delete, class: "flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-destructive hover:bg-surface-hover w-full" do %>
+          <%= button_to session_path(Current.session), method: :delete, form: logout_form_options, class: "flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-destructive hover:bg-surface-hover w-full" do %>
             <%= icon("log-out", color: "current") %>
             <span><%= t(".logout") %></span>
           <% end %>
