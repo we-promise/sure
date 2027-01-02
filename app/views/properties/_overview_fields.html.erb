@@ -28,7 +28,7 @@
                       min: 0 %>
       <%= property_form.select :area_unit,
                       [[t(".square_feet"), "sqft"], [t(".square_meters"), "sqm"]],
-                      { label: t(".area_unit_label") } %>
+                      { label: t(".area_unit_label"), selected: property_form.object.area_value ? property_form.object.area_unit : Current.family.default_area_unit } %>
     </div>
 
     <%= property_form.collection_select :cost_tag_id,

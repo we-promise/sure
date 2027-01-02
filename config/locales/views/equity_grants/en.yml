@@ -1,0 +1,156 @@
+---
+en:
+  equity_grants:
+    types:
+      option: Options
+      rsu: RSUs
+    create:
+      created: Grant added
+    update:
+      updated: Grant updated
+    destroy:
+      deleted: Grant deleted
+    forfeit:
+      forfeited: Remaining units marked as forfeited
+    csv_import:
+      after_forfeiture: This grant was forfeited on %{date}, and vests after that date don't count. Change or clear the date on the grant first.
+      columns_differ: "Two columns give different values for the same thing: %{values}. Keep one of them."
+      columns_missing: The CSV needs at least the columns grant_id, vest_date and units, with commas between columns. If your file has no grant IDs, make one up for each grant.
+      currency_differs: "\"%{value}\" isn't in this account's currency, %{currency}."
+      date_unreadable: "Couldn't read the date \"%{value}\". Use YYYY-MM-DD."
+      grant_id_missing: A grant ID is required. If your file has none, make one up for each grant.
+      grant_type_unreadable: "Couldn't read the grant type \"%{value}\". Use rsu or option."
+      invalid_text: This row has a character that can't be saved. Type its cells again.
+      malformed: "The CSV couldn't be read: %{message}"
+      not_utf8: "The file has characters that couldn't be read. Save it as \"CSV UTF-8\" and try again."
+      number_reads_two_ways: "\"%{value}\" can be read two ways. Write it as %{whole} or %{decimal}."
+      number_unreadable: "Couldn't read the number \"%{value}\"."
+      row_error: "Row %{row}: %{message}"
+      rows_differ: This grant's rows don't all give the same ticker, type, grant date, total units and strike price, or one can't be read. Correct them and import the file again.
+      saved_grant_differs: This row's ticker, type or grant date isn't the one its saved grant has. Edit the saved grant if the file is right.
+      saved_without_id: A saved grant without an ID could be this one. Give the saved grant this ID if it is, or its own ID if it isn't.
+      strike_with_sign: "Couldn't use the strike price \"%{value}\". Leave the currency sign out, and give the price in the currency the stock trades in."
+      strike_without_type: A grant with a strike price needs a grant type. Use rsu or option.
+      ticker_missing: A ticker is required (in the file or the ticker field).
+      too_many_cells: This row has more cells than the header. Put a number with commas in quotes, or leave the commas out.
+      too_many_rows: "The CSV has more than %{max} rows."
+      vest_repeated: "Another row has this grant's vest on %{date}. Put them in one row."
+    tab:
+      loading: Loading grants...
+    index:
+      add_grant: Add grant
+      add_vests: Add vests
+      empty_description: Track stock grants (RSUs or options) and their vesting schedules to see what vests next and what it's worth.
+      empty_title: No grants yet
+      import_csv: Import CSV
+      past_title: Past vests
+      upcoming_title: Upcoming vests
+    figures:
+      next_12_months: Vesting in the next 12 months
+      next_vest: Next vest
+      none: "—"
+      units:
+        one: "%{formatted} unit"
+        other: "%{formatted} units"
+      unknown_value: "—"
+      unvalued_grants:
+        one: 1 grant couldn't be valued
+        other: "%{count} grants couldn't be valued"
+      unvalued_vests:
+        one: 1 vest couldn't be valued
+        other: "%{count} vests couldn't be valued"
+      unvested: Unvested value
+      value_note: Values use the latest stored share price and don't include taxes. Units aren't adjusted for stock splits. Grants don't change this account's balance.
+      vests:
+        one: "%{count} vest"
+        other: "%{count} vests"
+    vests:
+      actions: Actions
+      delete: "Delete the %{vest}"
+      estimated_value: Value now
+      grant: Grant
+      net_proceeds: Net proceeds
+      none: "—"
+      units: Units
+      vest: "%{date} vest of %{grant}"
+      vest_date: Vest date
+      withheld: Withheld
+    grants:
+      actions: Actions
+      add_vests: "Add vests to %{grant}"
+      delete: "Delete %{grant}"
+      delete_confirm_body: All its vests are deleted with it, including the units withheld and proceeds recorded on them. This can't be undone.
+      edit: "Edit %{grant}"
+      forfeit: "Forfeit the rest of %{grant}"
+      forfeit_confirm: Forfeit
+      forfeit_confirm_body: Vests after today stop counting, for example after leaving the company. The grant and its past vests are kept. You can change or clear the date by editing the grant.
+      forfeit_confirm_title: Forfeit the remaining units?
+      forfeited_on: "Forfeited %{date}"
+      grant: Grant
+      granted: Granted
+      none: "—"
+      overscheduled: The vests add up to more than was granted
+      title: Grants
+      type: Type
+      unvested: Unvested
+      vested: Vested
+    new:
+      title: Add a grant
+    edit:
+      title: Edit grant
+    form:
+      forfeited_on: Forfeited on
+      forfeited_on_hint: Vests after this date don't count. Clear it if the grant is still vesting.
+      grant_date: Grant date
+      grant_identifier: Grant ID
+      granted: Units granted
+      notes: Notes
+      save: Save grant
+      strike_price: Strike price (options)
+      strike_price_hint: For options, the price per share to exercise, in the currency the stock trades in. Options are valued at the amount the share price is above it.
+      ticker: Ticker
+      ticker_placeholder: ACME
+      type: Type
+  equity_grant_imports:
+    create:
+      file_missing: Choose a CSV file under 2 MB.
+      imported:
+        one: 1 vest imported.
+        other: "%{count} vests imported."
+      more_problems:
+        one: 1 more row had a problem.
+        other: "%{count} more rows had problems."
+      skipped:
+        one: 1 row without a vest was skipped.
+        other: "%{count} rows without a vest were skipped."
+    new:
+      file: CSV file
+      hint: "One row per vest, each with its grant's ID. Columns: grant_id, ticker, grant_date, total_units, vest_date, units. Optional: grant_type (rsu or option, and rsu when empty), strike_price (no currency sign), units_withheld, net_proceeds. Dates as YYYY-MM-DD, and 1234 rather than 1,234. Importing a corrected file updates the same vests, and an empty cell leaves what is there."
+      submit: Import CSV
+      template: Download a template
+      ticker: Ticker for rows without one
+      ticker_placeholder: ACME
+      title: Import grants and vests
+  equity_vests:
+    create:
+      after_forfeiture: This grant was forfeited on %{date}, and vests after that date don't count. Change or clear the date on the grant first.
+      created:
+        zero: No new vests added.
+        one: 1 vest added.
+        other: "%{count} vests added."
+      skipped:
+        one: 1 date already had a vest and was skipped.
+        other: "%{count} dates already had a vest and were skipped."
+    destroy:
+      deleted: Vest deleted
+    new:
+      choose_grant: Choose a grant
+      count: Number of vests
+      every_months: Months between vests
+      grant: Grant
+      hint: Leave the number of vests empty to add just one. For a repeating schedule, each vest gets the same number of units, and dates that already have a vest are skipped.
+      save: Add vests
+      subtitle: One vest, or a repeating schedule
+      title: Add vests
+      units: Units per vest
+      vest_date: First vest date

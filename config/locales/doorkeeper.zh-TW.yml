@@ -1,5 +1,8 @@
 ---
 zh-TW:
+  mcp:
+    errors:
+      insufficient_scope: "移除此連接器並重新新增，以恢復 MCP 存取權限。如果已支援 mcp:read_write，也可以使用該權限範圍重新授權。"
   activerecord:
     attributes:
       doorkeeper/application:
@@ -19,6 +22,9 @@ zh-TW:
             scopes:
               not_match_configured: 與伺服器上設定的權限範圍（Scopes）不符。
   doorkeeper:
+    scopes:
+      "mcp:read_write": "透過 MCP 讀取和修改您的財務資料"
+
     applications:
       confirmations:
         destroy: 您確定要刪除嗎？
@@ -31,7 +37,7 @@ zh-TW:
       form:
         error: 哎呀！請檢查您的表單是否有誤
       help:
-        confidential: 應用程式將用於可以保密用戶端密鑰（Client Secret）的環境。原生行動應用程式（Native mobile apps）和單頁應用程式（SPA）則視為非機密的應用程式。
+        confidential: 應用程式將用於可以保密 Client Secret 的環境。原生行動應用程式（Native mobile apps）和單頁應用程式（SPA）則視為非機密的應用程式。
         redirect_uri: 每行輸入一個 URI
         blank_redirect_uri: 如果您設定的授權類型為用戶端憑證（Client Credentials）、資源擁有者密碼憑證（Resource Owner Password Credentials）或其他不需要重新導向 URI 的類型，請留白。
         scopes: 以空格分隔權限範圍（Scopes）。留白則使用預設範圍。
@@ -41,7 +47,7 @@ zh-TW:
         title: 您的應用程式
         new: 新增應用程式
         name: 名稱
-        callback_url: 回呼 URL (Callback URL)
+        callback_url: 回呼網址 (Callback URL)
         confidential: 機密？
         actions: 操作
         confidentiality:
@@ -51,12 +57,12 @@ zh-TW:
         title: 新增應用程式
       show:
         title: 應用程式：%{name}
-        application_id: 用戶端 ID (UID)
-        secret: 用戶端密鑰 (Secret)
-        secret_hashed: 密鑰雜湊值 (Secret hashed)
+        application_id: Client ID (UID)
+        secret: Client Secret
+        secret_hashed: Client Secret 雜湊值
         scopes: 權限範圍 (Scopes)
         confidential: 機密性
-        callback_urls: 回呼 URL
+        callback_urls: 回呼網址
         actions: 操作
         not_defined: 未定義
     authorizations:
@@ -103,7 +109,7 @@ zh-TW:
           zero: 授權伺服器不支援 PKCE，因為沒有可接受的 code_challenge_method 值。
           one: code_challenge_method 必須為 %{challenge_methods}。
           other: code_challenge_method 必須是 %{challenge_methods} 其中之一。
-        server_error: 授權伺服器遇到預期之外的狀況，導致無法完成請求。
+        server_error: 授權伺服器遇到未預期的狀況，導致無法完成請求。
         temporarily_unavailable: 由於伺服器暫時超載或維護，授權伺服器目前無法處理請求。
         credential_flow_not_configured: 由於未設定 Doorkeeper.configure.resource_owner_from_credentials，資源擁有者密碼憑證流程失敗。
         resource_owner_authenticator_not_configured: 由於未設定 Doorkeeper.configure.resource_owner_authenticator，尋找資源擁有者失敗。
@@ -114,9 +120,9 @@ zh-TW:
         invalid_grant: 提供的授權許可（Grant）無效、已過期、已撤銷、與授權請求中使用的重新導向 URI 不符，或已核發給其他用戶端。
         unsupported_grant_type: 授權伺服器不支援此授權類型（Grant type）。
         invalid_token:
-          revoked: 存取權杖（Access token）已被撤銷
-          expired: 存取權杖（Access token）已過期
-          unknown: 存取權杖（Access token）無效
+          revoked: Access Token 已被撤銷
+          expired: Access Token 已過期
+          unknown: Access Token 無效
         revoke:
           unauthorized: 您沒有權限撤銷此 Token
         forbidden_token:

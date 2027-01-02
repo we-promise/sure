@@ -46,6 +46,7 @@
       </div>
 
       <%= styled_form_with url: mfa_path, method: :post, class: "mt-5", data: { turbo: false } do |f| %>
+        <%= f.hidden_field :otp_fingerprint, value: Current.user.otp_fingerprint %>
         <div class="space-y-4">
           <%= f.text_field :code,
             required: true,

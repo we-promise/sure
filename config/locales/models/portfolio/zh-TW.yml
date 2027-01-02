@@ -1,0 +1,19 @@
+---
+zh-TW:
+  activemodel:
+    attributes:
+      portfolio/rebalance_plan:
+        cash: 新投入資金
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: （%{class_name}）必須是 0 到 100 之間的數字
+              total: 加總必須是 100，而不是 %{total}
+              unknown_class: 包含未知的資產類別：%{class_name}
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              missing_rates: '%{currencies} 沒有匯率，因此計畫會遺漏部分持股'
+              no_targets: 請先設定總和為 100% 的配置目標
