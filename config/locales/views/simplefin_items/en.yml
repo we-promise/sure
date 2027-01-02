@@ -155,6 +155,9 @@ en:
 
     link_existing_account:
       success: Account successfully linked to SimpleFIN
+      success_with_carry_over:
+        one: Account successfully linked to SimpleFIN. Matched %{count} existing transaction, so it won't be imported again.
+        other: Account successfully linked to SimpleFIN. Matched %{count} existing transactions, so they won't be imported again.
       errors:
         only_manual: Only manual accounts can be linked
         different_provider: This account is linked to a different provider. Unlink it from that provider first, then link to SimpleFIN.

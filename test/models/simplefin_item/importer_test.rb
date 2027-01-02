@@ -388,6 +388,18 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     assert_equal [ "simplefin_false" ], account.entries.where(excluded: false).pluck(:name)
   end
 
+  # The mark is what lets a later booking re-include the entry; an exclusion
+  # the user made carries none.
+  test "stale pending exclusion marks the entries as excluded automatically" do
+    account = @family.accounts.create!(name: "Stale pending", balance: 0, currency: "USD", accountable: Depository.new)
+    stale = create_pending_entry(account, "simplefin_stale", "simplefin", true, 10)
+
+    @importer.send(:review_and_exclude_stale_pending, account)
+
+    assert stale.reload.excluded?
+    assert stale.auto_excluded_pending?
+  end
+
   test "a rejected access URL marks the item for reconnection and logs it" do
     provider = mock
     provider.expects(:get_accounts).raises(

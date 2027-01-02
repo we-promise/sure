@@ -1509,9 +1509,11 @@ class SimplefinItem::Importer
     end
 
     # Auto-exclude stale pending transactions (>8 days old with no matching posted version)
-    # Prevents orphaned pending transactions from affecting budgets indefinitely
+    # Prevents orphaned pending transactions from affecting budgets indefinitely.
+    # Marked as automatic, so a later booking of the same transaction can include
+    # it again; entries the user excluded carry no mark.
     def exclude_and_track_stale_pending(account)
-      excluded_count = Entry.auto_exclude_stale_pending(account: account)
+      excluded_count = Entry.auto_exclude_stale_pending(account: account, mark: true)
       return unless excluded_count > 0
 
       stats["stale_pending_excluded"] = stats.fetch("stale_pending_excluded", 0) + excluded_count
