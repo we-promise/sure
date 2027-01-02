@@ -12,12 +12,14 @@ ca:
       ethereum: Ethereum
       gnosis: Gnosis
       injective: Injective
+      mantle: Mantle
       neutron: Neutron
       optimism: Optimism
       osmosis: Osmosis
       polkadot: Polkadot
       polygon: Polygon
       solana: Solana
+      zksync: ZKsync Era
     institution_name: Carteres d'autocustòdia
   onchain_wallet_item:
     movement:

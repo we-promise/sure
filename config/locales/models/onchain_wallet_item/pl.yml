@@ -12,12 +12,14 @@ pl:
       ethereum: Ethereum
       gnosis: Gnosis
       injective: Injective
+      mantle: Mantle
       neutron: Neutron
       optimism: Optimism
       osmosis: Osmosis
       polkadot: Polkadot
       polygon: Polygon
       solana: Solana
+      zksync: ZKsync Era
     institution_name: Portfele niekustodialne
   onchain_wallet_item:
     movement:

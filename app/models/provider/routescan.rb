@@ -16,9 +16,11 @@ class Provider::Routescan < Provider::Etherscan
   # page. Kept apart from `truncated`, which is about transfer history.
   attr_reader :token_list_truncated
 
+  URL_ENV_PREFIX = "ROUTESCAN"
+
   def initialize(chain:, base_url:, max_pages: DEFAULT_MAX_PAGES, request_timeout: nil, max_retries: MAX_RETRIES)
     @chain = chain.to_s
-    @base_url = ENV["ROUTESCAN_#{@chain.upcase}_URL"].presence || base_url
+    @base_url = ENV["#{self.class::URL_ENV_PREFIX}_#{@chain.upcase}_URL"].presence || base_url
     @max_pages = max_pages
     @request_timeout = request_timeout
     @max_retries = max_retries
@@ -48,7 +50,7 @@ class Provider::Routescan < Provider::Etherscan
 
     tokens.filter_map do |token|
       contract = token["TokenAddress"].to_s.presence&.downcase
-      next if contract.blank?
+      next if contract.blank? || !fungible_token?(token, contract)
 
       # A price of zero means the indexer has none.
       rate = token["TokenPriceUSD"].to_s.presence&.to_d
@@ -66,6 +68,10 @@ class Provider::Routescan < Provider::Etherscan
   end
 
   private
+    def fungible_token?(_token, _contract)
+      true
+    end
+
     def api_url
       "/etherscan/api"
     end

@@ -11,11 +11,13 @@ nb:
       ethereum: Ethereum
       gnosis: Gnosis
       injective: Injective
+      mantle: Mantle
       neutron: Neutron
       optimism: Optimism
       osmosis: Osmosis
       polygon: Polygon
       solana: Solana
+      zksync: ZKsync Era
       cosmos: "Cosmos Hub"
       polkadot: "Polkadot"
     institution_name: Egenforvaltede lommebøker

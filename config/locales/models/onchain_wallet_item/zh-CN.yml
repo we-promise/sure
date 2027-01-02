@@ -12,12 +12,14 @@ zh-CN:
       ethereum: Ethereum
       gnosis: Gnosis
       injective: Injective
+      mantle: Mantle
       neutron: Neutron
       optimism: Optimism
       osmosis: Osmosis
       polkadot: Polkadot
       polygon: Polygon
       solana: Solana
+      zksync: ZKsync Era
     institution_name: 自托管钱包
   onchain_wallet_item:
     movement:

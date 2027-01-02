@@ -1,6 +1,6 @@
 # On-chain (self-custody) wallets
 
-Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
+Sure can track wallets you hold the keys to — Bitcoin, nine EVM networks,
 Solana, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
 Neutron, dYdX and Celestia) — from their **public addresses only**. Nothing is signed, no key or seed
 phrase is ever entered, and no API key is required for any chain.
@@ -80,6 +80,8 @@ listed, so the cause is visible without having to reproduce it.
 | Polygon | Blockscout (`polygon.blockscout.com`) | No | `BLOCKSCOUT_POLYGON_URL` |
 | Gnosis | Blockscout (`gnosis.blockscout.com`) | No | `BLOCKSCOUT_GNOSIS_URL` |
 | Avalanche C-Chain | Routescan (`api.routescan.io`) | No | `ROUTESCAN_AVALANCHE_URL` |
+| Mantle | Routescan (`api.routescan.io`) | No | `ROUTESCAN_MANTLE_URL` |
+| zkSync Era | zkSync's explorer API (`block-explorer-api.mainnet.zksync.io`) | No | `ZKSYNC_EXPLORER_ZKSYNC_URL` |
 | Solana | Public JSON-RPC (`api.mainnet-beta.solana.com`) | No | `SOLANA_RPC_URL` |
 | Solana token names | Jupiter token search (`lite-api.jup.ag`) | No | `SOLANA_TOKEN_LIST_URL` |
 | Cosmos Hub | Public REST node (`cosmos-rest.publicnode.com`) | No | `COSMOS_REST_URL` |
@@ -119,13 +121,13 @@ address, the cost is roughly:
 |---|---|
 | Bitcoin | 1 + up to 10 history pages |
 | EVM | 1 summary + up to 10 pages of transfers + up to 10 pages of token transfers |
-| Avalanche C-Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
+| Avalanche, Mantle, zkSync Era | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Solana | ~4 + up to 25 transaction reads |
 | Cosmos SDK chains | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
-Bitcoin, 10 pages per EVM collection (Avalanche's token list included) — and at
+Bitcoin, 10 pages per EVM collection (the Avalanche, Mantle and zkSync Era token lists included) — and at
 25 transactions for Solana, which spends one request per transaction rather than
 per page. Wallets with more history than that keep their **current balance
 correct** — balances come from an address summary, never from history — but
@@ -157,8 +159,8 @@ surfaces at most **200 tokens** per address, settable with
 The native coin is never affected, and anything already tracked keeps syncing
 regardless. On EVM networks the tokens kept are ranked by the market cap the
 indexer reports, then by holding value where it reports a price but no market
-cap (Routescan, on Avalanche), so real assets survive the cap and airdrops fall
-off the end. Avalanche's token list is itself paginated: when it stops on the
+cap (Routescan and zkSync's explorer), so real assets survive the cap and airdrops fall
+off the end. The Avalanche, Mantle and zkSync Era token lists are themselves paginated: when it stops on the
 page cap, a tracked token missing from the pages read keeps its last known
 balance rather than being zeroed. Solana RPC offers no such signal, so there
 the order is by mint address — arbitrary, but identical between syncs, which is
@@ -166,8 +168,8 @@ what stops the cap from reshuffling a wallet every night. The cap is stated in t
 Manage wallets whenever it applies.
 
 Detecting which network an address belongs to costs **one request per candidate
-network**, and never reads history. Avalanche is the exception: when the address
-holds no AVAX, a second request asks whether it holds tokens, because Routescan
+network**, and never reads history. Avalanche, Mantle and zkSync Era are the exception: when the address
+holds no native coin, a second request asks whether it holds tokens, because their APIs
 has no single endpoint that answers both. If an explorer is down during
 detection, that network simply reports "nothing found" instead of failing the
 whole flow; you can still pick it by hand.
@@ -228,13 +230,14 @@ of zero while their quantities were tracked correctly.
 So: **a zero next to a token you know is worth something almost always means the
 provider does not list that token, not that the balance is wrong.** Check the
 quantity, which is read straight from the chain. Native coins (BTC, ETH, SOL,
-POL, XDAI, AVAX) and large-cap tokens are the well-covered case.
+POL, XDAI, AVAX, MNT) and large-cap tokens are the well-covered case.
 
 **Fallback on EVM networks: the indexer's own price.** The EVM indexer
-(Blockscout, or Routescan on Avalanche) reports a USD price per token. When
-neither the crypto price provider nor an imported price has ever quoted a token
-(stETH on Binance, for example), that price is stored as today's
-**provisional** price for the token and used to value the holding. Provider
+(Blockscout, or Routescan on Avalanche and Mantle) reports a USD price per
+token; zkSync's explorer reports none, so zkSync Era tokens rely on the price
+provider and DefiLlama's history. When neither the crypto price provider nor an
+imported price has ever quoted a token (stETH on Binance, for example), that
+price is stored as today's **provisional** price for the token and used to value the holding. Provider
 quotes always take precedence: provisional prices are the ones the price
 importer replaces as soon as the provider returns a real quote, so a token the
 provider starts listing switches to provider prices on its own, and a token it

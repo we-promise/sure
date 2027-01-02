@@ -109,7 +109,11 @@ class Onchain::EvmAdapter
     end
 
     def keyless_backend_class
-      explorer_backend == "routescan" ? Provider::Routescan : Provider::Blockscout
+      case explorer_backend
+      when "routescan" then Provider::Routescan
+      when "zksync" then Provider::ZksyncExplorer
+      else Provider::Blockscout
+      end
     end
 
     def keyless_backend

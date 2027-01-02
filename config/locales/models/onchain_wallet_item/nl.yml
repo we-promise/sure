@@ -12,12 +12,14 @@ nl:
       ethereum: "Ethereum"
       gnosis: "Gnosis"
       injective: Injective
+      mantle: "Mantle"
       neutron: Neutron
       optimism: "Optimism"
       osmosis: Osmosis
       polkadot: "Polkadot"
       polygon: "Polygon"
       solana: "Solana"
+      zksync: "ZKsync Era"
     institution_name: "Wallets in eigen beheer"
   onchain_wallet_item:
     movement:

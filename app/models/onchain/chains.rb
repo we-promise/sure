@@ -96,7 +96,9 @@ module Onchain
       { key: "optimism", symbol: "ETH",  name: "Ethereum", price_chain: "optimism", explorer_url: "https://optimism.blockscout.com" },
       { key: "polygon",  symbol: "POL",  name: "Polygon",  price_chain: "polygon", explorer_url: "https://polygon.blockscout.com" },
       { key: "gnosis",   symbol: "XDAI", name: "xDai",     price_chain: "xdai", explorer_url: "https://gnosis.blockscout.com" },
-      { key: "avalanche", symbol: "AVAX", name: "Avalanche", price_chain: "avax", explorer_url: "https://api.routescan.io/v2/network/mainnet/evm/43114", explorer_backend: "routescan" }
+      { key: "avalanche", symbol: "AVAX", name: "Avalanche", price_chain: "avax", explorer_url: "https://api.routescan.io/v2/network/mainnet/evm/43114", explorer_backend: "routescan" },
+      { key: "mantle",   symbol: "MNT",  name: "Mantle",   price_chain: "mantle", explorer_url: "https://api.routescan.io/v2/network/mainnet/evm/5000", explorer_backend: "routescan" },
+      { key: "zksync",   symbol: "ETH",  name: "Ethereum", price_chain: "era", explorer_url: "https://block-explorer-api.mainnet.zksync.io", explorer_backend: "zksync" }
     ].freeze
 
     SOLANA = "solana"

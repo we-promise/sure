@@ -27,10 +27,25 @@ class Onchain::ChainsTest < ActiveSupport::TestCase
     assert_instance_of Provider::Routescan, definition.adapter.balance_backend
   end
 
+  test "Mantle reads through Routescan and zkSync Era through its own explorer" do
+    mantle = Onchain::Chains.find!("mantle")
+    zksync = Onchain::Chains.find!("zksync")
+
+    assert_equal "MNT", mantle.native.symbol
+    assert_equal "Mantle", mantle.label
+    assert_instance_of Provider::Routescan, mantle.adapter.balance_backend
+    assert_equal "ETH", zksync.native.symbol
+    assert_equal "ZKsync Era", zksync.label
+    assert_instance_of Provider::ZksyncExplorer, zksync.adapter.balance_backend
+  end
+
   test "EVM chains name their network at the historical price source" do
     assert_equal "ethereum", Onchain::Chains.find!(Onchain::Chains::ETHEREUM).price_chain
     assert_equal "xdai", Onchain::Chains.find!("gnosis").price_chain
     assert_equal "avax", Onchain::Chains.find!("avalanche").price_chain
+    assert_equal "mantle", Onchain::Chains.find!("mantle").price_chain
+    # DefiLlama names zkSync Era "era", not "zksync".
+    assert_equal "era", Onchain::Chains.find!("zksync").price_chain
     assert_nil Onchain::Chains.find!(Onchain::Chains::SOLANA).price_chain
   end
 
