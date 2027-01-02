@@ -107,27 +107,50 @@ class PeriodTest < ActiveSupport::TestCase
     assert_equal Date.current, period.end_date
   end
 
-  test "current_month_for preserves the current_month key for custom-month families" do
-    family = mock("family")
-    family.stubs(:uses_custom_month_start?).returns(true)
-    family.stubs(:current_custom_month_period).returns(
-      Period.custom(start_date: Date.new(2026, 6, 5), end_date: Date.new(2026, 7, 4))
-    )
+  test "current_month_for ends today while preserving the custom start and MTD key" do
+    family = families(:dylan_family)
+    family.month_start_day = 15
 
-    period = Period.current_month_for(family)
-    assert_equal "current_month", period.key
-    assert_equal Date.new(2026, 6, 5), period.start_date
-    assert_equal Date.new(2026, 7, 4), period.end_date
+    [
+      [ Date.new(2026, 12, 17), Date.new(2026, 12, 15), Date.new(2027, 1, 14) ],
+      [ Date.new(2027, 1, 10), Date.new(2026, 12, 15), Date.new(2027, 1, 14) ],
+      [ Date.new(2026, 12, 15), Date.new(2026, 12, 15), Date.new(2027, 1, 14) ]
+    ].each do |today, start_date, budget_end|
+      travel_to today do
+        period = Period.current_month_for(family)
+
+        assert_equal "current_month", period.key
+        assert_equal "MTD", period.label_short
+        assert_equal start_date, period.start_date
+        assert_equal today, period.end_date
+        assert_equal budget_end, family.current_custom_month_period.end_date
+      end
+    end
+  end
+
+  test "current_month_for ends today for standard-month families and no family" do
+    travel_to Date.new(2026, 12, 17) do
+      [ families(:dylan_family), nil ].each do |family|
+        period = Period.current_month_for(family)
+
+        assert_equal "current_month", period.key
+        assert_equal Date.new(2026, 12, 1), period.start_date
+        assert_equal Date.current, period.end_date
+      end
+    end
   end
 
   test "last_month_for preserves the last_month key for custom-month families" do
-    family = mock("family")
-    family.stubs(:uses_custom_month_start?).returns(true)
-    family.stubs(:custom_month_start_for).returns(Date.new(2026, 5, 5))
-    family.stubs(:custom_month_end_for).returns(Date.new(2026, 6, 4))
+    family = families(:dylan_family)
+    family.month_start_day = 15
 
-    period = Period.last_month_for(family)
-    assert_equal "last_month", period.key
+    travel_to Date.new(2026, 12, 17) do
+      period = Period.last_month_for(family)
+
+      assert_equal "last_month", period.key
+      assert_equal Date.new(2026, 11, 15), period.start_date
+      assert_equal Date.new(2026, 12, 14), period.end_date
+    end
   end
 
   test "all_time period uses fallback when no family or entries exist" do
