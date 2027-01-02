@@ -9,6 +9,7 @@ zh-CN:
     expand: 展开
   mcp:
     errors:
+      insufficient_scope: "移除此连接器并重新添加，以恢复 MCP 访问权限。如果它已支持 mcp:read_write，也可以使用该权限范围重新授权。"
       invalid_session_id: 无效的 MCP 会话 ID
       unsupported_protocol_version: "不支持的 MCP 协议版本：%{version}"
   oauth:

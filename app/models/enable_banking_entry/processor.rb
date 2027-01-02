@@ -330,8 +330,12 @@ class EnableBankingEntry::Processor
   #
   # external_id: this row's id from external_ids_for over the whole payload,
   # which can differ from compute_external_id when rows share a transaction_id.
+  #
+  # pending_entry_taken: another charge already claimed this row's pending entry, so any
+  # pending entry of the same amount belongs to a different charge.
   def initialize(enable_banking_transaction, enable_banking_account:, import_adapter: nil, known_merchant_names: nil,
-                 identifierless_external_ids: nil, excluded_external_ids: nil, external_id: nil, pending_external_ids: nil)
+                 identifierless_external_ids: nil, excluded_external_ids: nil, external_id: nil, pending_external_ids: nil,
+                 pending_entry_taken: false)
     @enable_banking_transaction = enable_banking_transaction
     @external_id = external_id
     @enable_banking_account = enable_banking_account
@@ -340,6 +344,7 @@ class EnableBankingEntry::Processor
     @identifierless_external_ids = identifierless_external_ids
     @excluded_external_ids = excluded_external_ids
     @pending_external_ids = pending_external_ids
+    @pending_entry_taken = pending_entry_taken
   end
 
   def process
@@ -374,7 +379,7 @@ class EnableBankingEntry::Processor
         name: name,
         source: "enable_banking",
         merchant: merchant,
-        allow_heuristic_matching: !plain_sibling_pending_match?,
+        allow_heuristic_matching: !other_charge_pending_match?,
         notes: notes,
         extra: extra,
         investment_activity_label: investment_activity_label,
@@ -426,16 +431,18 @@ class EnableBankingEntry::Processor
     # A suffixed row must not claim, through the adapter's exact-amount pending match, the
     # pending entry still under its plain id. That entry belongs to the row keeping the plain
     # id, and stays pending when that row skips it as protected (excluded or import-locked).
-    def plain_sibling_pending_match?
+    # A row whose own pending entry was taken must not claim any other that way.
+    def other_charge_pending_match?
       plain_id = self.class.compute_external_id(data)
-      return false if @external_id.nil? || @external_id == plain_id
+      plain = account.entries.find_by(source: "enable_banking", external_id: plain_id) unless @external_id.nil? || @external_id == plain_id
+      return false unless @pending_entry_taken || plain&.entryable.try(:pending?)
 
-      plain = account.entries.find_by(source: "enable_banking", external_id: plain_id)
       # The adapter tries a scheduled or manual duplicate before the pending match; keep those.
-      plain&.entryable.try(:pending?) &&
-        !import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency) &&
-        !import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency) &&
-        import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking") == plain
+      return false if import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency) ||
+        import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency)
+
+      match = import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking")
+      match.present? && (@pending_entry_taken || match == plain)
     end
 
     # external_ids_for reads the stored entry_reference to tell rows sharing a transaction_id

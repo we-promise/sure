@@ -6,6 +6,12 @@ class MonobankItem::Syncer < ProviderItem::Syncer
       {}
     end
 
+    # The import moves a statement's marker to a later time, so a marker before
+    # this one means the statement was not fetched in this sync.
+    def process_arguments(synced_at:)
+      { synced_at: synced_at }
+    end
+
     # A new balance without its statement would change past balances.
     def requires_complete_transactions?
       true

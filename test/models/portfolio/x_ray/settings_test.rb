@@ -125,6 +125,43 @@ class Portfolio::XRay::SettingsTest < ActiveSupport::TestCase
     assert_equal 60.0, stored.dig("account_concentration", "max_share")
   end
 
+  test "a goal id is stored, kept by a malformed one and by other changes, and cleared by a blank" do
+    rule = Portfolio::XRay::Rules::EmergencyFund
+    id = SecureRandom.uuid
+    stored = -> { @user.reload.preferences.dig("portfolio_x_ray", "emergency_fund") }
+
+    @settings.update!("emergency_fund" => { "goal_id" => id })
+    assert_equal({ "goal_id" => id }, stored.call)
+    assert_equal({ "goal_id" => id }, Portfolio::XRay::Settings.new(@user).thresholds_for(rule))
+
+    [ "not-an-id", 42, [], {}, [ id ], { "id" => id } ].each do |value|
+      @settings.update!("emergency_fund" => { "goal_id" => value })
+      assert_equal({ "goal_id" => id }, stored.call, value.inspect)
+    end
+
+    @settings.update!("emergency_fund" => { "enabled" => false })
+    @settings.update!("liquidity" => { "min_share" => 10 })
+    assert_equal({ "goal_id" => id, "enabled" => false }, stored.call)
+
+    [ "", nil ].each do |blank|
+      @settings.update!("emergency_fund" => { "goal_id" => id })
+      @settings.update!("emergency_fund" => { "goal_id" => blank })
+      assert_equal({ "enabled" => false }, stored.call, blank.inspect)
+    end
+  end
+
+  test "a goal id is dropped from a rule that takes none" do
+    @settings.update!("account_concentration" => { "goal_id" => SecureRandom.uuid })
+
+    assert_equal({}, @user.reload.preferences["portfolio_x_ray"])
+  end
+
+  test "a malformed stored goal id reads as none" do
+    @user.update_columns(preferences: { "portfolio_x_ray" => { "emergency_fund" => { "goal_id" => "x" } } })
+
+    assert_equal({}, @settings.thresholds_for(Portfolio::XRay::Rules::EmergencyFund))
+  end
+
   test "saving X-ray settings keeps the section order and the preview flag" do
     order = %w[holdings kpis]
     @user.update_columns(preferences: { "portfolio_section_order" => order, "preview_features_enabled" => true })

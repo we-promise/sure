@@ -18,6 +18,7 @@ class SureImport < Import
     "RejectedTransfer" => :rejected_transfers,
     "Trade" => :trades,
     "Holding" => :holdings,
+    "EquityGrant" => :equity_grants,
     "Valuation" => :valuations,
     "Budget" => :budgets,
     "BudgetCategory" => :budget_categories,
@@ -175,7 +176,7 @@ class SureImport < Import
     Family::DataImporter.new(family, blob, import_session: import_session, import: self).link_property_cost_tags!
   end
 
-  def publish_later
+  def publish_later(user: Current.user)
     raise MaxRowCountExceededError if row_count_exceeded?
 
     validate_sure_preflight!
@@ -185,7 +186,7 @@ class SureImport < Import
     update! status: :importing
 
     begin
-      ImportJob.perform_later(self)
+      ImportJob.perform_later(self, publisher_id: user&.id)
     rescue StandardError
       update! status: previous_status
       raise
@@ -197,6 +198,7 @@ class SureImport < Import
     raise MaxRowCountExceededError if row_count_exceeded?
 
     validate_sure_preflight!
+    require_publisher_access!
 
     import!
 
@@ -372,6 +374,7 @@ class SureImport < Import
         rejected_transfers: RejectedTransfer.joins(inflow_transaction: { entry: :account }).where(accounts: { family_id: family.id }).count,
         trades: family.entries.where(entryable_type: "Trade").count,
         holdings: family.holdings.count,
+        equity_grants: EquityGrant.joins(:account).where(accounts: { family_id: family.id }).count,
         valuations: family.entries.where(entryable_type: "Valuation").count,
         budgets: family.budgets.count,
         budget_categories: family.budget_categories.count,
