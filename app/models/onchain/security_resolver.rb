@@ -51,11 +51,15 @@ class Onchain::SecurityResolver
 
     # Adds the crypto provider to the enabled securities providers, leaving the
     # others alone — enabling crypto prices must not turn off whatever is pricing
-    # the user's equities.
+    # the user's equities. Returns true only when this call turned it on: crypto
+    # holdings in every family are then priceable, so the caller should queue a
+    # MarketDataRefreshJob.
     def enable_price_provider!
-      return if price_provider_enabled?
+      return false if price_provider_enabled?
 
       Setting.securities_providers = (Setting.enabled_securities_providers + [ PRICE_PROVIDER ]).uniq.join(",")
+      # SECURITIES_PROVIDERS in the environment overrides the saved setting.
+      price_provider_enabled?
     end
   end
 

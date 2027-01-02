@@ -41,7 +41,9 @@ class OnchainWalletItemsController < ApplicationController
       return redirect_back_or_to settings_providers_path, alert: t(".not_self_hosted")
     end
 
-    Onchain::SecurityResolver.enable_price_provider!
+    if Onchain::SecurityResolver.enable_price_provider!
+      MarketDataRefreshJob.refresh_later(source: self.class.name, family: Current.family, user: Current.user)
+    end
 
     redirect_back_or_to settings_providers_path, notice: t(".success")
   end
