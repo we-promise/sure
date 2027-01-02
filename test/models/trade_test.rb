@@ -543,6 +543,67 @@ class TradeTest < ActiveSupport::TestCase
     assert_equal [ usd.id ] * 4, [ looked_up, preloaded, *given ].map(&:id)
   end
 
+  test "a transfer-in keeps an acquisition date no later than its entry" do
+    entry = acquisition_date_trade(qty: 10, label: Trade::TRANSFER_LABEL)
+    trade = entry.trade
+
+    assert trade.update(acquired_on: Date.new(2019, 3, 4))
+    assert_equal Date.new(2019, 3, 4), trade.lot_acquired_on(entry.date)
+
+    assert_not trade.update(acquired_on: entry.date + 1.day)
+    assert trade.errors.of_kind?(:acquired_on, :less_than_or_equal_to)
+  end
+
+  test "a value that is not a date is refused, and a blank one clears the date" do
+    trade = acquisition_date_trade(qty: 10, label: Trade::TRANSFER_LABEL).trade
+    trade.update!(acquired_on: Date.new(2019, 3, 4))
+
+    assert_not trade.update(acquired_on: "not-a-date")
+    assert trade.errors.of_kind?(:acquired_on, :invalid)
+    assert_equal Date.new(2019, 3, 4), trade.reload.acquired_on
+
+    assert trade.update(acquired_on: "")
+    assert_nil trade.reload.acquired_on
+  end
+
+  test "a trade that is not a transfer-in refuses an acquisition date" do
+    [ [ 10, "Buy" ], [ -10, "Sell" ], [ -10, Trade::TRANSFER_LABEL ] ].each do |qty, label|
+      trade = acquisition_date_trade(qty: qty, label: label).trade
+
+      assert_not trade.update(acquired_on: Date.new(2019, 3, 4)), label
+      assert trade.errors.of_kind?(:acquired_on, :invalid), label
+    end
+  end
+
+  test "a transfer-in that stops being one lets its acquisition date go" do
+    [ { investment_activity_label: "Buy" }, { qty: -10 } ].each do |change|
+      trade = acquisition_date_trade(qty: 10, label: Trade::TRANSFER_LABEL).trade
+      trade.update!(acquired_on: Date.new(2019, 3, 4))
+
+      trade.update!(change)
+
+      assert_nil trade.reload.acquired_on, change.inspect
+    end
+  end
+
+  test "a lot is dated by its entry when the given date is not earlier" do
+    entry = acquisition_date_trade(qty: 10, label: Trade::TRANSFER_LABEL)
+    entry.trade.update!(acquired_on: 3.days.ago.to_date)
+    entry.update!(date: 5.days.ago.to_date)
+
+    assert_equal 5.days.ago.to_date, entry.trade.reload.lot_acquired_on(entry.reload.date)
+    assert_equal entry.date, Trade.new.lot_acquired_on(entry.date)
+  end
+
+  test "a lot ignores a stored date once the trade is no longer a transfer-in" do
+    entry = acquisition_date_trade(qty: 10, label: Trade::TRANSFER_LABEL)
+    entry.trade.update!(acquired_on: Date.new(2019, 3, 4))
+    # A concurrent edit can relabel the trade without seeing the date to clear it.
+    entry.trade.update_column(:investment_activity_label, "Buy")
+
+    assert_equal entry.date, entry.trade.reload.lot_acquired_on(entry.date)
+  end
+
   test "build_name generates buy trade name" do
     name = Trade.build_name("buy", 10, "AAPL")
     assert_equal "Buy 10.0 shares of AAPL", name
@@ -778,5 +839,13 @@ class TradeTest < ActiveSupport::TestCase
 
       trade.investment_activity_label = "Sweep In"
       assert_equal "Sweep In", trade.label_for_side(sell: true)
+    end
+
+    def acquisition_date_trade(qty:, label:)
+      account = families(:empty).accounts.create!(name: "Acquired", balance: 0, currency: "USD", accountable: Investment.new)
+      security = Security.create!(ticker: "ACQD#{SecureRandom.hex(3)}", name: "ACQD")
+      create_trade(security, account: account, qty: qty, price: 30, date: 2.days.ago.to_date).tap do |entry|
+        entry.trade.update!(investment_activity_label: label)
+      end
     end
 end

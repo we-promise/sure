@@ -1,0 +1,12 @@
+---
+en:
+  activerecord:
+    attributes:
+      trade:
+        acquired_on: Original acquisition date
+    errors:
+      models:
+        trade:
+          attributes:
+            acquired_on:
+              less_than_or_equal_to: must be on or before the transfer date

@@ -556,6 +556,10 @@ class Family::DataExporter
               lot_total_cost: costed_lots[trade.entry.id]&.manual_total_cost,
               lot_total_cost_currency: costed_lots[trade.entry.id]&.manual_cost_currency,
               lot_source_trade_id: trade.lot_source_entry&.entryable_id,
+              # A stored date that no longer takes effect (Trade#lot_acquired_on:
+              # the entry moved back past it, or the trade is no longer a
+              # transfer-in) would not import.
+              acquired_on: (trade.acquired_on if trade.inbound_transfer? && trade.acquired_on && trade.acquired_on <= trade.entry.date),
               created_at: trade.created_at,
               updated_at: trade.updated_at
             }

@@ -142,6 +142,31 @@ class TradesTest < ApplicationSystemTestCase
     assert_eventually { trade.reload.fee.to_d == 2.5.to_d }
   end
 
+  test "the acquisition date shows why it was refused and follows the transfer's direction" do
+    entry = entries(:trade)
+    trade = entry.trade
+    trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    refusal = "Original acquisition date must be on or before the transfer date"
+
+    visit trade_path(entry)
+
+    within "turbo-frame#drawer" do
+      fill_in "Originally acquired", with: entry.date + 1.day
+      assert_text refusal
+
+      fill_in "Originally acquired", with: Date.new(2019, 3, 4)
+      assert_no_text refusal
+      assert_eventually { trade.reload.acquired_on == Date.new(2019, 3, 4) }
+
+      select "Sell", from: "Type"
+      assert_no_field "Originally acquired"
+
+      select "Buy", from: "Type"
+      assert_field "Originally acquired", with: ""
+    end
+    assert_nil trade.reload.acquired_on
+  end
+
   private
     def assert_eventually(timeout: Capybara.default_max_wait_time)
       deadline = Time.current + timeout
