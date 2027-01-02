@@ -56,5 +56,8 @@ class CreateAiConfigTables < ActiveRecord::Migration[8.1]
 
       t.index %i[feature position], unique: true
     end
+
+    # An upgrade after a rollback loads the saved settings again.
+    reversible { |direction| direction.down { execute "DELETE FROM settings WHERE var IN ('ai_config_digest', 'ai_config_source')" } }
   end
 end
