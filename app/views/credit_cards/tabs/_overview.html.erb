@@ -20,6 +20,8 @@
   </div>
 <% end %>
 
+<%= render "credit_cards/tabs/annual_fee", card: card, as_of: today %>
+
 <% if (summary = card.statement_summary(as_of: today, viewer: Current.user)) %>
   <% show_apr = card.apr.present? %>
   <% summary_grid_class = show_apr ? "grid grid-cols-1 gap-2 sm:grid-cols-2 @3xl:grid-cols-3" : "grid grid-cols-1 gap-2 sm:grid-cols-2" %>

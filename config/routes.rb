@@ -797,6 +797,10 @@ Rails.application.routes.draw do
     resources :equity_vests, only: %i[new create destroy]
   end
 
+  resources :annual_fees, only: :index do
+    collection { post :detect }
+  end
+
   resources :account_statements, only: %i[index show create update destroy] do
     member do
       patch :link
