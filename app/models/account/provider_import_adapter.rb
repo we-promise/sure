@@ -229,19 +229,25 @@ class Account::ProviderImportAdapter
       # (an API PATCH, for example) is still locked by lock_saved_attributes!.
       # Respect that lock the way enrich_attribute does for name and category.
       # Amount and currency only make sense together, so a lock on either keeps both.
-      # Don't flip the sign of a replayed SnapTrade leg that already sits in a
-      # Transfer, or the transfer's opposite-amounts invariant would break.
+      # Don't flip the sign of a persisted leg in a Transfer involving SnapTrade
+      # on either side, or the transfer's opposite-amounts invariant would break.
+      # Non-SnapTrade transfers (such as Wise jar link repairs or Sharesight
+      # settlement updates) continue to re-sign both legs through their own flows.
       sign_flip_blocked = false
       financial_attributes = { amount: amount, currency: currency, date: effective_date }
       if entry.persisted?
         financial_attributes.delete(:date) if entry.locked?(:date)
         sign_flipped = entry.amount.to_d * amount.to_d < 0
         amount_locked = entry.locked?(:amount) || entry.locked?(:currency)
-        transfer_sign_flip_blocked = snaptrade_replay && entry.entryable.is_a?(Transaction) &&
-          sign_flipped && entry.transaction.transfer.present?
+        transfer = entry.transaction.transfer if entry.entryable.is_a?(Transaction) && sign_flipped
+        transfer_sign_flip_blocked = transfer.present? &&
+          [ source, transfer.inflow_transaction&.entry&.source, transfer.outflow_transaction&.entry&.source ].include?("snaptrade")
         if amount_locked || transfer_sign_flip_blocked
           financial_attributes.except!(:amount, :currency)
           sign_flip_blocked = sign_flipped
+          if transfer_sign_flip_blocked
+            Rails.logger.info("Preserving amount/currency on entry #{entry.id} (#{source}): sign flip blocked by transfer #{transfer.id}")
+          end
         end
       end
       entry.assign_attributes(financial_attributes)

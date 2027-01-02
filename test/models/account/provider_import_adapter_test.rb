@@ -1756,6 +1756,137 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert transfer.reload.valid?
   end
 
+  test "provider replay does not flip the sign of a partner leg in a SnapTrade Transfer" do
+    other_account = accounts(:investment)
+    other_adapter = Account::ProviderImportAdapter.new(other_account)
+
+    snaptrade_outflow = @adapter.import_transaction(
+      external_id: "cross_provider_snaptrade_leg",
+      source: "snaptrade",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep",
+      investment_activity_label: "Other"
+    )
+    plaid_inflow = other_adapter.import_transaction(
+      external_id: "cross_provider_plaid_leg",
+      source: "plaid",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Bank Transfer"
+    )
+    transfer = Transfer.create!(
+      outflow_transaction: snaptrade_outflow.transaction,
+      inflow_transaction: plaid_inflow.transaction,
+      status: "confirmed"
+    )
+    assert transfer.valid?
+
+    @adapter.import_transaction(
+      external_id: "cross_provider_snaptrade_leg",
+      source: "snaptrade",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep In",
+      investment_activity_label: "Sweep In"
+    )
+    other_adapter.import_transaction(
+      external_id: "cross_provider_plaid_leg",
+      source: "plaid",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Bank Transfer"
+    )
+
+    assert_equal BigDecimal("50"), snaptrade_outflow.reload.amount
+    assert_equal "Other", snaptrade_outflow.transaction.investment_activity_label
+    assert_equal BigDecimal("-50"), plaid_inflow.reload.amount
+    assert transfer.reload.valid?
+  end
+
+  test "provider replay does not flip the sign of a partner outflow in a SnapTrade Transfer" do
+    other_account = accounts(:investment)
+    other_adapter = Account::ProviderImportAdapter.new(other_account)
+
+    snaptrade_inflow = @adapter.import_transaction(
+      external_id: "cross_provider_snaptrade_inflow",
+      source: "snaptrade",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep",
+      investment_activity_label: "Other"
+    )
+    plaid_outflow = other_adapter.import_transaction(
+      external_id: "cross_provider_plaid_outflow",
+      source: "plaid",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Bank Transfer"
+    )
+    transfer = Transfer.create!(
+      inflow_transaction: snaptrade_inflow.transaction,
+      outflow_transaction: plaid_outflow.transaction,
+      status: "confirmed"
+    )
+    assert transfer.valid?
+
+    other_adapter.import_transaction(
+      external_id: "cross_provider_plaid_outflow",
+      source: "plaid",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Bank Transfer"
+    )
+
+    assert_equal BigDecimal("50"), plaid_outflow.reload.amount
+    assert transfer.reload.valid?
+  end
+
+  test "provider replay still allows sign flips on transfers unrelated to SnapTrade" do
+    other_account = accounts(:investment)
+    other_adapter = Account::ProviderImportAdapter.new(other_account)
+
+    outflow = @adapter.import_transaction(
+      external_id: "wise_leg_out",
+      source: "wise",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Jar transfer"
+    )
+    inflow = other_adapter.import_transaction(
+      external_id: "wise_leg_in",
+      source: "wise",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Jar transfer"
+    )
+    Transfer.create!(
+      outflow_transaction: outflow.transaction,
+      inflow_transaction: inflow.transaction,
+      status: "confirmed"
+    )
+
+    @adapter.import_transaction(
+      external_id: "wise_leg_out",
+      source: "wise",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Jar transfer"
+    )
+
+    assert_equal BigDecimal("-50"), outflow.reload.amount
+  end
+
   test "SnapTrade replay keeps Other when an amount or currency lock rejects a sign flip" do
     [ :amount, :currency ].each do |locked_attr|
       entry = @adapter.import_transaction(
