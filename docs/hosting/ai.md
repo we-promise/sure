@@ -222,13 +222,33 @@ You can connect to Google Gemini either directly via Google AI Studio's OpenAI-c
 
 #### Direct via Google AI Studio
 
-[Google AI Studio](https://aistudio.google.com/) provides direct API access to Gemini models with a free tier and an OpenAI-compatible endpoint:
+Use Google's [OpenAI-compatible API](https://aistudio.google.com/docs/openai)
+to connect directly, without an OpenAI or OpenRouter account:
+
+1. Open [Google AI Studio → API keys](https://aistudio.google.com/apikey)
+   and create or select a key for your project. See Google's
+   [API key setup guide](https://aistudio.google.com/docs/api-key) if you need
+   to import an existing Google Cloud project. Keep the key private.
+2. Open Google's [model catalog](https://aistudio.google.com/docs/models)
+   and copy the **Model code** for a compatible text model available to your
+   project. Use the API identifier, not the display name or an OpenRouter
+   `google/…` identifier. Replace the example model below with your selection.
+3. Configure Sure with the key, API base URL, and model:
 
 ```bash
 OPENAI_ACCESS_TOKEN=your-google-ai-studio-api-key # pipelock:ignore
-OPENAI_URI_BASE=https://generativelanguage.googleapis.com/v1beta/openai
+OPENAI_URI_BASE=https://generativelanguage.googleapis.com/v1beta/openai/
 OPENAI_MODEL=gemini-3.8-flash
 ```
+
+The API base URL above is a setting for Sure, **not a webpage to open**.
+Google's documentation lives at `https://aistudio.google.com/docs/openai`;
+the API still uses `generativelanguage.googleapis.com`.
+
+For the settings-screen alternative, see
+[Configuration via Settings UI](#configuration-via-settings-ui) and choose
+**OpenAI** for this compatible connection. If you use environment variables,
+apply them to both `web` and `worker`, then recreate or restart both services.
 
 #### Via OpenRouter
 
