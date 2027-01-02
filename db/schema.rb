@@ -2657,6 +2657,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.boolean "carried_forward", default: false, null: false
     t.datetime "created_at", null: false
     t.string "currency", default: "USD", null: false
+    t.boolean "currency_retry_generated", default: false, null: false
+    t.boolean "currency_retry_required", default: false, null: false
     t.date "date", null: false
     t.decimal "price", precision: 19, scale: 4, null: false
     t.boolean "provisional", default: false, null: false

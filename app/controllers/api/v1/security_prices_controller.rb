@@ -101,6 +101,7 @@ class Api::V1::SecurityPricesController < Api::V1::BaseController
 
     def security_prices_scope
       Security::Price
+        .with_known_currency
         .where(security_id: scoped_security_ids)
         .includes(:security)
     end

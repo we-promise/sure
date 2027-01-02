@@ -55,6 +55,24 @@ class Security::ManualPriceImportTest < ActiveSupport::TestCase
     assert_equal BigDecimal("23"), @security.prices.find_by!(date: date, currency: "AUD").price
   end
 
+  test "a manual close settles a generated currency retry" do
+    price = @security.prices.create!(date: 1.day.ago.to_date, price: 20, currency: "AUD",
+      carried_forward: true, currency_retry_required: true, currency_retry_generated: true)
+
+    import([ row(price.date, "23") ])
+
+    assert_not price.reload.currency_retry_required?
+    assert_not price.currency_retry_generated?
+    assert_equal BigDecimal("23"), price.price
+  end
+
+  test "an unknown legacy currency does not block a close in the holding's currency" do
+    legacy = @security.prices.create!(date: 2.days.ago.to_date, price: 20, currency: "AUD")
+    legacy.update_column(:currency, "")
+
+    assert_equal "AUD", import([ row(1.day.ago, "23") ]).currency
+  end
+
   test "one bad row leaves every row in the batch unwritten" do
     @security.prices.create!(date: 5.days.ago.to_date, price: 19, currency: "AUD")
 

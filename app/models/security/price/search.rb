@@ -13,7 +13,7 @@ class Security::Price::Search
   def security_prices_scope
     relation = scope
     relation = relation.where(security_id:) unless security_id.nil?
-    relation = relation.where(currency: currency.upcase) unless currency.nil?
+    relation = relation.in_currency(currency) unless currency.nil?
     relation = within_range(relation, :date, start_date, end_date)
     relation = relation.where(provisional:) unless provisional.nil?
     relation = relation.where(carried_forward:) unless carried_forward.nil?

@@ -389,10 +389,11 @@ class Security < ApplicationRecord
     self.class.exchange_name_for(exchange_operating_mic)
   end
 
+  # Return the latest usable quote, excluding legacy unrecognized currencies.
   def current_price
     @current_price ||= find_or_fetch_price
     return nil if @current_price.nil?
-    Money.new(@current_price.price, @current_price.currency)
+    Money.new(@current_price.price, Security::Price.normalized_currency(@current_price.currency))
   end
 
   # The current price in `currency`. A quote comes in the listing's currency,

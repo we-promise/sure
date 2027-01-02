@@ -132,7 +132,9 @@ class BinanceAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     seed_rate_and_securities
     write_payload([ eth_asset ])
     security = Security.find_by!(ticker: "CRYPTO:ETH")
-    security.prices.create!(date: Date.current, price: 2000, currency: "INVALID")
+    # Simulate a cached quote written before currency validation.
+    quote = security.prices.create!(date: Date.current, price: 2000, currency: "USD")
+    quote.update_column(:currency, "INVALID")
     BinanceAccount::AssetPricer.any_instance.stubs(:live_price_usd).with("ETH").returns(nil)
 
     BinanceAccount::HoldingsProcessor.new(@ba).process

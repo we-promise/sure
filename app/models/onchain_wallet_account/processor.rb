@@ -302,18 +302,19 @@ class OnchainWalletAccount::Processor
       (dates + [ Date.current ]).uniq
     end
 
+    # Find dates with recognized-currency prices available for wallet valuation.
     def priced_dates(security, dates)
-      @priced_dates ||= security.prices.where(date: dates.min..dates.max).pluck(:date).to_set
+      @priced_dates ||= security.prices.with_known_currency.where(date: dates.min..dates.max).pluck(:date).to_set
     end
 
     # The asset's price in the account's currency on (or most recently before)
     # a date, or nil when it isn't known. An asset with no price is tracked by
     # quantity and valued at zero rather than guessed at.
     def price_on(security, date)
-      price = security.prices.where(date: ..date).order(date: :desc).first
+      price = security.prices.with_known_currency.where(date: ..date).order(date: :desc).first
       return nil if price.nil?
 
-      convert(price.price.to_d, from: price.currency, date: date)
+      convert(price.price.to_d, from: Security::Price.normalized_currency(price.currency), date: date)
     end
 
     # Prices come from the crypto provider quoted in USD, so at most one
@@ -595,10 +596,10 @@ class OnchainWalletAccount::Processor
     # arrives, and the repair upgrades it then. A trade written from a carried
     # price would keep that price once the real quote replaced it.
     def exact_price_on(security, date)
-      price = security.prices.find_by(date: date, carried_forward: false)
+      price = security.prices.with_known_currency.find_by(date: date, carried_forward: false)
       return nil if price.nil?
 
-      convert(price.price.to_d, from: price.currency, date: date)
+      convert(price.price.to_d, from: Security::Price.normalized_currency(price.currency), date: date)
     end
 
     # Stored payloads are written by this code, but a row that survived an older

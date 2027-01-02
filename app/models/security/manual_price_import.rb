@@ -139,7 +139,7 @@ class Security::ManualPriceImport
     # trades decide, then their holdings. Valuation reads a stored price for a
     # date without choosing a currency, so a second currency is never added.
     def allowed_currencies
-      existing = security.prices.distinct.order(:currency).pluck(:currency)
+      existing = security.prices.with_known_currency.distinct.pluck(Arel.sql(Security::Price::NORMALIZED_CURRENCY_SQL)).sort
       if existing.any?
         noun = existing.one? ? "the currency" : "the currencies"
         return { currencies: existing, message: "currency must be #{existing.to_sentence(two_words_connector: ' or ', last_word_connector: ' or ')}, #{noun} of this security's prices" }
@@ -174,9 +174,12 @@ class Security::ManualPriceImport
       # xmax is 0 only on a row this statement inserted, so the counts hold
       # even when another request writes the same dates concurrently.
       inserted = Security::Price.upsert_all(
-        parsed.map { |row| { security_id: security.id, date: row.date, price: row.price, currency: currency, provisional: false, carried_forward: false } },
+        parsed.map do |row|
+          { security_id: security.id, date: row.date, price: row.price, currency: currency,
+            provisional: false, carried_forward: false, currency_retry_required: false, currency_retry_generated: false }
+        end,
         unique_by: %i[security_id date currency],
-        update_only: %i[price provisional carried_forward],
+        update_only: %i[price provisional carried_forward currency_retry_required currency_retry_generated],
         returning: Arel.sql("(xmax = 0) AS inserted")
       ).rows.flatten
       created = inserted.count(true)
