@@ -1,6 +1,8 @@
 ---
 pt-PT:
   mfa:
+    back: Voltar
+    rate_limited: As definições da autenticação de dois fatores estão temporariamente indisponíveis. Tente novamente daqui a %{wait}.
     backup_codes:
       backup_codes_description: Cada código só pode ser utilizado uma vez. Mantenha estes códigos
         seguros e protegidos.
@@ -13,7 +15,9 @@ pt-PT:
     create:
       code_already_used: Esse código já foi utilizado. Introduza o próximo código da sua aplicação de autenticação.
       invalid_code: Código de verificação inválido. Tente novamente.
+      setup_failed: Ocorreu um erro ao ativar a autenticação de dois fatores. Tente novamente.
     disable:
+      failure: Ocorreu um erro ao desativar a autenticação de dois fatores. Tente novamente.
       success: A autenticação de dois fatores foi desativada
     new:
       code_label: Código de Verificação

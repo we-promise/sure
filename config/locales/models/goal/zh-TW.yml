@@ -7,6 +7,7 @@ zh-TW:
         target_amount: 目標金額
         currency: 幣別
         target_date: 目標日期
+        expected_annual_return: 預期年報酬率
         color: 顏色
         notes: 備註
         state: 狀態
@@ -16,9 +17,28 @@ zh-TW:
         goal:
           attributes:
             base:
+              missing_exchange_rate: 這個目標的其中一個帳戶目前還沒有可用的匯率，因此無法完成。
               at_least_one_linked_account_required: 請至少選擇一個帳戶來支應這個目標。
+              whole_account_conflict_on_restore: 無法還原這個目標：「%{account_name}」目前已全部指定給「%{goal_name}」。請先在其中一個目標上輸入金額。
+            target_mode:
+              months_requires_maintained: 只有要維持的預備金，才能以幾個月的支出設定目標。
+            target_months:
+              blank: 請說明這筆預備金應涵蓋幾個月的支出。
+              only_with_months_mode: 只有在目標以幾個月的支出設定時，才適用支出月數。
             linked_accounts:
               must_be_fundable: 所有已連結的帳戶都必須是現金、投資或加密貨幣帳戶。
               must_belong_to_family: 已連結的帳戶必須和這個目標屬於同一個家庭。
+            kind:
+              locked_while_released: 請先重新開啟這個目標，再將它改為預備金。
+              locked_once_consumed: 這個目標已記錄過花掉的金額，因此不能改為預備金。
             currency:
-              locked_after_linked: 目標連結帳戶之後就不能再更改幣別了。
+              locked_after_linked: 目標連結帳戶之後就不能再變更幣別了。
+            progress_basis:
+              locked_once_completed: 請先重新開啟或還原此目標，再變更計入方式。
+            expected_annual_return:
+              greater_than_or_equal_to: 必須大於或等於 -50%
+              less_than_or_equal_to: 必須小於或等於 50%
+              growth_in_balance_trend: 無法在此設定：以餘額更新衡量的帳戶已包含其成長。請留白。
+              horizon_too_long: 最多只能假設到 100 年後。請選擇較早的目標日期，或留白。
+            target_amount:
+              below_consumed: 目標金額不能低於這個目標已記錄為花掉的金額。

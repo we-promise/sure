@@ -3,8 +3,9 @@ class RecurringTransaction
   # upsert keyed on (series, original_due_on), so re-running only adds missing
   # rows and never duplicates or touches existing ones.
   #
-  # Only scheduled, allocation-free, not-yet-due rows are ever deleted. Anything
-  # closed or carrying a payment is immutable history.
+  # Only scheduled, allocation-free rows are ever deleted, and only ones that
+  # are not yet due — except the date a one-payment plan was moved off.
+  # Anything closed or carrying a payment is immutable history.
   class OccurrenceGenerator
     HORIZON_DAYS = 90
 
@@ -25,8 +26,17 @@ class RecurringTransaction
 
       # A declared bill's anchor is its first obligation, so the cycle lookback
       # must not fabricate a previous-cycle debt. Auto-detected series keep the
-      # cycle start, since their history predates the row.
-      from = [ from, series.anchor_date ].compact.max if series.manual?
+      # cycle start, since their history predates the row. A re-anchored
+      # schedule needs no clamp: its own floor already projects nothing
+      # before the start, and judges the raw date, so an anchor moved to the
+      # day before by weekend handling still counts.
+      from = [ from, series.anchor_date ].compact.max if series.manual? && series.schedule_starts_on.nil?
+
+      # A one-payment plan's only date can already be past. The clamp above
+      # refuses to look behind today, which would drop that only occurrence.
+      if single_payment? && series.anchor_date
+        from = [ from, series.anchor_date ].min
+      end
 
       through ||= default_horizon(schedule)
 
@@ -36,11 +46,13 @@ class RecurringTransaction
     # After a schedule edit: drop the re-generatable future and rebuild it under
     # the new rules. Rows with payments or closed state are kept as they were.
     def regenerate_future!(through: nil)
-      series.recurring_occurrences
-            .open_status
-            .where("due_on >= ?", Date.current)
-            .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
-            .delete_all
+      removable = series.recurring_occurrences
+                        .open_status
+                        .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
+      doomed = removable.where("due_on >= ?", Date.current)
+      doomed = doomed.or(removable.where(original_due_on: single_payment_moved_from)) if single_payment_moved_from
+
+      doomed.delete_all
 
       generate!(through: through)
     end
@@ -54,6 +66,24 @@ class RecurringTransaction
     end
 
     private
+      def single_payment?
+        series.ends_after_count? && series.end_after_count == 1
+      end
+
+      # The date a one-payment plan was just moved off, whose row the new date
+      # replaces even when it is past. Every other past row is an obligation
+      # from an earlier schedule, which a one-date schedule cannot recreate, so
+      # it stays. Converting a repeating bill to Once is not a move: the cap is
+      # already stored by the time regeneration runs, so the values from before
+      # the save say whether it was a single payment already.
+      def single_payment_moved_from
+        return unless single_payment? && series.saved_change_to_anchor_date?
+        return unless series.attribute_before_last_save("end_mode") == "after_count" &&
+                      series.attribute_before_last_save("end_after_count") == 1
+
+        series.attribute_before_last_save("anchor_date")
+      end
+
       def default_horizon(schedule)
         horizon = Date.current + HORIZON_DAYS
         next_due = schedule.first_occurrence_after(Date.current)
@@ -90,8 +120,16 @@ class RecurringTransaction
           }
         end
 
-        result = RecurringOccurrence.insert_all(rows, unique_by: "idx_recurring_occurrences_identity")
+        result = RecurringOccurrence.transaction(requires_new: true) do
+          RecurringOccurrence.insert_all(rows, unique_by: "idx_recurring_occurrences_identity")
+        end
         result.rows.size
+      rescue ActiveRecord::InvalidForeignKey
+        # Series can be destroyed outside the family lock (UI, API, cascades)
+        # between being loaded and this insert; nothing is left to generate.
+        raise if RecurringTransaction.exists?(series.id)
+
+        0
       end
 
       # Rows a schedule edit kept from the previous rule are paid or past-due
@@ -106,21 +144,45 @@ class RecurringTransaction
       # Returns the original_due_ons of the occurrences stood in for. Searched
       # beyond the window, so a kept row's nearest occurrence just outside it
       # is not mistaken for a farther one inside.
+      #
+      # Rows before a re-anchored schedule's start stand in for nothing: the
+      # user moved the series on purpose, so last week's leftover is not the
+      # cycle the new start date opens. A row due on or after the start's due
+      # date is not before it, whatever its raw date: a Saturday cycle paid on
+      # the Monday the new schedule starts already is that first cycle.
       def stood_in_for(schedule, from, through)
+        # A Once bill is a date the user chose. Rows kept from an earlier
+        # schedule are other obligations, not stand-ins for it, and a yearly
+        # half cycle would let one swallow the new date. A one-payment
+        # installment has no such date to protect, so its kept row still
+        # stands in for the occurrence it was.
+        return Set.new if single_payment? && !series.typed_installment?
+
         reach = half_cycle(schedule)
         nearby = schedule.occurrence_pairs_between(from - reach, through + reach)
         current = nearby.map(&:original_due_on).to_set
 
-        series.recurring_occurrences
-              .where(due_on: (from - reach)..(through + reach))
-              .pluck(:original_due_on, :due_on)
-              .reject { |original_due_on, _due_on| current.include?(original_due_on) }
-              .filter_map do |_original_due_on, due_on|
-                nearby.select { |pair| (due_on - pair.due_on).abs <= reach }
-                      .min_by { |pair| [ (due_on - pair.due_on).abs, pair.due_on ] }
-                      &.original_due_on
-              end
-              .to_set
+        kept = series.recurring_occurrences.where(due_on: (from - reach)..(through + reach))
+        kept = from_schedule_start(kept, nearby) if series.schedule_starts_on
+
+        kept.pluck(:original_due_on, :due_on)
+            .reject { |original_due_on, _due_on| current.include?(original_due_on) }
+            .filter_map do |_original_due_on, due_on|
+              nearby.select { |pair| (due_on - pair.due_on).abs <= reach }
+                    .min_by { |pair| [ (due_on - pair.due_on).abs, pair.due_on ] }
+                    &.original_due_on
+            end
+            .to_set
+      end
+
+      # The start's due date is known only when the window reaches the start.
+      # Otherwise every kept row is either well after it or before a window
+      # with nothing projected, and the raw date alone decides.
+      def from_schedule_start(kept, nearby)
+        starts_on = series.schedule_starts_on
+        from_start = kept.where(original_due_on: starts_on..)
+        start_due = nearby.find { |pair| pair.original_due_on == starts_on }&.due_on
+        start_due ? from_start.or(kept.where(due_on: start_due..)) : from_start
       end
 
       # Just under half the cycle length, as RecurringTransaction::Matcher's

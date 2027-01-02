@@ -16,10 +16,16 @@ the Bank Sync cards and connection rows, and the connection rows in
 `settings/providers/_<x>_panel` — rather than a hand-built badge or the first letter of a
 connection name. A panel's setup form and instructions carry no logo.
 
-Give each new provider a registry entry with a brand domain. Only a provider with no single
+Give each new provider a registry entry with a brand domain: an account provider declares it
+on its adapter (`declares_connection metadata:`), and any other provider adds it to
+`Provider::Metadata::UNDECLARED`. Only a provider with no single
 brand behind it (on-chain wallets) omits the domain and sets `logo_icon` instead.
 Institution logos are a separate concept and belong on accounts through
 `Account#logo_url`, never on a provider.
+
+## Redirects
+
+HTTParty resends custom headers, and the body on a 307 or 308, wherever a redirect points. An HTTParty client that sends a login must `include SameOriginRedirects` after `include HTTParty`; the provider generator does. Redirects within the same scheme, host and port are still followed, and so is one from a host to its own `www`. Any other comes back as the 3xx response with an empty body, so `handle_response` must raise on it. Blocked and `www` redirects are recorded in `/settings/debug`. `test/architecture/provider_redirect_contract_test.rb` lists the clients that don't need it, with reasons.
 
 ## Support diagnostics
 

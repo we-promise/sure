@@ -1,5 +1,6 @@
 class Provider::Lunchflow
   include HTTParty
+  include SameOriginRedirects
   extend SslConfigurable
 
   headers "User-Agent" => "Sure Finance Lunch Flow Client"

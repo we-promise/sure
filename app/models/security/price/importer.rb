@@ -4,6 +4,11 @@ class Security::Price::Importer
   INVALID_CURRENCY_ERROR   = "Provider returned prices with invalid currency".freeze
 
   PROVISIONAL_LOOKBACK_DAYS = 7
+  # How far back the carried-forward tail (see refetchable_dates) is asked for
+  # again. It bounds a security the provider has stopped quoting, whose tail
+  # grows every day. PROVISIONAL_LOOKBACK_DAYS would not do: every tail row
+  # that recent is already provisional.
+  CARRIED_FORWARD_REFETCH_DAYS = 30
 
   attr_reader :provider_error
 
@@ -32,6 +37,7 @@ class Security::Price::Importer
     Security.transaction(requires_new: true) do
       security.lock!
       @db_prices = nil
+      @refetchable_dates = nil
       @currency_retry_dates = nil
       @legacy_invalid_currency_dates = nil
       @clamped_start_date = nil
@@ -58,15 +64,15 @@ class Security::Price::Importer
       # than backfilled from a future price.
       advanced_first_price_on = nil
 
-      if prev_price_value.blank?
-        # Filter for valid rows BEFORE picking the earliest — otherwise a
-        # single listing-day / halt-day row with a nil or zero price would
-        # cause us to fall through to the MissingStartPriceError bail even
-        # when plenty of valid prices exist later in the window.
-        earliest_provider_price = provider_prices.values
-          .select { |p| p.price.present? && p.price.to_f > 0 }
-          .min_by(&:date)
+      # Filter for valid rows BEFORE picking the earliest — otherwise a
+      # single listing-day / halt-day row with a nil or zero price would
+      # cause us to fall through to the MissingStartPriceError bail even
+      # when plenty of valid prices exist later in the window.
+      earliest_provider_price = provider_prices.values
+        .select { |p| p.price.present? && p.price.to_f > 0 }
+        .min_by(&:date)
 
+      if prev_price_value.blank?
         if earliest_provider_price
           Rails.logger.info(
             "#{security.ticker}: no provider price on or before #{start_date}; " \
@@ -103,20 +109,18 @@ class Security::Price::Importer
         has_provider_price = provider_price_value.present? && provider_price_value.to_f > 0
         has_db_price = db_price_value.present? && db_price_value.to_f > 0
         is_provisional = db_price&.provisional || db_price&.currency_retry_generated
-        preserve_authoritative = has_db_price && !is_provisional && (!clear_cache || !has_provider_price)
 
         # Choose price and currency from the same source to avoid mismatches
+        # A cache clear replaces only the stored prices the provider covers;
+        # stored history before its first price is kept.
+        replace_db_price = clear_cache && earliest_provider_price.present? && date >= earliest_provider_price.date
+
+        replace_db_price = false if @invalid_currency_dates.include?(date)
+        preserve_authoritative = has_db_price && !replace_db_price && !is_provisional && !db_price.carried_forward
         chosen_price, chosen_currency = if preserve_authoritative
-          [ db_price_value, Security::Price.normalized_currency(db_price.currency) ]
-        elsif clear_cache || is_provisional
-          # For provisional/cache clear: only use provider price, let gap-fill handle missing
-          # This ensures stale DB values don't persist when provider has no weekend data
-          [ provider_price_value, provider_currency ]
-        elsif has_db_price
-          # For non-provisional with valid DB price: preserve existing value (user edits)
-          [ db_price_value, Security::Price.normalized_currency(db_price&.currency) ]
+          [ db_price_value, db_price.currency ]
         else
-          # Fill gaps with provider data
+          # Recompute carried-forward rows so they follow a corrected quote.
           [ provider_price_value, provider_currency ]
         end
 
@@ -139,15 +143,16 @@ class Security::Price::Importer
         )
 
         retry_required = !has_provider_price &&
-          (Array(@invalid_currency_dates).include?(date) ||
+          (@invalid_currency_dates.include?(date) ||
            legacy_invalid_currency_dates.include?(date) || db_price&.currency_retry_required == true)
 
         {
           security_id: security.id,
           date:        date,
           price:       chosen_price,
-          currency:    chosen_currency,
+          currency:    chosen_currency || "USD",
           provisional: provisional,
+          carried_forward: used_locf,
           currency_retry_required: retry_required,
           currency_retry_generated: retry_required && !preserve_authoritative
         }
@@ -155,6 +160,11 @@ class Security::Price::Importer
 
       result = upsert_rows(gapfilled_prices)
       remove_recovered_fallbacks(gapfilled_prices)
+
+      if advanced_first_price_on.present? && invalid_currency_price_on_or_before?(advanced_first_price_on)
+        security.update_columns(first_provider_price_on: nil, first_provider_price_source: nil) if provider_first_price_on.present?
+        return result
+      end
 
       # Persist the advanced start date so subsequent syncs can clamp
       # expected_count and short-circuit via all_prices_exist? instead of
@@ -167,24 +177,29 @@ class Security::Price::Importer
       # want subsequent syncs to reflect the new earlier clamp. We never
       # move the column forward from a previously-discovered earlier value,
       # since that would silently hide older rows already in the DB.
-      # A rejected earlier quote also invalidates an old listing boundary.
-      # No fallback row exists before the anchor to carry its retry marker.
-      if advanced_first_price_on.present? && invalid_currency_price_on_or_before?(advanced_first_price_on)
-        security.update_column(:first_provider_price_on, nil) if security.first_provider_price_on.present?
-        return result
-      end
-
+      #
+      # The date is stored with the provider that found it. A date another
+      # provider found (Yahoo standing in before a key was added) is replaced
+      # only by a fetch that reaches back to it, as the clearing below requires.
       if advanced_first_price_on.present? &&
-         (security.first_provider_price_on.blank? ||
-          advanced_first_price_on < security.first_provider_price_on)
-        security.update_column(:first_provider_price_on, advanced_first_price_on)
+         (provider_first_price_on.blank? || advanced_first_price_on < provider_first_price_on) &&
+         (!first_price_from_another_provider? ||
+          (provider_fetch_start_date <= start_date && start_date <= security.first_provider_price_on))
+        security.update_columns(first_provider_price_on: advanced_first_price_on,
+                                first_provider_price_source: provider_key)
+      elsif advanced_first_price_on.nil? && fill_start_date <= start_date && first_price_from_another_provider? &&
+            start_date <= security.first_provider_price_on
+        # This provider anchored a price at the requested start, on or before
+        # the date another provider found, so the history no longer starts
+        # there. A fill that starts later (capped history, an incremental sync,
+        # or a refresh of recent prices) leaves the earlier gap as it was, so
+        # the date still describes it.
+        security.update_columns(first_provider_price_on: nil, first_provider_price_source: nil)
       end
 
       result
     end
 
-
-    # Remove only generated retry fallbacks replaced by real persisted quotes.
     def remove_recovered_fallbacks(gapfilled_prices)
       recovered_quotes = gapfilled_prices.filter_map do |row|
         price = provider_prices[row[:date]]
@@ -197,6 +212,23 @@ class Security::Price::Importer
         Security::Price.requiring_currency_retry.where(currency_retry_generated: true).where(security: security, date: rows.map { |row| row[:date] })
           .where.not(currency: currency).delete_all
       end
+    end
+
+    def provider_key
+      security_provider.class.name.demodulize.underscore
+    end
+
+    # The security's first provider price date, if this provider found it.
+    # A date with no source predates the column and is trusted as before.
+    def provider_first_price_on
+      source = security.first_provider_price_source
+      security.first_provider_price_on if source.blank? || source == provider_key
+    end
+
+    def first_price_from_another_provider?
+      security.first_provider_price_on.present? &&
+        security.first_provider_price_source.present? &&
+        security.first_provider_price_source != provider_key
     end
 
     # The start date sent to the provider API, clamped to the provider's max
@@ -235,7 +267,7 @@ class Security::Price::Importer
           valid_prices, invalid_prices = response.data.partition do |price|
             Security::Price.normalized_currency(price.currency).present?
           end
-          @invalid_currency_dates = invalid_prices.filter_map(&:date)
+          @invalid_currency_dates = invalid_prices.filter_map(&:date).to_set
 
           if invalid_prices.any?
             if @invalid_currency_dates.any? { |date| date.between?(start_date, end_date) }
@@ -302,7 +334,7 @@ class Security::Price::Importer
     # Require usable prices and no unresolved currency retries across the requested range.
     def all_prices_exist?
       return false if currency_retry_dates.any?
-      return false if has_refetchable_provisional_prices?
+      return false if refetchable_dates.any?
 
       # Count only prices in the clamped range so pre-listing / pre-IPO gaps
       # don't perpetually trip the "expected_count mismatch" re-sync. Query
@@ -322,11 +354,24 @@ class Security::Price::Importer
         .where(security: security, date: start_date..end_date).distinct.pluck(:date).to_set | legacy_invalid_currency_dates
     end
 
-    # Check only recognized-currency provisional quotes within the retry window.
-    def has_refetchable_provisional_prices?
-      Security::Price.with_known_currency.where(security_id: security.id, date: start_date..end_date)
-                     .refetchable_provisional(lookback_days: PROVISIONAL_LOOKBACK_DAYS)
-                     .exists?
+    # The stored dates the provider is asked for again: provisional prices from
+    # the last PROVISIONAL_LOOKBACK_DAYS, and the carried-forward tail -- the
+    # carried prices after the security's last real quote, from the last
+    # CARRIED_FORWARD_REFETCH_DAYS. A carried price with a real quote after it
+    # is settled (a weekend, a holiday or a day without trades, whichever days
+    # the market keeps) and is not asked for again.
+    def refetchable_dates
+      @refetchable_dates ||= begin
+        last_quote_on = Security::Price.with_known_currency.where(security_id: security.id, carried_forward: false).where("price > 0").maximum(:date)
+        tail_from = [ last_quote_on&.next_day, CARRIED_FORWARD_REFETCH_DAYS.days.ago.to_date ].compact.max
+
+        Security::Price.with_known_currency
+          .where(security_id: security.id, date: start_date..end_date)
+          .where("(provisional AND date >= :lookback) OR (carried_forward AND date >= :tail_from)",
+                 lookback: PROVISIONAL_LOOKBACK_DAYS.days.ago.to_date, tail_from: tail_from)
+          .pluck(:date)
+          .to_set
+      end
     end
 
     def expected_count
@@ -340,13 +385,13 @@ class Security::Price::Importer
     # to start_date for any security that has never tripped the fallback.
     def clamped_start_date
       @clamped_start_date ||= begin
-        listed = security.first_provider_price_on
+        listed = provider_first_price_on
         listed.present? && listed > start_date ? listed : start_date
       end
     end
 
     # Skip over ranges that already exist unless clearing cache
-    # Also includes dates with refetchable provisional prices.
+    # Also includes dates with refetchable provisional or carried-forward prices.
     #
     # Iterates from clamped_start_date (not start_date) so pre-listing /
     # pre-IPO gaps don't perpetually trip "first missing date = start_date"
@@ -356,11 +401,6 @@ class Security::Price::Importer
     # are eligible even before the listing boundary; ordinary gaps are not.
     def effective_start_date
       return start_date if clear_cache
-
-      refetchable_dates = Security::Price.with_known_currency.where(security_id: security.id, date: clamped_start_date..end_date)
-                                         .refetchable_provisional(lookback_days: PROVISIONAL_LOOKBACK_DAYS)
-                                         .pluck(:date)
-                                         .to_set
 
       missing_date = (clamped_start_date..end_date).detect do |d|
         !db_prices.key?(d) || refetchable_dates.include?(d)
@@ -381,38 +421,61 @@ class Security::Price::Importer
     def start_price_value
       # When processing full range (first sync), use original behavior
       if fill_start_date == start_date
-        provider_price_value = provider_prices.select { |date, _| date <= start_date }
-                                              .max_by { |date, _| date }
-                                              &.last&.price
+        provider_date, provider_price = provider_prices.select { |date, _| date <= start_date }
+                                                       .max_by { |date, _| date }
+        provider_price_value = provider_price&.price
         db_price_value = db_prices[start_date]&.price
 
-        return provider_price_value if provider_price_value.present? && provider_price_value.to_f > 0
+        if provider_price_value.present? && provider_price_value.to_f > 0
+          return stored_quote_anchor(start_date, provider_date) || provider_price_value
+        end
         return db_price_value if db_price_value.present? && db_price_value.to_f > 0
         return nil
       end
 
       # For partial range or clamped range, use the most recent data before fill_start_date
       cutoff_date = fill_start_date
+      currency = prev_price_currency || db_price_currency
 
       # First try provider prices (most recent before cutoff)
-      provider_price_value = provider_prices
+      provider_date, provider_price = provider_prices
         .select { |date, _| date < cutoff_date }
         .max_by { |date, _| date }
-        &.last&.price
+      provider_price_value = provider_price&.price
 
-      return provider_price_value if provider_price_value.present? && provider_price_value.to_f > 0
+      if provider_price_value.present? && provider_price_value.to_f > 0
+        return stored_quote_anchor(cutoff_date, provider_date) || provider_price_value
+      end
 
-      # Fall back to most recent DB price before cutoff
-      currency = prev_price_currency || db_price_currency
+      # Fall back to the most recent real DB price before cutoff, or the most
+      # recent carried-forward one when there is no real one. Without any, the
+      # caller would take the stored history for pre-listing and advance
+      # first_provider_price_on past it.
       Security::Price.with_known_currency
         .where(security_id: security.id)
         .where("date < ?", cutoff_date)
         .where("price > 0")
-        .where(provisional: false)
         .then { |q| currency.present? ? q.in_currency(currency) : q }
-        .order(date: :desc)
+        .order(carried_forward: :asc, date: :desc)
         .limit(1)
         .pick(:price)
+    end
+
+    # A refetched carried row repeats the stored real quote before it, which
+    # the fill keeps over the provider's (user edits), so the tail anchors on
+    # that quote unless the provider has a later close. Every
+    # provisional row is carried forward.
+    def stored_quote_anchor(date, provider_date)
+      return unless db_prices[date]&.carried_forward
+
+      currency = prev_price_currency || db_price_currency
+      stored_quote = Security::Price.with_known_currency
+        .where(security_id: security.id, carried_forward: false)
+        .where("date < ? AND price > 0", date)
+        .then { |q| currency.present? ? q.in_currency(currency) : q }
+        .order(date: :desc)
+        .first
+      stored_quote.price if stored_quote && stored_quote.date >= provider_date
     end
 
     def determine_provisional_status(date:, has_provider_price:, used_locf:, existing_provisional:)
@@ -463,7 +526,7 @@ class Security::Price::Importer
     # An invalid earlier quote is not evidence that the instrument was unlisted.
     # Keep retrying that date instead of clamping future syncs past it.
     def invalid_currency_price_on_or_before?(date)
-      return true if Array(@invalid_currency_dates).any? { |invalid_date| invalid_date <= date }
+      return true if @invalid_currency_dates.any? { |invalid_date| invalid_date <= date }
 
       Security::Price.with_unknown_currency
                      .where(security_id: security.id, date: [ provider_fetch_start_date, start_date ].min..date)

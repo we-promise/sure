@@ -22,6 +22,40 @@ class SureImportTest < ActiveSupport::TestCase
     assert_equal 1, dry_run[:transactions]
   end
 
+  test "restored accounts belong to the publisher and follow the family's sharing default" do
+    member = users(:family_member)
+
+    { "private" => false, "shared" => true }.each do |sharing, shared|
+      @family.update!(default_account_sharing: sharing)
+      @import = @family.imports.create!(type: "SureImport")
+      attach_ndjson({ type: "Account", data: { id: "#{sharing}-1", name: "Restored #{sharing}", balance: "1000", currency: "USD", accountable_type: "Depository" } }.to_json)
+
+      @import.publish_later(user: member)
+      perform_enqueued_jobs(only: ImportJob)
+
+      assert_equal "complete", @import.reload.status, @import.error
+      account = @import.accounts.sole
+      assert_equal member, account.owner
+      assert_equal shared, users(:family_admin).accessible_accounts.exists?(account.id)
+    end
+  end
+
+  test "a queued import changes nothing once its publisher is a guest or deactivated" do
+    member = users(:family_member)
+
+    [ { role: "guest" }, { active: false } ].each do |change|
+      @import = @family.imports.create!(type: "SureImport")
+      attach_ndjson({ type: "Tag", data: { id: "tag-1", name: "Queued tag", color: "#222222" } }.to_json)
+      @import.publish_later(user: member)
+      original = member.attributes.slice("role", "active")
+      member.update_columns(change)
+
+      assert_no_difference("Tag.count") { perform_enqueued_jobs(only: ImportJob) }
+      assert @import.reload.failed?
+      member.update_columns(original)
+    end
+  end
+
   test "publishable? is false when attached file has no supported records" do
     ndjson = { type: "UnknownType", data: {} }.to_json
     attach_ndjson(ndjson)
@@ -248,6 +282,57 @@ class SureImportTest < ActiveSupport::TestCase
 
     assert_equal "matched", @import.readback_verification["status"]
     assert_equal({ "categories" => 1, "budgets" => 1, "budget_categories" => 1 }, @import.readback_verification["reused_record_counts"])
+  end
+
+  test "import links created accounts and entries without loading them" do
+    attach_ndjson(build_ndjson([
+      { type: "Account", data: {
+        id: "acct-1", name: "Linked Account", balance: "100.00", currency: "USD",
+        accountable_type: "Depository", accountable: { subtype: "checking" }
+      } },
+      { type: "Transaction", data: {
+        id: "txn-1", account_id: "acct-1", date: "2024-01-15", amount: "-25.00",
+        name: "Coffee", currency: "USD"
+      } }
+    ]))
+
+    result = @import.import!
+
+    assert_equal 1, result[:account_ids].size
+    assert_equal 1, result[:entry_ids].size
+    assert_equal @import.id, Account.find(result[:account_ids].first).import_id
+    assert_equal @import.id, Entry.find(result[:entry_ids].first).import_id
+    assert_not @import.accounts.loaded?
+    assert_not @import.entries.loaded?
+    assert @import.data_committed?
+  end
+
+  test "an import links only the records it created, never another import's unlinked ones" do
+    other = @family.imports.create!(type: "SureImport")
+    other_account = accounts(:depository)
+    other_entry = entries(:transaction)
+    # Records another import committed but hasn't linked yet.
+    other_account.update_columns(import_id: nil)
+    other_entry.update_columns(import_id: nil)
+
+    attach_ndjson(import_payload("first"))
+    result = @import.import!
+
+    assert_nil other_account.reload.import_id
+    assert_nil other_entry.reload.import_id
+    assert_equal result[:account_ids].sort, @import.accounts.pluck(:id).sort
+    assert_equal result[:entry_ids].sort, @import.entries.pluck(:id).sort
+
+    other.ndjson_file.attach(io: StringIO.new(import_payload("second")), filename: "second.ndjson", content_type: "application/x-ndjson")
+    other.sync_ndjson_rows_count!
+    other_result = other.import!
+
+    assert_empty result[:account_ids] & other_result[:account_ids]
+    assert_empty result[:entry_ids] & other_result[:entry_ids]
+    assert_equal result[:account_ids].sort, @import.accounts.reload.pluck(:id).sort
+    assert_equal result[:entry_ids].sort, @import.entries.reload.pluck(:id).sort
+    assert_equal other_result[:account_ids].sort, other.accounts.pluck(:id).sort
+    assert_equal other_result[:entry_ids].sort, other.entries.pluck(:id).sort
   end
 
   test "publishes import successfully" do
@@ -500,8 +585,8 @@ class SureImportTest < ActiveSupport::TestCase
       } }
     ]))
 
-    assert_enqueued_with job: ImportJob, args: [ @import ] do
-      @import.publish_later
+    assert_enqueued_with job: ImportJob, args: [ @import, { publisher_id: users(:family_member).id } ] do
+      @import.publish_later(user: users(:family_member))
     end
 
     assert_equal "importing", @import.status
@@ -1150,6 +1235,19 @@ class SureImportTest < ActiveSupport::TestCase
           amount: "11.99", currency: "USD", expected_day_of_month: 28,
           last_occurrence_date: "2026-08-28", next_expected_date: "2026-09-28"
         }.merge(recurring_attrs) }
+      ])
+    end
+
+    def import_payload(label)
+      build_ndjson([
+        { type: "Account", data: {
+          id: "acct-#{label}", name: "#{label} account", balance: "100.00", currency: "USD",
+          accountable_type: "Depository", accountable: { subtype: "checking" }
+        } },
+        { type: "Transaction", data: {
+          id: "txn-#{label}", account_id: "acct-#{label}", date: "2024-01-15", amount: "-25.00",
+          name: "#{label} coffee", currency: "USD"
+        } }
       ])
     end
 

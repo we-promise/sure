@@ -1,3 +1,9 @@
+# carried_forward: the importer filled this date by repeating an earlier
+# price; a real quote is carried_forward: false. provisional: a recent
+# carried-forward price the importer asks the provider for again. Every
+# provisional row is carried forward (provisional rows stored before the
+# column existed were backfilled), so readers of real quotes filter on
+# carried_forward alone.
 class Security::Price < ApplicationRecord
   NORMALIZED_CURRENCY_SQL = "UPPER(BTRIM(security_prices.currency, CHR(9) || CHR(10) || CHR(11) || CHR(12) || CHR(13) || ' '))".freeze
   belongs_to :security
@@ -38,15 +44,6 @@ class Security::Price < ApplicationRecord
     self.class.normalized_currency(self[:currency]) || self[:currency]
   end
 
-  # Provisional prices from recent days that should be re-fetched
-  # - Must be provisional (gap-filled)
-  # - Must be from the last few days (configurable, default 7)
-  # - Includes weekends: they get fixed via cascade when weekday prices are fetched
-  scope :refetchable_provisional, ->(lookback_days: 7) {
-    where(provisional: true)
-      .where(date: lookback_days.days.ago.to_date..Date.current)
-  }
-
   private
     # Validated edits supersede generated retry fallbacks. Provider bulk imports
     # bypass this callback and keep their own recovery/provisional decisions.
@@ -57,6 +54,7 @@ class Security::Price < ApplicationRecord
       self.currency_retry_required = false
       self.currency_retry_generated = false
       self.provisional = false
+      self.carried_forward = false
     end
 
     # Normalize recognized codes while leaving rejected input available to validation.

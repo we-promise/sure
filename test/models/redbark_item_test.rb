@@ -22,9 +22,17 @@ class RedbarkItemTest < ActiveSupport::TestCase
     assert_not @redbark_item.credentials_configured?
   end
 
-  test "redbark_provider returns Provider::Redbark instance" do
+  test "redbark_provider follows the configured API version" do
+    { "v1" => Provider::Redbark, "v2" => Provider::Redbark::V2 }.each do |version, client|
+      Rails.configuration.x.redbark.stubs(:api_version).returns(version)
+      assert_instance_of client, @redbark_item.redbark_provider
+    end
+  end
+
+  test "redbark_provider returns the v2 client by default" do
+    Rails.configuration.x.redbark.stubs(:api_version).returns("v2")
     provider = @redbark_item.redbark_provider
-    assert_instance_of Provider::Redbark, provider
+    assert_instance_of Provider::Redbark::V2, provider
     assert_equal @redbark_item.api_key, provider.api_key
   end
 
@@ -34,7 +42,14 @@ class RedbarkItemTest < ActiveSupport::TestCase
   end
 
   test "syncer returns RedbarkItem::Syncer instance" do
-    assert_instance_of RedbarkItem::Syncer, @redbark_item.syncer
+    assert_instance_of RedbarkItem::Syncer, @redbark_item.send(:syncer)
+  end
+
+  test "the card asks for new credentials only while the connection requires an update" do
+    assert_not @redbark_item.credentials_update_required?
+
+    @redbark_item.status = :requires_update
+    assert @redbark_item.credentials_update_required?
   end
 
   test "has_redbark_credentials reflects configured items" do

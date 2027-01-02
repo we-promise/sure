@@ -37,6 +37,7 @@ ru:
         для ваших новых импортированных счетов IndexaCapital."
       setup_needed: Новые счета готовы к настройке
       status: Синхронизировано %{timestamp} назад — %{summary}
+      status_without_summary: Синхронизировано %{timestamp} назад
       status_never: Никогда не синхронизировалось
       syncing: Синхронизация...
       total: Всего
