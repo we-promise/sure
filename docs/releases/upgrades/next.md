@@ -24,8 +24,8 @@ still read, as a deprecated source. The [AI guide](../../hosting/ai.md) describe
 `AI_RESPONSE_TIMEOUT`, `AI_LOCAL_CHAT_FIRST` and `CATEGORIZATION_PROVIDER`). They're removed in a
 later release.
 
-- **An install configured on the old Self-Hosting page** moves to the new pages in a data
-  migration. Nothing to do, unless its environment also sets a limit such as `AI_RESPONSE_TIMEOUT`: with no
+- **An install configured on the old Self-Hosting page** moves to the new pages the first time an
+  AI worker starts. Nothing to do, unless its environment also sets a limit such as `AI_RESPONSE_TIMEOUT`: with no
   endpoint or key variable beside it, it's no longer read, so set it on **Settings → Server AI**.
 - **An install configured with environment variables** keeps running on them: each AI worker loads
   them into the database when it starts, and Server AI is read-only with a notice

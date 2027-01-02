@@ -55,7 +55,8 @@ With a key from a cloud provider such as OpenAI or Anthropic:
 2. Find the provider by its name, or by a model it brings, and choose **Set up**.
 3. Paste the key and save. The key is never shown again. A provider that brings its own models, such as
    OpenAI or Anthropic, sets up chat by itself, and the other features use chat's models.
-4. If it brings none, choose **Add a model** on its page, then **Use for chat**.
+4. If it brings none, choose **Add a model** on its page, then **Use for chat**. Where Sure can't tell what
+   the model can do, tick **Tools** for a model that supports them: chat needs it.
 5. On **Settings → AI features**, a household admin turns on the features the household wants, and AI for
    themselves. Other members turn on their own AI switch when Sure asks.
 
@@ -534,6 +535,10 @@ document search is off.
   (Storage → Files, purpose `assistants`). Delete only files you can confirm nothing uses any more:
   an unfamiliar name doesn't make a file an orphan, as it may belong to a current Sure document or
   another app. When you can't tell, leave it.
+- **Files that can't be read:** a scan with no text, or a damaged file, is recorded as *unreadable*
+  on either store and isn't offered for indexing again. Uploading it again, or changing the store or
+  embedding model and re-indexing, tries again. When indexing fails for another reason, such as a
+  server that's down, **Settings → Documents** says so, and **Re-index here** retries.
 - **Who triggers indexing.** New statements uploaded directly to the vault are indexed only if the
   uploader's AI switch is on (checked again when the indexing job runs). Indexing triggered by an
   explicit PDF import doesn't depend on that switch.
