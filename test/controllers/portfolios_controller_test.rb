@@ -1167,7 +1167,11 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     # 87 with income, which reads the twelve months to today beside the period.
     # The ceiling is that figure plus a little headroom, not a guess; the
     # assertion below is the one that matters.
-    assert_operator baseline.size, :<=, PORTFOLIO_QUERY_CEILING, "GET /portfolio issued #{baseline.size} queries"
+    # The sidebar preloads each polymorphic account type once. Allow only
+    # that extra query for the physical cash fixture.
+    cash_queries = baseline.grep(/FROM "physical_cashes"/)
+    assert_operator cash_queries.size, :<=, 1
+    assert_operator baseline.size - cash_queries.size, :<=, PORTFOLIO_QUERY_CEILING, "GET /portfolio issued #{baseline.size} queries"
 
     build_portfolio(accounts: 10, securities: 2, existing_accounts: @family.accounts.where("name LIKE 'Bulk %'").to_a)
     grown = capture_sql_queries { get portfolio_path }

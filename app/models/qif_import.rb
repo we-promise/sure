@@ -624,18 +624,23 @@ class QifImport < Import
     end
 
     def find_or_create_qif_account(name, qif_type)
-      qif_account_cache[name] ||= existing_qif_account(name) || Account.create_and_sync(
-        {
-          family: family,
-          owner: publisher,
-          name: name,
-          balance: 0,
-          currency: default_currency,
-          accountable_type: accountable_type_for_qif_type(qif_type),
-          import: self
-        },
-        skip_initial_sync: true
-      )
+      qif_account_cache[name] ||= existing_qif_account(name) || create_qif_account(name, qif_type)
+    end
+
+    def create_qif_account(name, qif_type)
+      accountable_type = accountable_type_for_qif_type(qif_type)
+      attributes = {
+        family: family,
+        owner: publisher,
+        name: name,
+        balance: 0,
+        currency: default_currency,
+        accountable_type: accountable_type,
+        import: self
+      }
+      attributes[:accountable_attributes] = { subtype: PhysicalCash::DEFAULT_SUBTYPE } if accountable_type == "PhysicalCash"
+
+      Account.create_and_sync(attributes, skip_initial_sync: true)
     end
 
     def accountable_type_for_qif_type(qif_type)
@@ -648,6 +653,8 @@ class QifImport < Import
         "OtherAsset"
       when "Oth L"
         "OtherLiability"
+      when "Cash"
+        "PhysicalCash"
       else
         "Depository"
       end
