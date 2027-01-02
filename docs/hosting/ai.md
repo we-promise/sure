@@ -399,10 +399,35 @@ Behavior:
 - A value containing the literal `{session_id}` is substituted with the chat's UUID on each chat request, so requests are attributable per conversation. Background AI requests (PDF import, categorization, merchant detection) take the correlation id of the job that makes them, such as the import or the sync, so one job's requests share a session. For some jobs it is built from the family id (`family:<id>:<feature>`), so separate runs for one family can share a session. A request made outside a job takes its own call id.
 - Extra headers are attached to the chat and generation requests of the OpenAI-compatible provider, and to OCR done through a chat model. Embedding requests and native OCR can't carry them (see below).
 - Values are stringified: nested JSON objects/arrays become Ruby inspect-style strings, not valid JSON. Header values must be plain strings.
-- User headers merge over the client's managed headers — setting `Authorization` here would override the access token.
+- User headers merge over the client's managed headers — setting `Authorization` here overrides the access token on the model list, health checks, document search embeddings and vector stores. Chat and background AI always send the access token.
 - Unset, blank, malformed, or non-object JSON is ignored with an error in the logs; chat keeps working. The raw value is never logged.
 - Static headers are sent on OpenAI vector-store calls and on configured OpenAI health probes (model list, chat and tool checks), which use the same client builder. The chat and tool checks also send the session header, filled with the call's own id; the model list check doesn't. Embedding calls and native OCR still refuse a static-header endpoint: RubyLLM can't send headers there. A gateway that requires the header only on embeddings is not supported.
-- ENV-only: there is no settings-page equivalent. The value is re-read every time a provider client is built (nothing is cached), but updating the environment requires restarting the app.
+- The value is re-read every time a provider client is built (nothing is cached), but updating the environment requires restarting the app.
+- On the settings pages, and in `extra_headers:` in the AI config file, these are a provider's **Extra headers (JSON)**, sent with every request. See below for the two other sets.
+
+#### Headers and household keys
+
+A household can use its own key on one of the server's providers. Each provider then has three sets of headers:
+
+| Box | Who fills it in | Sent with |
+|-----|-----------------|-----------|
+| **Extra headers (JSON)** on the provider's page (`extra_headers:`) | Super admin | Every request, whoever's key it runs on |
+| **Headers for the server's key only (JSON)** below it (`server_key_headers:`) | Super admin | Only requests on the server's key |
+| **Extra headers (JSON)** under **Our key** on **Settings → AI features** | Household admin | Only that household's requests on its own key |
+
+- **Put your own account's headers in the second box,** such as `Authorization` or Kilo's `{"X-KiloCode-OrganizationId": "your-id"}`. In the first, they go out with a household's key too, and an `Authorization` there replaces that key wherever the list above says it overrides the access token.
+- A household on its own Kilo organization puts that organization's ID in its own box.
+- If a household sets a header that's also in the first box, the first box's value is sent. Names ignore case.
+- Household admins can't see that the server has headers.
+- The second box isn't shown for an agent or a server on your own network, since households can't use their own key there. Jev is sent no extra headers.
+
+**To enter a key for someone else,** such as a parent who shares your server, a super admin can act as them:
+
+1. Open any page with `?admin=true` at the end of its address. A bar appears at the top.
+2. Enter that person's user ID and choose **Request Impersonation**. They must be an admin of their household. No page shows the ID; to find it: `docker compose exec web bin/rails runner 'puts User.find_by(email: "them@example.com").id'`.
+3. They sign in and choose **Approve**.
+4. Choose their session in the bar, then **Join**. On **Settings → AI features**, enter the key under **Our key**.
+5. Choose **Leave** when you're done.
 
 ## Local LLM Setup (Ollama)
 

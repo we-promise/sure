@@ -22,6 +22,33 @@ class Settings::AiFamilySettingsTest < ApplicationSystemTestCase
     within("#keys") { assert_text(/#{I18n.t("settings.ai.keys.status.working")}/i) }
   end
 
+  test "a household adds its key to a custom provider with headers, correcting them in place" do
+    endpoint = ai_endpoints(:openai)
+    endpoint.update!(preset: nil)
+    key, headers = "key_api_key_#{endpoint.id}", "key_extra_headers_json_#{endpoint.id}"
+    visit_ready settings_ai_features_path
+
+    fill_in key, with: "sk-household"
+    fill_in headers, with: "X-Org: 123"
+    find("button[aria-label='Add our key for openai']").click
+    assert_text "must be a JSON object"
+    assert_field headers, with: "X-Org: 123"
+    capture "features-headers-corrected"
+
+    fill_in key, with: "sk-household"
+    fill_in headers, with: '{"X-Org": "123"}'
+    find("button[aria-label='Add our key for openai']").click
+    assert_selector "button[aria-label='Save our key for openai']"
+    assert_selector "##{headers}[placeholder*='X-Org']"
+    capture "features-headers-saved"
+    resize_to_phone
+    capture "phone-features-headers-saved"
+    page.driver.browser.manage.window.resize_to(1400, 1400)
+
+    credential = @family.ai_endpoint_credentials.sole
+    assert_equal [ "sk-household", { "X-Org" => "123" } ], [ credential.api_key, credential.extra_headers ]
+  end
+
   test "a household adds its key and a model, uses them for categories, and falls through to a free server model at its own limit" do
     Ai::Transport::Compatible.any_instance.stubs(:list_models).returns(%w[house-special])
     visit_ready settings_ai_features_path

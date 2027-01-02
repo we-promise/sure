@@ -66,8 +66,8 @@ module Family::AiSettings
     end
     # A household can't list an agent, and external chat runs only on one.
     routes += config.routes_for(feature).select(&:agent?) if feature == "chat" && own["chat"] && !own["chat"].off?
-    keys = ai_endpoint_credentials.usable.pluck("ai_endpoints.name", :api_key).to_h
-    routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
+    credentials = ai_endpoint_credentials.usable.eager_load(:ai_endpoint).index_by { _1.ai_endpoint.name }
+    routes.map { |route| on_family_key(route, credentials[route.endpoint.name]) }
   end
 
   # Whether the household has a key, a list or a limit of its own.
@@ -88,11 +88,11 @@ module Family::AiSettings
   end
 
   private
-    def on_family_key(route, key)
+    def on_family_key(route, credential)
       # The keys are read now and the endpoint may be an older snapshot, from when it was local.
-      return route if key.blank? || route.agent? || route.endpoint.local?
+      return route if credential.nil? || route.agent? || route.endpoint.local?
 
-      route.with(model: route.model.with(endpoint: route.endpoint.with(api_key: key)))
+      route.with(model: route.model.with(endpoint: credential.apply_to(route.endpoint)))
     end
 
     # An operator entry whose model the configuration no longer lists is skipped, as is a family

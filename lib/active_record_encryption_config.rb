@@ -165,8 +165,8 @@ module ActiveRecordEncryptionConfig
     sso_providers: [ "SsoProvider", %i[client_secret] ],
     sso_identity_blocks: [ "SsoIdentityBlock", %i[identity_label uid legacy_digest_key] ],
     security_audit_logs: [ "SecurityAuditLog", %i[user_email ip_address user_agent] ],
-    ai_endpoints: [ "AiEndpoint", %i[api_key extra_headers agent_settings] ],
-    ai_endpoint_credentials: [ "AiEndpointCredential", %i[api_key] ]
+    ai_endpoints: [ "AiEndpoint", %i[api_key extra_headers server_key_headers agent_settings] ],
+    ai_endpoint_credentials: [ "AiEndpointCredential", %i[api_key extra_headers] ]
   }.freeze
 
   module_function

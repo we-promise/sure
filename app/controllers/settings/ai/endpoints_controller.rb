@@ -105,13 +105,13 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
       ai_breadcrumbs([ t("breadcrumbs.ai_server"), settings_ai_server_path ], [ t("settings.ai.endpoints.presets.title"), nil ])
     end
 
-    # A blank or masked key keeps the stored one; "Remove the key" clears it. Extra headers are
-    # replaced only when new ones are given, since their values can be credentials.
+    # A blank or masked key keeps the stored one; "Remove the key" clears it.
     def endpoint_params
       permitted = params.require(:ai_endpoint).permit(
         :name, :protocol, :base_url, :api_key, :remove_api_key, :own_network, :timeout_seconds, :json_mode,
         :monthly_cost_cap, :responses_api, :vector_store, :streaming, :exact_base_url, :max_retries,
         :parallel_requests, :probe_check, :extra_headers_json, :remove_extra_headers,
+        :server_key_headers_json, :remove_server_key_headers,
         agent_settings: %i[agent_id allowed_emails]
       )
       own_network = permitted.delete(:own_network)
@@ -121,9 +121,8 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
       permitted[:api_key] = nil if remove_key
       permitted[:api_key] = key if !remove_key && key.present? && key != MASKED_KEY
 
-      remove_headers = permitted.delete(:remove_extra_headers) == "1"
-      permitted.delete(:extra_headers_json) if remove_headers || permitted[:extra_headers_json].blank?
-      permitted[:extra_headers] = nil if remove_headers
+      settle_headers(permitted, :extra_headers)
+      settle_headers(permitted, :server_key_headers)
 
       if (settings = permitted.delete(:agent_settings))
         emails = settings[:allowed_emails].to_s.split(/[\s,]+/).map(&:downcase).compact_blank

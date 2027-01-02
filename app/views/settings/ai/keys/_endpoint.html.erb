@@ -1,26 +1,41 @@
 <%# locals: (endpoint:, credential:, needs_own_key:) %>
+<%# After a failed save, `credential` holds what was typed, and may not be saved yet. %>
+<% saved = credential&.persisted? %>
+<% unsaved_key = credential&.api_key_changed? && credential.api_key.present? %>
+<%# A custom provider may need headers for the key's first check. A Jev server is sent none. %>
+<% takes_headers = endpoint.protocol != "jev" && (saved || endpoint.preset.blank?) %>
+<% save, save_for = saved ? (takes_headers ? %w[.save .save_for] : %w[.replace .replace_for]) : %w[.add .add_for] %>
 <li id="<%= dom_id(endpoint, :key) %>" class="space-y-2 py-3">
   <div class="flex items-center justify-between gap-4">
     <div class="min-w-0">
       <p class="text-sm font-medium text-primary break-words"><%= endpoint.name %></p>
-      <p class="text-xs text-secondary"><%= t(credential ? ".our_key_set" : (endpoint.api_key.present? ? ".server_key" : ".no_server_key")) %></p>
+      <p class="text-xs text-secondary"><%= t(saved ? ".our_key_set" : (endpoint.api_key.present? ? ".server_key" : ".no_server_key")) %></p>
     </div>
-    <% if credential %>
+    <% if saved %>
       <%= render "settings/ai/keys/status", credential: %>
     <% end %>
   </div>
-  <% if needs_own_key && credential.nil? %>
+  <% if needs_own_key && !saved %>
     <%= render "settings/ai/problem", text: t(".needs_own_key") %>
   <% end %>
   <div class="flex flex-wrap items-end gap-2">
-    <%= styled_form_with scope: :key, url: settings_ai_key_path(endpoint), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
-      <%= form.password_field :api_key, label: t(".our_key"), value: (Settings::Ai::BaseController::MASKED_KEY if credential),
+    <%= styled_form_with scope: :key, url: settings_ai_key_path(endpoint), method: :patch,
+                         class: class_names("grow max-w-md", takes_headers ? "space-y-2" : "flex items-end gap-2") do |form| %>
+      <%= form.password_field :api_key, label: t(".our_key"), value: (Settings::Ai::BaseController::MASKED_KEY if saved && !unsaved_key),
                                         autocomplete: "off", required: true, container_class: "grow", id: "key_api_key_#{endpoint.id}",
-                                        "aria-label": t(".our_key_for", name: endpoint.name) %>
-      <%= render DS::Button.new(text: t(credential ? ".replace" : ".add"), variant: :outline, type: "submit",
-                                aria: { label: t(credential ? ".replace_for" : ".add_for", name: endpoint.name) }) %>
+                                        "aria-label": t(".our_key_for", name: endpoint.name),
+                                        help_text: (t("settings.ai.endpoints.form.api_key_not_saved") if unsaved_key) %>
+      <% if takes_headers %>
+        <%= render "settings/ai/headers", form:, record: credential || AiEndpointCredential.new, field: :extra_headers,
+                                          label: t("settings.ai.endpoints.form.extra_headers"), info: t(".extra_headers_info"),
+                                          id: "key_extra_headers_json_#{endpoint.id}" %>
+      <% end %>
+      <% if credential&.errors&.any? %>
+        <%= render "settings/ai/problem", text: credential.errors.full_messages.to_sentence %>
+      <% end %>
+      <%= render DS::Button.new(text: t(save), variant: :outline, type: "submit", aria: { label: t(save_for, name: endpoint.name) }) %>
     <% end %>
-    <% if credential %>
+    <% if saved %>
       <%= render "settings/ai/keys/remove", credential: %>
     <% end %>
   </div>

@@ -10,15 +10,21 @@ class Settings::Ai::KeysController < Settings::Ai::BaseController
 
   def update
     @endpoint = AiEndpoint.for_family_keys.find(params[:endpoint_id])
-    key = params.dig(:key, :api_key).to_s.strip
     credential = Current.family.ai_endpoint_credentials.find_or_initialize_by(ai_endpoint: @endpoint)
-    credential.api_key = key unless key == MASKED_KEY
-    credential.check_result = "checking"
+    credential.assign_attributes(key_params.merge(check_result: "checking"))
     credential.save!
     Ai::KeyProbeJob.perform_later(credential.id)
     redirect_to settings_ai_features_path(anchor: helpers.dom_id(@endpoint, :key)), notice: t(".saved", name: @endpoint.name)
   rescue ActiveRecord::RecordInvalid => e
-    redirect_to settings_ai_features_path(anchor: "keys"), alert: error_message(e)
+    credential.restore_attributes(%w[check_result])
+    respond_to do |format|
+      format.html { redirect_to settings_ai_features_path(anchor: "keys"), alert: error_message(e) }
+      # In place, to keep what was typed.
+      format.turbo_stream do
+        render turbo_stream: turbo_stream.replace(helpers.dom_id(@endpoint, :key), partial: "settings/ai/keys/endpoint",
+                                                  locals: { endpoint: @endpoint, credential:, needs_own_key: false }), status: :unprocessable_entity
+      end
+    end
   end
 
   # Removes the key and the models that need it, and their places in its lists; a list
@@ -36,4 +42,13 @@ class Settings::Ai::KeysController < Settings::Ai::BaseController
     saved = Current.family.update(ai_own_cost_cap: params.dig(:family, :ai_own_cost_cap))
     redirect_to settings_ai_features_path(anchor: "keys"), saved ? { notice: t(".saved") } : { alert: t(".invalid") }
   end
+
+  private
+    def key_params
+      permitted = params.fetch(:key, {}).permit(:api_key, :extra_headers_json, :remove_extra_headers)
+      permitted[:api_key] = permitted[:api_key].to_s.strip
+      permitted.delete(:api_key) if permitted[:api_key] == MASKED_KEY
+      settle_headers(permitted, :extra_headers)
+      permitted
+    end
 end

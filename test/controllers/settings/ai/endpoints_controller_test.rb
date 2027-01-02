@@ -30,7 +30,8 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[ai_endpoint[base_url] ai_endpoint[api_key]], visible_fields
 
     get new_settings_ai_endpoint_url(preset: "custom")
-    assert_equal %w[ai_endpoint[protocol] ai_endpoint[base_url] ai_endpoint[api_key] ai_endpoint[extra_headers_json]], visible_fields
+    assert_equal %w[ai_endpoint[protocol] ai_endpoint[base_url] ai_endpoint[api_key]
+                    ai_endpoint[extra_headers_json] ai_endpoint[server_key_headers_json]], visible_fields
   end
 
   test "OpenCode's free Jev needs no key" do
@@ -53,6 +54,33 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     get available_settings_ai_endpoint_models_url(AiEndpoint.find_by!(name: "gateway.example"))
 
     assert_requested listed
+  end
+
+  test "headers for the server's key only are saved, shown by name, corrected and removed like the others" do
+    endpoint = ai_endpoints(:openai)
+    patch settings_ai_endpoint_url(endpoint), params: { ai_endpoint: { server_key_headers_json: '{"OpenAI-Organization":"org-secret"}' } }
+    assert_equal({ "OpenAI-Organization" => "org-secret" }, endpoint.reload.server_key_headers)
+    assert_nil endpoint.extra_headers
+
+    get settings_ai_endpoint_url(endpoint)
+    assert_select "textarea[name='ai_endpoint[server_key_headers_json]'][placeholder*='OpenAI-Organization']"
+    assert_not_includes response.body, "org-secret"
+
+    patch settings_ai_endpoint_url(endpoint), params: { ai_endpoint: { server_key_headers_json: "X-Org: 123", timeout_seconds: 30 } }
+    assert_response :unprocessable_entity
+    assert_select "textarea[name='ai_endpoint[server_key_headers_json]']", text: "X-Org: 123"
+
+    patch settings_ai_endpoint_url(endpoint), params: { ai_endpoint: { server_key_headers_json: "", remove_server_key_headers: "1" } }
+    assert_nil endpoint.reload.server_key_headers
+  end
+
+  test "a server on the admin's own network and an agent have one headers box, as no household key goes there" do
+    %i[gpu agent].each do |name|
+      get settings_ai_endpoint_url(ai_endpoints(name))
+
+      assert_select "textarea[name='ai_endpoint[extra_headers_json]']"
+      assert_select "textarea[name='ai_endpoint[server_key_headers_json]']", count: 0
+    end
   end
 
   test "headers that aren't JSON are shown again to correct, with the rest of the form" do

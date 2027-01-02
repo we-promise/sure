@@ -59,6 +59,79 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
     assert_equal "family-key", @family.ai_endpoint_credentials.sole.reload.api_key
   end
 
+  test "headers are saved beside the key, without typing it again, and can be removed" do
+    credential = @family.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "family-key", check_result: "working")
+
+    assert_enqueued_jobs 1, only: Ai::KeyProbeJob do
+      patch settings_ai_key_url(@openai), params: { key: { api_key: Settings::Ai::BaseController::MASKED_KEY, extra_headers_json: '{"X-Org":"org-secret"}' } }
+    end
+    assert_equal [ "family-key", { "X-Org" => "org-secret" } ], [ credential.reload.api_key, credential.extra_headers ]
+
+    get settings_ai_features_url
+    assert_select "#key_extra_headers_json_#{@openai.id}[placeholder*='X-Org']"
+    assert_not_includes response.body, "org-secret"
+
+    patch settings_ai_key_url(@openai), params: { key: { api_key: "new-key", extra_headers_json: "" } }
+    assert_equal({ "X-Org" => "org-secret" }, credential.reload.extra_headers)
+    patch settings_ai_key_url(@openai), params: { key: { api_key: Settings::Ai::BaseController::MASKED_KEY, remove_extra_headers: "1" } }
+    assert_equal [ "new-key", nil ], [ credential.reload.api_key, credential.extra_headers ]
+  end
+
+  test "headers that aren't JSON are shown again to correct, and nothing is saved" do
+    @openai.update!(preset: nil)
+    patch settings_ai_key_url(@openai), params: { key: { api_key: "family-key", extra_headers_json: "X-Org: 123" } }, as: :turbo_stream
+
+    assert_response :unprocessable_entity
+    assert_empty @family.ai_endpoint_credentials
+    assert_match %r{<textarea[^>]*>\s*X-Org: 123</textarea>}, response.body
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.api_key_not_saved"))
+    assert_includes response.body, "must be a JSON object"
+    assert_not_includes response.body, "family-key"
+
+    credential = @family.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "family-key", check_result: "working")
+    patch settings_ai_key_url(@openai), params: { key: { api_key: Settings::Ai::BaseController::MASKED_KEY, extra_headers_json: "X-Org: 123" } }, as: :turbo_stream
+    assert_includes response.body, I18n.t("settings.ai.keys.status.working")
+    assert credential.reload.working?
+  end
+
+  test "what's typed as headers stays out of the request log" do
+    filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+
+    assert_equal({ "key" => { "extra_headers_json" => "[FILTERED]" } }, filter.filter("key" => { "extra_headers_json" => '{"X-Org":"secret"}' }))
+  end
+
+  test "the headers box is there from the start on a custom provider, with a key on the others, and never on Jev" do
+    custom = AiEndpoint.create!(name: "gateway", protocol: "compatible", base_url: "https://gateway.example.test/v1")
+    jev = ai_endpoints(:jev)
+    @family.ai_endpoint_credentials.create!(ai_endpoint: jev, api_key: "family-key")
+
+    get settings_ai_features_url
+    assert_select "#key_extra_headers_json_#{custom.id}"
+    assert_select "#key_extra_headers_json_#{@openai.id}", count: 0
+    assert_select "#key_extra_headers_json_#{jev.id}", count: 0
+  end
+
+  test "a household sees nothing of the server's headers, not even that there are any" do
+    get settings_ai_features_url
+    before = css_select("#keys").to_html
+    @openai.update!(extra_headers: { "X-Everyone" => "value-1" }, server_key_headers: { "X-Server-Org" => "value-2" })
+
+    get settings_ai_features_url
+    assert_dom_equal without_tokens(before), without_tokens(css_select("#keys").to_html)
+    %w[X-Everyone value-1 X-Server-Org value-2].each { assert_not_includes response.body, _1 }
+  end
+
+  test "a super admin acting as a household's admin saves the key for them" do
+    sign_in support = users(:sure_support_staff)
+    session = ImpersonationSession.create!(impersonator: support, impersonated: users(:family_admin), status: :in_progress)
+    post join_impersonation_sessions_path, params: { impersonation_session_id: session.id }
+
+    patch settings_ai_key_url(@openai), params: { key: { api_key: "family-key" } }
+
+    assert_equal "family-key", @family.ai_endpoint_credentials.sole.api_key
+    assert_empty support.family.ai_endpoint_credentials
+  end
+
   test "a super admin adds a key just for their household, beside the server's" do
     users(:family_admin).update!(role: :super_admin)
 
@@ -146,4 +219,7 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
     get settings_ai_features_url
     assert_response :redirect
   end
+
+  private
+    def without_tokens(html) = html.gsub(/(name="authenticity_token" value|signed-stream-name)="[^"]*"/, "").gsub(/\b(tooltip|dialog|menu)[-_]\h+\b/, "")
 end

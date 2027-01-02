@@ -36,6 +36,14 @@ class Settings::Ai::BaseController < ApplicationController
       render plain: t("settings.ai.read_only.#{Ai::Config.current.source}"), status: :forbidden
     end
 
+    # Headers are replaced only when new ones are given, since saved ones are never shown: their
+    # values can be credentials. The checkbox clears them.
+    def settle_headers(permitted, field)
+      remove = permitted.delete(:"remove_#{field}") == "1"
+      permitted.delete(:"#{field}_json") if remove || permitted[:"#{field}_json"].blank?
+      permitted[field] = nil if remove
+    end
+
     def ai_config = Ai::Config.current
 
     def return_path = RETURN_PATHS[params[:return_to]]&.then { public_send(_1) }

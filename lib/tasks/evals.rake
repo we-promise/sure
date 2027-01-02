@@ -400,15 +400,15 @@ namespace :evals do
       session_headers = []
       Ai::Config.current.endpoints.each do |endpoint|
         config.filter_sensitive_data("<#{endpoint.name.upcase}_API_KEY>") { endpoint.api_key.presence }
-        endpoint.extra_headers.each_key do |header|
+        endpoint.headers.each_key do |header|
           # A {session_id} value is filled with the id of a job or call when the request is sent, so the
           # template never appears in it: that header is redacted by name when the interaction is recorded.
-          if endpoint.extra_headers[header].to_s.include?("{session_id}")
+          if endpoint.headers[header].to_s.include?("{session_id}")
             session_headers << header.to_s.downcase
             next
           end
 
-          config.filter_sensitive_data("<#{endpoint.name.upcase}_#{header.to_s.upcase.tr("-", "_")}>") { endpoint.extra_headers[header].presence }
+          config.filter_sensitive_data("<#{endpoint.name.upcase}_#{header.to_s.upcase.tr("-", "_")}>") { endpoint.headers[header].presence }
         end
       end
       config.filter_sensitive_data("<JEV_API_KEY>") { Ai::LegacyEnvConfig::Jev.api_key } # pipelock:ignore

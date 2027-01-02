@@ -239,6 +239,9 @@ en:
           exact_base_url_info: Don't add /v1 to the address.
           extra_headers: Extra headers (JSON)
           extra_headers_info: "Enter JSON, such as {\"X-Organization-Id\": \"123\"}. Sent with every request. The values are never shown again."
+          all_requests_headers_info: "Enter JSON, such as {\"X-Title\": \"Sure\"}. Sent with every request, including those on a household's own key. Put your own key or account headers in the next box. The values are never shown again."
+          server_key_headers: Headers for the server's key only (JSON)
+          server_key_headers_info: "Enter JSON, such as {\"X-Organization-Id\": \"123\"}. Not sent when a household uses its own key. Use it for Authorization or an organization ID of yours. The values are never shown again."
           chat_headers_info: "Tells the agent which chat a message belongs to, so each chat keeps its own memory. {session_id} becomes the chat's id. Values are never shown again."
           extra_headers_set: "%{names} set. Enter new ones to replace them."
           extra_headers_not_saved: The headers you entered weren't saved. Enter them again.
@@ -420,6 +423,9 @@ en:
           our_key_for: "Our key for %{name}"
           add: Add our key
           add_for: "Add our key for %{name}"
+          extra_headers_info: "Enter JSON, such as {\"X-Organization-Id\": \"123\"}. Sent with your household's requests on your own key. The values are never shown again."
+          save: Save
+          save_for: "Save our key for %{name}"
           replace: Replace
           replace_for: "Replace our key for %{name}"
           remove: Remove

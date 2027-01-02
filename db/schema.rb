@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_03_090000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_03_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -203,6 +203,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_03_090000) do
     t.string "check_result"
     t.datetime "checked_at"
     t.datetime "created_at", null: false
+    t.jsonb "extra_headers"
     t.uuid "family_id", null: false
     t.datetime "updated_at", null: false
     t.index ["ai_endpoint_id"], name: "index_ai_endpoint_credentials_on_ai_endpoint_id"
@@ -227,6 +228,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_03_090000) do
     t.string "probe_check", default: "models", null: false
     t.string "protocol", null: false
     t.boolean "responses_api", default: false, null: false
+    t.jsonb "server_key_headers"
     t.boolean "streaming", default: true, null: false
     t.integer "timeout_seconds", default: 60, null: false
     t.datetime "updated_at", null: false

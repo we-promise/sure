@@ -1,0 +1,10 @@
+<%# locals: (form:, endpoint:) %>
+<%# Only a provider households may use their own key on needs the second box. %>
+<% two_boxes = endpoint.takes_family_keys? || endpoint.server_key_headers_in_database.present? %>
+<% info = endpoint.agent? ? "chat_headers_info" : (two_boxes ? "all_requests_headers_info" : "extra_headers_info") %>
+<%= render "settings/ai/headers", form:, record: endpoint, field: :extra_headers,
+                                  label: t("settings.ai.endpoints.form.extra_headers"), info: t("settings.ai.endpoints.form.#{info}") %>
+<% if two_boxes %>
+  <%= render "settings/ai/headers", form:, record: endpoint, field: :server_key_headers,
+                                    label: t("settings.ai.endpoints.form.server_key_headers"), info: t("settings.ai.endpoints.form.server_key_headers_info") %>
+<% end %>
