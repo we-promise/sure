@@ -26,7 +26,12 @@ class Settings::PlaidCredentialsController < ApplicationController
   def create
     @plaid_credential = Current.family.plaid_credentials.new(plaid_credential_params)
 
-    if @plaid_credential.save
+    saved = PlaidCredential.transaction do
+      lock_owner(@plaid_credential.owner_id)
+      @plaid_credential.save
+    end
+
+    if saved
       redirect_to settings_plaid_credentials_path, notice: t(".success")
     else
       render :new, status: :unprocessable_entity
@@ -44,6 +49,7 @@ class Settings::PlaidCredentialsController < ApplicationController
     attributes = attributes.except(:secret) if attributes[:secret].blank?
 
     updated = PlaidCredential.transaction do
+      lock_owner(attributes[:owner_id])
       lock_plaid_credential
       @plaid_credential.update(attributes)
     end
@@ -78,6 +84,15 @@ class Settings::PlaidCredentialsController < ApplicationController
     # set_plaid_credential, and then it is a 404 here too.
     def lock_plaid_credential
       @plaid_credential = Current.family.plaid_credentials.lock.find(params[:id])
+    end
+
+    # The owner's row before the set, the order User#transfer_to_family! takes
+    # them in, and before the owner check, so that the check reads the owner
+    # under the lock. A transfer of the owner then either finished first, and
+    # the owner is refused as being in another family, or waits for the save
+    # and then handles the set as one of theirs.
+    def lock_owner(owner_id)
+      User.where(id: owner_id).lock("FOR KEY SHARE").pick(:id) if owner_id.present?
     end
 
     def plaid_credential_params

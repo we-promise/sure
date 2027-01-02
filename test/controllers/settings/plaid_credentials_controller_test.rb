@@ -200,6 +200,62 @@ class Settings::PlaidCredentialsControllerTest < ActionDispatch::IntegrationTest
     assert_not PlaidCredential.exists?(plaid_credential.id)
   end
 
+  # User#transfer_to_family! locks the user, then the user's sets. A save
+  # takes the chosen owner's row first too, before the owner check.
+  test "create and update lock the chosen owner before the set" do
+    owner_lock = /FROM "users" WHERE "users"."id" = .* FOR KEY SHARE/
+
+    queries = capture_sql_queries do
+      post settings_plaid_credentials_url, params: { plaid_credential: credential_params(owner_id: @member.id) }
+    end
+    assert_operator queries.index { |sql| sql.match?(owner_lock) }, :<, queries.index { |sql| sql.start_with?('INSERT INTO "plaid_credentials"') }
+
+    plaid_credential = create_plaid_credential(owner: @admin)
+    queries = capture_sql_queries do
+      patch settings_plaid_credential_url(plaid_credential), params: { plaid_credential: { owner_id: @member.id } }
+    end
+    assert_operator queries.index { |sql| sql.match?(owner_lock) }, :<, queries.index { |sql| sql.match?(/FROM "plaid_credentials" WHERE .* FOR UPDATE/) }
+    assert_equal @member, plaid_credential.reload.owner
+  end
+
+  # A transfer that moved the owner to another family while the save waited
+  # for their row, so the owner check runs after it.
+  test "a new set is refused for an owner moved away while it was saved" do
+    assert_no_difference -> { PlaidCredential.count } do
+      moving_to_another_family_at_lock(@member) do
+        post settings_plaid_credentials_url, params: { plaid_credential: credential_params(owner_id: @member.id) }
+      end
+    end
+
+    assert_response :unprocessable_entity
+  end
+
+  test "a set is not handed to an owner moved away while it was saved" do
+    plaid_credential = create_plaid_credential(owner: @admin)
+
+    moving_to_another_family_at_lock(@member) do
+      patch settings_plaid_credential_url(plaid_credential), params: { plaid_credential: { owner_id: @member.id } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal @admin, plaid_credential.reload.owner
+  end
+
+  # The other order: the save holds the owner's row, so a transfer waits for
+  # it and then finds the set among the owner's.
+  test "a set saved or handed to an owner moves with them afterwards" do
+    post settings_plaid_credentials_url, params: { plaid_credential: credential_params(owner_id: @member.id) }
+    created = PlaidCredential.order(:created_at).last
+    handed = create_plaid_credential(owner: @admin)
+    patch settings_plaid_credential_url(handed), params: { plaid_credential: { owner_id: @member.id } }
+    new_family = Family.create!(name: "Owner's New Family")
+
+    @member.transfer_to_family!(new_family, role: "member")
+
+    assert_equal new_family, created.reload.family
+    assert_equal new_family, handed.reload.family
+  end
+
   # A set loses its owner when that user is deleted.
   test "saving a set that has no owner keeps it without one" do
     plaid_credential = create_plaid_credential
@@ -376,5 +432,19 @@ class Settings::PlaidCredentialsControllerTest < ActionDispatch::IntegrationTest
         access_token: "access-#{SecureRandom.hex(6)}",
         plaid_credential: plaid_credential
       )
+    end
+
+    # Moves the user to another family right after the request locks their
+    # row, as a transfer that held the row first would have by then.
+    def moving_to_another_family_at_lock(user, &block)
+      moved = false
+      callback = lambda do |*, payload|
+        next if moved || !payload[:sql].match?(/FROM "users" WHERE "users"."id" = .* FOR KEY SHARE/)
+
+        moved = true
+        User.where(id: user.id).update_all(family_id: families(:empty).id)
+      end
+
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
     end
 end
