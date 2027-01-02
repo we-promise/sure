@@ -66,7 +66,7 @@ class PlaidAccount::Investments::BalanceCalculator
         security.brokerage_cash?
       end
 
-      # Plaid can leave either out, and may still report what the holding is worth.
-      true_holdings.sum { |h| h["quantity"] && h["institution_price"] ? h["quantity"] * h["institution_price"] : h["institution_value"] || 0 }
+      # HoldingsProcessor skips a holding without a quantity or price, so its value stays in cash.
+      true_holdings.sum { |h| (h["quantity"] || 0) * (plaid_account.holding_price(h) || 0) }
     end
 end

@@ -105,6 +105,15 @@ class PlaidAccount < ApplicationRecord
     end
   end
 
+  # Plaid can leave a holding's price out and still report its value, which
+  # then prices it. Nil when neither says what a share is worth.
+  def holding_price(holding)
+    price, value, quantity = holding.values_at("institution_price", "institution_value", "quantity")
+    return price if price || value.nil? || !quantity.to_d.positive?
+
+    value.to_d / quantity.to_d
+  end
+
   private
     def holds_investments?
       securities = (raw_holdings_payload&.dig("securities") || []).index_by { |security| security["security_id"] }

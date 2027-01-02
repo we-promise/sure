@@ -574,6 +574,28 @@ class PlaidAccount::ProcessorTest < ActiveSupport::TestCase
 
     account = Account.find(@plaid_account.current_account.id)
     assert_equal [ "Investment", 1000, 100 ], [ account.accountable_type, account.balance, account.cash_balance ]
+    assert_equal [ [ 10, 90, 900 ] ], account.holdings.pluck(:qty, :price, :amount)
+  end
+
+  test "a holding that cannot be priced or counted keeps its value in cash" do
+    stub_cash_management_account
+    payload = @plaid_account.raw_holdings_payload
+
+    [
+      { "quantity" => nil, "institution_price" => 90, "institution_value" => 900 },
+      { "quantity" => 0, "institution_price" => nil, "institution_value" => 900 },
+      { "quantity" => -10, "institution_price" => nil, "institution_value" => -900 },
+      { "quantity" => 10, "institution_price" => nil, "institution_value" => nil }
+    ].each do |holding|
+      payload["holdings"].first.merge!(holding)
+      @plaid_account.update!(raw_holdings_payload: payload)
+
+      PlaidAccount::Processor.new(PlaidAccount.find(@plaid_account.id)).process
+
+      account = Account.find(@plaid_account.current_account.id)
+      assert_equal [ 1000, 1000 ], [ account.balance, account.cash_balance ], holding.inspect
+      assert_empty account.holdings, holding.inspect
+    end
   end
 
   test "imports a new cash management account without holdings as a cash account" do
