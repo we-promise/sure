@@ -3708,7 +3708,7 @@ components:
                 description: Not after today in the family time zone
               price:
                 type: string
-                description: Positive decimal with at most 4 decimal places
+                description: Positive decimal with at most 10 decimal places
                 example: '12.3400'
               currency:
                 type: string

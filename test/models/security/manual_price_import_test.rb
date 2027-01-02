@@ -80,11 +80,17 @@ class Security::ManualPriceImportTest < ActiveSupport::TestCase
     assert_equal before, Security::Price.count
   end
 
+  test "stores a low-value close with all its decimals" do
+    import([ row(1.day.ago, "0.000002891") ])
+
+    assert_equal BigDecimal("0.000002891"), @security.prices.sole.price
+  end
+
   test "rejects each malformed row by its index" do
     error = assert_raises(Security::ManualPriceImport::Invalid) do
       import([
         row(1.day.ago, "0"),
-        row(1.day.ago.to_date, "1.23456"),
+        row(1.day.ago.to_date, "1.23456789012"),
         row(Date.current + 1, "5"),
         { "date" => "06/11/2026", "price" => "5", "currency" => "AUD" },
         row(2.days.ago, "abc"),
@@ -97,7 +103,7 @@ class Security::ManualPriceImportTest < ActiveSupport::TestCase
 
     assert_equal [
       { index: 0, message: "price must be greater than 0" },
-      { index: 1, message: "price must have at most 4 decimal places" },
+      { index: 1, message: "price must have at most 10 decimal places" },
       { index: 2, message: "date must not be in the future" },
       { index: 3, message: "date must be an ISO 8601 date" },
       { index: 4, message: "price must be a number" },
