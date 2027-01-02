@@ -306,6 +306,17 @@ module Security::Provided
     # Make sure we have a data provider before fetching
     provider = price_data_provider
     return nil unless provider.present?
+
+    # Remember only a fallback confirmed for this request. An arbitrary
+    # earlier price could hide a missing trading day's close.
+    if cache && provider.is_a?(Provider::TwelveData)
+      fallback_key = [ "twelve_data_price", id, ticker, exchange_operating_mic, date ]
+      if (price_id = Rails.cache.read(fallback_key))
+        cached = prices.find_by(id: price_id, carried_forward: false, date: ...date)
+        return cached if cached
+      end
+    end
+
     response = provider.fetch_security_price(
       symbol: ticker,
       exchange_operating_mic: exchange_operating_mic,
@@ -318,11 +329,17 @@ module Security::Provided
     end
 
     price = response.data
-    Security::Price.find_or_create_by!(
+    return price unless cache
+
+    stored = Security::Price.find_or_create_by!(
       security_id: self.id,
       date: price.date,
       currency: price.currency
-    ) { |record| record.price = price.price } if cache
+    ) { |record| record.price = price.price }
+
+    if fallback_key && price.date < date && !stored.carried_forward? && stored.price == price.price.to_d
+      Rails.cache.write(fallback_key, stored.id, expires_in: 5.minutes)
+    end
     price
   end
 
