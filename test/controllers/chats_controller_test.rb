@@ -117,6 +117,17 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Hello", chat.messages.find_by!(type: "UserMessage").content
   end
 
+  test "does not create a chat when content is blank" do
+    [ "", "   " ].each do |content|
+      assert_no_difference([ "Chat.count", "Message.count" ]) do
+        post chats_url, params: { chat: { content: content, ai_model: "gpt-4.1" } }
+      end
+
+      assert_redirected_to new_chat_path
+      assert_equal "Message can't be blank", flash[:alert]
+    end
+  end
+
   test "redirects to chats index instead of creating a chat if AI is disabled" do
     @user.update!(ai_enabled: false)
 

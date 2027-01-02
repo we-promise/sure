@@ -27,6 +27,8 @@ en:
       delete_chat: "Delete chat"
     error:
       retry: "Retry"
+    create:
+      blank_content: "Message can't be blank"
     destroy:
       notice: "Chat was successfully deleted"
     index:
