@@ -449,6 +449,90 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     assert_nil pledge.matched_transaction_id
   end
 
+  test "a failure to schedule the account sync still reconciles the pledge of the saved transfer" do
+    pledge = goal_pledges(:open_transfer)
+    source = @family.accounts.create!(name: "Savings source", balance: 1000, currency: "USD", accountable: Depository.new)
+    Transfer.any_instance.stubs(:sync_account_later).raises(StandardError, "queue is down")
+
+    assert_difference "Transfer.count", 1 do
+      assert_raises(StandardError) do
+        Transfer::Creator.new(
+          family: @family, source_account_id: source.id, destination_account_id: pledge.account_id,
+          date: Date.current, amount: 200
+        ).create
+      end
+    end
+
+    assert_equal "matched", pledge.reload.status
+  end
+
+  # Jobs are enqueued after commit, so a queue outage there leaves the pending
+  # Sync rows saved with no job behind them, and sync_later joins such a row
+  # without enqueuing one.
+  test "a retry queues a job for the syncs a failed enqueue left waiting" do
+    source = @family.accounts.create!(name: "Savings source", balance: 1000, currency: "USD", accountable: Depository.new)
+    attributes = {
+      family: @family, source_account_id: source.id, destination_account_id: @destination_account.id,
+      date: @date, amount: @amount, idempotency_key: SecureRandom.uuid
+    }
+    adapter = SyncJob.queue_adapter
+    adapter.stubs(:enqueue).raises(StandardError, "queue is down")
+
+    assert_difference "Transfer.count", 1 do
+      assert_raises(StandardError) { Transfer::Creator.new(**attributes).create }
+    end
+    waiting = Sync.where(syncable: [ source, @destination_account ], status: "pending").to_a
+    assert_not_empty waiting, "the sync row commits before its job is enqueued"
+
+    adapter.unstub(:enqueue)
+    clear_enqueued_jobs
+    assert_no_difference "Transfer.count" do
+      Transfer::Creator.new(**attributes).create
+    end
+
+    queued = enqueued_jobs.select { |job| job[:job] == SyncJob }.map { |job| GlobalID::Locator.locate(job[:args].first["_aj_globalid"]) }
+    waiting.each { |sync| assert_includes queued, sync }
+    assert_equal [ source, @destination_account ].sort_by(&:id), queued.map(&:syncable).uniq.sort_by(&:id)
+  end
+
+  test "a replay does not queue another job for a sync it is not waiting on" do
+    attributes = { family: @family, source_account_id: @source_account.id, destination_account_id: @destination_account.id, date: @date, amount: @amount, idempotency_key: SecureRandom.uuid }
+    Transfer::Creator.new(**attributes).create
+    Sync.where(syncable: [ @source_account, @destination_account ]).update_all(status: "completed")
+    clear_enqueued_jobs
+
+    Transfer::Creator.new(**attributes).create
+
+    assert_equal 2, enqueued_jobs.count { |job| job[:job] == SyncJob }, "one new sync per account, each queued once"
+  end
+
+  test "the same key from two source accounts makes two transfers into one destination" do
+    key = SecureRandom.uuid
+    other_source = @family.accounts.create!(name: "Second source", balance: 1000, currency: "USD", accountable: Depository.new)
+
+    assert_difference "Transfer.count", 2 do
+      [ @source_account, other_source ].each do |source|
+        Transfer::Creator.new(
+          family: @family, source_account_id: source.id, destination_account_id: @destination_account.id,
+          date: @date, amount: @amount, destination_fee_amount: 1, idempotency_key: key
+        ).create
+      end
+    end
+  end
+
+  test "a key reused for a different request is refused before the amount is converted" do
+    usd_account = @family.accounts.create!(name: "USD Account", balance: 1000, currency: "USD", accountable: Depository.new)
+    jpy_account = @family.accounts.create!(name: "JPY Account", balance: 100000, currency: "JPY", accountable: Depository.new)
+    attributes = { family: @family, source_account_id: usd_account.id, destination_account_id: jpy_account.id, date: @date, idempotency_key: SecureRandom.uuid }
+    Transfer::Creator.new(**attributes, amount: 100, exchange_rate: 150).create
+
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+    assert_raises(Transfer::Creator::StaleIdempotencyKeyError) do
+      Transfer::Creator.new(**attributes, amount: 99).create
+    end
+  end
+
   test "a reconcile failure does not undo the transfer" do
     pledge = goal_pledges(:open_transfer)
     source = @family.accounts.create!(name: "Savings source", balance: 1000, currency: "USD", accountable: Depository.new)
@@ -464,5 +548,127 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
 
     assert transfer.persisted?
     assert_equal "open", pledge.reload.status
+  end
+
+  test "an identical retry returns the same transfer when the converted amount has more than 4 decimals" do
+    euro_account = @family.accounts.create!(name: "Euro", balance: 0, currency: "EUR", accountable: Depository.new)
+    attributes = {
+      family: @family, source_account_id: @source_account.id, destination_account_id: euro_account.id,
+      date: @date, amount: 1, exchange_rate: "0.333333", idempotency_key: SecureRandom.uuid
+    }
+
+    first = Transfer::Creator.new(**attributes).create
+
+    assert_no_difference "Transfer.count" do
+      assert_equal first, Transfer::Creator.new(**attributes).create
+    end
+  end
+
+  test "a retry that names no exchange_rate matches even after a newer rate was imported" do
+    euro_account = @family.accounts.create!(name: "Euro", balance: 0, currency: "EUR", accountable: Depository.new)
+    rate = ExchangeRate.create!(from_currency: @source_account.currency, to_currency: "EUR", date: @date, rate: 0.9)
+    attributes = {
+      family: @family, source_account_id: @source_account.id, destination_account_id: euro_account.id,
+      date: @date, amount: @amount, idempotency_key: SecureRandom.uuid
+    }
+
+    first = Transfer::Creator.new(**attributes).create
+    rate.update!(rate: 1.0)
+
+    assert_no_difference "Transfer.count" do
+      assert_equal first, Transfer::Creator.new(**attributes).create
+    end
+  end
+
+  test "a retry that names a different exchange_rate is a stale key even after a newer rate was imported" do
+    euro_account = @family.accounts.create!(name: "Euro", balance: 0, currency: "EUR", accountable: Depository.new)
+    attributes = {
+      family: @family, source_account_id: @source_account.id, destination_account_id: euro_account.id,
+      date: @date, amount: @amount, idempotency_key: SecureRandom.uuid
+    }
+
+    Transfer::Creator.new(**attributes, exchange_rate: "0.9").create
+
+    assert_raises(Transfer::Creator::StaleIdempotencyKeyError) do
+      Transfer::Creator.new(**attributes, exchange_rate: "1.0").create
+    end
+  end
+
+  test "a retry that names no exchange_rate replays a transfer made with an explicit one" do
+    euro_account = @family.accounts.create!(name: "Euro", balance: 0, currency: "EUR", accountable: Depository.new)
+    attributes = {
+      family: @family, source_account_id: @source_account.id, destination_account_id: euro_account.id,
+      date: @date, amount: @amount, idempotency_key: SecureRandom.uuid
+    }
+
+    first = Transfer::Creator.new(**attributes, exchange_rate: "0.9").create
+
+    assert_no_difference "Transfer.count" do
+      assert_equal first, Transfer::Creator.new(**attributes).create
+    end
+  end
+
+  test "a retry with different tags is a stale key, not a replay" do
+    other_depository = @family.accounts.create!(name: "Savings", balance: 1000, currency: "USD", accountable: Depository.new)
+    attributes = {
+      family: @family, source_account_id: @source_account.id, destination_account_id: other_depository.id,
+      date: @date, amount: @amount, idempotency_key: SecureRandom.uuid
+    }
+
+    Transfer::Creator.new(**attributes, tag_ids: [ tags(:one).id ]).create
+
+    assert_raises(Transfer::Creator::StaleIdempotencyKeyError) do
+      Transfer::Creator.new(**attributes, tag_ids: [ tags(:two).id ]).create
+    end
+  end
+
+  test "a retry still replays after a rule or the user added a tag" do
+    other_depository = @family.accounts.create!(name: "Savings", balance: 1000, currency: "USD", accountable: Depository.new)
+    attributes = {
+      family: @family, source_account_id: @source_account.id, destination_account_id: other_depository.id,
+      date: @date, amount: @amount, idempotency_key: SecureRandom.uuid, tag_ids: [ tags(:one).id ]
+    }
+    first = Transfer::Creator.new(**attributes).create
+    first.outflow_transaction.update!(tag_ids: [ tags(:one).id, tags(:two).id ])
+
+    assert_no_difference "Transfer.count" do
+      assert_equal first, Transfer::Creator.new(**attributes).create
+    end
+  end
+
+  test "a fee transfer that loses the race to create the fees category uses the winner's" do
+    name = I18n.t("models.category.defaults.fees")
+    @family.categories.where(name: name).destroy_all
+    winner = @family.categories.create!(name: name)
+    ActiveRecord::Associations::CollectionProxy.any_instance.stubs(:find_or_create_by!).with(name: name).raises(ActiveRecord::RecordNotUnique)
+
+    transfer = Transfer::Creator.new(
+      family: @family, source_account_id: @source_account.id, destination_account_id: @destination_account.id,
+      date: @date, amount: @amount, source_fee_amount: 2, idempotency_key: SecureRandom.uuid
+    ).create
+
+    assert_equal winner, transfer.fee_transactions.sole.category
+  end
+
+  test "a keyed retry that leaves the date out matches the transfer made on an earlier day" do
+    other_depository = @family.accounts.create!(name: "Savings", balance: 1000, currency: "USD", accountable: Depository.new)
+    attributes = {
+      family: @family, source_account_id: @source_account.id, destination_account_id: other_depository.id,
+      amount: @amount, idempotency_key: SecureRandom.uuid
+    }
+
+    first = Transfer::Creator.new(**attributes, date: nil).create
+    assert_equal Date.current, first.outflow_transaction.entry.date
+
+    travel_to 1.day.from_now do
+      assert_no_difference "Transfer.count" do
+        assert_equal first, Transfer::Creator.new(**attributes, date: nil).create
+      end
+
+      # A date that was asked for must still agree with the stored one.
+      assert_raises(Transfer::Creator::StaleIdempotencyKeyError) do
+        Transfer::Creator.new(**attributes, date: Date.current).create
+      end
+    end
   end
 end
