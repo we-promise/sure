@@ -6,7 +6,6 @@ zh-TW:
       temporarily_unavailable: AI 供應商目前暫時無法使用，請幾分鐘後再試。
       misconfigured: AI 供應商的設定不正確，請聯絡您的管理員。
       no_response: 助手沒有回應。背景工作可能未執行，或 AI 尚未完整設定。請再試一次。
-      timed_out: 助手回應時間過長。請再試一次。
       default: 無法產生回應，請再試一次。
       timed_out: 助手回應的時間太長。它已經開始執行的動作可能仍會完成。請再試一次。
       stopped: 您已停止這則回覆。助手已經開始執行的動作可能仍會完成。
