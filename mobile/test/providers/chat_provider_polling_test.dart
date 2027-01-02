@@ -33,10 +33,11 @@ String? _assistantText(ChatProvider provider) => provider.currentChat?.messages
     .lastOrNull;
 
 /// Chat service whose `getChat` responses can be resolved on demand, so a poll
-/// request can be held in flight across a session change.
+/// request can be held in flight across a superseding run.
 class _FakeChatService implements ChatService {
   final List<Completer<Map<String, dynamic>>> pending = [];
   Map<String, dynamic> createChatResult = const {};
+  Map<String, dynamic> sendMessageResult = const {};
 
   @override
   Future<Map<String, dynamic>> getChat({
@@ -57,6 +58,14 @@ class _FakeChatService implements ChatService {
     String? initialMessage,
   }) async =>
       createChatResult;
+
+  @override
+  Future<Map<String, dynamic>> sendMessage({
+    required String accessToken,
+    required String chatId,
+    required String content,
+  }) async =>
+      sendMessageResult;
 
   @override
   void close() {}
@@ -96,6 +105,88 @@ void main() {
 
       expect(provider.currentChat?.id, 'new');
       expect(_assistantText(provider), 'new session');
+      provider.dispose();
+    });
+  });
+
+  test('a superseded poll response does not overwrite the re-fetched chat', () {
+    fakeAsync((async) {
+      final service = _FakeChatService();
+      final provider = ChatProvider(chatService: service);
+
+      // Create a chat with an initial message: this arms polling run #1.
+      service.createChatResult = {'success': true, 'chat': _chat('chat_1')};
+      provider.createChat(accessToken: 't', initialMessage: 'hi');
+      async.flushMicrotasks();
+
+      // Run #1 fires and its request is now in flight.
+      async.elapse(const Duration(seconds: 2));
+      async.flushMicrotasks();
+      expect(service.pending.length, 1);
+
+      // Explicitly re-fetching the chat stops polling and loads fresh data.
+      provider.fetchChat(accessToken: 't', chatId: 'chat_1');
+      async.flushMicrotasks();
+      expect(service.pending.length, 2);
+
+      // The fetch resolves with the authoritative history.
+      service.pending[1]
+          .complete({'success': true, 'chat': _chat('chat_1', assistant: 'fresh reply')});
+      async.flushMicrotasks();
+      expect(_assistantText(provider), 'fresh reply');
+
+      // The superseded poll's response lands late with stale content; it must
+      // be dropped rather than clobbering the fetched chat. It is longer than
+      // the fresh reply because polls only ever replace content with more.
+      service.pending[0]
+          .complete({'success': true, 'chat': _chat('chat_1', assistant: 'stale reply that is longer')});
+      async.flushMicrotasks();
+      expect(_assistantText(provider), 'fresh reply');
+
+      provider.dispose();
+    });
+  });
+
+  test('a superseded poll run does not release the active run\'s in-flight guard',
+      () {
+    fakeAsync((async) {
+      final service = _FakeChatService();
+      final provider = ChatProvider(chatService: service);
+
+      service.createChatResult = {'success': true, 'chat': _chat('chat_1')};
+      provider.createChat(accessToken: 't', initialMessage: 'hi');
+      async.flushMicrotasks();
+
+      // Polling run #1 fires its request.
+      async.elapse(const Duration(seconds: 2));
+      async.flushMicrotasks();
+      expect(service.pending.length, 1);
+
+      // Sending another message supersedes run #1 with run #2.
+      service.sendMessageResult = {
+        'success': true,
+        'message': _msg('m_server', 'user', 'again'),
+      };
+      provider.sendMessage(accessToken: 't', chatId: 'chat_1', content: 'again');
+      async.flushMicrotasks();
+
+      // Run #2 fires its own request.
+      async.elapse(const Duration(seconds: 2));
+      async.flushMicrotasks();
+      expect(service.pending.length, 2);
+
+      // Run #1's stale request completes after run #2 took over. Its release is
+      // gated on the polling generation, so it must not clear run #2's
+      // in-flight guard.
+      service.pending[0].complete({'success': true, 'chat': _chat('chat_1')});
+      async.flushMicrotasks();
+
+      // Run #2 ticks again while its own request is still outstanding. The guard
+      // it still owns prevents a duplicate concurrent request.
+      async.elapse(const Duration(seconds: 2));
+      async.flushMicrotasks();
+      expect(service.pending.length, 2);
+
       provider.dispose();
     });
   });

@@ -30,6 +30,11 @@ class ChatProvider with ChangeNotifier {
   DateTime? _pollingStartTime;
   bool _isPollingRequestInFlight = false;
 
+  /// Identifies the current polling run. Bumped on every [_startPolling] so an
+  /// in-flight poll from a superseded run never clears the in-flight flag that
+  /// a newer run now owns.
+  int _pollingGeneration = 0;
+
   static const _pollingTimeout = Duration(seconds: 20);
 
   /// Content length of the last assistant message from the previous poll.
@@ -231,6 +236,7 @@ class ChatProvider with ChangeNotifier {
     required String chatId,
     required Map<String, dynamic> firstPage,
     required int session,
+    int? pollGeneration,
   }) async {
     final chat = firstPage['chat'] as Chat;
     final pagination = firstPage['pagination'] as Map<String, dynamic>?;
@@ -247,7 +253,7 @@ class ChatProvider with ChangeNotifier {
         chatId: chatId,
         page: page,
       );
-      if (!_sessionGuard.isCurrent(session)) {
+      if (!_isCurrentPoll(session, pollGeneration)) {
         return (chat: chat, complete: false);
       }
 
@@ -563,6 +569,11 @@ class ChatProvider with ChangeNotifier {
   /// Start polling for new messages (AI responses)
   void _startPolling(String accessToken, String chatId, int session) {
     _pollingTimer?.cancel();
+    // Supersede any poll still in flight: take a fresh generation and release
+    // the in-flight flag so this run can start, while the old poll's release is
+    // gated on generation so it cannot clear this run's flag.
+    final pollGeneration = ++_pollingGeneration;
+    _isPollingRequestInFlight = false;
     _lastAssistantContentLength = null;
     _stablePollingCount = 0;
     _isWaitingForResponse = true;
@@ -581,9 +592,13 @@ class ChatProvider with ChangeNotifier {
           accessToken,
           chatId,
           session,
+          pollGeneration,
         );
       } finally {
-        if (_sessionGuard.isCurrent(session)) {
+        // Only release the flag if this poll still owns it: a newer run (same
+        // or later session) may have taken over while the request was awaiting.
+        if (_sessionGuard.isCurrent(session) &&
+            _pollingGeneration == pollGeneration) {
           _isPollingRequestInFlight = false;
         }
       }
@@ -592,6 +607,7 @@ class ChatProvider with ChangeNotifier {
 
   /// Stop polling
   void _stopPolling() {
+    _pollingGeneration++;
     _pollingTimer?.cancel();
     _pollingTimer = null;
     _pollingStartTime = null;
@@ -606,13 +622,14 @@ class ChatProvider with ChangeNotifier {
     String accessToken,
     String chatId,
     int session,
+    int pollGeneration,
   ) async {
     try {
       final result = await _chatService.getChat(
         accessToken: accessToken,
         chatId: chatId,
       );
-      if (!_sessionGuard.isCurrent(session)) return;
+      if (!_isCurrentPoll(session, pollGeneration)) return;
 
       if (result['success'] == true) {
         // Load every page before comparing. A long chat spans multiple server
@@ -624,8 +641,9 @@ class ChatProvider with ChangeNotifier {
           chatId: chatId,
           firstPage: result,
           session: session,
+          pollGeneration: pollGeneration,
         );
-        if (!_sessionGuard.isCurrent(session)) return;
+        if (!_isCurrentPoll(session, pollGeneration)) return;
         final updatedChat = loaded.chat;
         _hasIncompleteHistory = !loaded.complete;
 
@@ -705,14 +723,14 @@ class ChatProvider with ChangeNotifier {
         }
       }
     } catch (e) {
-      if (!_sessionGuard.isCurrent(session)) return;
+      if (!_isCurrentPoll(session, pollGeneration)) return;
       // Network error — allow polling to continue; timeout check below will
       // stop it if the deadline has passed.
       _log.warning('ChatProvider', 'Polling failed: ${e.runtimeType}');
     }
 
     // Evaluate timeout only after the attempt, and only when no progress was made.
-    if (_sessionGuard.isCurrent(session) &&
+    if (_isCurrentPoll(session, pollGeneration) &&
         _pollingStartTime != null &&
         DateTime.now().difference(_pollingStartTime!) >= _pollingTimeout) {
       _stopPolling();
@@ -720,6 +738,11 @@ class ChatProvider with ChangeNotifier {
           'The assistant took too long to respond. Please try again.';
       notifyListeners();
     }
+  }
+
+  bool _isCurrentPoll(int session, int? pollGeneration) {
+    return _sessionGuard.isCurrent(session) &&
+        (pollGeneration == null || _pollingGeneration == pollGeneration);
   }
 
   /// Clear current chat
