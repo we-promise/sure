@@ -209,6 +209,7 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     AiRoute.where(feature: "chat", ai_model: ai_models(:openclaw)).destroy_all
     get settings_ai_features_url
     assert_includes css_select("#chat").text, I18n.t("settings.ai.features.chat_settings.agent_gone")
+    assert_not_includes css_select("#chat").text, I18n.t("settings.ai.features.row.sent_to", names: "").strip
     patch settings_ai_features_url, params: { family: { agent_chat: "0" } }
     get settings_ai_features_url
     assert_select "#family_agent_chat", count: 0

@@ -35,7 +35,7 @@
           <% if ai_features_can_run? %><%= t("settings.ai.features.row.needs_model") %><% end %>
         <% end %>
       </p>
-    <% elsif can_run %>
+    <% elsif can_run && ai_feature_endpoints(feature).any? %>
       <p class="text-sm text-secondary"><%= t("settings.ai.features.row.sent_to", names: either(ai_feature_endpoints(feature).map(&:name))) %></p>
     <% elsif ai_feature_waits_for_chat?(feature) %>
       <%= render "settings/ai/problem", text: t("settings.ai.features.row.needs_model") %>
