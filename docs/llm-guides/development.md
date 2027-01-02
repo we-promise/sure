@@ -35,6 +35,27 @@ Lookbook is mounted at `/design-system` outside production; see
 [`config/routes.rb`](../../config/routes.rb). Letter Opener supports development
 email previews. Use Docker/devcontainers where useful for consistent environments.
 
+## Focused checks while working
+
+While a task is in progress, run only the tests for what you changed. The full
+suite takes longer than an agent session usually allows, so running it after every
+edit means the work often stops before it is finished.
+
+- Run the test files you added or edited, the test files mirroring each changed
+  `app/` file, and test files that `grep` shows call the changed method, class or
+  `lib/`/`config/` code, in one foreground command:
+  `bin/rails test test/models/foo_test.rb test/controllers/foo_controller_test.rb`.
+  `bin/rails test` runs Minitest files only. Run any rswag spec you edited, or
+  that grep selects, with `bundle exec rspec spec/requests/api/v1/foo_spec.rb`.
+- Do not run the bare `bin/rails test` or a whole directory such as
+  `bin/rails test test/models` during the task, and do not sleep or poll on a
+  background test run.
+- Lint only the files you changed: `bin/rubocop <files>`,
+  `bundle exec erb_lint <files>`.
+
+Focused checks replace the full suite only during the task. They never replace the
+pre-PR checks below.
+
 ## Before opening a pull request
 
 Run these checks locally before **every** PR. All required checks must pass before
@@ -50,8 +71,8 @@ PR creation; the full suite is also required to be green before pushing.
 6. `bin/brakeman --no-pager` — security analysis for every PR.
 
 Inspect autocorrections before committing; keep the diff focused. Record checks
-and any failures accurately. Focused tests help during development but do not
-replace the required full pre-PR suite.
+and any failures accurately. [Focused checks](#focused-checks-while-working) are
+for the task in progress and do not replace the required full pre-PR suite.
 
 The Ruby CI security job also runs `bundle exec bundler-audit check --update`.
 Unlike Brakeman (application-code analysis), this checks locked gem versions
