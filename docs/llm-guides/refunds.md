@@ -216,11 +216,30 @@ removable after the preview is turned off.
   is allowed: the transfer sets the kind. The "set as transfer" rule action
   leaves them alone without failing the run, also when a link lands after its
   check.
-- `Transaction#splittable?` is false for either side of a link.
-- Editing, unsplitting or deleting a split is refused while a part has a
-  confirmed refund link (`Entry::SplitPartRefundLinkedError`, a
+- `Transaction#splittable?` is false for either side of a link, so rules, the
+  API and the assistant never split one. The split dialog
+  (`Transaction#splittable_by_hand?`) can split a refunded purchase when the
+  user can write to all its refunds' accounts: each refund gets a part or is unlinked
+  (`Entry#split_refunded_once!`, the RefundedSplit concern). Unless every
+  refund is unlinked, each part must be spending, and the cap and the part's own checks run again
+  (`Refund#moving_to_part` skips only the refund side, so a link kept while
+  its refund is excluded or pending still moves). Pending suggestions on the
+  purchase are dropped. A linked refund is never split. The purchase, its
+  parts and their refunds are locked together in id order before the split
+  lock (`lock_split_refund_legs!`), after any transfers on them.
+- Editing a split moves its parts' refunds back to the parent and then to the
+  parts the dialog names (`Entry#resplit_refunded!`); unsplitting from the
+  dialog moves them back to the parent (`unsplit!(keep_refunds: true)`), which
+  skips the link checks and refuses only when the parent turns out to be
+  income, which can't be a purchase. A part keeps its notes and whether it is
+  excluded, which the dialog doesn't show (`splits_keeping_part_details`); an edit that
+  names a part another edit has since replaced is refused. Both need write access
+  to every refund's account, as linking and unlinking do, checked again under
+  the locks (`Entry#split_refunds_writable?`); otherwise the split refuses as before. Other
+  paths, deleting a split, and any split with a part that is itself a linked
+  refund still refuse (`Entry::SplitPartRefundLinkedError`, a
   `SplitPartTransferredError`), since replacing the part would delete the link
-  unasked. A pending suggestion on a part goes with it.
+  unasked.
 - Creating, confirming or destroying a link touches both entries, because
   report caches key on `Family#entries_cache_version`.
 

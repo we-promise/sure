@@ -22,6 +22,10 @@ en:
       original_date: "Date:"
       original_amount: "Amount"
       split_number: "Split #%{number}"
+      refunds_in_part: Refunds in this part
+      refunds_title: Refunds
+      refunds_description: Each refund moves to the part you choose above, which must be at least as large as its refunds. Or unlink it.
+      unlink_refund: Unlink %{name}
     create:
       success: Transaction split successfully
       not_splittable: This transaction cannot be split.

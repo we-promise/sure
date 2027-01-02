@@ -1,5 +1,5 @@
 class Entry < ApplicationRecord
-  include Monetizable, Enrichable, RefundLinked
+  include Monetizable, Enrichable, RefundLinked, RefundedSplit
 
   TRUTHY_VALUES = [ true, "true", "1", 1 ].freeze
   private_constant :TRUTHY_VALUES
@@ -786,7 +786,7 @@ class Entry < ApplicationRecord
     with_split_lock do
       next false unless split_parent?
 
-      splits = splits_keeping_refund_kinds(splits)
+      splits = splits_keeping_refund_kinds(splits_keeping_part_details(splits))
       unsplit!
       split!(splits)
       true
@@ -795,12 +795,15 @@ class Entry < ApplicationRecord
 
   # Unsplits under the same lock. Returns false when another caller already did. Raises
   # SplitPartTransferredError while a part is a leg of a confirmed transfer or a confirmed refund link.
-  def unsplit_once!
-    with_split_lock do
-      next false unless split_parent?
+  def unsplit_once!(keep_refunds: false)
+    self.class.transaction do
+      lock_split_refund_legs! if keep_refunds
+      with_split_lock do
+        next false unless split_parent?
 
-      unsplit!
-      true
+        unsplit!(keep_refunds: keep_refunds)
+        true
+      end
     end
   end
 
@@ -894,10 +897,15 @@ class Entry < ApplicationRecord
       .exists?
   end
 
-  # Removes split children and restores parent entry.
-  def unsplit!
+  # Removes split children and restores parent entry. With `keep_refunds`, the
+  # refunds of a purchase's parts move back to the parent first, instead of
+  # refusing, when the user can write to all their accounts. A part that is
+  # itself a linked refund still refuses, since the parent can carry only one
+  # link as a refund.
+  def unsplit!(keep_refunds: false, copy_category: true)
     self.class.transaction do
-      refuse_while_split_part_transferred!
+      refuse_while_split_part_transferred!(allow_refunded_parts: keep_refunds)
+      move_part_refunds_to_parent!(copy_category: copy_category) if keep_refunds
 
       child_entries.each do |child|
         child.unsplitting = true
@@ -1210,12 +1218,16 @@ class Entry < ApplicationRecord
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!
     # and Transfer#destroy! take them in, so a transfer created, confirmed or
     # removed on a part at the same time waits and the check sees it.
-    def refuse_while_split_part_transferred!
+    def refuse_while_split_part_transferred!(allow_refunded_parts: false)
       part_ids = split_part_transaction_ids.pluck(:entryable_id)
-      Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
+      lock_transfers_on(part_ids)
       Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
-      raise SplitPartRefundLinkedError, "Unlink the refund on a split part before changing the split" if split_part_refund_linked?
+      raise SplitPartRefundLinkedError, "Unlink the refund on a split part before changing the split" if split_part_refund_linked?(include_purchases: !(allow_refunded_parts && split_refunds_writable?))
+    end
+
+    def lock_transfers_on(transaction_ids)
+      Transfer.where(outflow_transaction_id: transaction_ids).or(Transfer.where(inflow_transaction_id: transaction_ids)).order(:id).lock.pluck(:id)
     end
 
     def split_part_transaction_ids

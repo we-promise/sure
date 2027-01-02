@@ -43,9 +43,14 @@ module Entry::RefundLinked
 
     # Replacing or removing the parts of a split deletes them, and a confirmed
     # refund link on one would go with it unasked, so the user unlinks it
-    # first. A pending suggestion just disappears with its part.
-    def split_part_refund_linked?
+    # first. A pending suggestion just disappears with its part. Without
+    # `include_purchases`, only a part that is itself a linked refund counts:
+    # the refunds of a part that is a purchase are being moved, not dropped
+    # (Entry::RefundedSplit).
+    def split_part_refund_linked?(include_purchases: true)
       part_ids = split_part_transaction_ids
-      Refund.confirmed.where(inflow_transaction_id: part_ids).or(Refund.confirmed.where(outflow_transaction_id: part_ids)).exists?
+      links = Refund.confirmed.where(inflow_transaction_id: part_ids)
+      links = links.or(Refund.confirmed.where(outflow_transaction_id: part_ids)) if include_purchases
+      links.exists?
     end
 end

@@ -398,10 +398,110 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[Interest Principal], @entry.reload.child_entries.order(:name).pluck(:name)
   end
 
+  test "a refunded purchase splits from the dialog, moving its refund to the part chosen" do
+    purchase, refund = refunded_purchase
+
+    get new_transaction_split_path(purchase)
+    assert_response :success
+    assert_select "input[type=radio][name=?][value=unlink]", "split[refund_parts][#{refund.entryable_id}]"
+
+    post transaction_split_path(purchase), params: { split: {
+      splits: { "0" => { name: "Clothes", amount: "-80" }, "1734567890123" => { name: "Shoes", amount: "-120" } },
+      refund_parts: { refund.entryable_id => "1734567890123" }
+    } }
+
+    assert_redirected_to transactions_path
+    shoes = purchase.reload.child_entries.find_by!(name: "Shoes")
+    assert_equal shoes.entryable_id, refund.transaction.reload.refund_as_inflow.outflow_transaction_id
+  end
+
+  test "editing and unsplitting a refunded split keep its refunds" do
+    purchase, refund = refunded_purchase
+    purchase.split_refunded_once!([ { name: "Clothes", amount: 80 }, { name: "Shoes", amount: 120 } ], refund_parts: { refund.entryable_id => 1 })
+
+    get edit_transaction_split_path(purchase)
+    assert_select "input[type=radio][name=?][value=1][checked]", "split[refund_parts][#{refund.entryable_id}]"
+
+    patch transaction_split_path(purchase), params: { split: {
+      splits: { "0" => { name: "Clothes", amount: "-100" }, "1" => { name: "Shoes", amount: "-100" } },
+      refund_parts: { refund.entryable_id => "0" }
+    } }
+    assert_redirected_to transactions_path
+    assert_equal purchase.reload.child_entries.find_by!(name: "Clothes").entryable_id, refund.transaction.reload.refund_as_inflow.outflow_transaction_id
+
+    delete transaction_split_path(purchase)
+    assert_redirected_to transactions_path
+    assert_equal purchase.entryable_id, refund.transaction.reload.refund_as_inflow.outflow_transaction_id
+  end
+
+  test "editing one part keeps the other's notes and exclusion, with or without refunds" do
+    purchase = create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, date: 10.days.ago.to_date)
+    refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -50, date: 2.days.ago.to_date)
+    purchase.split!([ { name: "Jacket", amount: 120, notes: "Size M" }, { name: "Shoes", amount: 80, notes: "Gift" } ]).last.update!(excluded: true)
+
+    2.times do |round|
+      jacket, shoes = %w[Jacket Shoes].map { |name| purchase.child_entries.reload.find_by!(name: name) }
+      Refund.link!(refund: refund.transaction, purchase: jacket.transaction) if round == 1
+      split = { splits: {
+        "0" => { part_id: jacket.id, name: "Jacket", amount: "-#{120 + round}" },
+        "1" => { part_id: shoes.id, name: "Shoes", amount: "-#{80 - round}" }
+      } }
+      split[:refund_parts] = { refund.entryable_id => "0" } if round == 1
+
+      patch transaction_split_url(purchase), params: { split: split }
+
+      assert_equal({ "Jacket" => [ 120 + round, "Size M", false ], "Shoes" => [ 80 - round, "Gift", true ] },
+                   purchase.child_entries.reload.to_h { |part| [ part.name, [ part.amount.to_i, part.notes, part.excluded ] ] })
+    end
+  end
+
+  test "an edit from a dialog opened before another edit is refused, with or without refunds" do
+    purchase = create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, date: 10.days.ago.to_date)
+    refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -50, date: 2.days.ago.to_date)
+    purchase.split!([ { name: "Jacket", amount: 120, notes: "Size M" }, { name: "Shoes", amount: 80, notes: "Gift" } ]).last.update!(excluded: true)
+
+    2.times do |round|
+      jacket, shoes = %w[Jacket Shoes].map { |name| purchase.child_entries.reload.find_by!(name: name) }
+      Refund.link!(refund: refund.transaction, purchase: jacket.transaction) if round == 1
+      split = { splits: {
+        "0" => { part_id: jacket.id, name: "Jacket", amount: "-120" },
+        "1" => { part_id: shoes.id, name: "Shoes", amount: "-80" }
+      } }
+      split[:refund_parts] = { refund.entryable_id => "0" } if round == 1
+
+      patch transaction_split_url(purchase), params: { split: split }
+      assert_equal I18n.t("splits.update.success"), flash[:notice]
+      patch transaction_split_url(purchase), params: { split: split }
+
+      assert_match "This split has changed", flash[:alert]
+      assert_equal({ "Jacket" => [ "Size M", false ], "Shoes" => [ "Gift", true ] },
+                   purchase.child_entries.reload.to_h { |part| [ part.name, [ part.notes, part.excluded ] ] })
+    end
+  end
+
+  test "a split with a refund the user can't write to keeps it on its part" do
+    purchase, refund = refunded_purchase
+    purchase.split_refunded_once!([ { name: "Clothes", amount: 80 }, { name: "Shoes", amount: 120 } ], refund_parts: { refund.entryable_id => 1 })
+    Entry.any_instance.stubs(:split_refunds_writable?).returns(false)
+
+    delete transaction_split_path(purchase)
+
+    assert_redirected_to transactions_path
+    assert purchase.reload.split_parent?
+    assert_equal purchase.child_entries.find_by!(name: "Shoes").entryable_id, refund.transaction.reload.refund_as_inflow.outflow_transaction_id
+  end
+
   private
     def sql_queries(&block)
       queries = []
       ActiveSupport::Notifications.subscribed(->(*, payload) { queries << payload[:sql] }, "sql.active_record", &block)
       queries
+    end
+
+    def refunded_purchase
+      purchase = create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, date: 10.days.ago.to_date)
+      refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -80, date: 2.days.ago.to_date)
+      Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+      [ purchase, refund ]
     end
 end
