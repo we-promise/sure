@@ -717,6 +717,163 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
     assert_includes result["warnings"], "account pairs fetch failed"
   end
 
+  test "sync switches to the selected customer before connecting and reads its account from the account pairs" do
+    session = stub_subject_session(connect_after_switch: true)
+    session.expects(:post).with("/api/v2/auth/web/session", body: { subjectId: "CUSTOMER-JOINT" }).then(@switch_state.is("switched")).returns(Net::HTTPOK.new("1.1", "200", "OK"))
+    stub_subject_subscriptions(auth_account_id: "CUSTOMER-JOINT")
+
+    result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+
+    assert_equal "SEC-JOINT", result["account"]["brokerage_account_id"]
+    assert_equal "CASH-JOINT", result["account"]["cash_account_id"]
+    assert_equal "1640.78", result["cash"]["amount"]
+  end
+
+  test "sync without a subject never switches the session" do
+    session = stub_subject_session
+    session.expects(:post).never
+    stub_subject_subscriptions(auth_account_id: "CUSTOMER-PERSONAL")
+
+    result = @client.sync(session_txt: "session")
+
+    assert_equal "SEC-PERSONAL", result["account"]["brokerage_account_id"]
+  end
+
+  test "sync reports an expired session when the switch is unauthorized" do
+    session = stub_subject_session
+    session.expects(:post).returns(Net::HTTPUnauthorized.new("1.1", "401", "Unauthorized").tap { |r| r.stubs(:body).returns("{}") })
+
+    result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+
+    assert_equal "session_expired", result["status"]
+  end
+
+  test "sync raises when Trade Republic refuses the switch" do
+    session = stub_subject_session
+    session.expects(:post).returns(Net::HTTPForbidden.new("1.1", "403", "Forbidden").tap { |r| r.stubs(:body).returns("{}") })
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) do
+      @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+    end
+  end
+
+  test "only an unauthorized joint account lookup counts as an ended login" do
+    {
+      Net::HTTPUnauthorized.new("1.1", "401", "Unauthorized") => Provider::TradeRepublicClient::AuthenticationRequired,
+      Net::HTTPForbidden.new("1.1", "403", "Forbidden") => Provider::TradeRepublicClient::ProviderUnavailable
+    }.each do |response, error|
+      response.stubs(:body).returns("{}")
+      session = mock
+      session.expects(:get).with("/api/v1/customer/relationships/detailed").returns(response)
+      @client.define_singleton_method(:new_session) { |**| session }
+
+      assert_raises(error) { @client.joint_subject_ids(session_txt: "session") }
+    end
+  end
+
+  test "sync with a subject retries when the account pairs fail transiently" do
+    session = stub_subject_session
+    session.stubs(:post).returns(Net::HTTPOK.new("1.1", "200", "OK"))
+    stub_subject_subscriptions(auth_account_id: "CUSTOMER-JOINT")
+    answer = @client.method(:subscribe)
+    @client.stubs(:sleep_for)
+
+    [ Provider::TradeRepublicClient::Timeout, Provider::TradeRepublicClient::TransientProviderError ].each do |error|
+      attempts = 0
+      @client.define_singleton_method(:subscribe) do |websocket, payload|
+        raise error, "failed once" if payload[:type] == "accountPairs" && (attempts += 1) == 1
+
+        answer.call(websocket, payload)
+      end
+
+      result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+
+      assert_equal "SEC-JOINT", result["account"]["brokerage_account_id"]
+      assert_equal 2, attempts
+    end
+  end
+
+  test "a WAF rejection of the subject switch does not count as an ended login" do
+    session = stub_subject_session
+    session.stubs(:post).returns(rejection("401", { "errorCode" => "WAF_TOKEN_REQUIRED" }.to_json))
+
+    assert_raises(Provider::TradeRepublicClient::WafRequired) do
+      @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+    end
+  end
+
+  test "a joint account lookup rejects unexpected response shapes without quoting them" do
+    [ "null", "[]", '{"relationships":{}}', "not-json secret" ].each do |body|
+      response = Net::HTTPOK.new("1.1", "200", "OK")
+      response.stubs(:body).returns(body)
+      session = mock
+      session.expects(:get).returns(response)
+      @client.define_singleton_method(:new_session) { |**| session }
+
+      error = assert_raises(Provider::TradeRepublicClient::MalformedResponse, body) { @client.joint_subject_ids(session_txt: "session") }
+      assert_not_includes error.message, "secret"
+    end
+  end
+
+  test "sync with a subject raises when the account request fails" do
+    session = stub_subject_session(account_response: Net::HTTPBadRequest.new("1.1", "400", "Bad Request").tap { |r| r.stubs(:body).returns("{}") })
+    session.expects(:post).never
+
+    assert_raises(Provider::TradeRepublicClient::ProviderUnavailable) do
+      @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+    end
+  end
+
+  test "sync with a subject takes no balance when no cash account is named" do
+    session = stub_subject_session
+    session.stubs(:post).returns(Net::HTTPOK.new("1.1", "200", "OK"))
+    @client.define_singleton_method(:subscribe) do |_websocket, payload|
+      case payload[:type]
+      when "accountPairs"
+        { "authAccountId" => "CUSTOMER-JOINT", "accounts" => [
+          { "securitiesAccountNumber" => "SEC-JOINT", "productType" => "DEFAULT", "accountAccessType" => "OWNER" }
+        ] }
+      when "cash"
+        [ { "currencyId" => "EUR", "amount" => 5 } ]
+      when "compactPortfolioByType"
+        { "categories" => [] }
+      else
+        { "items" => [], "cursors" => {} }
+      end
+    end
+
+    result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+
+    assert_nil result["cash"]
+    assert_equal "failed", result["domain_statuses"]["cash"]
+  end
+
+  test "sync rejects a session that does not act for the selected customer" do
+    session = stub_subject_session
+    session.stubs(:post).returns(Net::HTTPOK.new("1.1", "200", "OK"))
+    stub_subject_subscriptions(auth_account_id: "CUSTOMER-PERSONAL")
+
+    error = assert_raises(Provider::TradeRepublicClient::MalformedResponse) do
+      @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+    end
+
+    assert_match(/does not act for the selected account/, error.message)
+  end
+
+  test "sync with a subject reports unavailable account pairs as such" do
+    session = stub_subject_session
+    session.stubs(:post).returns(Net::HTTPOK.new("1.1", "200", "OK"))
+    @client.define_singleton_method(:subscribe) do |_websocket, _payload|
+      raise Provider::TradeRepublicClient::ProviderUnavailable, "subscription failed"
+    end
+
+    error = assert_raises(Provider::TradeRepublicClient::ProviderUnavailable) do
+      @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+    end
+
+    assert_match(/account pairs are unavailable/, error.message)
+  end
+
   test "recognizes QR login pending state" do
     pending = { "challenge_id" => "challenge-1", "session_blob" => "session=1", "expires_at" => 1.minute.from_now.iso8601 }
     encoded = Base64.strict_encode64(JSON.generate(pending))
@@ -3237,6 +3394,40 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
       @client.stubs(:new_session).returns(session)
       websocket = stub(send_text: nil, receive: "connected", close: nil)
       Provider::TradeRepublicWebsocket.stubs(:new).returns(stub(connect: websocket))
+    end
+
+    # The session of a login that acts for CUSTOMER-PERSONAL until switched.
+    # With connect_after_switch the websocket may only be opened once the test's
+    # post expectation has run (@switch_state), as its cookies come from the switch.
+    def stub_subject_session(connect_after_switch: false, account_response: nil)
+      account_response ||= Net::HTTPOK.new("1.1", "200", "OK").tap do |response|
+        response.stubs(:body).returns({ securitiesAccountNumber: "SEC-PERSONAL", currency: "EUR" }.to_json)
+      end
+      session = stub(get: account_response, websocket_headers: {}, cookies_blob: "session")
+      @client.stubs(:new_session).returns(session)
+      websocket = stub(send_text: nil, receive: "connected", close: nil)
+      @switch_state = states("switch").starts_as("pending")
+      connection = Provider::TradeRepublicWebsocket.stubs(:new).returns(stub(connect: websocket))
+      connection.when(@switch_state.is("switched")) if connect_after_switch
+      session
+    end
+
+    def stub_subject_subscriptions(auth_account_id:)
+      @client.define_singleton_method(:subscribe) do |_websocket, payload|
+        case payload[:type]
+        when "accountPairs"
+          { "authAccountId" => auth_account_id, "accounts" => [
+            { "securitiesAccountNumber" => "SEC-JOINT", "cashAccountNumber" => "CASH-JOINT", "productType" => "DEFAULT", "currency" => "EUR", "accountAccessType" => "OWNER" }
+          ] }
+        when "cash"
+          [ { "accountNumber" => "CASH-OTHER", "currencyId" => "EUR", "amount" => 5 },
+            { "accountNumber" => "CASH-JOINT", "currencyId" => "EUR", "amount" => 1640.78 } ]
+        when "compactPortfolioByType"
+          { "categories" => [] }
+        else
+          { "items" => [], "cursors" => {} }
+        end
+      end
     end
 
     def stub_failing_backfill_page

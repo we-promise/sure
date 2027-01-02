@@ -38,6 +38,10 @@ class TradeRepublic::ConnectionCardComponent < ApplicationComponent
     @login_stage = item.login_stage
   end
 
+  def show_joint_account_button?
+    item.joint_account_connectable?
+  end
+
   private
 
     def identifier

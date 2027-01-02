@@ -336,6 +336,8 @@ en:
         update_configuration: Update Configuration
         not_configured: Not configured.
       trade_republic_panel:
+        connect_joint_account: Connect joint account
+        joint_account_notice: Joint account. It uses the login of your main Trade Republic connection, so log in there again when the session ends.
         encryption_warning:
           title: Encryption is not configured
           message: Trade Republic credentials and session data cannot be stored securely until Active Record Encryption is configured.

@@ -234,6 +234,7 @@ Rails.application.routes.draw do
     member do
       post :sync
       post :repair
+      post :connect_joint_account
       get :setup_accounts
       post :complete_account_setup
       post :initiate_login

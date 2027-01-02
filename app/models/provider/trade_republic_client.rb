@@ -122,6 +122,7 @@ class Provider::TradeRepublicClient
   ACCOUNT_PAIRS_TOPIC = "accountPairs"
   TAX_WRAPPER_PRODUCT_TYPE = "TAX_WRAPPER"
   OWNER_ACCESS_TYPE = "OWNER"
+  JOINT_RELATIONSHIP_TYPE = "JOINT_ACTOR"
   # A history backfill that keeps failing on the same cursor (for example an
   # expired one) is abandoned instead of being retried forever.
   MAX_TIMELINE_BACKFILL_FAILURES = 5
@@ -390,7 +391,36 @@ class Provider::TradeRepublicClient
     end
   end
 
-  def sync(session_txt:, known_newest_event_id: nil, timeline_cursors: {}, timeline_max_pages: MAX_TIMELINE_PAGES, enrich_events: [], note_read_event_ids: [], symbol_lookup_isins: [], known_instrument_symbols: {})
+  # Customer ids of the joint accounts the login can act for.
+  def joint_subject_ids(session_txt:)
+    raise ConfigurationError, "session_txt is required" if session_txt.blank?
+
+    with_retry do
+      response = new_session(session_blob: session_txt).get("/api/v1/customer/relationships/detailed")
+      begin
+        raise_http_error(response)
+      rescue AuthenticationRequired => e
+        raise if response.code.to_i == 401
+
+        # A 403 may only mean this customer cannot list relationships. It must
+        # not end a login that works everywhere else.
+        raise ProviderUnavailable, e.message
+      end
+
+      body = parse_json(response)
+      unless body.is_a?(Hash) && (body["relationships"].nil? || body["relationships"].is_a?(Array))
+        raise MalformedResponse, "Trade Republic relationships response has an unexpected shape"
+      end
+
+      Array(body["relationships"]).filter_map do |relationship|
+        next unless relationship.is_a?(Hash) && relationship["relationshipType"].to_s == JOINT_RELATIONSHIP_TYPE
+
+        relationship["customerId"].to_s.presence
+      end
+    end
+  end
+
+  def sync(session_txt:, known_newest_event_id: nil, timeline_cursors: {}, timeline_max_pages: MAX_TIMELINE_PAGES, enrich_events: [], note_read_event_ids: [], symbol_lookup_isins: [], known_instrument_symbols: {}, subject_id: nil)
     raise ConfigurationError, "session_txt is required" if session_txt.blank?
 
     interrupted_backfills = {}
@@ -404,7 +434,8 @@ class Provider::TradeRepublicClient
         note_read_event_ids: note_read_event_ids,
         symbol_lookup_isins: symbol_lookup_isins,
         known_instrument_symbols: known_instrument_symbols,
-        interrupted_backfills: interrupted_backfills
+        interrupted_backfills: interrupted_backfills,
+        subject_id: subject_id
       )
     rescue TimelineBackfillInterrupted => e
       interrupted_backfills = interrupted_backfills.merge(e.topic => { reason: e.reason, cursor: e.cursor, events: e.events })
@@ -412,15 +443,23 @@ class Provider::TradeRepublicClient
     end
   end
 
-  def sync_once(session_txt:, known_newest_event_id:, timeline_max_pages:, timeline_cursors: {}, enrich_events: [], note_read_event_ids: [], symbol_lookup_isins: [], known_instrument_symbols: {}, interrupted_backfills: {})
+  def sync_once(session_txt:, known_newest_event_id:, timeline_max_pages:, timeline_cursors: {}, enrich_events: [], note_read_event_ids: [], symbol_lookup_isins: [], known_instrument_symbols: {}, interrupted_backfills: {}, subject_id: nil)
     session = new_session(session_blob: session_txt)
     account_response = session.get("/api/v2/auth/account")
     if [ 401, 403 ].include?(account_response.code.to_i) && !waf_error?(account_response)
       return Result.new(data: { "status" => "session_expired" })
     end
-    raise_http_error(account_response)
-    account = parse_json(account_response)
-    raise MalformedResponse, "Trade Republic account response did not contain a securities account number" if account["securitiesAccountNumber"].blank?
+    if subject_id.present?
+      raise_http_error(account_response)
+      switch_response = session.post("/api/v2/auth/web/session", body: { subjectId: subject_id.to_s })
+      return Result.new(data: { "status" => "session_expired" }) if switch_response.code.to_i == 401 && !waf_error?(switch_response)
+
+      raise_http_error(switch_response)
+    else
+      raise_http_error(account_response)
+      account = parse_json(account_response)
+      raise MalformedResponse, "Trade Republic account response did not contain a securities account number" if account["securitiesAccountNumber"].blank?
+    end
     warnings = []
     domain_statuses = {
       "account_metadata" => "success",
@@ -436,12 +475,23 @@ class Provider::TradeRepublicClient
       connected = websocket.receive
       raise TransientProviderError, "Trade Republic WebSocket handshake was rejected" unless connected == "connected"
 
+      subject_pairs = nil
+      if subject_id.present?
+        account, subject_pairs = subject_account(websocket, subject_id)
+      end
+
       cash = nil
       begin
         # "cash" is the booked balance. "availableCash" additionally subtracts
         # funds reserved for open (e.g. limit) orders, which have not left the
         # account yet, so it must not be used as the account balance.
         cash = subscribe(websocket, type: "cash")
+        if subject_id.present?
+          # Never fall back to another account's balance. Without the account's
+          # cash number nothing identifies which balance is its own.
+          subject_cash_account = account["cashAccountNumber"].to_s.presence
+          cash = subject_cash_account && Array(cash).find { |entry| entry.is_a?(Hash) && entry["accountNumber"].to_s == subject_cash_account }
+        end
         raise MalformedResponse, "Trade Republic cash response did not contain an amount" if money_amount(cash).nil?
         domain_statuses["cash"] = "success"
       rescue MalformedResponse, ProviderUnavailable => e
@@ -468,7 +518,7 @@ class Provider::TradeRepublicClient
         warnings << "portfolio fetch failed: #{e.message}"
       end
 
-      account_pairs = fetch_account_pairs(websocket, warnings)
+      account_pairs = subject_pairs || fetch_account_pairs(websocket, warnings)
       primary_pair = account_pairs.find { |pair| pair["securitiesAccountNumber"].to_s == account["securitiesAccountNumber"].to_s }
       tax_wrappers = fetch_tax_wrapper_accounts(
         websocket,
@@ -829,8 +879,10 @@ class Provider::TradeRepublicClient
 
     def parse_json(response)
       JSON.parse(response.body.to_s)
-    rescue JSON::ParserError => e
-      raise MalformedResponse, "Trade Republic returned invalid JSON: #{e.message}"
+    rescue JSON::ParserError
+      # The parser error quotes the response, so it must not reach logs, not
+      # even as the cause.
+      raise MalformedResponse, "Trade Republic returned invalid JSON", cause: nil
     end
 
     def raise_http_error(response, login: false)
@@ -895,6 +947,32 @@ class Provider::TradeRepublicClient
       rescue IOError, ProviderUnavailable
         nil
       end
+    end
+
+    # A login can act for another customer, such as the joint account
+    # (relationshipType JOINT_ACTOR in /api/v1/customer/relationships/detailed).
+    # The switch does not survive the session refresh every new session starts
+    # with, so each sync switches again and then confirms on the accountPairs
+    # topic that the session acts for subject_id.
+    def subject_account(websocket, subject_id)
+      # Required here, so unlike optional_subscribe a timeout reaches with_retry.
+      payload = begin
+        subscribe(websocket, type: ACCOUNT_PAIRS_TOPIC)
+      rescue TransientProviderError
+        raise
+      rescue ProviderUnavailable
+        nil
+      end
+      raise ProviderUnavailable, "Trade Republic account pairs are unavailable" unless payload.is_a?(Hash)
+      raise MalformedResponse, "Trade Republic session does not act for the selected account" unless payload["authAccountId"].to_s == subject_id.to_s
+
+      pairs = Array(payload["accounts"]).select { |pair| pair.is_a?(Hash) && pair["securitiesAccountNumber"].present? }
+      account = pairs.find do |pair|
+        pair["productType"].to_s != TAX_WRAPPER_PRODUCT_TYPE && (pair["accountAccessType"].blank? || pair["accountAccessType"].to_s == OWNER_ACCESS_TYPE)
+      end
+      raise MalformedResponse, "Trade Republic account pairs did not contain a securities account for the selected account" unless account
+
+      [ account, pairs ]
     end
 
     # The login's securities/cash account pairs. A failure only means the
@@ -999,8 +1077,8 @@ class Provider::TradeRepublicClient
 
     def parse_payload(payload)
       JSON.parse(payload.presence || "{}")
-    rescue JSON::ParserError => e
-      raise MalformedResponse, "Trade Republic WebSocket payload is invalid: #{e.message}"
+    rescue JSON::ParserError
+      raise MalformedResponse, "Trade Republic WebSocket payload is invalid", cause: nil
     end
 
     def apply_delta(previous, delta)

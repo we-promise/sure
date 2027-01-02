@@ -1,6 +1,7 @@
 class TradeRepublicItemsController < ApplicationController
-  before_action :set_trade_republic_item, only: [ :show, :update, :destroy, :sync, :repair, :setup_accounts, :complete_account_setup, :initiate_login, :complete_login, :poll_login, :initiate_qr_login, :poll_qr_login, :cancel_qr_login ]
-  before_action :require_admin!, only: [ :show, :create, :select_accounts, :select_existing_account, :link_existing_account, :update, :destroy, :sync, :repair, :setup_accounts, :complete_account_setup, :initiate_login, :complete_login, :poll_login, :initiate_qr_login, :poll_qr_login, :cancel_qr_login ]
+  before_action :set_trade_republic_item, only: [ :show, :update, :destroy, :sync, :repair, :setup_accounts, :complete_account_setup, :initiate_login, :complete_login, :poll_login, :initiate_qr_login, :poll_qr_login, :cancel_qr_login, :connect_joint_account ]
+  before_action :require_admin!, only: [ :show, :create, :select_accounts, :select_existing_account, :link_existing_account, :update, :destroy, :sync, :repair, :setup_accounts, :complete_account_setup, :initiate_login, :complete_login, :poll_login, :initiate_qr_login, :poll_qr_login, :cancel_qr_login, :connect_joint_account ]
+  before_action :reject_joint_account_login, only: [ :update, :initiate_login, :complete_login, :poll_login, :initiate_qr_login, :poll_qr_login, :cancel_qr_login ]
 
   def show
     redirect_to settings_providers_path(anchor: "trade-republic")
@@ -138,7 +139,7 @@ class TradeRepublicItemsController < ApplicationController
         end
         return
       end
-      @trade_republic_item.sync_later unless @trade_republic_item.syncing?
+      @trade_republic_item.sync_after_login
       if turbo_panel_request?
         render_login_panel(success: true)
       else
@@ -181,7 +182,7 @@ class TradeRepublicItemsController < ApplicationController
         discard_duplicate_connection!
         return render_login_panel(alert: t("trade_republic_items.duplicate_connection"), whole_panel: true)
       end
-      @trade_republic_item.sync_later unless @trade_republic_item.syncing?
+      @trade_republic_item.sync_after_login
       render_login_panel(success: true)
     end
   rescue Provider::TradeRepublicClient::LoginExpired, Provider::TradeRepublicClient::AuthenticationRequired
@@ -249,7 +250,7 @@ class TradeRepublicItemsController < ApplicationController
         return render json: { status: "duplicate_connection" }
       end
 
-      @trade_republic_item.sync_later unless @trade_republic_item.syncing?
+      @trade_republic_item.sync_after_login
       flash[:notice] = t(".success")
       render json: result.data.except("session_txt")
     end
@@ -310,14 +311,40 @@ class TradeRepublicItemsController < ApplicationController
   end
 
   def destroy
-    unlink_results = @trade_republic_item.unlink_all!(dry_run: false)
-    if unlink_results.any? { |result| result[:error].present? }
+    # Queue the deletion before touching anything: if that fails, every link
+    # survives. The deletion takes the joint connections along.
+    if @trade_republic_item.destroy_later == false
       redirect_to settings_providers_path, alert: t(".unlink_failed"), status: :see_other
       return
     end
 
-    @trade_republic_item.destroy_later
+    # Read after the flag is set, so no further joint connection can appear.
+    joint_items = @trade_republic_item.subject_items.active.to_a
+    # Detach right away. A link left over goes with the queued deletion.
+    [ @trade_republic_item, *joint_items ].each { |item| item.unlink_all!(dry_run: false) }
+    joint_items.each do |item|
+      item.destroy_later
+    rescue ActiveRecord::RecordNotFound
+      # Already deleted along with the main connection.
+    end
     redirect_to settings_providers_path, notice: t(".success"), status: :see_other
+  end
+
+  # Joint accounts are other customers of the same login. They get their own
+  # connection that reuses this connection's session, so no second login.
+  def connect_joint_account
+    unless @trade_republic_item.ready_for_sync? && !@trade_republic_item.joint_account?
+      return redirect_back_or_to settings_providers_path(anchor: "trade-republic"), alert: t(".failed"), status: :see_other
+    end
+
+    items = @trade_republic_item.connect_joint_accounts!
+    return redirect_back_or_to settings_providers_path(anchor: "trade-republic"), alert: t(".none_found"), status: :see_other if items.empty?
+
+    redirect_back_or_to settings_providers_path(anchor: "trade-republic"), notice: t(".success", count: items.size), status: :see_other
+  rescue Provider::TradeRepublicClient::AuthenticationRequired
+    redirect_back_or_to settings_providers_path(anchor: "trade-republic"), alert: t(".login_required"), status: :see_other
+  rescue Provider::TradeRepublicClient::Error
+    redirect_back_or_to settings_providers_path(anchor: "trade-republic"), alert: t(".failed"), status: :see_other
   end
 
   def sync
@@ -432,7 +459,13 @@ class TradeRepublicItemsController < ApplicationController
   end
 
   def setup_accounts
-    @trade_republic_accounts = @trade_republic_item.trade_republic_accounts.includes(account_provider: :account)
+    # Sync states are read before the accounts, so a sync finishing in between
+    # cannot hide what it imported.
+    parent_syncing = @trade_republic_item.syncing?
+    items = setup_items
+    syncing_ids = items.drop(1).select(&:syncing?).map(&:id)
+    accounts_by_item = items.index_with { |item| item.trade_republic_accounts.includes(account_provider: :account).to_a }
+    @trade_republic_accounts = accounts_by_item.values.flatten
     @linked_accounts = @trade_republic_accounts.select { |a| a.current_account.present? }
     @unlinked_accounts = @trade_republic_accounts.reject { |a| a.current_account.present? }
 
@@ -442,6 +475,7 @@ class TradeRepublicItemsController < ApplicationController
 
     if no_accounts && !@trade_republic_item.syncing? && should_sync && @trade_republic_item.ready_for_sync?
       @trade_republic_item.sync_later
+      parent_syncing = true
     end
 
     linkable_accounts = Current.family.accounts
@@ -456,8 +490,14 @@ class TradeRepublicItemsController < ApplicationController
       linkable_accounts.select { |linkable| tr_account.linkable_to?(linkable) }
     end
 
-    @syncing = @trade_republic_item.syncing?
-    @waiting_for_sync = no_accounts && @syncing
+    joint_items = items.drop(1)
+    @syncing = parent_syncing || syncing_ids.any?
+    # The first setup waits for the whole sync and the joint account, so all
+    # accounts are offered at once.
+    @waiting_for_sync = @syncing && (no_accounts ||
+      (parent_syncing && @linked_accounts.blank? && !@trade_republic_item.joint_account?) ||
+      joint_items.any? { |item| syncing_ids.include?(item.id) && accounts_by_item[item].empty? })
+    @failed_joint_items = joint_items.reject { |item| syncing_ids.include?(item.id) || accounts_by_item[item].any? }
     @no_accounts_found = no_accounts && !@syncing && @trade_republic_item.last_synced_at.present?
   end
 
@@ -466,9 +506,10 @@ class TradeRepublicItemsController < ApplicationController
     created_accounts = []
     failed_accounts = 0
     failed_processing = 0
+    items = setup_items
 
     selected_accounts.each do |tr_account_id|
-      tr_account = @trade_republic_item.trade_republic_accounts.find_by(id: tr_account_id)
+      tr_account = TradeRepublicAccount.where(trade_republic_item: items).find_by(id: tr_account_id)
       next unless tr_account
 
       begin
@@ -509,9 +550,12 @@ class TradeRepublicItemsController < ApplicationController
       end
     end
 
-    @trade_republic_item.update!(pending_account_setup: @trade_republic_item.unlinked_accounts_count.positive?)
-    # The accounts are set up from stored data; syncing them needs a login.
-    @trade_republic_item.sync_later if created_accounts.any? && @trade_republic_item.ready_for_sync?
+    created_ids = created_accounts.map(&:id)
+    items.each do |item|
+      item.update!(pending_account_setup: item.unlinked_accounts_count.positive?)
+      # The accounts are set up from stored data; syncing them needs a login.
+      item.sync_later if item.ready_for_sync? && item.accounts.any? { |account| created_ids.include?(account.id) }
+    end
 
     if created_accounts.any?
       options = { notice: t(".success", count: created_accounts.count), status: :see_other }
@@ -528,6 +572,18 @@ class TradeRepublicItemsController < ApplicationController
 
   private
 
+    # A joint account has no login of its own. Logging in from its connection
+    # would return the personal account and clear the joint one's session.
+    def reject_joint_account_login
+      return unless @trade_republic_item.joint_account?
+
+      message = t("settings.providers.trade_republic_panel.joint_account_notice")
+      respond_to do |format|
+        format.json { render json: { error: message, retryable: false }, status: :unprocessable_entity }
+        format.any { redirect_to settings_providers_path(anchor: "trade-republic"), alert: message, status: :see_other }
+      end
+    end
+
     def initiate_qr_login_for(item)
       result = item.trade_republic_provider.initiate_qr_login
       item.update!(pending_login_state: result.data.fetch("pending_login_b64"), status: :requires_update)
@@ -536,13 +592,19 @@ class TradeRepublicItemsController < ApplicationController
       @error_message = e.message
     end
 
+    # The connection itself first, then its joint accounts.
+    def setup_items
+      [ @trade_republic_item, *@trade_republic_item.subject_items.active.order(:created_at) ]
+    end
+
     def set_trade_republic_item
       @trade_republic_item = Current.family.trade_republic_items.find(params[:id])
     end
 
     def current_trade_republic_item
       active_items = Current.family.trade_republic_items.active
-      active_items.syncable.ordered.first || active_items.ordered.first
+      main_items = active_items.where(session_source_id: nil)
+      main_items.syncable.ordered.first || main_items.ordered.first || active_items.ordered.first
     end
 
     def trade_republic_item_params

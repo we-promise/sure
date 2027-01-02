@@ -312,6 +312,8 @@ de:
         add_account: Weiteres Konto hinzufügen
         update_configuration: Konfiguration aktualisieren
       trade_republic_panel:
+        connect_joint_account: Gemeinschaftskonto verbinden
+        joint_account_notice: Gemeinschaftskonto. Es nutzt den Login deiner Haupt-Verbindung. Logge dich dort neu ein, wenn die Sitzung endet.
         encryption_warning:
           title: Verschlüsselung ist nicht konfiguriert
           message: Trade-Republic-Zugangsdaten und Sitzungsdaten können erst sicher gespeichert werden, wenn Active-Record-Verschlüsselung konfiguriert ist.

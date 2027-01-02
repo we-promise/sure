@@ -74,6 +74,15 @@
                   frame: :modal
                 ) %>
               <% end %>
+              <% if trade_republic_item.joint_account_connectable? %>
+                <% menu.with_item(
+                  variant: "button",
+                  text: t(".connect_joint_account"),
+                  icon: "users",
+                  href: connect_joint_account_trade_republic_item_path(trade_republic_item),
+                  method: :post
+                ) %>
+              <% end %>
               <% menu.with_item(
                 variant: "button",
                 text: t(".delete"),
@@ -91,13 +100,17 @@
     <% unless trade_republic_item.scheduled_for_deletion? %>
       <div class="space-y-4 mt-4">
         <% if Current.user&.admin? && trade_republic_item.needs_login? %>
-          <% login_stage = trade_republic_item.login_stage %>
-          <% if trade_republic_item.pending_login_state.blank? || login_stage.in?(%w[qr_pending expired]) %>
-            <%= render TradeRepublic::QrLoginComponent.new(
-                  item: trade_republic_item,
-                  return_url: accounts_path,
-                  active: login_stage == "qr_pending"
-                ) %>
+          <% if trade_republic_item.joint_account? %>
+            <p class="text-sm text-secondary"><%= t("settings.providers.trade_republic_panel.joint_account_notice") %></p>
+          <% else %>
+            <% login_stage = trade_republic_item.login_stage %>
+            <% if trade_republic_item.pending_login_state.blank? || login_stage.in?(%w[qr_pending expired]) %>
+              <%= render TradeRepublic::QrLoginComponent.new(
+                    item: trade_republic_item,
+                    return_url: accounts_path,
+                    active: login_stage == "qr_pending"
+                  ) %>
+            <% end %>
           <% end %>
         <% end %>
 

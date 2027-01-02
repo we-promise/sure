@@ -15,6 +15,7 @@ de:
       interest_products: "Zinsprodukte"
       crypto_wallet: "Krypto-Wallet"
     trade_republic_item:
+      connect_joint_account: Gemeinschaftskonto verbinden
       syncing: "Wird synchronisiert"
       requires_update: "Erneute Authentifizierung erforderlich"
       session_expires_in: "Anmeldung läuft in %{time} ab (%{at})."
@@ -67,6 +68,7 @@ de:
           item_2: "Ausgeführte Käufe und Verkäufe"
           item_3: "Ein- und Auszahlungen sowie Zinsgutschriften"
       status:
+        joint_account_failed: Das Gemeinschaftskonto konnte noch nicht geladen werden. Richte es nach dem nächsten Sync unter Konten beim Gemeinschaftskonto ein.
         fetching_accounts: "Konto wird von Trade Republic abgerufen …"
         no_accounts_found_title: "Kein Konto gefunden."
         no_accounts_found_description: "Sure hat kein Trade-Republic-Konto gefunden. Prüf, ob deine Trade-Republic-Sitzung noch gültig ist."
@@ -133,6 +135,14 @@ de:
         other: "%{count} ausgewählte Trade-Republic-Konten konnten nicht vollständig eingerichtet werden. Prüfe das Debug-Log und versuche es erneut."
     update:
       pin_required: "Gib deine Trade-Republic-PIN oder dein Passwort ein, um die Verbindung erneut zu authentifizieren."
+    connect_joint_account:
+      item_name: Trade Republic Gemeinschaftskonto
+      success:
+        one: Gemeinschaftskonto verbunden. Synchronisierung gestartet.
+        other: "%{count} Gemeinschaftskonten verbunden. Synchronisierung gestartet."
+      none_found: Für diesen Login wurde kein Gemeinschaftskonto gefunden, oder es ist schon verbunden.
+      login_required: Der Trade-Republic-Login ist abgelaufen. Logge dich zuerst neu ein.
+      failed: Gemeinschaftskonten konnten nicht von Trade Republic geladen werden.
     destroy:
       unlink_failed: "Trade Republic konnte nicht vollständig getrennt werden. Die Verbindung bleibt für einen sicheren erneuten Versuch erhalten."
     activities:

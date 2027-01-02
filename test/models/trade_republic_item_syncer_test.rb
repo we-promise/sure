@@ -5,6 +5,7 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
 
   setup do
     @item = trade_republic_items(:configured_item)
+    Provider::TradeRepublicClient.any_instance.stubs(:joint_subject_ids).returns([])
   end
 
   test "sync without session raises AuthenticationRequired and marks requires_update" do
@@ -30,6 +31,38 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
     assert_match(/expired/, sync.reload.sync_stats.dig("errors", 0, "message").to_s)
   end
 
+  test "an authentication error of a replaced session keeps the connection usable" do
+    sync = Sync.create!(syncable: @item)
+    @item.define_singleton_method(:import_latest_data) do
+      TradeRepublicItem.find(id).update!(session_blob: "renewed")
+      raise Provider::TradeRepublicClient::AuthenticationRequired, "expired"
+    end
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) do
+      TradeRepublicItem::Syncer.new(@item).perform_sync(sync)
+    end
+
+    assert @item.reload.good?
+    assert_equal "renewed", @item.session_blob
+  end
+
+  test "a sync works with the session stored when it starts, not when it was loaded" do
+    @item.update!(session_blob: trade_republic_session_blob(expires_at: 1.minute.ago))
+    sync = Sync.create!(syncable: @item)
+    renewed = trade_republic_session_blob(expires_at: 1.day.from_now)
+    TradeRepublicItem.find(@item.id).update!(session_blob: renewed)
+    used = nil
+    @item.define_singleton_method(:import_latest_data) do
+      used = session_blob
+      {}
+    end
+
+    TradeRepublicItem::Syncer.new(@item).perform_sync(sync)
+
+    assert_equal renewed, used
+    assert @item.reload.good?
+  end
+
   test "successful sync imports data and collects health stats" do
     sync = Sync.create!(syncable: @item)
 
@@ -46,6 +79,7 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
 
     provider = mock("trade_republic_provider")
     provider.expects(:sync).returns(result)
+    provider.stubs(:joint_subject_ids).returns([])
     Provider::TradeRepublicClient.any_instance.stubs(:sync).returns(result)
 
     @item.stubs(:trade_republic_provider).returns(provider)
@@ -99,6 +133,13 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
     end
 
     assert @item.reload.requires_update?
+  end
+
+  test "the first sync looks up joint accounts" do
+    @item.stubs(:import_latest_data).returns({})
+    @item.expects(:discover_joint_accounts).once
+
+    TradeRepublicItem::Syncer.new(@item).perform_sync(Sync.create!(syncable: @item))
   end
 
   private

@@ -1,6 +1,8 @@
 require "test_helper"
 
 class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
+  include TradeRepublicSessionTestHelper
+
   setup do
     sign_in users(:family_admin)
   end
@@ -814,7 +816,221 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("trade_republic_items.select_accounts.not_configured"), flash[:alert]
   end
 
+  test "connect joint account creates a connection that shares the session" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.expects(:joint_subject_ids).with(session_txt: parent.session_blob).returns([ "CUSTOMER-JOINT" ])
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+    TradeRepublicItem.any_instance.expects(:sync_later).once
+
+    assert_difference "TradeRepublicItem.count", 1 do
+      post connect_joint_account_trade_republic_item_url(parent)
+    end
+
+    joint = parent.subject_items.sole
+    assert_equal "CUSTOMER-JOINT", joint.subject_id
+    assert_equal parent.session_blob, joint.session_blob
+    assert_equal parent.family, joint.family
+    assert_redirected_to settings_providers_path(anchor: "trade-republic")
+  end
+
+  test "connect joint account skips joint accounts that are already connected" do
+    parent = trade_republic_items(:configured_item)
+    parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                 subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    provider = mock
+    provider.stubs(:joint_subject_ids).returns([ "CUSTOMER-JOINT" ])
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+
+    assert_no_difference "TradeRepublicItem.count" do
+      post connect_joint_account_trade_republic_item_url(parent)
+    end
+
+    assert_equal I18n.t("trade_republic_items.connect_joint_account.none_found"), flash[:alert]
+  end
+
+  test "connect joint account asks to log in again when the session ended" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.stubs(:joint_subject_ids).raises(Provider::TradeRepublicClient::AuthenticationRequired, "expired")
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+
+    assert_no_difference "TradeRepublicItem.count" do
+      post connect_joint_account_trade_republic_item_url(parent)
+    end
+
+    assert_equal I18n.t("trade_republic_items.connect_joint_account.login_required"), flash[:alert]
+  end
+
+  test "connect joint account is admin only" do
+    sign_in users(:family_member)
+
+    assert_no_difference "TradeRepublicItem.count" do
+      post connect_joint_account_trade_republic_item_url(trade_republic_items(:configured_item))
+    end
+
+    assert_response :redirect
+  end
+
+  test "a disconnect whose deletion is not accepted keeps every link" do
+    parent, joint, links = linked_parent_and_joint
+    DestroyJob.expects(:perform_later).once.returns(false)
+
+    delete trade_republic_item_url(parent)
+
+    assert_equal I18n.t("trade_republic_items.destroy.unlink_failed"), flash[:alert]
+    assert_equal links.size, AccountProvider.where(id: links.map(&:id)).count
+    assert_not parent.reload.scheduled_for_deletion?
+    assert_not joint.reload.scheduled_for_deletion?
+  end
+
+  test "a disconnect that cannot queue the main connection queues no joint account" do
+    parent, joint, links = linked_parent_and_joint
+    DestroyJob.expects(:perform_later).with { |item| item.id == joint.id }.never
+    DestroyJob.expects(:perform_later).with { |item| item.id == parent.id }.raises(StandardError, "queue down")
+
+    assert_raises(StandardError) { delete trade_republic_item_url(parent) }
+
+    assert_equal links.size, AccountProvider.where(id: links.map(&:id)).count
+    assert_not parent.reload.scheduled_for_deletion?
+    assert_not joint.reload.scheduled_for_deletion?
+  end
+
+  test "a disconnect detaches the joint accounts right away" do
+    parent, joint, links = linked_parent_and_joint
+
+    delete trade_republic_item_url(parent)
+
+    assert_empty AccountProvider.where(id: links.map(&:id))
+    assert parent.reload.scheduled_for_deletion?
+    assert joint.reload.scheduled_for_deletion?
+  end
+
+  test "disconnecting a connection also removes its joint accounts" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+
+    delete trade_republic_item_url(parent)
+
+    assert joint.reload.scheduled_for_deletion?
+    assert parent.reload.scheduled_for_deletion?
+  end
+
+  test "account setup offers and creates the joint account together with the others" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    joint_cash = joint.trade_republic_accounts.create!(kind: "cash", trade_republic_account_id: "JOINT-CASH",
+                                                       name: "Joint Cash", currency: "EUR")
+
+    get setup_accounts_trade_republic_item_url(parent)
+
+    assert_select "input[name='account_ids[]'][value='#{joint_cash.id}']"
+
+    assert_difference "Account.count", 1 do
+      post complete_account_setup_trade_republic_item_url(parent), params: { account_ids: [ joint_cash.id ] }
+    end
+
+    assert joint_cash.reload.current_account.present?
+  end
+
+  test "the accounts page keeps offering the joint account lookup for a main connection" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+
+    get accounts_url
+
+    assert_select "form[action='#{connect_joint_account_trade_republic_item_path(parent)}']"
+    assert_select "form[action='#{connect_joint_account_trade_republic_item_path(joint)}']", count: 0
+  end
+
+  test "connect joint account restores only the disconnected one of several" do
+    parent = trade_republic_items(:configured_item)
+    kept = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                        subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    removed = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                           subject_id: "CUSTOMER-SECOND", session_blob: parent.session_blob)
+    removed.update!(scheduled_for_deletion: true)
+    provider = mock
+    provider.stubs(:joint_subject_ids).returns([ "CUSTOMER-JOINT", "CUSTOMER-SECOND" ])
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+
+    assert_difference "TradeRepublicItem.count", 1 do
+      post connect_joint_account_trade_republic_item_url(parent)
+    end
+
+    assert_equal [ kept.subject_id, removed.subject_id ].sort, parent.subject_items.active.pluck(:subject_id).sort
+  end
+
+  test "a joint account cannot log in on its own" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    TradeRepublicItem.any_instance.expects(:trade_republic_provider).never
+    message = I18n.t("settings.providers.trade_republic_panel.joint_account_notice")
+
+    [ :initiate_qr_login, :poll_qr_login ].each do |action|
+      post public_send("#{action}_trade_republic_item_url", joint), headers: { "ACCEPT" => "application/json" }
+
+      assert_response :unprocessable_entity
+      assert_equal message, response.parsed_body["error"]
+    end
+
+    [ :initiate_login, :complete_login, :poll_login, :cancel_qr_login ].each do |action|
+      post public_send("#{action}_trade_republic_item_url", joint)
+
+      assert_redirected_to settings_providers_path(anchor: "trade-republic")
+      assert_equal message, flash[:alert]
+    end
+
+    patch trade_republic_item_url(joint), params: { trade_republic_item: { pin: "1234" } }
+    assert_equal message, flash[:alert]
+
+    assert_equal parent.session_blob, joint.reload.session_blob
+    assert joint.good?
+  end
+
+  test "an expired joint account points to the main connection instead of offering a login" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.minute.ago))
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    assert joint.needs_login?
+
+    get accounts_url
+
+    assert_select "[data-trade-republic-qr-initiate-url-value='#{initiate_qr_login_trade_republic_item_path(parent)}']"
+    assert_select "[data-trade-republic-qr-initiate-url-value='#{initiate_qr_login_trade_republic_item_path(joint)}']", count: 0
+    assert_includes response.body, I18n.t("settings.providers.trade_republic_panel.joint_account_notice")
+  end
+
+  test "the first account setup waits until the sync has finished" do
+    item = trade_republic_items(:configured_item)
+    assert item.trade_republic_accounts.any?
+    item.syncs.create!
+
+    get setup_accounts_trade_republic_item_url(item)
+
+    assert_select "input[name='account_ids[]']", count: 0
+  end
+
   private
+    def linked_parent_and_joint
+      parent = trade_republic_items(:configured_item)
+      joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                           subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+      joint_cash = joint.trade_republic_accounts.create!(kind: "cash", trade_republic_account_id: "JOINT-CASH",
+                                                         name: "Joint Cash", currency: "EUR")
+      links = [ trade_republic_accounts(:main_account), joint_cash ].map do |provider_account|
+        account = parent.family.accounts.create!(name: provider_account.name, balance: 0, currency: "EUR",
+                                                 accountable: Depository.new)
+        AccountProvider.create!(account: account, provider: provider_account)
+      end
+      [ parent, joint, links ]
+    end
+
 
     def login_poller_headers
       { "ACCEPT" => "text/vnd.turbo-stream.html", "X-Requested-With" => "XMLHttpRequest" }

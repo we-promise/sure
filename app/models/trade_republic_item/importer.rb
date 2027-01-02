@@ -20,7 +20,8 @@ class TradeRepublicItem::Importer
     full_fetch = force_full_timeline_fetch?
     # Without a newest known event the first fetch already reads it all.
     whole_timeline = full_fetch || trade_republic_item.newest_event_id.blank?
-    result = fetch_from_provider(full_timeline: full_fetch, session_txt: trade_republic_item.session_blob)
+    started_with = trade_republic_item.session_blob
+    result = fetch_from_provider(full_timeline: full_fetch, session_txt: started_with)
 
     # Until a PEA has been through one complete timeline read, past PEA
     # trades may still sit on the primary account without the cash account
@@ -33,7 +34,7 @@ class TradeRepublicItem::Importer
       whole_timeline = true
       result = fetch_from_provider(
         full_timeline: true,
-        session_txt: result.data["session_txt"].presence || trade_republic_item.session_blob
+        session_txt: result.data["session_txt"].presence || started_with
       )
     end
 
@@ -42,7 +43,7 @@ class TradeRepublicItem::Importer
     @pea_backfill_reading = whole_timeline || pea_backfill_running
 
     if data["status"] == "session_expired"
-      trade_republic_item.update!(status: :requires_update)
+      trade_republic_item.require_login!(failed_session: started_with)
       raise Provider::TradeRepublicClient::AuthenticationRequired,
         "Trade Republic session expired. Re-authentication required."
     end
@@ -50,12 +51,14 @@ class TradeRepublicItem::Importer
     capped_topics = []
     ActiveRecord::Base.transaction do
       capped_topics = upsert_account(data, domain_statuses: domain_statuses)
-      trade_republic_item.update!(
-        status: :good,
-        currency: trade_republic_item.currency,
-        newest_event_id: timeline_cursor_for(data, domain_statuses),
-        timeline_cursors: timeline_cursors_for(data, domain_statuses, capped_topics: capped_topics),
-        session_blob: data["session_txt"].presence || trade_republic_item.session_blob
+      trade_republic_item.store_sync_result!(
+        {
+          currency: trade_republic_item.currency,
+          newest_event_id: timeline_cursor_for(data, domain_statuses),
+          timeline_cursors: timeline_cursors_for(data, domain_statuses, capped_topics: capped_topics)
+        },
+        started_with: started_with,
+        renewed_session: data["session_txt"]
       )
       finish_pea_backfill!(data, domain_statuses)
     end
@@ -106,7 +109,8 @@ class TradeRepublicItem::Importer
         enrich_events: events_needing_detail_enrichment,
         note_read_event_ids: note_read_event_ids,
         symbol_lookup_isins: isins_needing_symbol_lookup,
-        known_instrument_symbols: stored_instrument_symbols
+        known_instrument_symbols: stored_instrument_symbols,
+        subject_id: trade_republic_item.subject_id.presence
       )
     end
 
@@ -695,7 +699,7 @@ class TradeRepublicItem::Importer
     end
 
     def build_account_name(account_id, kind:)
-      base = I18n.t("trade_republic_items.defaults.name")
+      base = trade_republic_item.joint_account? ? trade_republic_item.name : I18n.t("trade_republic_items.defaults.name")
       suffix = { "cash" => "Cash", "crypto" => "Crypto", "pea" => "PEA" }.fetch(kind, "Portfolio")
       account_id.present? ? "#{base} #{suffix} (#{account_id})" : "#{base} #{suffix}"
     end

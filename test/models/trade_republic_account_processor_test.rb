@@ -19,4 +19,20 @@ class TradeRepublicAccountProcessorTest < ActiveSupport::TestCase
     assert account.reload.has_current_anchor?
     assert_equal BigDecimal("500"), account.current_anchor_balance.to_d
   end
+
+  test "keeps the balance of an account linked before its first reading" do
+    provider_account = trade_republic_accounts(:cash_account)
+    provider_account.update!(current_balance: nil, cash_balance: nil)
+    account = provider_account.trade_republic_item.family.accounts.create!(
+      name: "Manual", balance: 1234, cash_balance: 1234, currency: "EUR", accountable: Depository.new
+    )
+    provider_account.ensure_account_provider!(account)
+
+    TradeRepublicAccount::Processor.new(provider_account.reload).process
+
+    assert_equal BigDecimal("1234"), account.reload.balance.to_d
+    assert_not account.has_current_anchor?
+    summary = provider_account.trade_republic_item.reconciliation_summary
+    assert_not_includes summary.map { |row| row[:account_id] }, account.id
+  end
 end

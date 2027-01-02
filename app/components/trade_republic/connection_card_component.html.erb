@@ -26,7 +26,17 @@
            data-trade-republic-login-url-value="<%= helpers.poll_login_trade_republic_item_path(item) %>"
          <% end %>>
       <div class="flex flex-wrap justify-end gap-2">
-        <% if item.pending_login_state.blank? && item.session_configured? %>
+        <% if item.joint_account? %>
+          <%= render DS::Button.new(
+                text: translation("sync"),
+                variant: :outline,
+                size: :sm,
+                icon: "refresh-cw",
+                href: helpers.sync_trade_republic_item_path(item, source: "panel"),
+                method: :post,
+                disabled: item.syncing? || !item.ready_for_sync?
+              ) %>
+        <% elsif item.pending_login_state.blank? && item.session_configured? %>
           <%= render DS::Button.new(
                 text: translation("connect"),
                 variant: :outline,
@@ -47,6 +57,17 @@
               ) %>
         <% end %>
 
+        <% if show_joint_account_button? %>
+          <%= render DS::Button.new(
+                text: translation("connect_joint_account"),
+                variant: :outline,
+                size: :sm,
+                icon: "users",
+                href: helpers.connect_joint_account_trade_republic_item_path(item),
+                method: :post
+              ) %>
+        <% end %>
+
         <%= render DS::Button.new(
               variant: :outline_destructive,
               size: :sm,
@@ -60,7 +81,9 @@
       </div>
 
       <%# A lapsed login can start again with a QR code, as on Accounts. %>
-      <% if item.pending_login_state.blank? || login_stage.in?(%w[qr_pending expired]) %>
+      <% if item.joint_account? %>
+        <p class="text-sm text-secondary"><%= translation("joint_account_notice") %></p>
+      <% elsif item.pending_login_state.blank? || login_stage.in?(%w[qr_pending expired]) %>
         <%= render TradeRepublic::QrLoginComponent.new(
               item: item,
               return_url: helpers.settings_providers_path(anchor: "trade-republic"),
@@ -102,7 +125,7 @@
         </div>
       <% end %>
 
-      <% if item.pending_login_state.blank? %>
+      <% if item.pending_login_state.blank? && !item.joint_account? %>
         <%= helpers.styled_form_with model: item,
                              url: helpers.trade_republic_item_path(item),
                              scope: :trade_republic_item,

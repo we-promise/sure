@@ -8,14 +8,16 @@ class TradeRepublicItem::Syncer
   end
 
   def perform_sync(sync)
+    # The record was loaded before the sync counted as running. A login in
+    # between would neither be in it nor queue a follow-up (sync_after_login).
+    trade_republic_item.reload
+    started_with = trade_republic_item.session_blob
     sync.update!(status_text: I18n.t("trade_republic_items.sync.status.checking_credentials")) if sync.respond_to?(:status_text)
     unless trade_republic_item.credentials_configured?
-      trade_republic_item.update!(status: :requires_update)
       raise Provider::TradeRepublicClient::ConfigurationError,
         I18n.t("trade_republic_items.sync.errors.phone_number_missing")
     end
     unless trade_republic_item.ready_for_sync?
-      trade_republic_item.update!(status: :requires_update)
       raise Provider::TradeRepublicClient::AuthenticationRequired,
         I18n.t("trade_republic_items.sync.errors.reauthentication_required")
     end
@@ -23,6 +25,7 @@ class TradeRepublicItem::Syncer
     sync.update!(status_text: I18n.t("trade_republic_items.sync.status.importing_account")) if sync.respond_to?(:status_text)
     import_result = trade_republic_item.import_latest_data
     collect_trade_republic_quality_stats(sync, import_result: import_result)
+    trade_republic_item.discover_joint_accounts
 
     sync.update!(status_text: I18n.t("trade_republic_items.sync.status.checking_configuration")) if sync.respond_to?(:status_text)
     collect_setup_stats(sync, provider_accounts: trade_republic_item.trade_republic_accounts.to_a)
@@ -62,7 +65,7 @@ class TradeRepublicItem::Syncer
   rescue Provider::TradeRepublicClient::AuthenticationRequired,
          Provider::TradeRepublicClient::LoginExpired,
          Provider::TradeRepublicClient::ConfigurationError => e
-    trade_republic_item.update!(status: :requires_update)
+    trade_republic_item.require_login!(failed_session: started_with)
     collect_health_stats(sync, errors: [ { message: e.message, category: "auth_error" } ])
     raise
   rescue Provider::TradeRepublicClient::Error => e

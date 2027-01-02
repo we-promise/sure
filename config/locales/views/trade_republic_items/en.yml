@@ -15,6 +15,7 @@ en:
     defaults:
       name: Trade Republic
     trade_republic_item:
+      connect_joint_account: Connect joint account
       deletion_in_progress: Deletion in progress
       syncing: Syncing
       requires_update: Re-authentication required
@@ -69,6 +70,7 @@ en:
           item_2: Executed trades (buys and sells)
           item_3: Deposits, withdrawals, and interest payouts
       status:
+        joint_account_failed: The joint account could not be loaded yet. Set it up from the joint account on the Accounts page after the next sync.
         fetching_accounts: Fetching account from Trade Republic...
         no_accounts_found_title: No account found.
         no_accounts_found_description: Sure could not find a Trade Republic account. Check that your session is still valid.
@@ -127,6 +129,14 @@ en:
     update:
       success: Successfully updated Trade Republic configuration.
       pin_required: Enter your Trade Republic PIN or password to re-authenticate.
+    connect_joint_account:
+      item_name: Trade Republic joint account
+      success:
+        one: Joint account connected. Syncing started.
+        other: "%{count} joint accounts connected. Syncing started."
+      none_found: No joint account found for this login, or it is already connected.
+      login_required: The Trade Republic login has expired. Log in again first.
+      failed: Joint accounts could not be loaded from Trade Republic.
     destroy:
       success: Scheduled Trade Republic connection for deletion.
       unlink_failed: Trade Republic could not be disconnected completely. The connection was kept so it can be retried safely.

@@ -286,4 +286,189 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
 
     assert_nil item.reload.session_expires_at
   end
+
+  test "a new session of the main connection reaches its joint accounts" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(
+      family: parent.family, name: "Joint", currency: "EUR", status: :requires_update,
+      subject_id: "CUSTOMER-JOINT", session_blob: "old"
+    )
+    blob = trade_republic_session_blob(expires_at: 1.day.from_now)
+
+    parent.update!(session_blob: blob)
+
+    assert_equal blob, joint.reload.session_blob
+    assert joint.good?
+    assert_equal "CUSTOMER-JOINT", joint.subject_id
+  end
+
+  test "a joint account does not hand its session on" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(
+      family: parent.family, name: "Joint", currency: "EUR", status: :good,
+      subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob
+    )
+
+    assert_no_changes -> { parent.reload.session_blob } do
+      joint.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    end
+  end
+
+  test "a main connection that loses its session puts its joint accounts on hold" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(
+      family: parent.family, name: "Joint", currency: "EUR", status: :good,
+      subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob
+    )
+
+    parent.update!(session_blob: nil, status: :requires_update)
+
+    assert joint.reload.requires_update?
+    assert_nil joint.session_blob
+  end
+
+  test "the first sync connects the joint account and syncs it" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.expects(:joint_subject_ids).once.returns([ "CUSTOMER-JOINT" ])
+    parent.stubs(:trade_republic_provider).returns(provider)
+    parent.stubs(:has_completed_initial_setup?).returns(false)
+    TradeRepublicItem.any_instance.expects(:sync_later).once
+
+    2.times { parent.discover_joint_accounts }
+
+    assert_equal "CUSTOMER-JOINT", parent.subject_items.sole.subject_id
+  end
+
+  test "a failed session asks for a new login unless it has been replaced" do
+    item = trade_republic_items(:configured_item)
+    failed = item.session_blob
+    TradeRepublicItem.find(item.id).update!(session_blob: "renewed")
+
+    item.require_login!(failed_session: failed)
+    assert item.good?
+
+    item.require_login!(failed_session: "renewed")
+    assert item.reload.requires_update?
+  end
+
+  test "a login syncs the joint accounts with the main connection" do
+    parent = trade_republic_items(:configured_item)
+    parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                 subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+
+    assert_difference "Sync.where(syncable_type: 'TradeRepublicItem').count", 2 do
+      parent.sync_after_login
+    end
+  end
+
+  test "a login follows up on a joint sync that still runs on the old session" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    running = joint.syncs.create!(status: "syncing")
+
+    assert_no_difference -> { joint.syncs.count } do
+      parent.sync_after_login
+    end
+
+    assert running.reload.full_resync_requested?
+  end
+
+  test "a joint account gets the session refreshed during the lookup" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    refreshed = JSON.generate(JSON.parse(parent.session_blob).merge("tr_session" => "refreshed"))
+    stub_joint_lookup(parent) { |stored| stored.update!(session_blob: refreshed) }
+    TradeRepublicItem.any_instance.stubs(:sync_later)
+
+    parent.connect_joint_accounts!
+
+    assert_equal refreshed, parent.subject_items.sole.session_blob
+  end
+
+  test "a joint account is connected when the expiry is first stored during the lookup" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    parent.update_column(:session_expires_at, nil)
+    stub_joint_lookup(parent) { |stored| stored.save! }
+    TradeRepublicItem.any_instance.stubs(:sync_later)
+
+    parent.connect_joint_accounts!
+
+    assert_equal 1, parent.subject_items.count
+  end
+
+  test "no joint account is connected when another login replaced the one looked up" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    stub_joint_lookup(parent) { |stored| stored.update!(session_blob: trade_republic_session_blob(expires_at: 2.days.from_now)) }
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) { parent.connect_joint_accounts! }
+    assert_empty parent.subject_items.reload
+  end
+
+  test "no joint account is connected to a connection removed during the lookup" do
+    parent = trade_republic_items(:configured_item)
+    stub_joint_lookup(parent) { |stored| stored.update!(scheduled_for_deletion: true) }
+
+    assert_empty parent.connect_joint_accounts!
+    assert_empty parent.subject_items.reload
+  end
+
+  test "a subject listed twice gets one joint account" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    provider = mock
+    provider.expects(:joint_subject_ids).returns([ "CUSTOMER-JOINT", "CUSTOMER-JOINT" ])
+    parent.stubs(:trade_republic_provider).returns(provider)
+    TradeRepublicItem.any_instance.stubs(:sync_later)
+
+    parent.connect_joint_accounts!
+
+    assert_equal 1, parent.subject_items.count
+  end
+
+  test "a session rejected during the joint account lookup asks for a new login" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.expects(:joint_subject_ids).raises(Provider::TradeRepublicClient::AuthenticationRequired, "rejected")
+    parent.stubs(:trade_republic_provider).returns(provider)
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) { parent.connect_joint_accounts! }
+    assert parent.reload.requires_update?
+  end
+
+  test "no joint account is connected when the login ends during the lookup" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.expects(:joint_subject_ids).with { |_args| TradeRepublicItem.find(parent.id).update!(session_blob: nil, status: :requires_update) }
+            .returns([ "CUSTOMER-JOINT" ])
+    parent.stubs(:trade_republic_provider).returns(provider)
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) { parent.connect_joint_accounts! }
+    assert_empty parent.subject_items.reload
+  end
+
+  test "a failing joint account lookup does not raise" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.stubs(:joint_subject_ids).raises(Provider::TradeRepublicClient::ProviderUnavailable, "down")
+    parent.stubs(:trade_republic_provider).returns(provider)
+    parent.stubs(:has_completed_initial_setup?).returns(false)
+
+    assert_nothing_raised { parent.discover_joint_accounts }
+    assert_empty parent.subject_items
+  end
+
+  private
+
+    def stub_joint_lookup(parent)
+      provider = mock
+      provider.expects(:joint_subject_ids).with do |_args|
+        yield TradeRepublicItem.find(parent.id)
+        true
+      end.returns([ "CUSTOMER-JOINT" ])
+      parent.stubs(:trade_republic_provider).returns(provider)
+    end
 end
