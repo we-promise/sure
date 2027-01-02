@@ -81,7 +81,7 @@
   <% end %>
 <% end %>
 
-<% providers = AuthConfig.sso_providers %>
+<% providers = sso_providers %>
 
 <% if providers.any? || !AuthConfig.local_login_form_visible? %>
   <div class="mt-6">
