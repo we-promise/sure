@@ -43,6 +43,11 @@ class EnableBankingEntry::Processor
   # with neither transaction_id nor entry_reference.
   CONTENT_ID_PREFIX = "enable_banking_content_"
 
+  # How far back OTHR purchases are fetched: longer than a deferred-debit
+  # card's monthly statement cycle (up to 31 days), with a margin for the
+  # statement to book.
+  DEFERRED_DEBIT_CYCLE_DAYS = 45
+
   # extra key listing external_ids a transaction was previously stored under.
   #
   # Deliberately not auto_claimed_pending_ids. That key also makes
@@ -70,7 +75,7 @@ class EnableBankingEntry::Processor
     # in PSD2). Generate a deterministic content-based ID so these transactions
     # can still be imported idempotently. Uses the same fields as the importer's
     # dedup key so the two strategies stay in sync.
-    date = data[:booking_date].presence || data[:value_date].presence || data[:transaction_date]
+    date = raw_date_value(data)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     currency = data.dig(:transaction_amount, :currency).presence || data[:currency]
     direction = data[:credit_debit_indicator]
@@ -135,7 +140,7 @@ class EnableBankingEntry::Processor
     currency = parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
     return 0 unless entry.amount == signed && (!match_currency || entry.currency == currency)
 
-    entry.date == transaction_date(data, account.family&.timezone) ? 2 : 1
+    entry.date == ledger_date(data, account.family&.timezone) ? 2 : 1
   rescue ArgumentError, TypeError
     0
   end
@@ -186,12 +191,37 @@ class EnableBankingEntry::Processor
       line.match?(/\A(POS|ATM)\s+\d+[.,]\d{2}\b.*\d{1,2}[.\/]\d{1,2}\.?\s+\d{2}:\d{2}\z/i)
   end
 
-  # Prefer booking_date, fall back to value_date, then transaction_date.
-  # Timestamps are read in the family's timezone.
-  def self.transaction_date(raw_transaction_data, timezone)
+  # The raw date a row is dated by: booking_date, else value_date, else
+  # transaction_date. STET deferred-debit card purchases (BPCE) stay in OTHR
+  # until the monthly statement closes, with no booking_date and the future
+  # settlement date, shared by the whole cycle, as value_date: those are dated
+  # by transaction_date, the purchase date.
+  def self.raw_date_value(raw_transaction_data)
     data = raw_transaction_data.with_indifferent_access
-    date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
+    if data[:status] == "OTHR" && data[:booking_date].blank? && data[:transaction_date].present?
+      return data[:transaction_date]
+    end
 
+    data[:booking_date].presence || data[:value_date].presence || data[:transaction_date]
+  end
+
+  # Dated by raw_date_value. Timestamps are read in the family's timezone.
+  def self.transaction_date(raw_transaction_data, timezone)
+    parse_date_value(raw_date_value(raw_transaction_data), timezone)
+  end
+
+  # The date an entry is recorded on. A deferred-debit card's rows (tagged
+  # _deferred_debit by EnableBankingItem::Importer) are dated by
+  # transaction_date, booked or not: a purchase keeps its date when its
+  # statement books it, whether or not Sure saw it before. Sync windows, dedup
+  # keys and ids keep raw_date_value.
+  def self.ledger_date(raw_transaction_data, timezone)
+    data = raw_transaction_data.with_indifferent_access
+    date_value = data[:_deferred_debit] && data[:transaction_date].present? ? data[:transaction_date] : raw_date_value(data)
+    parse_date_value(date_value, timezone)
+  end
+
+  def self.parse_date_value(date_value, timezone)
     case date_value
     when String
       if date_value.include?("T") || date_value.include?(":")
@@ -210,6 +240,7 @@ class EnableBankingEntry::Processor
       raise ArgumentError, "Invalid date format: #{date_value.inspect}"
     end
   end
+  private_class_method :parse_date_value
 
   # True when the transaction represents an unfinalized card authorization hold
   # (missing provider identifiers, no legitimate counterparty name, and a masked
@@ -873,7 +904,7 @@ class EnableBankingEntry::Processor
     end
 
     def date
-      self.class.transaction_date(data, account&.family&.timezone)
+      self.class.ledger_date(data, account&.family&.timezone)
     rescue ArgumentError, TypeError => e
       date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
       Rails.logger.error("Failed to parse Enable Banking transaction date '#{date_value}': #{e.message}")
