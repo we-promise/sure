@@ -233,7 +233,6 @@ nb:
         connect_bank: "Koble til bank"
         remove: "Fjern"
         remove_confirm: "Er du sikker på at du vil fjerne denne tilkoblingen?"
-        add_connection: "Legg til tilkobling"
         syncing: "Synkroniserer"
         select_country: "Velg land..."
         country_label: "Land"

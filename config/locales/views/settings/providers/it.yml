@@ -165,10 +165,10 @@ it:
         connect_bank: "Connetti banca"
         remove: "Rimuovi"
         remove_confirm: "Sei sicuro di voler rimuovere questa connessione?"
-        add_connection: "Aggiungi connessione"
         syncing: "Sincronizzazione"
         select_country: "Seleziona paese..."
         country_label: "Paese"
+        application_short: "App %{id}"
       lunchflow_panel:
         step_1_html: "Vai su %{link} e crea una chiave API."
         step_2: "Incolla la tua chiave qui sotto e connetti."

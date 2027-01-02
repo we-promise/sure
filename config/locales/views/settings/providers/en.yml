@@ -233,10 +233,10 @@ en:
         connect_bank: "Connect bank"
         remove: "Remove"
         remove_confirm: "Are you sure you want to remove this connection?"
-        add_connection: "Add Connection"
         syncing: "Syncing"
         select_country: "Select country..."
         country_label: "Country"
+        application_short: "App %{id}"
       lunchflow_panel:
         step_1_html: "Go to %{link} and create an API key."
         step_2: "Paste your key below and connect."

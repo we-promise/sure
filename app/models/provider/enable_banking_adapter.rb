@@ -46,7 +46,7 @@ class Provider::EnableBankingAdapter < Provider::Base
     return nil unless family.present?
 
     # Get family-specific credentials
-    enable_banking_item = family.enable_banking_items.where.not(client_certificate: nil).first
+    enable_banking_item = family.enable_banking_items.where.not(client_certificate: nil).order(:created_at).first
     return nil unless enable_banking_item&.credentials_configured?
 
     Provider::EnableBanking.new(

@@ -64,7 +64,6 @@ tr:
         ve kimlik bilgileriniz şifrelenmiş olarak saklanır.
       empty_filter: Filtrenizle eşleşen sağlayıcı yok.
       enable_banking_panel:
-        add_connection: Bağlantı Ekle
         application_id_label: Uygulama ID
         application_id_placeholder_new: Uygulama ID girin
         application_id_placeholder_update: Güncellemek için yeni ID girin

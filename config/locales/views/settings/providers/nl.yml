@@ -232,7 +232,6 @@ nl:
         connect_bank: "Bank koppelen"
         remove: "Verwijderen"
         remove_confirm: "Weet u zeker dat u deze koppeling wilt verwijderen?"
-        add_connection: "Koppeling toevoegen"
         syncing: "Synchroniseren"
         select_country: "Selecteer land..."
         country_label: "Land"
