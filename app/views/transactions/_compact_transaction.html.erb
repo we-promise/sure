@@ -1,5 +1,8 @@
 <%# locals: (entry:, balance_trend: nil, view_ctx: "global", is_filtered: false, in_split_group: false, running_balance: nil, hide_balance: false, flat: false, density: :comfortable) %>
 <% transaction = entry.entryable %>
+<% unread = unread_entry?(entry) %>
+<% link_data = { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" } %>
+<% link_data[:action] = "unread-dot#dismiss" if unread %>
 <% show_date = flat %>
 <% show_balance = flat && view_ctx == "account" && !hide_balance %>
 <% show_notes = Current.user.transactions_show_notes? %>
@@ -14,7 +17,7 @@
 
 <%= turbo_frame_tag dom_id(entry) do %>
   <%= turbo_frame_tag dom_id(transaction) do %>
-    <%= render DS::CompactRow.new(show_date: show_date, show_balance: show_balance, show_notes: show_notes, indent: in_split_group, density: density, data: { controller: "clickable-row", action: "click->clickable-row#open" }) do |row| %>
+    <%= render DS::CompactRow.new(show_date: show_date, show_balance: show_balance, show_notes: show_notes, indent: in_split_group, density: density, data: { controller: (unread ? "clickable-row unread-dot" : "clickable-row"), action: "click->clickable-row#open" }) do |row| %>
       <% row.with_checkbox do %>
         <%= check_box_tag dom_id(entry, "selection"),
             disabled: transaction.transfer.present?,
@@ -35,6 +38,11 @@
       <% row.with_primary do %>
         <div class="min-w-0 flex-1 <%= "opacity-50 text-secondary" if entry.excluded %>">
           <div class="flex items-center gap-1 min-w-0">
+            <% if unread %>
+              <%= tag.span class: "flex shrink-0", data: { unread_dot_target: "dot" } do %>
+                <%= render DS::Pill.new(dot_only: true, tone: :info, size: :md, title: t("transactions.transaction.unread")) %>
+              <% end %>
+            <% end %>
             <div class="truncate">
               <% if transaction.transfer? %>
                 <%= render DS::Tooltip.new(text: transfer_tooltip, placement: "top", variant: :surface, html_class: "min-w-0 max-w-full") do |tooltip| %>
@@ -42,7 +50,7 @@
                     <%= link_to(
                           entry.name,
                           transaction.transfer.present? ? transfer_path(transaction.transfer, drawer_params) : entry_path(entry, drawer_params),
-                          data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
+                          data: link_data,
                           class: "hover:underline truncate"
                         ) %>
                   <% end %>
@@ -54,7 +62,7 @@
                 <%= link_to(
                       entry.name,
                       in_split_group ? entry_path(entry, drawer_params.merge(grouped: true)) : entry_path(entry, drawer_params),
-                      data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
+                      data: link_data,
                       class: "hover:underline truncate"
                     ) %>
               <% end %>
