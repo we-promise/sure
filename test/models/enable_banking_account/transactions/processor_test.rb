@@ -233,6 +233,20 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     end
   end
 
+  test "a charge the bank dated in the future still imports under its own id after another charge claimed its pending entry" do
+    cafe = raw_pending_transaction(transaction_id: "CAFE").merge(booking_date: "2026-12-14", value_date: "2026-12-03")
+    bakery = raw_booked_transaction(transaction_id: "BAKERY").merge(booking_date: "2026-12-07", value_date: "2026-12-07")
+    cafe_booked = raw_booked_transaction(transaction_id: "CAFE").merge(booking_date: "2026-12-09", value_date: "2026-12-09")
+
+    travel_to(Date.new(2026, 12, 5)) { process_payload([ cafe ]) }
+    travel_to(Date.new(2026, 12, 7)) { process_payload([ cafe, bakery ]) }
+    assert_equal [ "enable_banking_BAKERY" ], enable_banking_external_ids
+
+    travel_to(Date.new(2026, 12, 9)) { 2.times { process_payload([ bakery, cafe_booked ]) } }
+
+    assert_equal [ "enable_banking_BAKERY", "enable_banking_CAFE" ], enable_banking_external_ids
+  end
+
   test "excludes all external_ids when multiple pending entries were merged into the same posted entry" do
     pending_ext_id_1 = "enable_banking_PDNG_MULTI_1"
     pending_ext_id_2 = "enable_banking_PDNG_MULTI_2"
