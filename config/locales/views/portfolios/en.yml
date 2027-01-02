@@ -66,8 +66,12 @@ en:
         currency_concentration:
           max_other_share: Any other currency, maximum (%)
           min_family_share: Main currency, minimum (%)
+        emerging_markets:
+          max_share: Limit (%)
         liquidity:
           min_share: Minimum (%)
+        region_concentration:
+          max_share: Limit (%)
       no_goals: You have no reserve goal to check yet.
       save: Save checks
       subtitle: Turn a check off, or change its limit. Limits are shares of your whole portfolio.
@@ -290,6 +294,7 @@ en:
       no_data: Not enough data to chart this period.
     x_ray:
       all_off: Every check is turned off.
+      at_least: at least %{share}
       columns:
         check: Check
         result: Result
@@ -300,7 +305,15 @@ en:
       missing:
         asset_classes: Some of your holdings have no asset class, so this share could be wrong.
         holdings: You hold no investments yet.
+        places: Some of your holdings do not say where they are, so this share could be wrong.
         rates: There is no exchange rate from %{currencies} to %{currency}, so some of your money would be left out.
+      more_than: more than %{share}
+      regions:
+        asia_pacific: Asia-Pacific
+        europe: Europe
+        latin_america: Latin America
+        middle_east_africa: Middle East and Africa
+        north_america: North America
       rules:
         account_concentration:
           measured_html: Your largest account, %{subject}, holds %{share} of your investments. The limit is %{limit}.
@@ -318,9 +331,15 @@ en:
           no_data: No goal could be read as your emergency fund. You can choose the goal under “Change checks”.
           no_rate: Your goal %{goal} holds money in a currency with no exchange rate, so it cannot be compared with its target.
           pass: Your goal %{goal} is fully funded.
+        emerging_markets:
+          measured_html: Emerging markets are %{share} of your investments. The limit is %{limit}.
+          name: Emerging markets
         liquidity:
           measured_html: Cash is %{share} of your investments. The minimum is %{limit}.
           name: Cash
+        region_concentration:
+          measured_html: "%{subject} is %{share} of your investments. The limit for one region is %{limit}."
+          name: Regions
       verdicts:
         fail: Fail
         no_data: Not enough data

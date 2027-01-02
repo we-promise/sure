@@ -20,7 +20,9 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
       "currency_concentration" => [ "Currencies USD, your main currency, is 100% of your investments. The minimum is 50%.", "Pass" ],
       "asset_class_range" => [ "Mix of asset classes Equity is 90% of your investments. The range is 40% to 80%.", "Fail" ],
       "liquidity" => [ "Cash Cash is 10% of your investments. The minimum is 5%.", "Pass" ],
-      "emergency_fund" => [ "Emergency fund Your goal Rainy day is fully funded.", "Pass" ]
+      "emergency_fund" => [ "Emergency fund Your goal Rainy day is fully funded.", "Pass" ],
+      "region_concentration" => [ "Regions #{missing(:places)}", "Not enough data" ],
+      "emerging_markets" => [ "Emerging markets #{missing(:places)}", "Not enough data" ]
     }, results)
     assert_select "#portfolio-x-ray-results .privacy-sensitive", count: 4
   end
@@ -86,6 +88,47 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     get portfolio_path
 
     assert_equal [ "Currencies EUR is 60% of your investments. The limit for one foreign currency is 50%.", "Fail" ], results["currency_concentration"]
+  end
+
+  test "the region and emerging-market checks name the place, its share and the limit" do
+    account = hold "Broker A", cash: 10_000
+    listed account, "US" => 59_999, "BR" => 30_001
+
+    get portfolio_path
+
+    assert_equal [ "Regions North America is 60% of your investments. The limit for one region is 70%.", "Pass" ], results["region_concentration"]
+    assert_equal [ "Emerging markets Emerging markets are just over 30% of your investments. The limit is 30%.", "Fail" ], results["emerging_markets"]
+
+    settings.update!("region_concentration" => { "max_share" => 60 }, "emerging_markets" => { "max_share" => 40 })
+    listed account, "US" => 6
+    get portfolio_path
+    assert_equal [ "Regions North America is just over 60% of your investments. The limit for one region is 60%.", "Fail" ], results["region_concentration"]
+    assert_equal [ "Emerging markets Emerging markets are 30% of your investments. The limit is 40%.", "Pass" ], results["emerging_markets"]
+  end
+
+  # A fund does not say where its holdings are, so the share could be higher.
+  test "a share that leaves out holdings with no place is given as at least that much" do
+    account = hold "Broker A", unclassified: 25_000
+    listed account, "US" => 50_000, "BR" => 25_000
+    settings.update!("region_concentration" => { "max_share" => 80 }, "emerging_markets" => { "max_share" => 50 })
+
+    get portfolio_path
+    assert_equal [ "Regions North America is at least 50% of your investments. The limit for one region is 80%.", "Pass" ], results["region_concentration"]
+    assert_equal [ "Emerging markets Emerging markets are at least 25% of your investments. The limit is 50%.", "Pass" ], results["emerging_markets"]
+
+    settings.update!("region_concentration" => { "max_share" => 40 }, "emerging_markets" => { "max_share" => 24.999 })
+    get portfolio_path
+    assert_match "North America is at least 50% of your investments.", results["region_concentration"].first
+    assert_match "Emerging markets are more than 25% of your investments.", results["emerging_markets"].first
+  end
+
+  test "with only cash the checks on places say that no investments are held" do
+    account = hold "Broker A", cash: 10_000
+    account.holdings.create!(security: Security.cash_for(account), date: Date.current, qty: 1, price: 10_000, amount: 10_000, currency: "USD")
+
+    get portfolio_path
+
+    assert_equal [ "Regions #{missing(:holdings)}", "Emerging markets #{missing(:holdings)}" ], results.values_at("region_concentration", "emerging_markets").map(&:first)
   end
 
   test "a check with something missing says what" do
@@ -174,8 +217,9 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     assert_equal Portfolio::XRay::RULES.map(&:key), css_select("form [data-portfolio-x-ray-rule]").map { |rule| rule["data-portfolio-x-ray-rule"] }
     assert_equal({ "account_concentration[max_share]" => "72.5", "currency_concentration[min_family_share]" => "50", "currency_concentration[max_other_share]" => "50",
                    "asset_class_range[equity_min]" => "40", "asset_class_range[equity_max]" => "80", "asset_class_range[fixed_income_min]" => "0",
-                   "asset_class_range[fixed_income_max]" => "50", "liquidity[min_share]" => "5" }, form_limits)
-    assert_equal %w[account_concentration currency_concentration asset_class_range emergency_fund], enabled_checks
+                   "asset_class_range[fixed_income_max]" => "50", "liquidity[min_share]" => "5",
+                   "region_concentration[max_share]" => "70", "emerging_markets[max_share]" => "30" }, form_limits)
+    assert_equal %w[account_concentration currency_concentration asset_class_range emergency_fund region_concentration emerging_markets], enabled_checks
     assert_select "select[name='x_ray[emergency_fund][goal_id]'] option[selected]", text: "Rainy day"
     assert_select "[role=alert]", count: 0
   end
@@ -265,6 +309,8 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
         sentences += %w[other_currency_html] if rule == Portfolio::XRay::Rules::CurrencyConcentration
         [ "name", *sentences ].each { |key| assert I18n.exists?("portfolios.x_ray.rules.#{rule.key}.#{key}", locale, fallback: false), "#{locale} #{rule.key}.#{key}" }
       end
+      %w[just_under just_over at_least more_than].each { |key| assert I18n.exists?("portfolios.x_ray.#{key}", locale, fallback: false), "#{locale} #{key}" }
+      Security::REGION_KEYS.each { |region| assert I18n.exists?("portfolios.x_ray.regions.#{region}", locale, fallback: false), "#{locale} #{region}" }
     end
   end
 
@@ -296,6 +342,16 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
       goal.goal_accounts.build(account: account)
       goal.save!
       goal
+    end
+
+    # An ordinary share listed in each country, held in `account`.
+    def listed(account, amounts)
+      amounts.each do |country, amount|
+        security = Security.create!(ticker: "T#{SecureRandom.hex(6)}", exchange_operating_mic: "XNAS", country_code: country,
+                                    asset_class: "equity", asset_sub_class: "stock")
+        account.holdings.create!(security: security, date: Date.current, qty: 1, price: amount, amount: amount, currency: account.currency)
+      end
+      account.update!(balance: account.holdings.sum(:amount) + account.cash_balance)
     end
 
     def missing(key, **options)

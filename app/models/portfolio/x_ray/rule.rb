@@ -14,8 +14,10 @@ class Portfolio::XRay::Rule
   # `detail` the segment the verdict is about (an account name, a currency,
   # an asset class, a goal). `breached` is the side a failed share is on, :min
   # or :max, which `figure` cannot tell once rounded. A rule that measures no
-  # share, such as EmergencyFund, leaves all but `detail` nil.
-  Result = Data.define(:key, :verdict, :figure, :threshold, :breached, :detail)
+  # share, such as EmergencyFund, leaves all but `detail` nil. `partial` is
+  # true when `figure` leaves out holdings that could belong to the segment, so
+  # the share could be higher.
+  Result = Data.define(:key, :verdict, :figure, :threshold, :breached, :detail, :partial)
 
   def self.key
     name.demodulize.underscore
@@ -33,8 +35,8 @@ class Portfolio::XRay::Rule
   end
 
   private
-    def result(verdict, figure: nil, threshold: nil, breached: nil, detail: nil)
-      Result.new(key: self.class.key, verdict: verdict, figure: figure, threshold: threshold, breached: breached, detail: detail)
+    def result(verdict, figure: nil, threshold: nil, breached: nil, detail: nil, partial: false)
+      Result.new(key: self.class.key, verdict: verdict, figure: figure, threshold: threshold, breached: breached, detail: detail, partial: partial)
     end
 
     def no_data
