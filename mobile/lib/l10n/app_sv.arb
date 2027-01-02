@@ -113,6 +113,8 @@
   "settingsDeleteAccountTitle": "Radera användarkonto",
   "settingsDeleteAccount": "Radera användarkonto",
   "settingsSignOutTitle": "Logga ut",
+  "authCleanupPending": "Inloggningen är pausad medan lokala data rensas. Försök igen.",
+  "authCleanupUnsafeSession": "Det gick inte att slutföra inloggningen säkert. Försök igen.",
   "settingsSignOutContent": "Vill du verkligen logga ut?",
   "settingsSignOut": "Logga ut",
   "settingsDebugLogs": "Felsökningsloggar",

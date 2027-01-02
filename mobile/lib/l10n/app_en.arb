@@ -352,6 +352,8 @@
   "settingsSignOutTitle": "Sign Out",
   "@settingsSignOutTitle": { "description": "Title for the sign-out confirmation dialog." },
 
+  "authCleanupPending": "Sign-in is paused while local cleanup finishes. Please try again.",
+  "authCleanupUnsafeSession": "Could not safely finish sign-in. Please try again.",
   "settingsSignOutContent": "Are you sure you want to sign out?",
   "@settingsSignOutContent": { "description": "Body text for the sign-out dialog." },
 
