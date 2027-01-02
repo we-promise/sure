@@ -505,6 +505,7 @@ class Family::DataImporter
         # Anything but true or false keeps the account's own too: Rails casts a
         # string it doesn't recognise to true, which would hide the account.
         account.exclude_from_reports = data["exclude_from_reports"] if data["exclude_from_reports"].in?([ true, false ])
+        account.disabled_at = imported_disabled_at(account, data["disabled_at"])
         # Older exports predate the choice and keep the account's own.
         account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
 
@@ -547,6 +548,15 @@ class Family::DataImporter
 
     def importable_account_status(status)
       status.to_s.in?(%w[active disabled draft]) ? status.to_s : "active"
+    end
+
+    # The net worth chart counts a disabled account up to the day before this.
+    # Without a usable date, one that was disabled already keeps its own. Any
+    # other status has none, as when an account is enabled.
+    def imported_disabled_at(account, value)
+      return unless account.disabled?
+
+      parse_import_time(value) || (account.disabled_at if account.status_was == "disabled")
     end
 
     def import_balances(records)
@@ -1794,6 +1804,14 @@ class Family::DataImporter
 
       Date.parse(value.to_s)
     rescue ArgumentError # Date::Error, or a text too long to be a date
+      nil
+    end
+
+    # A full time, as the export writes it: DateTime would fill in a partial
+    # one from today. It refuses February 30, which Time.zone rolls into March.
+    def parse_import_time(value)
+      DateTime.iso8601(value) if value.to_s.match?(/\A\d{4}-\d\d-\d\dT/)
+    rescue ArgumentError
       nil
     end
 
