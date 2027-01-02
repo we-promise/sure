@@ -842,6 +842,21 @@ class HoldingTest < ActiveSupport::TestCase
     # The same position in the account's currency is read on its own.
     cases[:same_in_dollars] = [ create_holding(foreign, day.(5), 5), trade.(foreign, -2, 150, 5), BigDecimal("100") ]
 
+    # Each sale starts over from its own position's figure, not the buys' 100.
+    { locked: 120, locked_higher: 130 }.each do |name, cost|
+      held = security.("LCK#{cost}")
+      trade.(held, 10, 100, 9)
+      create_holding(held, day.(8), 10).set_manual_cost_basis!(cost)
+      sale = trade.(held, -10, 150, 6)
+      cases[name] = [ create_holding(held, day.(6), 0), sale, BigDecimal(cost) ]
+    end
+    in_euros = security.("LCKE")
+    trade.(in_euros, 10, 100, 9)
+    create_holding(in_euros, day.(9), 10).set_manual_cost_basis!(140)
+    sale = trade.(in_euros, -10, 150, 6)
+    cases[:locked_in_euros] = [ @account.holdings.create!(security: in_euros, date: day.(6), qty: 0, price: 100, amount: 0, currency: "EUR"),
+                                sale, BigDecimal("126") ]
+
     batched = Holding.avg_costs_before(cases.values.map { |holding, entry, _| [ holding, entry ] })
 
     own = cases.transform_values { |holding, entry, _| holding.avg_cost_before(entry) }

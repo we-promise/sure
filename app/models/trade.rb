@@ -265,11 +265,12 @@ class Trade < ApplicationRecord
 
   # What #realized_gain_loss reads, for a whole set of sales: each sale's
   # basis snapshot, the lots each fifo sale consumed, and the proceeds-to-basis
-  # rates, and for a sale whose snapshot stores no cost, the position's average
-  # cost just before it. The count of queries is fixed, however many sales
-  # there are. Snapshots go first, because the rate preload keys on the
-  # currency the position is carried in, and lots before costs, because a sale
-  # they price needs no replay.
+  # rates, and for a sale whose snapshot has no cost to price it from
+  # (#snapshot_stored_cost), the position's average cost just before it. The
+  # count of queries is fixed, however many sales there are. Snapshots go
+  # first, because the rate preload keys on the currency the position is
+  # carried in, and lots before costs, because a sale they price needs no
+  # replay.
   def self.preload_realized_gains(trades)
     return if trades.empty?
 
@@ -301,7 +302,7 @@ class Trade < ApplicationRecord
     return if !disposal? || entry.account.cost_basis_fifo? || disposed_lots_cost
 
     holding = basis_holding
-    holding if holding && holding.stored_avg_cost.nil?
+    holding if holding && snapshot_stored_cost(holding).nil?
   end
 
   # The currency this disposal's basis is carried in, where it can be answered
@@ -455,7 +456,7 @@ class Trade < ApplicationRecord
 
     # The position's average cost just before the sale, applied to the units
     # sold. A sale that closes the position leaves a snapshot with nothing held
-    # and no basis, so the cost has to come from the trades before the sale.
+    # (#snapshot_stored_cost), so its cost comes from the replay up to the sale.
     # Average cost does not move on a sale, so where the snapshot has a figure
     # it is the same one. Where it has none, the replay up to the sale is the
     # figure, and also the right one when trades fall between the snapshot's
@@ -465,8 +466,15 @@ class Trade < ApplicationRecord
       holding = basis_holding
       return unless holding
 
-      avg_cost = holding.stored_avg_cost || cost_before_sale(holding)
+      avg_cost = snapshot_stored_cost(holding) || cost_before_sale(holding)
       avg_cost * qty.abs if avg_cost
+    end
+
+    # The snapshot's own figure, where it can price the sale. On a snapshot with
+    # nothing held, any figure the user did not lock there is an older one that
+    # misses the trades since.
+    def snapshot_stored_cost(holding)
+      holding.stored_avg_cost if holding.qty.positive? || (holding.cost_basis_locked? && !holding.cost_basis_carried?)
     end
 
     def cost_before_sale(holding)
