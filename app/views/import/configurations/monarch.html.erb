@@ -4,7 +4,6 @@
 
 <%= content_for :previous_path, import_upload_path(@import) %>
 
-<% type_options = Accountable::TYPES.map { |type| [ type.constantize.singular_display_name, type ] } %>
 <% target_options = [ [ t(".new_account"), "" ] ] + @target_accounts.map { |account| [ account.name, account.id ] } %>
 <% master_toggle = lambda do |group, label|
      safe_join([
@@ -66,7 +65,7 @@
 
       <% table.with_column(t(".type_column")) do |mapping| %>
         <div class="form-field min-w-36">
-          <%= form.select "accounts[#{mapping.id}][type]", type_options,
+          <%= form.select "accounts[#{mapping.id}][type]", mapping.selectable_types.map { |type| [ type.constantize.singular_display_name, type ] },
                 { selected: mapping.type, label: false },
                 { id: dom_id(mapping, :type), aria: { label: t(".type_label", name: mapping.key) } } %>
         </div>

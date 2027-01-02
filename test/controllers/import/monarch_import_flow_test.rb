@@ -53,6 +53,45 @@ class Import::MonarchImportFlowTest < ActionDispatch::IntegrationTest
     assert_equal [ target, false, "250", "Everyday" ], [ checking.target, checking.to_converter_choice.transactions, checking.current_balance, checking.account_name ]
   end
 
+  test "without preview features a gift card can't be chosen" do
+    upload_exports
+    checking = @import.account_mappings.find_by!(key: "Checking")
+
+    get import_configuration_url(@import)
+    assert_select "select[name=?] option[value=Depository]", "accounts[#{checking.id}][type]"
+    assert_select "option[value=GiftCard]", 0
+
+    patch import_configuration_url(@import), params: { accounts: { checking.id => { type: "GiftCard", include: "1" } } }
+
+    assert_redirected_to import_configuration_url(@import)
+    assert_equal "Depository", checking.reload.type
+  end
+
+  test "a gift card chosen with preview features stays selected after turning them off" do
+    upload_exports
+    checking, card = %w[Checking Card].map { |name| @import.account_mappings.find_by!(key: name) }
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+
+    get import_configuration_url(@import)
+    assert_select "option[value=GiftCard]", 3
+    patch import_configuration_url(@import), params: { accounts: { checking.id => { type: "GiftCard", include: "1" } } }
+    assert_redirected_to import_url(@import)
+    assert_equal "GiftCard", checking.reload.type
+
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+    get import_configuration_url(@import)
+    assert_select "option[value=GiftCard]", 1
+    assert_select "select[name=?] option[value=GiftCard][selected]", "accounts[#{checking.id}][type]"
+
+    patch import_configuration_url(@import), params: { accounts: { checking.id => { name: "Shop card", type: "GiftCard", include: "1" } } }
+    assert_redirected_to import_url(@import)
+    assert_equal [ "GiftCard", "Shop card" ], [ checking.reload.type, checking.account_name ]
+
+    patch import_configuration_url(@import), params: { accounts: { card.id => { type: "GiftCard", include: "1" } } }
+    assert_redirected_to import_configuration_url(@import)
+    assert_not_equal "GiftCard", card.reload.type
+  end
+
   test "an account the user can't access can't be a target" do
     upload_exports
     checking = @import.account_mappings.find_by!(key: "Checking")

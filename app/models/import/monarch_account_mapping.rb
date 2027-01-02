@@ -22,7 +22,7 @@ class Import::MonarchAccountMapping < Import::Mapping
   end
 
   def choices
-    DEFAULTS.merge(value.is_a?(Hash) ? value.slice(*DEFAULTS.keys) : {})
+    choices_in(value)
   end
 
   def choices=(attributes)
@@ -31,6 +31,12 @@ class Import::MonarchAccountMapping < Import::Mapping
 
   %w[type closed include transactions current_balance].each do |name|
     define_method(name) { choices[name] }
+  end
+
+  # The types this account can be created as: those the user can pick, plus the
+  # saved one, so turning preview features off never changes an earlier choice.
+  def selectable_types
+    Accountable::TYPES & [ *Accountable.types_for(Current.user), choices_in(value_in_database)["type"] ]
   end
 
   def target
@@ -72,6 +78,10 @@ class Import::MonarchAccountMapping < Import::Mapping
   end
 
   private
+    def choices_in(value)
+      DEFAULTS.merge(value.is_a?(Hash) ? value.slice(*DEFAULTS.keys) : {})
+    end
+
     def boolean(value)
       ActiveModel::Type::Boolean.new.cast(value) || false
     end
@@ -87,7 +97,7 @@ class Import::MonarchAccountMapping < Import::Mapping
     end
 
     def choices_are_valid
-      errors.add(:value, :inclusion) unless Accountable::TYPES.include?(type)
+      errors.add(:value, :inclusion) unless selectable_types.include?(type)
       raw = current_balance.to_s.delete(",$").strip
       errors.add(:value, :not_a_number) if raw.present? && parsed_current_balance.nil?
     end

@@ -1,4 +1,4 @@
-<%# locals: (account:, url:, logo: true, turbo: account.persisted?) %>
+<%# locals: (account:, url:, opening_balance_date: Time.zone.today - 2.years, opening_balance_date_label: nil, logo: true, turbo: account.persisted?) %>
 <%# `logo: false` hides the icon block for forms whose controller does not
     save it (properties). With `turbo`, the form submits through Turbo inside
     the modal: an edit saved from an account's page returns to that page as a
@@ -24,10 +24,10 @@
       <%# Transactions leave a non-cash balance alone, or change it by less than
           the hint says (a loan's principal), so the hint is not shown there. %>
       <%= form.date_field :opening_balance_date,
-          label: t(".opening_balance_date_label"),
-          value: Time.zone.today - 2.years,
+          label: opening_balance_date_label || t(".opening_balance_date_label"),
+          value: @opening_balance_date.presence || opening_balance_date,
           required: true,
-          help_text: (t(".opening_balance_date_hint") unless account.balance_type == :non_cash) %>
+          help_text: (t(".opening_balance_date_hint") unless opening_balance_date_label || account.balance_type == :non_cash) %>
     <% end %>
 
     <%= yield form %>
