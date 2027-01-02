@@ -29,7 +29,7 @@ RSpec.describe "Api::V1::ProviderConnections", type: :request do
 
   path "/api/v1/provider_connections" do
     get "Lists provider connection status summaries" do
-      description "List safe provider connection status metadata for the authenticated user's family without exposing credentials, raw provider payloads, or raw sync errors. Each connection includes accounts.linked_account_ids for accounts accessible to the caller, including legacy Plaid and SimpleFIN links. An account may appear under multiple connections; unlinked connections return an empty array."
+      description "List safe provider connection status metadata for the authenticated user's family without exposing credentials, raw provider payloads, or raw sync errors. Each connection includes accounts.linked_account_ids for accounts accessible to the caller, including legacy Plaid and SimpleFIN links. An account may appear under multiple connections; unlinked connections return an empty array. Saxo connections are included only when Preview is enabled for the user and the user can see every account linked to them."
       tags "Provider Connections"
       security [ { apiKeyAuth: [] } ]
       produces "application/json"

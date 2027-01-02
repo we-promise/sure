@@ -172,6 +172,10 @@
       <% end %>
     <% end %>
 
+    <% @saxo_items.sort_by(&:created_at).each do |item| %>
+      <%= render item, visible_accounts: visible_card_accounts(item) %>
+    <% end %>
+
     <% if @questrade_items.any? %>
       <% @questrade_items.sort_by(&:created_at).each do |item| %>
         <%= render item, visible_accounts: visible_card_accounts(item) %>

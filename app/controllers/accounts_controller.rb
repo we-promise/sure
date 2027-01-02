@@ -30,6 +30,11 @@ class AccountsController < ApplicationController
       .joins(:account_providers).where(account_providers: { provider_type: "FinancekitAccountLineage" })
       .distinct.with_attached_logo.includes(:accountable, account_providers: :provider).order(:name)
     INDEX_CONNECTIONS.each do |connection|
+      if preview_provider_hidden?(connection[:key])
+        instance_variable_set(:"@#{connection[:key]}_items", [])
+        next
+      end
+
       items = connection[:lists][:accounts_index].call(family.public_send(connection[:association]))
       instance_variable_set(:"@#{connection[:key]}_items", visible_provider_items(items))
     end
