@@ -19,6 +19,6 @@ uk:
         import/row:
           attributes:
             entity_type:
-              unsupported_trade_activity: "має бути одним із: купівля, продаж, дивіденди, відсотки або комісія"
+              unsupported_trade_activity: "має бути одним із: Buy (купівля), Sell (продаж), Dividend (дивіденди), Interest (відсотки) або Fee (комісія)"
             amount:
-              required_for_trade_activity: "обов'язкова для рядків із дивідендами, відсотками та комісіями"
+              required_for_trade_activity: "обов'язкова для рядків Dividend, Interest і Fee"

@@ -26,7 +26,7 @@ uk:
       funding_match_terms_placeholder: "CMC Share Transfer, CMC Markets"
       funding_help: "Поповнення та виведення на рахунку поповнення, назва або нотатки яких містять будь-що з цього (через кому), відображаються тут і прив'язуються як перекази."
       cash_anchor_amount: "Гроші в брокера"
-      cash_anchor_on: "Увімк."
+      cash_anchor_on: "Дата балансу"
       cash_anchor_help: "Для грошей, яких Sharesight не бачить: баланс на цю дату з урахуванням усього, що записано тут відтоді. Оновлюйте щоразу, коли перевіряєте рахунок у брокера."
       dividend_mode: "Дивіденди та розподіли"
       dividend_modes:
