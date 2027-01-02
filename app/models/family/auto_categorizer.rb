@@ -60,6 +60,9 @@ class Family::AutoCategorizer
           next
         end
 
+        # A match may have been suggested while this batch waited for the row lock.
+        next if transaction.pending_transfer_leg?
+
         categorized_transaction_ids << transaction.id
         was_modified = transaction.enrich_attribute(:category_id, category_id, source: "ai")
         transaction.lock_attr!(:category_id)
@@ -188,13 +191,14 @@ class Family::AutoCategorizer
     # (Transaction::UNCATEGORIZED_EXCLUDED_KINDS), so they are left out too, as
     # Family#bayes_categorize_uncategorized leaves them out. Otherwise the AI
     # could put back a category Transaction.drop_stale_contribution_categories!
-    # removed.
+    # removed. Suggested transfer legs wait for the user's answer, as they do for Bayes.
     # Callers `preload`, not `includes`: the entries condition would turn `includes` into
     # outer joins, and Postgres refuses the apply step's FOR UPDATE on those.
     def scope_for(ids)
       family.transactions.with_entry
                          .where(id: ids, category_id: nil, entries: { excluded: false })
                          .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS)
+                         .outside_pending_transfers
                          .enrichable(:category_id)
     end
 end
