@@ -18,22 +18,13 @@ class IncomeStatement
   end
 
   def totals(transactions_scope: nil, date_range:)
+    # A caller's own scope has no name, so its SQL identifies it.
+    scope_key = transactions_scope ? "sql:#{Digest::MD5.hexdigest(transactions_scope.to_sql)}" : "all"
     # Default to excluding pending transactions from budget/analytics calculations
     # Pending transactions shouldn't affect budget totals until they post
     transactions_scope ||= family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)
 
-    result = totals_query(transactions_scope: transactions_scope, date_range: date_range)
-
-    total_income = result.select { |t| t.classification == "income" }.sum(&:total)
-    total_expense = result.select { |t| t.classification == "expense" }.sum(&:total)
-    total_invested = result.select { |t| t.classification == "investment" }.sum(&:total)
-
-    ScopeTotals.new(
-      transactions_count: result.sum(&:transactions_count),
-      income_money: Money.new(total_income, family.currency),
-      expense_money: Money.new(total_expense, family.currency),
-      invested_money: Money.new(total_invested, family.currency)
-    )
+    scope_totals(totals_query(scope_key:, transactions_scope:, date_range:))
   end
 
   # Income/expense sums per calendar month over the period, computed in a
@@ -49,6 +40,7 @@ class IncomeStatement
       scope = period_transactions(period)
       scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
       rows = monthly_totals_query(
+        scope_key: period_scope_key(account_ids: account_ids),
         transactions_scope: scope,
         date_range: period.date_range
       )
@@ -89,6 +81,7 @@ class IncomeStatement
                         .with_split_children(RecurringAllocation.to_family_bills(family).select(:entry_id))
                         .select(:entryable_id)
     rows = totals_query(
+      scope_key: "family_bills",
       transactions_scope: family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)
                                 .in_period(period).where(id: paying_bills),
       date_range: period.date_range,
@@ -208,7 +201,11 @@ class IncomeStatement
     scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
     scope = scope.with_any_tag(tag_ids) if tag_ids.present?
 
-    totals(transactions_scope: scope, date_range: period.date_range)
+    scope_totals(totals_query(
+      scope_key: period_scope_key(account_ids: account_ids, tag_ids: tag_ids),
+      transactions_scope: scope,
+      date_range: period.date_range
+    ))
   end
 
   # Accounts actually reflected in totals/totals_for: visible, not excluded
@@ -290,6 +287,19 @@ class IncomeStatement
     CategoryTotal = Data.define(:category, :total, :currency, :weight)
     NetCategoryTotals = Data.define(:net_expense_categories, :net_income_categories, :total_net_expense, :total_net_income, :currency)
 
+    def scope_totals(rows)
+      total_income = rows.select { |t| t.classification == "income" }.sum(&:total)
+      total_expense = rows.select { |t| t.classification == "expense" }.sum(&:total)
+      total_invested = rows.select { |t| t.classification == "investment" }.sum(&:total)
+
+      ScopeTotals.new(
+        transactions_count: rows.sum(&:transactions_count),
+        income_money: Money.new(total_income, family.currency),
+        expense_money: Money.new(total_expense, family.currency),
+        invested_money: Money.new(total_invested, family.currency)
+      )
+    end
+
     def categories
       # Keep Category#subcategory?'s parent-based orphan semantics without lazy loads.
       @categories ||= family.categories.includes(:parent).to_a
@@ -359,16 +369,12 @@ class IncomeStatement
       @totals_for_period[key] ||= begin
         scope = period_transactions(period)
         scope = scope.with_any_tag(tag_ids) if tag_ids.present?
-        totals_query(transactions_scope: scope, date_range: period.date_range)
+        totals_query(scope_key: period_scope_key(tag_ids: tag_ids), transactions_scope: scope, date_range: period.date_range)
       end
     end
 
     def unfiltered_daily_expense_series(period)
-      Rails.cache.fetch([
-        "income_statement", "daily_expense_series", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id,
-        included_account_ids_hash, period.start_date, period.end_date,
-        *cache_freshness_key
-      ]) do
+      fetch_cached("daily_expense_series", period.start_date, period.end_date) do
         DailyExpenseTotals.new(
           family,
           transactions_scope: period_transactions(period),
@@ -384,11 +390,7 @@ class IncomeStatement
     # under another parent takes effect without busting the cache.
     def daily_expense_by_category(period)
       @daily_expense_by_category ||= {}
-      @daily_expense_by_category[period_cache_key(period)] ||= Rails.cache.fetch([
-        "income_statement", "daily_expense_by_category", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id,
-        included_account_ids_hash, period.start_date, period.end_date,
-        *cache_freshness_key
-      ]) do
+      @daily_expense_by_category[period_cache_key(period)] ||= fetch_cached("daily_expense_by_category", period.start_date, period.end_date) do
         DailyExpenseTotals.new(
           family,
           transactions_scope: period_transactions(period),
@@ -418,34 +420,29 @@ class IncomeStatement
       date_range = period && [ period.start_date, period.end_date ]
       entries_hash = Digest::MD5.hexdigest(excluding_entries.sort.join(",")) if excluding_entries.any?
       @family_stats ||= {}
-      @family_stats[[ interval, excluding_kinds, date_range, entries_hash ]] ||= Rails.cache.fetch([
-        "income_statement", "family_stats", FamilyStats::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key,
+      @family_stats[[ interval, excluding_kinds, date_range, entries_hash ]] ||= fetch_cached(
+        "family_stats", FamilyStats::CACHE_VERSION, interval,
         *([ "excluding", *excluding_kinds ] if excluding_kinds.any?),
         *([ "between", *date_range ] if date_range),
         *([ "without", entries_hash ] if entries_hash)
-      ]) do
+      ) do
         FamilyStats.new(family, interval:, account_ids: included_account_ids, excluding_kinds:, date_range: period&.date_range, excluding_entries:).call
       end
     end
 
     def category_stats(interval: "month")
       @category_stats ||= {}
-      @category_stats[interval] ||= Rails.cache.fetch([
-        "income_statement", "category_stats", CategoryStats::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key
-      ]) { CategoryStats.new(family, interval:, account_ids: included_account_ids).call }
+      @category_stats[interval] ||= fetch_cached("category_stats", CategoryStats::CACHE_VERSION, interval) do
+        CategoryStats.new(family, interval:, account_ids: included_account_ids).call
+      end
     end
 
     def included_account_ids_hash
       @included_account_ids_hash ||= included_account_ids ? Digest::MD5.hexdigest(included_account_ids.sort.join(",")) : nil
     end
 
-    # An IncomeStatement is a request-scoped reporting snapshot, like its memoized
-    # period totals. Share these aggregate reads across totals and daily series.
-    # Rates, target currency, tag membership and whether investing counts as
-    # spending can change without touching entries or accounts. Scheduled entries are
-    # excluded as of "today", so the key also rolls over daily.
     # Linking or unlinking a payment doesn't touch its entry, so the bill
-    # totals' cache key also tracks the allocations and series they read.
+    # totals' cache version also tracks the allocations and series they read.
     def bill_allocations_version
       @bill_allocations_version ||= begin
         count, allocated_at, series_at = RecurringAllocation.to_family_bills(family).pick(
@@ -457,6 +454,34 @@ class IncomeStatement
       end
     end
 
+    # Names a period scope by what narrows it. The dates are in the key already,
+    # and the scope's SQL can't name it: it contains today's date.
+    def period_scope_key(account_ids: nil, tag_ids: nil)
+      { accounts: account_ids, tags: tag_ids }.filter_map { |name, ids|
+        "#{name}:#{Digest::MD5.hexdigest(Array(ids).map(&:to_s).sort.join(","))}" if ids.present?
+      }.unshift("period").join("-")
+    end
+
+    # Every cached aggregate goes through here. The key names the result, the
+    # version says how fresh it is (see CacheVersion), so new figures replace the
+    # old ones. `freshness` adds whatever else the result reads beyond what
+    # cache_freshness_key tracks.
+    def fetch_cached(name, *identity, freshness: nil, &block)
+      Rails.cache.fetch(
+        [
+          "income_statement", "versioned", name, ExchangeRate::CONVERSION_CACHE_VERSION,
+          family.id, family.currency, user&.id, included_account_ids_hash, *identity
+        ],
+        version: CacheVersion.build(data: cache_freshness_key, extra: freshness),
+        &block
+      )
+    end
+
+    # An IncomeStatement is a request-scoped reporting snapshot, like its memoized
+    # period totals. Share these aggregate reads across totals and daily series.
+    # Rates, target currency, tag membership and whether investing counts as
+    # spending can change without touching entries or accounts. Scheduled entries are
+    # excluded as of "today", so the version also rolls over daily.
     def cache_freshness_key
       @cache_freshness_key ||= [
         Date.current,
@@ -469,22 +494,16 @@ class IncomeStatement
       ]
     end
 
-    # `freshness` adds whatever else the scope reads beyond the entries the
-    # default key already tracks.
-    def totals_query(transactions_scope:, date_range:, freshness: nil)
-      sql_hash = Digest::MD5.hexdigest(transactions_scope.to_sql)
-
-      Rails.cache.fetch([
-        "income_statement", "totals_query", Totals::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, included_account_ids_hash, sql_hash, date_range.begin, date_range.end, *cache_freshness_key, *freshness
-      ]) { Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: included_account_ids).call }
+    def totals_query(scope_key:, transactions_scope:, date_range:, freshness: nil)
+      fetch_cached("totals_query", Totals::CACHE_VERSION, scope_key, date_range.begin, date_range.end, freshness: freshness) do
+        Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: included_account_ids).call
+      end
     end
 
-    def monthly_totals_query(transactions_scope:, date_range:)
-      sql_hash = Digest::MD5.hexdigest(transactions_scope.to_sql)
-
-      Rails.cache.fetch([
-        "income_statement", "monthly_totals_query", Totals::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, included_account_ids_hash, sql_hash, date_range.begin, date_range.end, *cache_freshness_key, family.accounts.maximum(:updated_at)&.to_i
-      ]) { Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: included_account_ids, group_by_month: true).call }
+    def monthly_totals_query(scope_key:, transactions_scope:, date_range:)
+      fetch_cached("monthly_totals_query", Totals::CACHE_VERSION, scope_key, date_range.begin, date_range.end) do
+        Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: included_account_ids, group_by_month: true).call
+      end
     end
 
     def monetizable_currency

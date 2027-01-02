@@ -1,5 +1,7 @@
 class IncomeStatement::Totals
   # Bump when TotalsRow changes: persisted rows must deserialize with this shape.
+  # Bump too when a scope IncomeStatement names in its cache keys starts
+  # selecting other transactions: the name stays the same when its SQL changes.
   CACHE_VERSION = "v4"
 
   include IncomeStatement::ScopedTransactionsQuery
