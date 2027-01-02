@@ -342,6 +342,17 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert @entry.excluded?
   end
 
+  # A provider can claim a split entered ahead of time while the payment is
+  # still pending (Account::ProviderImportAdapter#find_scheduled_transaction).
+  test "resplit! keeps the parts of a pending split pending" do
+    @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+    @entry.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+
+    assert @entry.resplit!([ { name: "C", amount: 30 }, { name: "D", amount: 70 } ])
+
+    assert_equal [ true, true ], @entry.reload.child_entries.map { |part| part.transaction.pending? }
+  end
+
   test "resplit! does not resurrect a split another caller removed" do
     @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
     stale = Entry.find(@entry.id)

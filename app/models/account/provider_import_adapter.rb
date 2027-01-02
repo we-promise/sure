@@ -112,6 +112,8 @@ class Account::ProviderImportAdapter
             apply_provider_extra(entry, owned, replace_extra_namespaces)
           end
 
+          entry.mirror_pending_to_split_parts! if skip_reason == "user_modified" && entry.excluded?
+
           record_skip(entry, skip_reason)
           return entry
         end
@@ -231,6 +233,8 @@ class Account::ProviderImportAdapter
         financial_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
       end
       entry.assign_attributes(financial_attributes)
+      # Read before the enrichment below, which saves the entry when it changes an attribute.
+      date_moved = entry.persisted? && entry.date_changed?
 
       # Use enrichment pattern to respect user overrides
       entry.enrich_attribute(:name, name, source: source)
@@ -307,6 +311,13 @@ class Account::ProviderImportAdapter
 
       entry.save!
       entry.transaction.save! if entry.transaction.changed?
+
+      # A split's parts keep their parent's date, so a parent that moved (a
+      # split entered ahead of time and booked on another day) takes them along.
+      entry.move_split_parts_to_own_date! if date_moved
+      # The protection check and the claims above skip every other excluded
+      # entry, so only a split's parent gets here excluded: no query per row.
+      entry.mirror_pending_to_split_parts! if entry.excluded?
 
       # Auto-resolve any open Goal pledges on this account whose tolerance
       # window matches the posted transaction. Idempotent via the partial-unique
@@ -889,13 +900,17 @@ class Account::ProviderImportAdapter
   # allows a few days either side of it, but still requires the exact amount
   # and currency. Only entries created before their own date qualify, so
   # ordinary manual entries keep find_duplicate_transaction's exact-date rule.
+  # A part of a split never matches: it is a share of another movement, never
+  # the incoming one (as in find_duplicate_transaction). The split's parent is
+  # that movement and matches like any other entry; import_transaction moves
+  # its parts with it to the provider's date.
   #
   # @return [Entry, nil] the closest-dated match, or nil
   def find_scheduled_transaction(date:, amount:, currency:, date_window: SCHEDULED_MATCH_WINDOW_DAYS)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
     account.entries
-      .where(entryable_type: "Transaction", external_id: nil, amount: amount, currency: currency)
+      .where(entryable_type: "Transaction", external_id: nil, amount: amount, currency: currency, parent_entry_id: nil)
       .where(date: (date - date_window.days)..(date + date_window.days))
       .where("entries.created_at < entries.date")
       .to_a
@@ -923,6 +938,9 @@ class Account::ProviderImportAdapter
     # 6. Is a Transaction (not Trade or Valuation)
     # 7. Has pending=true in transaction.extra[<provider>]["pending"] for any provider
     #    in Transaction::PENDING_PROVIDERS
+    # 8. Is not excluded, unless it is a split's parent: that one is excluded so
+    #    its parts are not counted twice, but it is still the movement the
+    #    provider books
     candidates = account.entries
       .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
       .where(source: source)
@@ -930,7 +948,7 @@ class Account::ProviderImportAdapter
       .where(currency: currency)
       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
       .where(Transaction.pending_sql("transactions"))
-      .where(excluded: false)
+      .not_excluded_or_split_parent
       .limit(2)
       .to_a
 
@@ -1133,7 +1151,13 @@ class Account::ProviderImportAdapter
   # @param entry [Entry] The entry to check
   # @return [String, nil] Skip reason or nil if entry can be synced
   def determine_skip_reason(entry)
-    return "excluded" if entry.excluded?
+    # A split's parent is excluded only so its parts are not counted twice. It
+    # is still the provider's movement, and its parts follow its pending state,
+    # so the booked version must reach it; the split, a user's edit, protects
+    # it like one.
+    if entry.excluded?
+      return entry.split_parent? ? "user_modified" : "excluded"
+    end
     return "user_modified" if entry.user_modified?
     return "import_locked" if entry.import_locked?
     nil
