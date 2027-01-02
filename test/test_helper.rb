@@ -26,6 +26,13 @@ require "webmock/minitest"
 require "rack/test"
 require "tempfile"
 require "uri"
+
+# Routes load lazily outside CI, on a worker's first request. If that request
+# runs under a stubbed Rails.env, routes that depend on the environment (such as
+# Lookbook's) stay wrong for the rest of that worker's tests. Load them now,
+# before any test runs or a worker forks.
+Rails.application.reload_routes_unless_loaded
+
 require Rails.root.join("test/support/sql_query_capture").to_s
 require Rails.root.join("test/support/rake_task_test_helper").to_s
 require Rails.root.join("test/support/family_lock_test_helper").to_s
