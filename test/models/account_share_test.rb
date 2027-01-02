@@ -15,6 +15,17 @@ class AccountShareTest < ActiveSupport::TestCase
     assert share.valid?
   end
 
+  test "access_version changes when a share that isn't the newest is removed" do
+    older, newer = @member.account_shares.order(:id).first(2)
+    older.update_columns(updated_at: 2.days.ago)
+    newer.update_columns(updated_at: 1.day.ago)
+    before = AccountShare.access_version(@member)
+    older.destroy!
+
+    assert_not_equal before, AccountShare.access_version(@member)
+    assert_nil AccountShare.access_version(nil)
+  end
+
   test "invalid permission" do
     share = AccountShare.new(account: @account, user: @member, permission: "invalid")
     assert_not share.valid?

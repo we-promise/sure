@@ -19,6 +19,21 @@ class AccountShare < ApplicationRecord
 
   scope :with_permission, ->(permission) { where(permission: permission) }
 
+  # Changes whenever a share granting or revoking the user's access is created,
+  # updated or destroyed, for the cache keys of results scoped to the accounts
+  # they may see. nil without a user: nothing is scoped then.
+  #
+  # Includes the row count as well as `max(updated_at)`, because deleting a
+  # share that is not the most recent one would not move `max(updated_at)`.
+  # Both come from a single query.
+  def self.access_version(user)
+    return unless user
+
+    count, max_updated_at = where(user: user)
+      .pick(Arel.sql("count(*)"), Arel.sql("extract(epoch from max(updated_at))"))
+    "#{count}-#{max_updated_at&.to_f}"
+  end
+
   def full_control?
     permission == "full_control"
   end
