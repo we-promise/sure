@@ -161,7 +161,7 @@ class TransactionCategorySelectTest < ApplicationSystemTestCase
   test "Enter in the category search picks the match while categories are locked" do
     @user.family.update!(categories_locked: true)
     visit new_transaction_url(account_id: accounts(:depository).id)
-    fill_in "entry[name]", with: "Locked picker"
+    fill_in "entry_name", with: "Locked picker"
     find("input[name='entry[amount]']").set("12.34")
 
     assert_no_difference "Entry.count" do
@@ -173,6 +173,49 @@ class TransactionCategorySelectTest < ApplicationSystemTestCase
 
         assert_selector "[data-category-select-target='selectionContainer']", text: "Food & Drink"
       end
+    end
+  end
+
+  test "Enter on a name as the list shows it picks that category instead of creating one" do
+    { "en" => [ "food & drink > restaurants", "Food & Drink > Restaurants" ],
+      "es" => [ "comida y bebida", "Comida y bebida" ] }.each do |locale, (typed, shown)|
+      @user.update!(locale: locale)
+      visit new_transaction_url
+      find("[data-controller='category-select'] button").click
+
+      assert_no_difference "Category.count" do
+        within "[data-controller='category-select']" do
+          find("[data-category-select-target='search']").set(typed)
+          assert_selector "[role='option']", exact_text: shown
+          assert_no_selector "[data-category-select-target='createForm']"
+          find("[data-category-select-target='search']").send_keys(:enter)
+
+          assert_selector "[data-category-select-target='selectionContainer']", exact_text: shown
+        end
+      end
+    end
+  end
+
+  test "a subcategory row names its parent only while a search hides the parent's row" do
+    visit new_transaction_url
+    find("[data-controller='category-select'] button").click
+
+    within "[data-controller='category-select']" do
+      row = find("[role='option'][data-category-id='#{categories(:subcategory).id}']")
+      assert_equal "Restaurants", row.text
+
+      fill_in "Search categories", with: "rest"
+      assert_no_selector "[role='option']", exact_text: "Food & Drink"
+      assert_equal "Food & Drink > Restaurants", row.text
+
+      # Searching for a parent also finds its subcategories.
+      fill_in "Search categories", with: "Food"
+      assert_selector "[role='option']", exact_text: "Food & Drink"
+      assert_no_selector "[role='option']", text: "Income"
+      assert_equal "Restaurants", row.text
+
+      row.click
+      assert_equal "Food & Drink > Restaurants", find("[data-category-select-target='selectionContainer']").text
     end
   end
 

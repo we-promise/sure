@@ -6,12 +6,109 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "new redirects to login when self-hosted onboarding is closed" do
+    with_self_hosting do
+      Setting.onboarding_state = "closed"
+
+      get new_registration_url
+
+      assert_redirected_to new_session_path
+    end
+  end
+
+  test "create redirects to login without creating a user when self-hosted onboarding is closed" do
+    with_self_hosting do
+      Setting.onboarding_state = "closed"
+
+      assert_no_difference "User.count" do
+        post registration_url, params: { user: {
+          email: "closed-onboarding@example.com",
+          password: "Password1!" } }
+      end
+
+      assert_redirected_to new_session_path
+    end
+  end
+
+  test "new ignores closed onboarding outside self-hosted mode" do
+    Setting.onboarding_state = "closed"
+
+    get new_registration_url
+
+    assert_response :success
+  end
+
+  test "new redirects to sign in when local signup is disabled" do
+    AuthConfig.stubs(:local_signup_enabled?).returns(false)
+
+    get new_registration_url
+
+    assert_redirected_to new_session_path
+    assert_equal "Local account creation is disabled. Please use single sign-on.", flash[:alert]
+  end
+
+  test "create does not create a user when local signup is disabled" do
+    AuthConfig.stubs(:local_signup_enabled?).returns(false)
+
+    assert_no_difference "User.count" do
+      post registration_url, params: { user: {
+        email: "sso-only@example.com",
+        password: "Password1!" } }
+    end
+
+    assert_redirected_to new_session_path
+    assert_equal "Local account creation is disabled. Please use single sign-on.", flash[:alert]
+  end
+
+  test "a valid invitation does not get around disabled local signup" do
+    # The super-admin override covers signing in, not creating accounts.
+    AuthConfig.stubs(:local_login_enabled?).returns(false)
+    AuthConfig.stubs(:local_admin_override_enabled?).returns(true)
+    invitation = invitations(:one)
+    assert_includes Invitation.pending, invitation
+
+    assert_no_difference "User.count" do
+      post registration_url, params: { user: {
+        email: invitation.email,
+        password: "Password1!",
+        invitation: invitation.token } }
+    end
+
+    assert_redirected_to new_session_path
+    assert_nil invitation.reload.accepted_at
+  end
+
   test "create redirects to correct URL" do
     post registration_url, params: { user: {
       email: "john@example.com",
       password: "Password1!" } }
 
     assert_redirected_to root_url
+  end
+
+  test "create ignores a name param" do
+    assert_difference "User.count", +1 do
+      post registration_url, params: { user: {
+        name: "John",
+        email: "named@example.com",
+        password: "Password1!" } }
+    end
+
+    assert_redirected_to root_url
+  end
+
+  # Signing up is a privilege change like signing in, and goes through the
+  # same create_session_for, so the pre-auth session must not survive it.
+  test "create discards pre-auth session state" do
+    get new_registration_url(return_to: "/transactions")
+    assert_equal "/transactions", session[:return_to], "the sentinel must really be in the pre-auth session"
+
+    post registration_url, params: { user: {
+      email: "rotation@example.com",
+      password: "Password1!" } }
+
+    assert_redirected_to root_url
+    assert_nil session[:return_to]
   end
 
   test "create rolls back registration when session creation fails" do
@@ -97,6 +194,39 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_entity
       assert InviteCode.exists?(token: invite_code)
     end
+  end
+
+  test "sign-up names each broken password rule" do
+    assert_no_difference "User.count" do
+      post registration_url, params: { user: { email: "weakpassword@example.com", password: "abc" } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "p", text: /too short \(minimum is 8 characters\)/
+    assert_select "p", text: /uppercase and lowercase/
+    assert_select "p", text: /at least one number/
+    assert_select "p", text: /at least one special character/
+  end
+
+  test "sign-up names the broken password rules in the user's language" do
+    assert_no_difference "User.count" do
+      post registration_url, params: { user: { email: "weakpassword@example.com", password: "abc" } },
+        headers: { "Accept-Language" => "de" }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "p", text: /Groß- und Kleinbuchstaben/
+    assert_select "p", text: /mindestens eine Ziffer/
+    assert_select "p", text: /mindestens ein Sonderzeichen/
+  end
+
+  test "sign-up rejects a password longer than 72 bytes" do
+    assert_no_difference "User.count" do
+      post registration_url, params: { user: { email: "longpassword@example.com", password: "Aa1!" + "a" * 69 } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "p", text: /maximum is 72 bytes/
   end
 
   test "invalid invite code does not create a user" do

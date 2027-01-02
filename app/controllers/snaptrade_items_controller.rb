@@ -16,7 +16,7 @@ class SnaptradeItemsController < ApplicationController
   ].freeze
 
   before_action :set_snaptrade_item, only: [ :show, :destroy, :sync, :connect, :setup_accounts, :complete_account_setup, :connections, :delete_connection, :complete_oauth_device_flow ]
-  before_action :require_admin!, only: [ :destroy, :sync, :connect, :callback, :setup_accounts, :complete_account_setup, :connections, :delete_connection, :oauth_authorize, :oauth_callback, :oauth_device_authorize, :start_oauth_device_flow, :complete_oauth_device_flow, :preload_accounts, :select_accounts, :select_existing_account, :link_existing_account ]
+  before_action :require_admin!, only: [ :destroy, :sync, :connect, :callback, :setup_accounts, :complete_account_setup, :connections, :delete_connection, :oauth_authorize, :oauth_callback, :oauth_device_authorize, :start_oauth_device_flow, :complete_oauth_device_flow, :personal_key, :preload_accounts, :select_accounts, :select_existing_account, :link_existing_account ]
 
   def index
     @snaptrade_items = Current.family.snaptrade_items.ordered
@@ -95,7 +95,7 @@ class SnaptradeItemsController < ApplicationController
     latest_sync = @snaptrade_item.syncs.ordered.first
     should_sync = latest_sync.nil? || !latest_sync.completed?
 
-    if @snaptrade_item.oauth_configured? && no_accounts && !@snaptrade_item.syncing? && should_sync
+    if @snaptrade_item.credentials_configured? && no_accounts && !@snaptrade_item.syncing? && should_sync
       @snaptrade_item.sync_later
     end
 
@@ -141,21 +141,25 @@ class SnaptradeItemsController < ApplicationController
         next
       end
 
-      if snaptrade_account.current_account.present?
-        Rails.logger.info "SnapTrade complete_account_setup - snaptrade_account #{snaptrade_account_id} already linked to account #{snaptrade_account.current_account.id}"
-        next
-      end
-
       begin
-        # Save sync_start_date if provided
-        if sync_start_dates[snaptrade_account_id].present?
-          snaptrade_account.update!(sync_start_date: sync_start_dates[snaptrade_account_id])
-        end
+        # Serialize with link_existing_account so the first committed link wins.
+        linked = snaptrade_account.with_lock do
+          if snaptrade_account.account_provider.present?
+            Rails.logger.info "SnapTrade complete_account_setup - snaptrade_account #{snaptrade_account_id} already linked to account #{snaptrade_account.account_provider.account_id}"
+            next
+          end
 
-        Rails.logger.info "SnapTrade complete_account_setup - linking snaptrade_account #{snaptrade_account_id}"
-        link_snaptrade_account(snaptrade_account, account_types[snaptrade_account_id])
-        linked_count += 1
-        Rails.logger.info "SnapTrade complete_account_setup - successfully linked snaptrade_account #{snaptrade_account_id}"
+          if sync_start_dates[snaptrade_account_id].present?
+            snaptrade_account.update!(sync_start_date: sync_start_dates[snaptrade_account_id])
+          end
+
+          Rails.logger.info "SnapTrade complete_account_setup - linking snaptrade_account #{snaptrade_account_id}"
+          link_snaptrade_account(snaptrade_account, account_types[snaptrade_account_id])
+        end
+        if linked
+          linked_count += 1
+          Rails.logger.info "SnapTrade complete_account_setup - successfully linked snaptrade_account #{snaptrade_account_id}"
+        end
       rescue => e
         Rails.logger.error "Failed to link SnapTrade account #{snaptrade_account_id}: #{e.class} - #{e.message}\n#{e.backtrace&.first(5)&.join("\n")}"
         errors << e.message
@@ -370,6 +374,26 @@ class SnaptradeItemsController < ApplicationController
     render :oauth_device_flow, status: :unprocessable_entity
   end
 
+  # Save a SnapTrade Personal API key (clientId + consumerKey) on the family's
+  # item. Personal keys come with their own SnapTrade user, so there is nothing
+  # to register: the item can sync as soon as the key is stored. Only offered
+  # when the instance has no OAuth app.
+  def personal_key
+    return head :not_found if Provider::Snaptrade.oauth_configured?
+
+    snaptrade_item = current_snaptrade_item || Current.family.snaptrade_items.build(name: t("snaptrade_items.default_name"))
+    client_id, consumer_key = personal_key_params.values_at(:client_id, :consumer_key).map { |value| value.to_s.strip }
+
+    if client_id.blank? || consumer_key.blank?
+      return render_provider_panel("snaptrade", alert: t(".missing_fields"))
+    end
+
+    snaptrade_item.apply_personal_key!(client_id: client_id, consumer_key: consumer_key)
+    snaptrade_item.sync_later_with_follow_up
+
+    render_provider_panel("snaptrade", notice: t(".success"))
+  end
+
   # Delete a brokerage connection
   def delete_connection
     authorization_id = params[:authorization_id]
@@ -428,7 +452,7 @@ class SnaptradeItemsController < ApplicationController
       return
     end
 
-    if snaptrade_item.oauth_configured?
+    if snaptrade_item.credentials_configured?
       snaptrade_item.sync_later_with_follow_up
       redirect_to setup_accounts_snaptrade_item_path(snaptrade_item)
     else
@@ -446,7 +470,7 @@ class SnaptradeItemsController < ApplicationController
       return
     end
 
-    if snaptrade_item.oauth_configured?
+    if snaptrade_item.credentials_configured?
       redirect_to setup_accounts_snaptrade_item_path(snaptrade_item, accountable_type: @accountable_type, return_to: @return_to)
     else
       redirect_to helpers.snaptrade_authorize_path(item_id: snaptrade_item.id, accountable_type: @accountable_type, return_to: @return_to)
@@ -479,8 +503,16 @@ class SnaptradeItemsController < ApplicationController
 
     if account && snaptrade_account
       begin
-        # Create AccountProvider linking - pass the account directly
-        provider = snaptrade_account.ensure_account_provider!(account)
+        provider = snaptrade_account.with_lock do
+          # ensure_account_provider! would move a link that another account holds
+          holder_id = snaptrade_account.account_provider&.account_id
+          if holder_id && holder_id != account.id
+            return redirect_to account_path(account), alert: t(".provider_account_already_linked")
+          end
+
+          # Create AccountProvider linking - pass the account directly
+          snaptrade_account.ensure_account_provider!(account)
+        end
 
         unless provider
           raise "Failed to create AccountProvider link"
@@ -510,6 +542,10 @@ class SnaptradeItemsController < ApplicationController
 
       active_items.syncable.ordered.first ||
         active_items.ordered.first
+    end
+
+    def personal_key_params
+      params.require(:snaptrade_item).permit(:client_id, :consumer_key)
     end
 
     def assign_device_flow_context

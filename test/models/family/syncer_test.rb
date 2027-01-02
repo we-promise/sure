@@ -56,10 +56,25 @@ class Family::SyncerTest < ActiveSupport::TestCase
   test "applies rules in one ordered run per family after sync" do
     syncer = Family::Syncer.new(@family)
 
-    assert_enqueued_with(job: ApplyRulesJob, args: [ @family ]) do
+    assert_enqueued_with(job: ApplyRulesJob, args: [ @family, { warm_reports: true } ]) do
       syncer.perform_post_sync
     end
     assert_no_enqueued_jobs(only: RuleJob)
+  end
+
+  test "a database error while matching transfers is retried in a job and rolls back nothing else" do
+    @family.define_singleton_method(:auto_match_transfers!) { self.class.connection.execute("SELECT 1 / 0") }
+
+    assert_enqueued_with(job: AutoMatchTransfersJob, args: [ @family ]) do
+      assert_enqueued_with(job: ApplyRulesJob, args: [ @family, { warm_reports: true } ]) do
+        Family.transaction do
+          @family.update_columns(name: "Finished")
+          Family::Syncer.new(@family).perform_post_sync
+        end
+      end
+    end
+
+    assert_equal "Finished", Family.find(@family.id).name
   end
 
   # Issue #2925: merchants whose website arrived before Brandfetch was
@@ -73,7 +88,7 @@ class Family::SyncerTest < ActiveSupport::TestCase
   test "a logo backfill failure does not stop rules from being applied" do
     ProviderMerchant.stubs(:backfill_logos).raises(StandardError, "boom")
 
-    assert_enqueued_with(job: ApplyRulesJob, args: [ @family ]) do
+    assert_enqueued_with(job: ApplyRulesJob, args: [ @family, { warm_reports: true } ]) do
       Family::Syncer.new(@family).perform_post_sync
     end
   end

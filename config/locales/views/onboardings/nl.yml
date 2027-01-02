@@ -2,60 +2,96 @@
 nl:
   onboardings:
     header:
-      sign_out: Uitloggen
-      setup: Instellen
-      preferences: Voorkeuren
-      goals: Doelen
-      start: Start
+      sign_out: "Uitloggen"
+      setup: "Instellen"
+      preferences: "Voorkeuren"
+      tools: Tools/AI
+      start: "Start"
     logout:
-      sign_out: Uitloggen
+      sign_out: "Uitloggen"
     show:
-      title: Laten we je account instellen
-      subtitle: Laten we eerst je profiel voltooien.
-      first_name: Voornaam
-      first_name_placeholder: Voornaam
-      last_name: Achternaam
-      last_name_placeholder: Achternaam
-      household_name: Huishoudnaam
-      household_name_placeholder: Huishoudnaam
-      country: Land
-      submit: Doorgaan
+      title: "Laten we uw account instellen"
+      subtitle: "Laten we eerst uw profiel voltooien."
+      first_name: "Voornaam"
+      first_name_placeholder: "Voornaam"
+      last_name: "Achternaam"
+      last_name_placeholder: "Achternaam"
+      group_name: "Groepsnaam"
+      group_name_placeholder: "Groepsnaam"
+      household_name: "Huishoudnaam"
+      household_name_placeholder: "Huishoudnaam"
+      moniker_prompt: "Gaat %{product_name} gebruiken met ..."
+      moniker_family: "Gezinsleden (alleen uzelf of met partner, tieners, enz.)"
+      moniker_group: "Groep mensen (bedrijf, club, vereniging of een ander type)"
+      country: "Land"
+      submit: "Doorgaan"
     preferences:
-      title: Configureer je voorkeuren
-      subtitle: Laten we je voorkeuren configureren.
-      example: Voorbeeldaccount
-      preview: Voorbeeld van hoe gegevens worden weergegeven op basis van voorkeuren.
-      color_theme: Kleurthema
-      theme_system: Systeem
-      theme_light: Licht
-      theme_dark: Donker
-      locale: Taal
-      currency: Valuta
-      date_format: Datumformaat
-      submit: Voltooien
-    goals:
-      title: Wat brengt je hier?
-      subtitle: Selecteer een of meer doelen die je hebt met %{product_name} als je persoonlijke financiële tool.
-      unified_accounts: Al mijn rekeningen op één plek zien
-      cashflow: Cashflow en uitgaven begrijpen
-      budgeting: Financiële plannen en budgetten beheren
-      partner: Financiën samen met een partner beheren
-      investments: Investeringen volgen
-      ai_insights: AI laten helpen om mijn financiën te begrijpen
-      optimization: Rekeningen analyseren en optimaliseren
-      reduce_stress: Financiële stress of angst verminderen
+      title: "Configureer uw voorkeuren"
+      subtitle: "Laten we uw voorkeuren configureren."
+      example: "Voorbeeldaccount"
+      preview: "Voorbeeld van hoe gegevens worden weergegeven op basis van voorkeuren."
+      color_theme: "Kleurthema"
+      theme_system: "Systeem"
+      theme_light: "Licht"
+      theme_dark: "Donker"
+      locale: "Taal"
+      currency: "Valuta"
+      date_format: "Datumformaat"
+      submit: "Voltooien"
+    tools:
+      title: Voel u thuis.
+      subtitle: Een paar keuzes om %{product_name} helemaal van u te maken.
+      starting_point:
+        eyebrow: Uw startpunt
+        title: Wat gebruikte u tot nu toe?
+        description: Kies de tools die u gebruikt om de financiën van uw huishouden te beheren.
+        select: Selecteer uw tools
+        other_placeholder: Andere tool (optioneel)
+        hint: Kies alles wat van toepassing is. Zo kunnen we een startpunt voorstellen; we gaan er niet van uit dat importeren mogelijk is.
+        tools:
+          nothing_yet: Nog niets
+          other: Anders
+      ai:
+        eyebrow: Uw AI-voorkeur
+        title: Hoe wilt u %{product_name} gebruiken?
+        description: U heeft de controle. Kies wat bij u past.
+        default: Standaard
+        modes:
+          none:
+            title: Geen AI
+            description: Beheer uw financiën zonder de ingebouwde assistent.
+          builtin:
+            title: Ingebouwde AI
+            description: Schakel de ingebouwde assistent in, met de AI-provider van deze instantie.
+          external:
+            title: Gebruik uw eigen AI-agent
+            description: Gebruik uw eigen assistent, gekoppeld met uw toestemming.
+        panels:
+          admin_on: Als beheerder geeft u hiermee ook de toestemming van uw huishouden voor AI-functies die op de achtergrond draaien, zoals categoriseren.
+          admin_off: Als beheerder trekt u hiermee ook uw toestemming in voor AI-functies die op de achtergrond draaien, zoals categoriseren. Ze blijven alleen aan als een andere beheerder AI heeft ingeschakeld.
+          none:
+            title: Uw assistent blijft uitgeschakeld.
+            body: Hiermee wordt de ingebouwde assistent voor uw account uitgeschakeld.
+          builtin:
+            title: Uw assistent wordt ingeschakeld.
+            body: Hiermee wordt de ingebouwde assistent voor uw account ingeschakeld. Welke AI-provider hij gebruikt en of hij beschikbaar is, hangt nog steeds af van de AI-instellingen van deze instantie.
+            not_configured: Er is nog geen AI-provider ingesteld op deze instantie. Een beheerder kan er een toevoegen via Instellingen → Zelfhosting.
+            unavailable: Met de huidige AI-instellingen van uw huishouden draait de ingebouwde assistent niet. Hij antwoordt pas als een beheerder ze wijzigt.
+          external:
+            title: Koppel uw agent wanneer u er klaar voor bent.
+            body: Hiermee blijft AI ingeschakeld voor uw account. Als uw huishouden is ingesteld voor externe chat, gebruiken gesprekken uw externe assistent in plaats van de ingebouwde assistent van %{product_name}, in dezelfde chatomgeving. %{product_name} blijft importeren, categoriseren en de andere processen afhandelen als centrale registratie van uw gegevens. Uw agent kan er via MCP of sure-cli mee werken; koppel hem via Instellingen → MCP. Deze keuze stelt de chatdienst niet in en maakt geen koppeling aan, wijzigt er geen en verwijdert er geen.
       submit: Volgende
     trial:
-      title: Probeer Sure 45 dagen
-      data_deletion: Gegevens worden daarna verwijderd
-      description_html: Vanaf vandaag kun je het product uitgebreid testen.<br/>Als je het leuk vindt, host het zelf of draag bij om het hier te blijven gebruiken.
-      try_button: Probeer Sure 45 dagen
-      continue_trial: Proefperiode voortzetten
-      upgrade: Upgraden
-      how_it_works: Hoe het werkt
-      today: Vandaag
-      today_description: Je krijgt 45 dagen gratis toegang tot Sure op onze AWS.
-      in_40_days: Over 40 dagen (%{date})
-      in_40_days_description: We sturen je een herinnering om je gegevens te exporteren.
-      in_45_days: Over 45 dagen (%{date})
-      in_45_days_description: We verwijderen je gegevens — draag bij om Sure hier te blijven gebruiken!
+      title: "Probeer Sure 45 dagen"
+      data_deletion: "Gegevens worden daarna verwijderd"
+      description_html: "Vanaf vandaag kunt u het product uitgebreid testen.<br/>Als het product u bevalt, host het zelf of draag bij om het hier te blijven gebruiken."
+      try_button: "Probeer Sure 45 dagen"
+      continue_trial: "Proefperiode voortzetten"
+      upgrade: "Upgraden"
+      how_it_works: "Hoe het werkt"
+      today: "Vandaag"
+      today_description: "U krijgt 45 dagen gratis toegang tot Sure op onze AWS."
+      in_40_days: "Over 40 dagen (%{date})"
+      in_40_days_description: "We sturen u een herinnering om uw gegevens te exporteren."
+      in_45_days: "Over 45 dagen (%{date})"
+      in_45_days_description: "We verwijderen uw gegevens — draag bij om Sure hier te blijven gebruiken!"

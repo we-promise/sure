@@ -107,12 +107,20 @@ export default class extends Controller {
     const reference = this.element.querySelector("[data-icon]");
     computePosition(reference || this.element, this.tooltipTarget, {
       placement: this.placementValue,
+      // Matches the panel's `fixed` class. An `absolute` panel is clipped by any
+      // ancestor with `overflow: hidden` — e.g. the account page header wraps
+      // the logo in exactly such a row — and its width is bounded by that
+      // ancestor rather than the text. DS::Menu uses the same strategy.
+      strategy: "fixed",
       middleware: [
         offset({
           mainAxis: this.offsetValue,
           crossAxis: this.crossAxisValue,
         }),
-        flip(),
+        // A side tooltip with no room on either side goes above or below. Only
+        // the axis it opens along counts, or one above an icon near the edge
+        // would move beside it: shift slides that one along instead.
+        flip({ crossAxis: false, fallbackAxisSideDirection: "start" }),
         shift({ padding: 5 }),
       ],
     }).then(({ x, y }) => {

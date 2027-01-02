@@ -143,6 +143,7 @@ class PlaidItemTest < ActiveSupport::TestCase
   end
 
   test "user sync requests a provider refresh when cooldown lease is acquired" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
     @plaid_item.stubs(:shared_transactions_refresh_cache?).returns(true)
     Rails.cache.expects(:write).with(
       "plaid_item:#{@plaid_item.id}:transactions_refresh_requested",
@@ -192,6 +193,7 @@ class PlaidItemTest < ActiveSupport::TestCase
   end
 
   test "user sync releases cooldown lease when refresh job is not enqueued" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
     @plaid_item.stubs(:shared_transactions_refresh_cache?).returns(true)
     Rails.cache.stubs(:write).returns(true)
     PlaidTransactionsRefreshJob.stubs(:perform_later).returns(false)
@@ -201,6 +203,7 @@ class PlaidItemTest < ActiveSupport::TestCase
   end
 
   test "user sync releases cooldown lease when refresh job enqueue raises" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
     @plaid_item.stubs(:shared_transactions_refresh_cache?).returns(true)
     Rails.cache.stubs(:write).returns(true)
     PlaidTransactionsRefreshJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")
@@ -208,6 +211,16 @@ class PlaidItemTest < ActiveSupport::TestCase
 
     assert_raises RedisClient::Error do
       @plaid_item.request_transactions_refresh_later
+    end
+  end
+
+  test "user sync skips provider refresh when refresh mode is never" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(false)
+    @plaid_item.stubs(:shared_transactions_refresh_cache?).returns(true)
+    @plaid_item.expects(:sync_later_with_follow_up).once
+
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshJob do
+      @plaid_item.sync_later_with_provider_refresh
     end
   end
 

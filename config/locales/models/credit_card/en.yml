@@ -1,0 +1,13 @@
+---
+en:
+  activerecord:
+    errors:
+      models:
+        credit_card:
+          attributes:
+            after_intro_apr:
+              required_with_expiry: is needed when the intro rate has an end date
+            apr:
+              required_with_intro: is needed when there is an intro rate
+            intro_apr_expires_on:
+              required_with_rate: is needed when there is a rate after the intro rate

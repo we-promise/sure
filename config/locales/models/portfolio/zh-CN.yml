@@ -1,0 +1,19 @@
+---
+zh-CN:
+  activemodel:
+    attributes:
+      portfolio/rebalance_plan:
+        cash: 新增现金
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: "%{class_name} 必须是 0 到 100 之间的数字"
+              total: "总和必须为 100，而不是 %{total}"
+              unknown_class: "包含未知的资产类别：%{class_name}"
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              missing_rates: "缺少 %{currencies} 的汇率，因此计划会遗漏部分持仓"
+              no_targets: 请先设置总和为 100% 的资产配置目标
