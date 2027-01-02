@@ -293,7 +293,6 @@ module Security::Provided
   def crypto_listing?
     crypto? || ticker.to_s.start_with?(Provider::BinancePublic::CRYPTO_PREFIX)
   end
-  private :crypto_listing?
 
   def find_or_fetch_price(date: Date.current, cache: true)
     price = prices.find_by(date: date)
