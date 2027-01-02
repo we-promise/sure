@@ -26,6 +26,7 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
     "Questrade" => -> { Provider::Questrade.new(refresh_token: "r").list_accounts },
     "Redbark" => -> { Provider::Redbark.new(api_key: "k").list_connections },
     "Redbark v2" => -> { Provider::Redbark::V2.new(api_key: "k").list_connections },
+    "RevolutX" => -> { Provider::RevolutX.new(api_key: "k", private_key: OpenSSL::PKey.generate_key("ED25519")).get_balances },
     "Sharesight" => -> { Provider::Sharesight.new(client_id: "i", client_secret: "s").fetch_cash_accounts },
     "Trading212" => -> { Provider::Trading212.new(api_key: "k", api_secret: "s").fetch_account_summary },
     "Truelayer" => -> { Provider::Truelayer.new(client_id: "i", client_secret: "s").refresh_access_token("r") },

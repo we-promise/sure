@@ -100,7 +100,61 @@ class RevolutXAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 3, account.entries.where(source: "revolut_x").count
   end
 
+  test "drops a past snapshot taken before a trade later that day" do
+    account, btc, eth = process_with_past_snapshots(taken_at: 2.hours, type: "buy", processed_at: 15.hours)
+
+    assert_not account.holdings.exists?(btc.id)
+    assert account.holdings.exists?(eth.id)
+  end
+
+  test "drops a past snapshot taken before an earlier trade went through" do
+    account, btc, = process_with_past_snapshots(taken_at: 10.hours, type: "buy", created_at: 9.hours, processed_at: 11.hours)
+
+    assert_not account.holdings.exists?(btc.id)
+  end
+
+  test "keeps a past snapshot taken after that day's last trade" do
+    account, btc, = process_with_past_snapshots(taken_at: 20.hours, type: "buy", processed_at: 15.hours)
+
+    assert account.holdings.exists?(btc.id)
+  end
+
+  test "keeps a past snapshot when only a reward came after it" do
+    account, btc, = process_with_past_snapshots(taken_at: 2.hours, type: "reward", processed_at: 15.hours)
+
+    assert account.holdings.exists?(btc.id)
+  end
+
+  test "keeps a past snapshot the user locked" do
+    account, btc, = process_with_past_snapshots(taken_at: 2.hours, type: "buy", processed_at: 15.hours, locked: true)
+
+    assert account.holdings.exists?(btc.id)
+  end
+
   private
+
+    # Yesterday's BTC and ETH snapshots, and one BTC row from the same day.
+    def process_with_past_snapshots(taken_at:, type:, processed_at:, created_at: processed_at, locked: false)
+      Security.any_instance.stubs(:import_provider_prices).returns(0)
+      account = import_and_link
+      RevolutXAccount::Processor.new(@revolut_x_account).process
+      day = Date.yesterday.in_time_zone
+      account.holdings.update_all([ "date = :date, updated_at = :taken_at, security_locked = :locked, external_id = replace(external_id, :today, :date::text)",
+                                    { date: day.to_date, taken_at: day + taken_at, locked: locked, today: Date.current.to_s } ])
+      snapshots = account.holdings.includes(:security).index_by { |holding| holding.security.ticker }
+
+      row = {
+        "id" => "late", "status" => "completed", "type" => type,
+        "source" => { "amount" => "1000", "currency" => "USD", "account" => { "type" => "revolut" } },
+        "destination" => { "amount" => "0.01", "currency" => "BTC", "account" => { "type" => "revolut_x" } },
+        "created_date" => (day + created_at).to_i * 1000, "processed_date" => (day + processed_at).to_i * 1000
+      }
+      @revolut_x_account.update!(raw_transactions_payload: { "transactions" => { "late" => row } })
+      RevolutXAccount::Processor.new(@revolut_x_account).process
+
+      assert account.entries.exists?(external_id: "revolut_x_late")
+      [ account, snapshots["CRYPTO:BTC"], snapshots["CRYPTO:ETH"] ]
+    end
 
     def reimport(balances)
       @provider.stubs(:get_balances).returns(balances)

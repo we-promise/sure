@@ -12,9 +12,49 @@ class RevolutXAccount::HoldingsProcessor
     zero_absent_holdings(imported_tickers)
   end
 
+  # A snapshot shadows its day's calculated holdings and is never rewritten
+  # once the day is over, so a trade made after it was taken would be missing
+  # from that day for good. Such a row is dropped and the day is calculated
+  # from the trades instead, as KrakenAccount::HoldingsProcessor does. Run it
+  # after the trades are imported.
+  def discard_overtaken_snapshots
+    return unless account&.accountable_type == "Crypto" && revolut_x_account.account_provider
+
+    snapshots = snapshot_holdings.where(date: ...Date.current).to_a
+    return if snapshots.empty?
+
+    moved_at = last_move_by_security_and_date(snapshots.map(&:date).uniq)
+    overtaken_ids = snapshots.filter_map do |holding|
+      time = moved_at[[ holding.security_id, holding.date ]]
+      holding.id if time && holding.updated_at < time
+    end
+    # The guards are applied again: a row locked since it was read is kept.
+    snapshot_holdings.where(id: overtaken_ids).delete_all
+  end
+
   private
 
     attr_reader :revolut_x_account
+
+    def snapshot_holdings
+      account.holdings
+        .where(account_provider_id: revolut_x_account.account_provider.id, cost_basis_locked: false, security_locked: false)
+        .where("external_id LIKE ?", "revolut\\_x\\_%")
+    end
+
+    # Rewards are left out: they arrive daily and are too small to matter.
+    def last_move_by_security_and_date(dates)
+      rows = revolut_x_account.raw_transactions_payload.to_h.fetch("transactions", {})
+
+      account.entries.where(source: "revolut_x", entryable_type: "Trade", date: dates).includes(:entryable)
+        .each_with_object({}) do |entry, moves|
+          row = rows[entry.entryable.extra.dig("revolut_x", "transaction_id")]
+          next if row.nil? || row["type"] == "reward"
+
+          key = [ entry.entryable.security_id, entry.date ]
+          moves[key] = [ moves[key], Time.zone.at((row["processed_date"] || row["created_date"]).to_i / 1000r) ].compact.max
+        end
+    end
 
     def account
       revolut_x_account.current_account

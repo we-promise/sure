@@ -57,6 +57,7 @@ en:
       reconnect: Credentials need updating
       awaiting_api_key: Waiting for API key
       deletion_in_progress: Deleting...
+      status: "Last synced %{timestamp} ago"
       status_with_summary: "Last synced %{timestamp} ago - %{summary}"
       status_never: Never synced
       delete: Delete

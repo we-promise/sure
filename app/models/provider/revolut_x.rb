@@ -5,6 +5,7 @@
 # or cancel an order even with a trading-enabled key.
 class Provider::RevolutX
   include HTTParty
+  include SameOriginRedirects
   extend SslConfigurable
 
   class Error < StandardError; end

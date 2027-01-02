@@ -71,6 +71,11 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       item: -> { KrakenItem.create!(family: families(:dylan_family), name: "Kraken Counts", api_key: "key", api_secret: "secret") },
       provider_account: ->(item, index) { item.kraken_accounts.create!(name: "Kraken #{index}", account_id: "kraken_counts_#{index}", account_type: "combined", currency: "USD") }
     },
+    revolut_x: {
+      institution: false,
+      item: -> { RevolutXItem.create!(family: families(:dylan_family), name: "Revolut X Counts", api_key: "d4" * 32) },
+      provider_account: ->(item, index) { item.revolut_x_accounts.create!(name: "Revolut X #{index}", account_id: "revolut_x_counts_#{index}", account_type: "exchange", currency: "USD") }
+    },
     coinstats: {
       institution: false,
       setup_prompt: false,
