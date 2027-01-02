@@ -30,9 +30,9 @@ jobs:
           helm dependency build charts/sure
 
       - name: Pipelock Scan
-        uses: pipelab-org/pipelock@556048c1c18d84f7d61d28f686220178a4ff2c4d # v3.8.0
+        uses: pipelab-org/pipelock@b34a02957a0ca30b018342c6505d0c00147b945c # v3.10.0
         with:
-          version: '3.8.0'
+          version: '3.10.0'
           scan-diff: 'true'
           fail-on-findings: 'true'
           test-vectors: 'false'
@@ -99,6 +99,16 @@ jobs:
           pipelock check --config "${rendered_config}"
           assert_no_blocklist "${rendered_config}"
           pipelock test --fail-on-gap --category "${vector_categories}" --config "${rendered_config}"
+
+          wording_override="${RUNNER_TEMP}/sure-pipelock-wording-override.yaml"
+          helm template sure charts/sure \
+            --kube-version 1.25.0 \
+            --set pipelock.enabled=true \
+            --set pipelock.extraConfig.prompt_injection_detection.enabled=false \
+            --show-only templates/pipelock-configmap.yaml \
+            | awk '/pipelock.yaml: \|/{copy=1; next} copy{sub(/^    /, ""); print}' > "${wording_override}"
+          pipelock check --config "${wording_override}"
+          ruby -ryaml -e 'abort "wording rules override lost" unless YAML.safe_load_file(ARGV.fetch(0)).dig("prompt_injection_detection", "enabled") == false' "${wording_override}"
 
           helm template sure charts/sure \
             --set rails.externalAssistant.enabled=true \
