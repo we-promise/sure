@@ -1,6 +1,11 @@
 module VectorStore
-  Error = Class.new(StandardError)
+  class Error < StandardError
+    # The client's or transport's own error behind it, which says what went wrong.
+    attr_accessor :original
+  end
   ConfigurationError = Class.new(Error)
+  # Nothing in the file to index: a scan or a damaged file. Sending it again can't help.
+  UnreadableError = Class.new(Error)
 
   # The upload succeeded but neither the attachment nor the compensating deletion did. The
   # uploaded file id has to reach the caller so a document row can keep it for a later retry.

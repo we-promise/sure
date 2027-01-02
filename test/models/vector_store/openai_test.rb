@@ -108,7 +108,8 @@ class VectorStore::OpenaiTest < ActiveSupport::TestCase
 
   test "file_status: ready, unreadable for an empty index, processing, or error" do
     { { status: "completed", usage_bytes: 2048 } => "ready", { status: "completed", usage_bytes: 0 } => "unreadable",
-      { status: "in_progress" } => "processing", { status: "failed", last_error: { message: "bad file" } } => "error" }.each do |file, expected|
+      { status: "in_progress" } => "processing", { status: "failed", last_error: { code: "server_error", message: "down" } } => "error",
+      { status: "failed", last_error: { code: "invalid_file", message: "bad file" } } => "unreadable" }.each do |file, expected|
       WebMock.reset!
       stub_json(:get, "/vector_stores/vs_abc123/files/file-xyz", { id: "file-xyz", **file })
 

@@ -10,10 +10,14 @@ class AccountStatement < ApplicationRecord
   DuplicateUploadError = Class.new(StandardError) do
     attr_reader :statement
 
-    def initialize(statement)
+    def initialize(statement, restored: false)
       @statement = statement
+      @restored = restored
       super("Statement file has already been uploaded")
     end
+
+    # Whether this upload gave the statement back a file that wasn't kept.
+    def restored? = @restored
   end
   InvalidUploadError = Class.new(StandardError)
 
@@ -121,8 +125,11 @@ class AccountStatement < ApplicationRecord
     def create_from_prepared_upload!(family:, account:, prepared_upload:, uploader: nil)
       statement = nil
       duplicate = duplicate_for(family, prepared_upload)
-      duplicate&.restore_original_file(prepared_upload)
-      raise DuplicateUploadError, duplicate if duplicate
+      if duplicate
+        restored = duplicate.restore_original_file(prepared_upload)
+        duplicate.retry_failed_indexing
+        raise DuplicateUploadError.new(duplicate, restored:)
+      end
 
       statement = family.account_statements.build(
         account: account,
@@ -414,14 +421,22 @@ class AccountStatement < ApplicationRecord
     end
   end
 
-  # Uploaded again after its file was dropped: the statement gets the file back.
+  # Uploaded again after its file was dropped: the statement gets the file back. Returns whether it did.
   def restore_original_file(prepared_upload)
     with_lock do
-      next unless original_file_purged? && !original_file.attached?
+      next false unless original_file_purged? && !original_file.attached?
 
       original_file.attach(io: StringIO.new(prepared_upload.content), filename:, content_type:)
       update!(original_file_purged_at: nil)
     end
+  end
+
+  # Uploaded again after the store couldn't read or index it: its failed copy makes way for a new try.
+  def retry_failed_indexing
+    copy = vector_store_document
+    return unless copy&.status.in?(%w[unreadable error]) && family.embedding_allowed?
+
+    index_in_vector_store_later if family.remove_document(copy)
   end
 
   # Cleanup after a search copy or a reading is saved: a queue that refuses it mustn't fail that.

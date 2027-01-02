@@ -57,6 +57,16 @@ module Settings::Ai::FeaturesHelper
     t("settings.ai.documents.older.older_model#{"_own_key" if own_key}", model:, name: endpoint)
   end
 
+  # That the household's documents couldn't all be indexed, and why when the provider's error says so.
+  def indexing_failure_text
+    return unless (failure = Current.family.indexing_failure)
+
+    problem = t("ai.down.#{failure["error"].underscore}", default: "") if failure["error"]
+    return t("settings.ai.documents.older.unfinished") if problem.blank?
+
+    t("settings.ai.documents.older.unfinished_because", name: Ai::Embeddings.named_in(failure["identity"]).first, problem:)
+  end
+
   # The shadow panel's raw materials: how many comparisons, the agreement rate, the five most
   # recent disagreements and their category names by id (Ai::Comparison#category_name).
   def categorization_shadow_summary(family)

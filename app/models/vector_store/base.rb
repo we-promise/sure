@@ -66,7 +66,7 @@ class VectorStore::Base
     end
 
     def failure(error)
-      wrapped = error.is_a?(VectorStore::Error) ? error : VectorStore::Error.new(error.message)
+      wrapped = error.is_a?(VectorStore::Error) ? error : VectorStore::Error.new(error.message).tap { _1.original = error }
       VectorStore::Response.new(success?: false, data: nil, error: wrapped)
     end
 

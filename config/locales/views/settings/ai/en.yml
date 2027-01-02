@@ -408,6 +408,8 @@ en:
           unindexed:
             one: 1 stored statement isn't indexed yet.
             other: "%{count} stored statements aren't indexed yet."
+          unfinished: "Indexing didn't finish last time."
+          unfinished_because: "Indexing didn't finish last time: %{name} %{problem}."
           reindex: Re-index here
           reindex_title: Re-index documents?
           reindex_body: Each kept document is sent again, to %{where}, and its older copy is deleted once the new one is made. Documents whose file wasn't kept stay as they are.

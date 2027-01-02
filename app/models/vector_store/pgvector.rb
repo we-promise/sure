@@ -79,10 +79,10 @@ class VectorStore::Pgvector < VectorStore::Base
   def upload_file(store_id:, file_content:, filename:, family: nil)
     with_response do
       text = extract_text(file_content, filename)
-      raise VectorStore::Error, "Could not extract text from #{filename}" if text.blank?
+      raise VectorStore::UnreadableError, "Could not extract text from #{filename}" if text.blank?
 
       chunks = chunk_text(text)
-      raise VectorStore::Error, "No chunks produced from #{filename}" if chunks.empty?
+      raise VectorStore::UnreadableError, "No chunks produced from #{filename}" if chunks.empty?
 
       vectors = Ai::Embeddings.index(chunks, family:)
       table = ensure_table!(vectors)

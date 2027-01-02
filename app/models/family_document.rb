@@ -14,7 +14,7 @@ class FamilyDocument < ApplicationRecord
   SUPPORTED_EXTENSIONS = VectorStore::Base::SUPPORTED_EXTENSIONS
 
   validates :filename, presence: true
-  # unreadable: indexed with no text (a scan an OpenAI store's file search can't read).
+  # unreadable: no text to index (a scan or a damaged file). provider_file_id is nil unless the store kept the file.
   STATUSES = %w[pending processing ready unreadable error].freeze
   validates :status, inclusion: { in: STATUSES }
 
@@ -47,7 +47,7 @@ class FamilyDocument < ApplicationRecord
     unlinked.or(where(account_id: Account.accessible_by(user).select(:id)))
             .where(status: "ready")
   }
-  scope :failed_uploads_by, ->(user) { where(uploader: user, status: "error", updated_at: 7.days.ago..) }
+  scope :failed_uploads_by, ->(user) { where(uploader: user, status: %w[error unreadable], updated_at: 7.days.ago..) }
 
   # Watches an asynchronous index until it settles (VectorStore::IndexStatusJob). The enqueue runs
   # after commit, so a queue failure must not fail the insert: the row and its file are already in

@@ -89,6 +89,9 @@ class VectorStore::Openai < VectorStore::Base
     end
   end
 
+  # OpenAI's codes for a file it can't read, whenever it's sent.
+  UNREADABLE_CODES = %w[unsupported_file invalid_file].freeze
+
   # Where OpenAI's indexing of a file stands: { status: ready | processing | unreadable | error,
   # error: }.
   def file_status(store_id:, file_id:)
@@ -97,7 +100,9 @@ class VectorStore::Openai < VectorStore::Base
       case file["status"]
       when "in_progress" then { status: "processing" }
       when "completed" then { status: file["usage_bytes"].to_i.zero? ? "unreadable" : "ready" }
-      else { status: "error", error: file.dig("last_error", "message") || file["status"] }
+      else
+        status = file.dig("last_error", "code").in?(UNREADABLE_CODES) ? "unreadable" : "error"
+        { status:, error: file.dig("last_error", "message") || file["status"] }
       end
     end
   end

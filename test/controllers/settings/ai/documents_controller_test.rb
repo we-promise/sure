@@ -146,6 +146,20 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: OlderDocumentsJob, args: [ families(:dylan_family), "reindex" ]) { post reindex_settings_ai_documents_url }
   end
 
+  test "an unreadable statement is counted as unreadable, with no re-index offered" do
+    use_ai_routes
+    family = families(:dylan_family)
+    family.family_documents.delete_all
+    VectorStore::Registry.stubs(:adapter).returns(VectorStore::Pgvector.new)
+    statement = AccountStatement.create_from_upload!(family:, account: nil, file: uploaded_file(filename: "scan.pdf", content_type: "application/pdf", content: "%PDF-1.4 damaged"))
+    statement.index_in_vector_store!
+
+    get settings_ai_documents_url
+
+    assert_includes response.body, ERB::Util.html_escape("1 can't be read")
+    assert_select "#older_documents", count: 0
+  end
+
   test "re-indexing is refused while document search is off" do
     families(:dylan_family).withdraw_ai_consent!(%i[embed])
 

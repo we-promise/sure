@@ -59,7 +59,7 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
   def reindex
     return redirect_to(settings_ai_documents_path, alert: t(".unavailable")) unless Current.family.embedding_allowed?
 
-    OlderDocumentsJob.perform_later(Current.family, "reindex")
+    Current.family.reindex_documents_later
     redirect_to settings_ai_documents_path, notice: t(".queued")
   end
 

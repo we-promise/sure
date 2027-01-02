@@ -20,6 +20,9 @@
     <% if unindexed.positive? %>
       <p class="text-secondary"><%= t(".unindexed", count: unindexed) %></p>
     <% end %>
+    <% if (failure = indexing_failure_text) %>
+      <%= render "settings/ai/problem", text: failure %>
+    <% end %>
 
     <div class="flex flex-wrap gap-2">
       <% if copies.size > not_kept || unindexed.positive? %>

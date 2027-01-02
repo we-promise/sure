@@ -450,6 +450,74 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_equal [ older ], @family.older_documents.to_a
   end
 
+  test "an unreadable older copy is settled as unreadable here, with its old file deleted" do
+    older = older_copy.tap { _1.update!(status: "unreadable") }
+    unreadable_store
+    previous = mock("older_store")
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old").returns(ok)
+    previous.expects(:delete_store).returns(ok)
+    @family.stubs(:document_adapter).returns(previous)
+
+    assert_equal :unreadable, @family.reindex_document(older)
+
+    assert_equal [ "unreadable", nil ], older.reload.then { [ _1.status, _1.provider_file_id ] }
+    assert_empty @family.older_documents
+  end
+
+  test "a searchable older copy that can't be read here stays as it was" do
+    older = older_copy
+    unreadable_store
+    @family.stubs(:document_adapter).returns(mock("older_store").tap { _1.expects(:remove_file).never })
+
+    assert_equal :failed, @family.reindex_document(older)
+    assert_equal [ "file-old", "ready" ], older.reload.then { [ _1.provider_file_id, _1.status ] }
+  end
+
+  test "an unreadable record with no file is tried again in a new store, and can be deleted" do
+    older = older_copy(file_id: nil).tap { _1.update!(status: "unreadable") }
+    assert_equal [ older ], @family.older_documents.to_a
+    store = mock("current_store")
+    store.expects(:remove_file).never
+    store.expects(:upload_file).returns(VectorStore::Response.new(success?: true, data: { file_id: "file-new", status: "processing" }, error: nil))
+    @family.stubs(:vector_store_adapter).returns(store)
+
+    assert_equal :reindexed, @family.reindex_document(older)
+    older.update!(status: "ready")
+    @family.settle_older_copy(older)
+    assert_equal [ older ], @family.family_documents.where(filename: "lease.pdf").to_a
+
+    older.update!(status: "unreadable", provider_file_id: nil, metadata: older.metadata.merge("indexed_with" => "pgvector:embed/granite"))
+    assert @family.delete_older_document(older)
+    assert_not FamilyDocument.exists?(older.id)
+  end
+
+  test "a copy the new store can't read either replaces the unreadable older one" do
+    older, previous = reindex_in_background(status: "unreadable")
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old").returns(ok)
+    previous.expects(:delete_store).returns(ok)
+    older.update!(status: "unreadable")
+
+    @family.settle_older_copy(older)
+
+    assert_equal "file-new", older.reload.provider_file_id
+    assert_empty @family.older_documents
+  end
+
+  test "a failed re-index is remembered until the next one starts, for the model it used" do
+    older = older_copy
+    error = VectorStore::Error.new("down").tap { _1.original = Ai::Error::Timeout.new("slow") }
+    @family.stubs(:vector_store_adapter).returns(stub(upload_file: VectorStore::Response.new(success?: false, data: nil, error:)))
+    @family.reindex_document(older)
+    assert_equal "Timeout", @family.indexing_failure["error"]
+
+    Ai::Embeddings.stubs(:identity).returns("pgvector:embed/granite")
+    assert_nil @family.indexing_failure, "another model's failure"
+
+    Ai::Embeddings.stubs(:identity).returns("pgvector:embed/nomic-embed-text")
+    assert_enqueued_with(job: OlderDocumentsJob, args: [ @family, "reindex" ]) { @family.reindex_documents_later }
+    assert_nil @family.indexing_failure
+  end
+
   test "a document whose file wasn't kept can't be re-indexed" do
     older = older_copy
     older.file.purge
@@ -567,8 +635,8 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     def ok = VectorStore::Response.new(success?: true, data: nil, error: nil)
 
     # A copy made with an earlier model, its file kept, while the store in use is pgvector's nomic one.
-    def reindex_in_background
-      older = older_copy
+    def reindex_in_background(status: "ready")
+      older = older_copy.tap { _1.update!(status:) }
       current = mock("current_store")
       current.expects(:upload_file).returns(VectorStore::Response.new(success?: true, data: { file_id: "file-new", status: "processing" }, error: nil))
       @family.stubs(:vector_store_adapter).returns(current)
@@ -576,6 +644,11 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
       @family.stubs(:document_adapter).returns(previous)
       assert_equal :reindexed, @family.reindex_document(older)
       [ older, previous ]
+    end
+
+    def unreadable_store
+      response = VectorStore::Response.new(success?: false, data: nil, error: VectorStore::UnreadableError.new("no text"))
+      @family.stubs(:vector_store_adapter).returns(stub(upload_file: response))
     end
 
     def older_copy(file_id: "file-old")

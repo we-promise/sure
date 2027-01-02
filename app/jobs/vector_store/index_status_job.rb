@@ -74,7 +74,10 @@ class VectorStore::IndexStatusJob < ApplicationJob
           "error" => "indexing didn't finish", "indexing_timeout" => true
         ))
       end
-      document.purge_settled_file if timed_out
+      return unless timed_out
+
+      document.family.note_indexing_failure
+      document.purge_settled_file
     end
 
     # A rejected requeue leaves the row processing; poll_index_later can recover it.

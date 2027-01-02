@@ -35,6 +35,7 @@ class OlderDocumentsJob < ApplicationJob
         document.release_moving_claim!
       end
     rescue StandardError => e
+      family.note_indexing_failure(e) if reindex
       # The class only: a provider's message can quote its request.
       DebugLogEntry.capture(category: "documents", level: "warn", message: "Older document copy not moved: #{e.class}",
                             source: "OlderDocumentsJob", family:, metadata: { family_document_id: document.id, reindex: })

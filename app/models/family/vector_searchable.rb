@@ -19,6 +19,8 @@ module Family::VectorSearchable
   SEARCH_CANDIDATE_FACTOR = 3
   SEARCH_CANDIDATE_LIMIT = 50
 
+  INDEXING_FAILURE_KEPT_FOR = 7.days
+
   # The store for the embedding model and key the family's `embed` route uses now. A changed model,
   # key or store starts a new one: the copies in the one before stay, and aren't searched, until a
   # family admin re-indexes or deletes them (older_documents).
@@ -34,7 +36,10 @@ module Family::VectorSearchable
 
     replaced = vector_store_id
     response = adapter.create_store(name: "Family #{id} Documents")
-    return nil unless response.success?
+    unless response.success?
+      note_indexing_failure(response.error)
+      return nil
+    end
 
     # Another job can have started the new store meanwhile: its copies are there, so this one goes.
     saved = with_lock do
@@ -61,7 +66,7 @@ module Family::VectorSearchable
   def older_documents
     adopt_unlabelled_store!
     identity = Ai::Embeddings.identity(self)
-    labelled = family_documents.where.not(provider_file_id: nil).where("metadata ? 'indexed_with'")
+    labelled = family_documents.where("provider_file_id IS NOT NULL OR status = 'unreadable'").where("metadata ? 'indexed_with'")
                               .where.not(id: waiting_older_copies)
     return labelled.none unless identity
 
@@ -126,7 +131,32 @@ module Family::VectorSearchable
     IndexStoredStatementsJob.perform_later(self)
   end
 
-  # Stored statements with a file and no search copy, in any store.
+  # Re-indexes the older copies, and indexes the stored statements that have none.
+  def reindex_documents_later
+    Ai::SharedState.delete(indexing_failure_key)
+    OlderDocumentsJob.perform_later(self, "reindex")
+  end
+
+  # Why a document couldn't be indexed since the last re-index was started, with the store and model
+  # in use now: { "error" => an Ai::Error's name, or nil }. Nil when nothing failed.
+  def indexing_failure
+    failure = Ai::SharedState.read(indexing_failure_key)
+    failure if failure && failure["identity"] == Ai::Embeddings.identity(self)
+  rescue RedisClient::Error => error
+    Rails.logger.warn("[Family] couldn't read the indexing failure for family #{id}: #{error.class}")
+    nil
+  end
+
+  def note_indexing_failure(error = nil)
+    known = Ai::Error.from_exception(error.try(:original) || error)
+    Ai::SharedState.write(indexing_failure_key, { identity: Ai::Embeddings.identity(self), error: known&.class&.name&.demodulize },
+                          expires_in: INDEXING_FAILURE_KEPT_FOR)
+  rescue RedisClient::Error => failure
+    Rails.logger.warn("[Family] couldn't record the indexing failure for family #{id}: #{failure.class}")
+  end
+
+  # Stored statements with a file and no search copy, in any store. An unreadable one has its
+  # record, so it isn't among them.
   def unindexed_statements
     indexed = family_documents.search_copies.where("metadata->>'account_statement_id' IS NOT NULL")
                               .select(Arel.sql("(metadata->>'account_statement_id')::uuid"))
@@ -195,6 +225,12 @@ module Family::VectorSearchable
     # upload still failed: the row is not a search copy, so a later upload can try again.
     unless response.success?
       error = response.error
+      if error.is_a?(VectorStore::UnreadableError)
+        document.update!(status: "unreadable", metadata:)
+        return document
+      end
+
+      note_indexing_failure(error)
       return nil unless error.is_a?(VectorStore::UploadCleanupError)
 
       write_index_result(document, adapter, store_id, error.file_id,
@@ -214,6 +250,9 @@ module Family::VectorSearchable
   end
 
   def remove_document(family_document)
+    # An unreadable file the store never took: only its row records it.
+    return family_document.destroy.present? if family_document.status == "unreadable" && family_document.provider_file_id.nil?
+
     adapter = document_adapter(family_document)
     store_id = document_store_id(family_document)
     return false unless adapter && store_id.present? && family_document.provider_file_id.present?
@@ -249,7 +288,7 @@ module Family::VectorSearchable
   # row before the old one is deleted, so a failure leaves the older copy as it was. A store that
   # indexes in the background says later how it went, so until then the older file has a row of its
   # own (settle_older_copy).
-  # Returns :reindexed, :not_kept (no file to send again) or :failed.
+  # Returns :reindexed, :not_kept (no file to send again), :unreadable (still nothing to read) or :failed.
   def reindex_document(document)
     file = kept_file(document)
     return :not_kept unless file
@@ -261,7 +300,16 @@ module Family::VectorSearchable
     return :failed unless adapter && store_id
 
     response = adapter.upload_file(store_id:, file_content: file.download, filename: document.filename, family: self)
+    metadata = document.metadata.to_h.except("cleanup_error", "upload_error", "moving_since").merge(store_metadata(adapter, store_id)).compact
     unless response.success?
+      # An older copy that was unreadable too has nothing worth keeping.
+      if response.error.is_a?(VectorStore::UnreadableError) && document.status == "unreadable"
+        document.update!(provider_file_id: nil, metadata:)
+        remove_older_file(document, **older) if older[:file_id]
+        return :unreadable
+      end
+
+      note_indexing_failure(response.error)
       # A file the store has but couldn't attach or delete: its id is kept, so it can be deleted later.
       if (error = response.error).is_a?(VectorStore::UploadCleanupError)
         keep_older_row(document, { file_id: error.file_id, metadata: store_metadata(adapter, store_id) }, "cleanup_error" => error.cleanup_error.class.name)
@@ -272,23 +320,24 @@ module Family::VectorSearchable
     status = response.data[:status] || "ready"
     waiting = status == "processing"
     write_index_result(document, adapter, store_id, response.data[:file_id],
-      replaces: (older.merge(status: document.status) if waiting),
-      provider_file_id: response.data[:file_id], status:,
-      metadata: document.metadata.to_h.except("cleanup_error", "upload_error", "moving_since").merge(store_metadata(adapter, store_id)).compact)
-    remove_older_file(document, **older) unless waiting
+      replaces: (older.merge(status: document.status) if waiting && older[:file_id]),
+      provider_file_id: response.data[:file_id], status:, metadata:)
+    remove_older_file(document, **older) if older[:file_id] && !waiting
     :reindexed
   end
 
   # Once a re-indexed document's store says how it went (VectorStore::IndexStatusJob): deletes the
-  # older copy when the new one can be found, else puts it back in the new one's place.
+  # older copy when the new one can be found, or neither can be read, else puts it back in the new
+  # one's place.
   def settle_older_copy(document)
     older = family_documents.where("metadata ? 'older_status'").find_by("metadata->>'older_copy_of' = ?", document.id) or return
-    if document.status == "ready"
+    if document.status == "ready" || [ document.status, older.metadata["older_status"] ].uniq == [ "unreadable" ]
       previous = { adapter: document_adapter(older), store_id: document_store_id(older), file_id: older.provider_file_id, metadata: older.metadata }
       older.destroy!
       return remove_older_file(document, **previous)
     end
 
+    note_indexing_failure
     failed = { adapter: document_adapter(document), store_id: document_store_id(document), file_id: document.provider_file_id,
                metadata: document.metadata.to_h }
     transaction do
@@ -305,7 +354,7 @@ module Family::VectorSearchable
     older = { adapter: document_adapter(document), store_id: document_store_id(document), file_id: document.provider_file_id }
     return false unless older[:adapter] ? remove_document(document) : document.destroy
 
-    log_unremoved_file(**older.except(:adapter)) unless older[:adapter]
+    log_unremoved_file(**older.except(:adapter)) unless older[:adapter] || older[:file_id].nil?
     delete_emptied_store(**older.except(:file_id))
     true
   end
@@ -317,6 +366,8 @@ module Family::VectorSearchable
   end
 
   private
+    def indexing_failure_key = "documents/indexing_failure/#{id}"
+
     def store_metadata(adapter, store_id)
       { "vector_store" => VectorStore.backend_name(adapter), "store_id" => store_id, "endpoint_url" => adapter.try(:endpoint_url),
         "indexed_with" => vector_store_identity, "family_key" => Ai::Embeddings.family_key?(self) }
