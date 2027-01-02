@@ -55,6 +55,8 @@ Responses:
 | `409` | The same file is already in the vault, linked to an account the caller cannot see. No details are returned. |
 | `422` | Missing file, unsupported type, or a file that fails validation. |
 
+Re-uploading an unlinked file with `account_id` links the existing statement and returns `200` with `meta.duplicate: true`.
+
 Uploading the same file again is safe, so clients can retry or re-send without checking first. To check without uploading, list with `content_sha256`.
 
 ### Listing filters
