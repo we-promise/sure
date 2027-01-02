@@ -13,6 +13,7 @@ class ChatsController < ApplicationController
 
   def show
     set_last_viewed_chat(@chat)
+    @breadcrumbs = chat_breadcrumbs
   end
 
   def new
@@ -22,6 +23,7 @@ class ChatsController < ApplicationController
     # "Dig in with AI" prefills the message so the user can edit it before sending.
     # Same account check as InsightsController, so a hidden insight stays hidden.
     @insight = Current.family.insights.about_shared_accounts.find_by(id: params[:insight_id]) if params[:insight_id]
+    @breadcrumbs = chat_breadcrumbs
   end
 
   def create
@@ -61,6 +63,14 @@ class ChatsController < ApplicationController
 
     def set_last_viewed_chat(chat)
       Current.user.update!(last_viewed_chat: chat)
+    end
+
+    def chat_breadcrumbs
+      [
+        [ t("breadcrumbs.home"), root_path ],
+        [ t("breadcrumbs.chats"), chats_path ],
+        [ @chat.title, nil ]
+      ]
     end
 
     def clear_last_viewed_chat
