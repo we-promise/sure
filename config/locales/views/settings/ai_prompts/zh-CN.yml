@@ -12,7 +12,6 @@ zh-CN:
         format_risk: '您的 %{provider} 提示词缺少了 {"%{key}": ...} 示例。每个请求仍会请求该格式，因此通常可以正常解析，但若覆盖提示词要求不同的输出格式则会导致解析失败。'
       show:
         page_title: AI 提示词
-        disable_ai: 禁用 AI 助手
         save: 保存提示词
         save_confirm:
           title: 保存自定义 AI 提示词？

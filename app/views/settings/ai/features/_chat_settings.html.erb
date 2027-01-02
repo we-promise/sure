@@ -1,0 +1,17 @@
+<%# Who answers the household's chats, on a server that lists an agent. %>
+<% auto = { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } %>
+<% family = Current.family %>
+<% external = family.chat_mode_external? %>
+<% if @agents.any? || external %>
+  <% label = @agents.one? ? t("settings.ai.features.chat_settings.agent_answers", name: @agents.first) : t("settings.ai.features.chat_settings.an_agent_answers") %>
+  <%= styled_form_with model: family, url: settings_ai_features_path, method: :patch, class: "space-y-1", data: auto do %>
+    <%= render DS::SettingRow.new(label:, info: t(@agents.many? ? "settings.ai.features.chat_settings.agent_info_many" : "settings.ai.features.chat_settings.agent_info", first: @agents.first), control_id: "family_agent_chat") do %>
+      <%= render DS::Toggle.new(id: "family_agent_chat", name: "family[agent_chat]", checked: external, data: { "auto-submit-form-target": "auto" }) %>
+    <% end %>
+    <% if @agents.any? %>
+      <p class="text-sm text-secondary"><%= t("settings.ai.features.chat_settings.agent_sends", names: either(@agents)) %></p>
+    <% else %>
+      <%= render "settings/ai/problem", text: t("settings.ai.features.chat_settings.agent_gone") %>
+    <% end %>
+  <% end %>
+<% end %>

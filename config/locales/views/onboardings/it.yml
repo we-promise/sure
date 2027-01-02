@@ -67,8 +67,6 @@ it:
             title: Usa il tuo agente IA
             description: Usa il tuo assistente, collegato con il tuo permesso.
         panels:
-          admin_on: Come amministratore, questo vale anche come consenso del tuo nucleo familiare per le funzioni IA eseguite in background, come la categorizzazione.
-          admin_off: Come amministratore, questo revoca anche il tuo consenso per le funzioni IA eseguite in background, come la categorizzazione. Restano attive solo se un altro amministratore ha l'IA attivata.
           none:
             title: Il tuo assistente resta disattivato.
             body: Questo disattiva l'assistente dell'app per il tuo account.

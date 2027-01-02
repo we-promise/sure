@@ -3,7 +3,6 @@ tr:
   settings:
     ai_prompts:
       show:
-        disable_ai: Yapay Zeka Asistanını Devre Dışı Bırak
         main_system_prompt:
           subtitle: Yapay zeka asistanının tüm sohbet konuşmalarında nasıl davrandığını
             tanımlayan temel talimatlar

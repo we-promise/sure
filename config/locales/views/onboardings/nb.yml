@@ -67,8 +67,6 @@ nb:
             title: Bruk din egen AI-agent
             description: Bruk din egen assistent, koblet til med ditt samtykke.
         panels:
-          admin_on: Som administrator gir du dermed også husholdningens samtykke til AI-funksjoner som kjører i bakgrunnen, som kategorisering.
-          admin_off: Som administrator trekker du dermed også tilbake samtykket ditt til AI-funksjoner som kjører i bakgrunnen, som kategorisering. De forblir bare på hvis en annen administrator har slått på AI.
           none:
             title: Assistenten din forblir av.
             body: Dette slår av den innebygde assistenten for kontoen din.

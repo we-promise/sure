@@ -274,10 +274,10 @@ class InsightsHelperTest < ActionView::TestCase
     assert_equal "Look at t: - Balance: $5,000 %{titel}", insight_dig_in_prompt(insight)
   end
 
-  test "dig in is unavailable when the family's assistant is MCP-only" do
+  test "dig in is unavailable when the family's Chat row is off" do
     use_ai_routes
     insight = build_insight("idle_cash")
-    insight.family.update!(assistant_type: "mcp_only")
+    insight.family.withdraw_ai_consent!(:chat)
 
     assert_not insight_dig_in_available?(insight)
   end

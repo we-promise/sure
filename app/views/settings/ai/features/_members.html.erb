@@ -1,0 +1,15 @@
+<%# locals: (members:) %>
+<div id="members">
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="space-y-4">
+    <% members.each do |member| %>
+      <%= form_with url: settings_ai_member_path(member), method: :patch, data: { controller: "auto-submit-form" } do %>
+        <%= render DS::SettingRow.new(label: member.display_name, hint: (t(".not_turned_on") if ai_member_state(member) == :not_turned_on), control_id: dom_id(member, :ai_allowed)) do %>
+          <%= render DS::Toggle.new(id: dom_id(member, :ai_allowed), name: "user[ai_allowed]", checked: member.ai_allowed,
+                "aria-label": t(".let_use", name: member.display_name), data: { auto_submit_form_target: "auto" }) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
+</div>

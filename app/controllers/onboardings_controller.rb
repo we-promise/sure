@@ -18,7 +18,8 @@ class OnboardingsController < ApplicationController
       tools: tools_params[:onboarding_tools],
       other_tool: tools_params[:onboarding_other_tool],
       ai_mode: tools_params[:onboarding_ai_mode],
-      rendered_ai_mode: tools_params[:rendered_ai_mode]
+      rendered_ai_mode: tools_params[:rendered_ai_mode],
+      household_shown: tools_params[:household_shown] == "1"
     )
     redirect_to after_setup_path
   rescue ActiveRecord::RecordInvalid
@@ -54,7 +55,7 @@ class OnboardingsController < ApplicationController
     end
 
     def tools_params
-      params.fetch(:user, {}).permit(:onboarding_other_tool, :onboarding_ai_mode, :rendered_ai_mode, onboarding_tools: [])
+      params.fetch(:user, {}).permit(:onboarding_other_tool, :onboarding_ai_mode, :rendered_ai_mode, :household_shown, onboarding_tools: [])
     end
 
     def set_user

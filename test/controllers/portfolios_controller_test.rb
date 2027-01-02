@@ -881,7 +881,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
 
     assert_includes desktop, portfolio_path
     assert_equal desktop - [ portfolio_path ], mobile - [ chats_path ]
-    assert_includes mobile, chats_path if @family.assistant_enabled?
+    assert_includes mobile, chats_path if @family.ai_consented?(:chat)
   end
 
   test "accounts grid links every countable investment account to its holdings tab and skips excluded shares" do
@@ -904,6 +904,8 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
   # accounts rather than once per card.
   test "the accounts grid loads provider-linked accounts without a query per card" do
     link_investment_account(0)
+    # Building the AI configuration's snapshot, once per change, clears the query cache.
+    Ai::Config.current
     one = provider_queries { get portfolio_path }
 
     link_investment_account(1)

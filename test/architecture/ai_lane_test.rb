@@ -109,7 +109,8 @@ class AiLaneTest < ActiveSupport::TestCase
         VectorStore::IndexStatusJob.new => :embed,
         VectorStore::PurgeDocumentFileJob.new => :embed,
         VectorStore::RequeueIndexPollsJob.new => :embed,
-        Ai::ShadowJob.new(:categorize) => :shadow_categorize
+        Ai::ShadowJob.new(:categorize) => :shadow_categorize,
+        IndexStoredStatementsJob.new => :embed
       }
     end
 end

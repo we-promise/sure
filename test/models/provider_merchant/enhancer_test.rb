@@ -187,9 +187,9 @@ class ProviderMerchant::EnhancerTest < ActiveSupport::TestCase
     assert_equal 0, Ai::GenerationRun.count
   end
 
-  # #5709: without a family admin's AI switch nothing is sent, and the run fails, saying why.
-  test "sends nothing while no family admin has turned AI on, and records the failure" do
-    @family.users.update_all(ai_enabled: false)
+  # #5709: with the family's Merchants row off nothing is sent, and the run fails, saying why.
+  test "sends nothing while the family's Merchants row is off, and records the failure" do
+    @family.withdraw_ai_consent!(:detect_merchants)
     merchant = provider_merchant("Walmart")
     requests = stub_websites("Walmart" => "walmart.com")
 

@@ -4,7 +4,6 @@ vi:
     ai_prompts:
       show:
         page_title: Câu lệnh AI
-        disable_ai: Tắt trợ lý AI
         main_system_prompt:
           title: Câu lệnh hệ thống chính
           subtitle: Hướng dẫn cốt lõi xác định cách trợ lý AI hoạt động trong tất cả cuộc trò chuyện

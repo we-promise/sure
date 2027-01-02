@@ -1,0 +1,19 @@
+<% auto = { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } %>
+<% family = Current.family %>
+<% if preview_features_enabled? %>
+  <% if @calibrated %>
+    <%= styled_form_with model: family, url: settings_ai_features_path, method: :patch, class: "max-w-xs", data: auto do |form| %>
+      <%= form.number_field :categorization_confidence_threshold, label: t("settings.ai.features.categorize_settings.confidence_threshold"), label_tooltip: t("settings.ai.features.categorize_settings.confidence_threshold_info"),
+                                                                  in: 0..1, step: 0.05, value: family.effective_categorization_confidence_threshold,
+                                                                  data: { "auto-submit-form-target": "auto" } %>
+    <% end %>
+  <% end %>
+  <%= styled_form_with model: family, url: settings_ai_features_path, method: :patch, class: "max-w-xs", data: auto do |form| %>
+    <%= form.number_field :categorization_shadow_rate, label: t("settings.ai.features.categorize_settings.shadow_rate"), label_tooltip: t("settings.ai.features.categorize_settings.shadow_rate_info"),
+                                                       in: 0..1, step: 0.05, value: family.effective_categorization_shadow_rate,
+                                                       data: { "auto-submit-form-target": "auto" } %>
+  <% end %>
+  <% if family.effective_categorization_shadow_rate.positive? %>
+    <%= render "settings/ai/features/shadow_results" %>
+  <% end %>
+<% end %>

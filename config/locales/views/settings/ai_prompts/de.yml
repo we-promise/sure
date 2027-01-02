@@ -4,7 +4,6 @@ de:
     ai_prompts:
       show:
         page_title: KI-Eingabeaufforderungen
-        disable_ai: KI-Assistent deaktivieren
         main_system_prompt:
           title: Hauptsystem-Prompt
           subtitle: Zentrale Anweisungen, die definieren, wie sich der KI-Assistent in allen Chat-Gesprächen verhält

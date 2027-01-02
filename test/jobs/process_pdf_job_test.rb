@@ -102,6 +102,20 @@ class ProcessPdfJobTest < ActiveJob::TestCase
     assert_equal "complete", @import.reload.status
   end
 
+  test "a Documents consent withdrawn while the PDF is read stops its upload" do
+    import = statement_backed_import
+    import.expects(:process_with_ai).once.with do
+      Family.find(import.family_id).withdraw_ai_consent!(%i[embed])
+      true
+    end.returns(Struct.new(:document_type).new("financial_document"))
+    import.stubs(:send_next_steps_email)
+    import.family.expects(:upload_document).never
+
+    ProcessPdfJob.perform_now(import)
+
+    assert_equal "complete", import.reload.status
+  end
+
   test "skips the vector store when embed is unavailable" do
     use_ai_routes(embed: [])
     import = statement_backed_import

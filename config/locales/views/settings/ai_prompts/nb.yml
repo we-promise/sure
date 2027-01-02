@@ -12,7 +12,6 @@ nb:
         format_risk: "Instruksen din for %{provider} mangler eksempelet {\"%{key}\": ...}. Hver forespørsel ber fortsatt om den strukturen, så tolkingen fungerer som regel, men en overstyring som ber om et annet utdataformat, vil ødelegge den."
       show:
         page_title: "AI-instruksjoner"
-        disable_ai: "Deaktiver AI-assistenten"
         save: "Lagre instruksjoner"
         save_confirm:
           title: "Lagre egendefinerte AI-instruksjoner?"

@@ -1,70 +1,20 @@
 <%= content_for :page_title, t(".title") %>
-<% family = Current.family %>
-<% type = family.effective_assistant_type %>
-<% auto = { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } %>
-<%= settings_section do %>
-  <p class="text-sm text-secondary"><%= t(".subtitle") %>
-    <% if Current.user.manages_instance_settings? %><%= link_to t(".server_link"), settings_ai_server_path, class: "underline" %><% end %></p>
-  <% if !household_choices_shown? %>
-    <p class="text-sm text-secondary"><%= t(".only_household") %></p>
-  <% elsif !family.only_household? && !family.ai_choices_of_its_own? %>
-    <p class="text-sm text-secondary"><%= t(".shared") %></p>
-  <% end %>
-<% end %>
+<%= render "settings/ai/features/overview" %>
 
-<% (@limits_reached || []).each do |limit| %>
+<% @limits_reached.each do |limit| %>
   <%= render "settings/ai/problem", text: ai_limit_message(limit) %>
 <% end %>
 
 <%= settings_section do %>
   <div class="divide-y divide-subdued">
-    <% chat_settings = capture do %>
-      <%= styled_form_with model: family, url: settings_ai_features_path, method: :patch, data: auto do %>
-        <%= render DS::SettingRow.new(label: t(".chat_here"), info: t(".chat_here_info"), control_id: "family_chat") do %>
-          <%= render DS::Toggle.new(id: "family_chat", name: "family[chat]", checked: type != "mcp_only", data: { "auto-submit-form-target": "auto" }) %>
-        <% end %>
-      <% end %>
-      <% if type != "mcp_only" && (@agents.any? || type == "external") %>
-        <% label = @agents.one? ? t(".agent_answers", name: @agents.first) : t(".an_agent_answers") %>
-        <%= styled_form_with model: family, url: settings_ai_features_path, method: :patch, class: "space-y-1", data: auto do %>
-          <%= render DS::SettingRow.new(label:, info: t(@agents.many? ? ".agent_info_many" : ".agent_info", first: @agents.first), control_id: "family_agent_chat") do %>
-            <%= render DS::Toggle.new(id: "family_agent_chat", name: "family[agent_chat]", checked: type == "external", data: { "auto-submit-form-target": "auto" }) %>
-          <% end %>
-          <% if @agents.any? %>
-            <p class="text-sm text-secondary"><%= t(".agent_sends", names: @agents.to_sentence(two_words_connector: t(".or"), last_word_connector: t(".or"))) %></p>
-          <% else %>
-            <%= render "settings/ai/problem", text: t(".agent_gone") %>
-          <% end %>
-        <% end %>
-      <% end %>
-    <% end %>
-    <%= render "settings/ai/features/row", feature: :chat, settings: chat_settings %>
-
-    <% categorize_settings = capture do %>
-      <% if preview_features_enabled? %>
-        <% if @calibrated %>
-          <%= styled_form_with model: family, url: settings_ai_features_path, method: :patch, class: "max-w-xs", data: auto do |form| %>
-            <%= form.number_field :categorization_confidence_threshold, label: t(".confidence_threshold"), label_tooltip: t(".confidence_threshold_info"),
-                                                                        in: 0..1, step: 0.05, value: family.effective_categorization_confidence_threshold,
-                                                                        data: { "auto-submit-form-target": "auto" } %>
-          <% end %>
-        <% end %>
-        <%= styled_form_with model: family, url: settings_ai_features_path, method: :patch, class: "max-w-xs", data: auto do |form| %>
-          <%= form.number_field :categorization_shadow_rate, label: t(".shadow_rate"), label_tooltip: t(".shadow_rate_info"),
-                                                             in: 0..1, step: 0.05, value: family.effective_categorization_shadow_rate,
-                                                             data: { "auto-submit-form-target": "auto" } %>
-        <% end %>
-        <% if family.effective_categorization_shadow_rate.positive? %>
-          <%= render "settings/ai/features/shadow_results" %>
-        <% end %>
-      <% end %>
-    <% end %>
-    <%= render "settings/ai/features/row", feature: :categorize, settings: categorize_settings %>
-
-    <% (Ai::Routes::PAGE_FEATURES - %i[chat categorize]).each do |feature| %>
+    <% Ai::Routes::PAGE_FEATURES.each do |feature| %>
       <%= render "settings/ai/features/row", feature: %>
     <% end %>
   </div>
 <% end %>
 
 <%= render "settings/ai/keys/section" %>
+
+<% if @members.any? %>
+  <%= render "settings/ai/features/members", members: @members %>
+<% end %>

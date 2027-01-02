@@ -36,4 +36,15 @@ class Settings::PreferencesTest < ApplicationSystemTestCase
 
     assert_selector "button#country_trigger", text: /\A\S+ Guinea\z/
   end
+
+  test "a person can turn their own AI off" do
+    @user.update!(ai_enabled: true)
+    visit settings_preferences_path
+
+    find("label[for='user_ai_enabled']").click
+
+    assert_text "AI Assistant has been disabled."
+    assert_current_path settings_preferences_path
+    assert_not @user.reload.ai_enabled
+  end
 end

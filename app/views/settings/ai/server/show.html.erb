@@ -7,6 +7,7 @@
   <p class="text-sm font-medium text-primary"><%= @endpoints.any? ? t(".total", spent: number_to_currency(@spend.values.sum, unit: "$")) : t(".nothing_yet") %></p>
   <p class="text-sm text-secondary"><%= t(household_choices_shown? ? ".subtitle" : ".subtitle_one_household") %>
     <% unless household_choices_shown? %><%= link_to t(".features_link"), settings_ai_features_path, class: "underline" %><% end %></p>
+  <%= render "shared/ai_prompts_logged" %>
 <% end %>
 
 <div id="providers">

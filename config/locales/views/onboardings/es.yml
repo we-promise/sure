@@ -67,8 +67,6 @@ es:
             title: Usa tu propio agente de IA
             description: Usa tu propio asistente, conectado con tu permiso.
         panels:
-          admin_on: Como administrador, esto también da el consentimiento de tu hogar para las funciones de IA que se ejecutan en segundo plano, como la categorización.
-          admin_off: Como administrador, esto también retira tu consentimiento para las funciones de IA que se ejecutan en segundo plano, como la categorización. Solo siguen activas si otro administrador tiene la IA activada.
           none:
             title: Tu asistente sigue desactivado.
             body: Esto desactiva el asistente de la app para tu cuenta.
