@@ -24,6 +24,12 @@ behavioral tests or factories. RSpec/rswag is the explicit exception for
   test depends on: a request arriving at a stub server, a row existing, a queue entry. Allow
   any deadline the test sets enough time for the work before it under a loaded parallel run.
   A `sleep 0.35` that passes alone fails when the full suite runs four workers.
+- AI tests never call a model. The `ai_endpoints`, `ai_models` and `ai_routes` fixtures are
+  every test's AI setup; `use_ai_routes` and `use_no_ai` change it for one test. `stub_ai`
+  answers a feature's generations without HTTP, and a test that calls the plumbing directly
+  opts in with `ai_capsule!`. Provider cassettes live under `test/vcr_cassettes/ai/`, recorded
+  with `RECORD_CASSETTES=1`; `AI_LIVE=1` runs `test/models/ai/live/` against the providers. See
+  the Tests sections of the [AI pipeline guide](ai-pipeline.md).
 - `test/e2e/ai/` holds live end-to-end AI tests, skipped unless `AI_E2E=1`; see the
   [AI pipeline guide](ai-pipeline.md). They run on release tags, not in the PR suite.
 

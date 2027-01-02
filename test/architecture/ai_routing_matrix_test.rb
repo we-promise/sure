@@ -58,6 +58,12 @@ class AiRoutingMatrixTest < ActiveSupport::TestCase
     assert_includes guide, Ai::Routes.doc_table, "regenerate it: bin/rails ai:routes_doc"
   end
 
+  test "the presets table in the AI hosting guide is current" do
+    guide = File.read(Rails.root.join("docs/hosting/ai.md"))
+
+    assert_includes guide, Ai::Preset.doc_table, "regenerate it: bin/rails ai:presets_doc"
+  end
+
   # Every generation declares a feature in the table and has its own test file; every
   # requester declares the key Ai::Requesters lists it under.
   test "every generation declares a routed feature and has a test file" do

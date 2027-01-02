@@ -337,7 +337,7 @@ namespace :evals do
     route = Ai::Config.current.routes_for(:categorize).first   # Jev too: the generation answers through its judgement
     unless route
       puts "FAIL: no model is configured for categorization"
-      puts "Set OPENAI_ACCESS_TOKEN or ANTHROPIC_API_KEY, or configure a provider in settings"
+      puts "Add a provider on Settings → Server AI, or load an AI config file (AI_CONFIG, then bin/rails ai:load_config)"
       exit 1
     end
 

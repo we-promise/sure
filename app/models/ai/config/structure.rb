@@ -8,7 +8,7 @@
 #       models:
 #         - { name: qwen3-8b, capabilities: [tools, streaming], ..., prices: { input: 0.1 } }
 #   routes:
-#     categorize: ["gpu/qwen3-8b", { model: "openai/gpt-4.1-mini", json_mode: json_object }]
+#     categorize: ["gpu/qwen3-8b", { model: "openai/gpt-6-luna", json_mode: json_object }]
 #   settings:
 #     vector_store_backend: pgvector
 #     ai_max_tool_rounds: 8
