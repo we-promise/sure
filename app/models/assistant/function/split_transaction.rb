@@ -60,6 +60,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
             additionalProperties: false,
             required: [ "amount" ],
             properties: {
+              id: { type: "string", description: "When replacing parts: transaction ID of the part this one continues, so its attachment links stay with it." },
               name: { type: "string", description: "Name of this part. Defaults to the transaction's name." },
               amount: { type: "string", description: "Positive amount of this part as a decimal string, e.g. \"295.00\"." },
               notes: { type: [ "string", "null" ], description: "Optional notes for this part." },
@@ -109,6 +110,8 @@ class Assistant::Function::SplitTransaction < Assistant::Function
     )
   rescue Entry::SplitPartTransferredError => e
     error("split_part_transferred", e.message)
+  rescue Entry::SplitPartsChangedError => e
+    error("split_parts_changed", e.message)
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.presence&.join("; ") || e.message)
   end

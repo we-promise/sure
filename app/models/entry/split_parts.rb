@@ -68,7 +68,7 @@ class Entry::SplitParts
         raise Invalid.new(:invalid_reference, "tag_ids must be an array of tag ids", position:)
       end
       # A non-scalar id would otherwise be dropped and the child stored without it.
-      %i[category_id merchant_id].each do |key|
+      %i[id category_id merchant_id].each do |key|
         next if part[key].nil? || part[key].is_a?(String)
 
         raise Invalid.new(:invalid_reference, "#{key} must be an id", position:)
@@ -79,6 +79,7 @@ class Entry::SplitParts
       raise Invalid.new(:unknown_reference, "Unknown #{kind}: #{id}", position:, kind:, id:) if kind
 
       {
+        id: part[:id],
         name: parse_name(part[:name]),
         amount: parse_amount(part[:amount], position),
         notes: parse_notes(part[:notes], position),

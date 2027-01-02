@@ -20,6 +20,15 @@ class WeeklyCleanup::Detectors::MissingContext < WeeklyCleanup::Detector
             )
         )
       SQL
+      .where(<<~SQL.squish)
+        NOT EXISTS (
+          SELECT 1 FROM transaction_attachment_links tal
+          WHERE tal.transaction_id IN (
+            transactions.id,
+            (SELECT pe.entryable_id FROM entries pe WHERE pe.id = entries.parent_entry_id)
+          )
+        )
+      SQL
 
     samples = scope.includes(:entryable).order(amount: :desc).limit(MAX_SAMPLES).map do |entry|
       "#{entry.date} — #{entry.name} (#{entry.amount_money.format})"

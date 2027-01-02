@@ -335,6 +335,7 @@ de:
         filter: Filtern
         search_placeholder: Transaktionen suchen …
     attachments:
+      add_link: Link hinzufügen
       attachment_deleted: Anhang gelöscht
       browse_to_add: Dateien auswählen
       cannot_exceed: Maximal %{count} Anhänge pro Transaktion
@@ -344,10 +345,21 @@ de:
       files:
         one: Datei (1)
         other: Dateien (%{count})
+      link_added: Link hinzugefügt
+      link_removed: Link entfernt
+      link_title: Titel (optional)
+      link_url: Adresse (URL)
+      links:
+        one: Link (1)
+        other: Links (%{count})
       max_reached: Maximale Dateizahl erreicht (%{count}/%{max}). Lösche eine Datei, um eine neue hochzuladen.
       no_attachments: Noch keine Anhänge
       no_files_selected: Keine Dateien ausgewählt
+      open_link: "%{name} öffnen (in neuem Tab)"
+      remove_link: "%{name} entfernen"
+      save_link: Link hinzufügen
       select_up_to: Bis zu %{count} Dateien wählen (Bilder oder PDFs, je max. %{size} MB) • %{used} von %{count} genutzt
+      too_many_links: Maximal %{count} Links pro Transaktion
       upload: Hochladen
       upload_failed: Der Anhang ließ sich nicht hochladen. Versuch es noch einmal oder wende dich an den Support.
       uploaded_many: "%{count} Anhänge hochgeladen"

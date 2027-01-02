@@ -252,6 +252,20 @@ class Assistant::Function::SplitTransactionTest < ActiveSupport::TestCase
     assert_equal %w[A B], @entry.reload.child_entries.order(:name).pluck(:name)
   end
 
+  test "refuses to re-split with the id of a part that is gone" do
+    part = @entry.split!([ { name: "A", amount: 295 }, { name: "B", amount: 295 } ]).first
+    request = {
+      "id" => @transaction.id,
+      "replace_existing" => true,
+      "splits" => [ { "id" => part.entryable_id, "amount" => "290" }, { "amount" => "300" } ]
+    }
+    assert_equal true, @function.call(request)[:success]
+
+    assert_no_changes -> { @entry.child_entries.order(:id).pluck(:id) } do
+      assert_equal "split_parts_changed", @function.call(request)[:error]
+    end
+  end
+
   test "assigns optional notes to split parts and returns them" do
     result = @function.call(
       "id" => @transaction.id,

@@ -322,6 +322,30 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal "receipt", posted_tx.attachments.first.download
   end
 
+  test "moves the pending transaction's links and keeps one of an address both have" do
+    pending_tx = @pending_entry.transaction
+    posted_tx = @posted_entry.transaction
+    moved = pending_tx.attach_link(url: "https://docs.example.com/1")
+    pending_tx.attach_link(url: "https://docs.example.com/2", title: "Pending")
+    kept = posted_tx.attach_link(url: "https://docs.example.com/2", title: "Posted")
+
+    assert pending_tx.merge_with_duplicate!
+
+    assert_equal [ moved, kept ].map(&:id).sort, posted_tx.attachment_links.reload.map(&:id).sort
+  end
+
+  test "keeps every link when both together have more than can be added by hand" do
+    pending_tx = @pending_entry.transaction
+    posted_tx = @posted_entry.transaction
+    5.times { |i| pending_tx.attach_link(url: "https://docs.example.com/pending/#{i}") }
+    6.times { |i| posted_tx.attach_link(url: "https://docs.example.com/posted/#{i}") }
+
+    assert pending_tx.merge_with_duplicate!
+
+    assert_equal 11, posted_tx.attachment_links.count
+    assert_raises(Transaction::AttachmentLink::LimitReached) { posted_tx.attach_link(url: "https://docs.example.com/more") }
+  end
+
   test "adds the pending transaction's tags to the posted transaction" do
     shared = @family.tags.create!(name: "Shared")
     reimbursable = @family.tags.create!(name: "Reimbursable")

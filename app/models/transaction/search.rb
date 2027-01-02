@@ -499,6 +499,12 @@ class Transaction::Search
               transactions.id,
               (SELECT pe.entryable_id FROM entries pe WHERE pe.id = entries.parent_entry_id)
             )
+        ) OR EXISTS (
+          SELECT 1 FROM transaction_attachment_links tal
+          WHERE tal.transaction_id IN (
+            transactions.id,
+            (SELECT pe.entryable_id FROM entries pe WHERE pe.id = entries.parent_entry_id)
+          )
         )
       SQL
 

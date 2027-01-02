@@ -3432,6 +3432,17 @@ end
     assert_select "#entry_#{@entry.id}", count: 0
   end
 
+  test "index counts a link as an attachment, on a split line too" do
+    @entry.entryable.attach_link(url: "https://docs.example.com/1")
+    line = @entry.split!([ { name: "Part A", amount: @entry.amount } ]).first
+
+    get transactions_url(q: { attachment_status: [ "with" ] })
+    assert_select "#entry_#{line.id}", count: 1
+
+    get transactions_url(q: { attachment_status: [ "without" ] })
+    assert_select "#entry_#{line.id}", count: 0
+  end
+
   test "index names the account on an account_ids filter chip" do
     account = @entry.account
 

@@ -102,6 +102,7 @@ RSpec.configure do |config|
                       type: :object,
                       required: %w[amount],
                       properties: {
+                        id: { type: :string, nullable: true, description: 'When replacing a split: transaction ID of the child this one continues, which keeps its attachment links. Omitted, null or empty for a new child. Any other id that is not a current child, or is sent twice, is refused' },
                         name: { type: :string, nullable: true, description: 'Defaults to the parent name when omitted' },
                         amount: { type: :string, description: 'Same sign convention as the transaction amount' },
                         notes: { type: :string, nullable: true, description: 'Optional notes for this child transaction' },
@@ -1071,9 +1072,18 @@ RSpec.configure do |config|
               byte_size: { type: :integer, minimum: 1 }
             }
           },
+          TransactionAttachmentLink: {
+            type: :object,
+            required: %w[id url title],
+            properties: {
+              id: { type: :string, format: :uuid },
+              url: { type: :string, format: :uri, maxLength: 2048 },
+              title: { type: :string, maxLength: 255, nullable: true }
+            }
+          },
           Transaction: {
             type: :object,
-            required: %w[id entry_id date amount amount_decimal currency name classification kind excluded split_parent account tags created_at updated_at],
+            required: %w[id entry_id date amount amount_decimal currency name classification kind excluded split_parent account tags attachment_links created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               entry_id: {
@@ -1135,6 +1145,11 @@ RSpec.configure do |config|
               tags: {
                 type: :array,
                 items: { '$ref' => '#/components/schemas/Tag' }
+              },
+              attachment_links: {
+                type: :array,
+                description: 'Links to receipts kept outside Sure, oldest first',
+                items: { '$ref' => '#/components/schemas/TransactionAttachmentLink' }
               },
               transfer: { '$ref' => '#/components/schemas/Transfer', nullable: true },
               created_at: { type: :string, format: :'date-time' },

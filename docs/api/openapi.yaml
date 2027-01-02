@@ -66,6 +66,13 @@ components:
                 required:
                 - amount
                 properties:
+                  id:
+                    type: string
+                    nullable: true
+                    description: 'When replacing a split: transaction ID of the child
+                      this one continues, which keeps its attachment links. Omitted,
+                      null or empty for a new child. Any other id that is not a current
+                      child, or is sent twice, is refused'
                   name:
                     type: string
                     nullable: true
@@ -1995,6 +2002,24 @@ components:
         byte_size:
           type: integer
           minimum: 1
+    TransactionAttachmentLink:
+      type: object
+      required:
+      - id
+      - url
+      - title
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+        title:
+          type: string
+          maxLength: 255
+          nullable: true
     Transaction:
       type: object
       required:
@@ -2011,6 +2036,7 @@ components:
       - split_parent
       - account
       - tags
+      - attachment_links
       - created_at
       - updated_at
       properties:
@@ -2110,6 +2136,11 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/Tag"
+        attachment_links:
+          type: array
+          description: Links to receipts kept outside Sure, oldest first
+          items:
+            "$ref": "#/components/schemas/TransactionAttachmentLink"
         transfer:
           "$ref": "#/components/schemas/Transfer"
           nullable: true
@@ -10545,10 +10576,13 @@ paths:
       - Transactions
       security:
       - apiKeyAuth: []
-      description: Replaces the children of an existing split. The previous children
+      description: 'Replaces the children of an existing split. The previous children
         are destroyed, so anything set on them afterwards is not carried over. Send
         each child in full, including its notes, merchant_id and tag_ids. A child
-        without a merchant_id takes the parent's merchant.
+        without a merchant_id takes the parent''s merchant. Attachment links are kept:
+        with the child whose id is sent back, otherwise on the parent. The children
+        get new ids, so repeating a request that sent ids is refused; read the split
+        again first.'
       parameters: []
       responses:
         '200':
@@ -10558,8 +10592,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Split"
         '422':
-          description: a part of the split is linked as a transfer; remove that transfer
-            first
+          description: a part of the split is linked as a transfer (remove that transfer
+            first), or an id is not a current child or is sent twice
       requestBody:
         content:
           application/json:
@@ -11157,6 +11191,124 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: trade not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/transactions/{transaction_id}/attachment_links":
+    parameters:
+    - name: transaction_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      summary: Attach a link to an existing transaction
+      tags:
+      - Transactions
+      description: For a receipt kept outside Sure, such as in a document archive.
+        Sure stores the address and never requests it. Requires read_write scope and
+        owner, full_control or read_write account access. A transaction can hold 10
+        links, counted apart from files. Sending an address the transaction already
+        has returns the existing link unchanged.
+      security:
+      - apiKeyAuth: []
+      - oauth2:
+        - read_write
+      parameters: []
+      responses:
+        '200':
+          description: Link attached or already present
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TransactionAttachmentLink"
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Insufficient scope or account permission
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Transaction missing or inaccessible
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: Missing or unsupported address, title too long, or too many
+            links
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - url
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  maxLength: 2048
+                  description: Full http or https address
+                title:
+                  type: string
+                  maxLength: 255
+                  nullable: true
+        required: true
+  "/api/v1/transactions/{transaction_id}/attachment_links/{id}":
+    parameters:
+    - name: transaction_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      summary: Remove a link from a transaction
+      tags:
+      - Transactions
+      description: Removes the link only; the document it points to is untouched.
+        Requires read_write scope and owner or full_control account access. A repeat
+        delete returns 404.
+      security:
+      - apiKeyAuth: []
+      - oauth2:
+        - read_write
+      responses:
+        '204':
+          description: Link removed
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Insufficient scope or account permission
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Transaction inaccessible or link missing from this transaction
           content:
             application/json:
               schema:

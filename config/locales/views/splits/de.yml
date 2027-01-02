@@ -42,6 +42,7 @@ de:
       submit: Aufteilung aktualisieren
       not_split: Diese Transaktion ist nicht aufgeteilt.
       part_transferred: "Ein Teil dieser Aufteilung ist als Überweisung verknüpft. Entferne diese Überweisung, bevor du die Aufteilung bearbeitest oder aufhebst."
+      parts_changed: Diese Aufteilung wurde an anderer Stelle geändert. Öffne sie erneut und versuche es noch einmal.
     update:
       success: Aufteilung erfolgreich aktualisiert
     child:

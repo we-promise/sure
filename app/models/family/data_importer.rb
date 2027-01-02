@@ -1208,7 +1208,24 @@ class Family::DataImporter
           @created_entry_ids << entry.id if created
         end
 
+        import_attachment_links(transaction, data["attachment_links"])
+
         increment_summary("Transaction", created ? :created : :updated)
+      end
+    end
+
+    # Adds the links the transaction does not have yet. One with an address
+    # Sure would not accept is left out rather than failing the import.
+    def import_attachment_links(transaction, links)
+      Array.wrap(links).each do |data|
+        next unless data.is_a?(Hash)
+
+        link = Transaction::AttachmentLink.new(
+          linked_transaction: transaction, url: data["url"].to_s, title: data["title"].to_s
+        )
+        next if link.invalid? || transaction.attachment_links.exists?(url: link.url)
+
+        link.save!
       end
     end
 
@@ -1240,6 +1257,7 @@ class Family::DataImporter
           excluded: boolean_import_value(row, "excluded", default: false),
           tag_ids: mapped_tag_ids(row["tag_ids"], record_type: "Transaction"),
           tag_ids_provided: row.key?("tag_ids"),
+          attachment_links: row["attachment_links"],
           kind: row["kind"],
           investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS),
           rate_data: row.slice("exchange_rate")
@@ -1303,6 +1321,7 @@ class Family::DataImporter
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
         transaction.tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
+        import_attachment_links(transaction, row[:attachment_links])
 
         map_source!(:transactions, row[:old_id], transaction) if row[:old_id].present?
         @created_entry_ids << child_entry.id

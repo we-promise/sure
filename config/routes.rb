@@ -636,6 +636,7 @@ Rails.application.routes.draw do
     resource :pending_duplicate_merges, only: %i[new create]
     resource :category, only: :update, controller: :transaction_categories
     resources :attachments, only: %i[show create destroy], controller: :transaction_attachments
+    resources :attachment_links, only: %i[create destroy], controller: :transaction_attachment_links
 
     collection do
       delete :clear_filter
@@ -890,6 +891,7 @@ Rails.application.routes.draw do
 
       resources :transactions, only: [ :index, :show, :create, :update, :destroy ] do
         resources :attachments, only: [ :create, :destroy ], controller: "transaction_attachments"
+        resources :attachment_links, only: [ :create, :destroy ], controller: "transaction_attachment_links"
         resource :split, only: [ :show, :create, :update, :destroy ]
       end
       resources :trades, only: [ :index, :show, :create, :update, :destroy ]
