@@ -65,6 +65,12 @@ pt-BR:
       expense: Despesa
       income: Receita
       transfer: Transferência
+    ai_stopped_banner:
+      title:
+        one: Um recurso de IA parou de funcionar
+        other: "%{count} recursos de IA pararam de funcionar"
+      review: Revisar recursos de IA
+      dismiss: Fechar
     sidekiq_health_banner:
       title: Alguns dados podem estar desatualizados
       body: Os jobs em segundo plano não estão sendo processados, por isso saldos, patrimônio líquido e sincronizações de contas podem estar desatualizados ou ausentes.

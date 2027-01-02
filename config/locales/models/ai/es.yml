@@ -14,6 +14,9 @@ es:
         admin: "%{feature} no está disponible: no hay ningún modelo de IA configurado para ello. Añade uno en Configuración → IA del servidor."
       user_disabled:
         member: "%{feature} necesita la IA activada. Puedes activarla desde el asistente de IA."
+      down:
+        member: "%{feature} no está disponible: %{endpoint} %{problem}."
+        admin: "%{feature} no está disponible: %{endpoint} %{problem}. Consulta Configuración → IA del servidor."
       consent_outdated:
         admin: "%{feature} está en pausa: ahora envía más de lo que tu hogar aceptó. Revísalo en Ajustes → Funcionalidades de IA."
         member: "%{feature} está en pausa hasta que un administrador familiar revise lo que ahora envía."
@@ -22,6 +25,14 @@ es:
         member: "%{feature} está desactivado para tu hogar. Un administrador familiar puede activarlo."
       blocked_by_admin:
         member: El administrador de tu hogar ha desactivado la IA para ti.
+    down:
+      model_missing: no tiene el modelo
+      no_credit: no tiene saldo
+      rate_limited: no acepta más solicitudes por ahora
+      timeout: no respondió a tiempo
+      unauthorized: rechazó la clave
+      unreachable: no se puede alcanzar
+      upstream: está fallando
     consent_rows:
       bill_setup: Recibos
       categorize: Categorías

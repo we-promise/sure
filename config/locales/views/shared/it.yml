@@ -44,5 +44,11 @@ it:
       expense: Spesa
       income: Entrata
       transfer: Bonifico
+    ai_stopped_banner:
+      title:
+        one: Una funzionalità IA ha smesso di funzionare
+        other: "%{count} funzionalità IA hanno smesso di funzionare"
+      review: Controlla le funzionalità IA
+      dismiss: Chiudi
     ai_served_by:
       switched: "%{answered} (cambiato da %{from})"

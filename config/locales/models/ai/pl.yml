@@ -13,11 +13,22 @@ pl:
         admin: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Do %{resets_on} wstrzymano: %{feature}. Wtedy wznowią działanie modele płatne; modele bezpłatne działają dalej.'
         member: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Do %{resets_on} wstrzymano: %{feature}. Wtedy wznowią działanie modele płatne; modele bezpłatne działają dalej.'
         without_detail: 'Osiągnięto limit wydatków na AI. Wstrzymano: %{feature}, do jego zresetowania; modele bezpłatne działają dalej.'
+      down:
+        admin: 'Niedostępne: %{feature}. %{endpoint} %{problem}. Zobacz Ustawienia → AI serwera.'
+        member: 'Niedostępne: %{feature}. %{endpoint} %{problem}.'
       consent_outdated:
         admin: 'Wstrzymano: %{feature}. Teraz wysyła więcej, niż zgodziło się gospodarstwo domowe. Sprawdź to w Ustawieniach → Funkcje AI.'
         member: 'Wstrzymano: %{feature}, dopóki administrator rodziny nie sprawdzi, co teraz wysyła.'
       no_family_consent:
         admin: 'Wyłączone dla gospodarstwa domowego: %{feature}. Włącz to w Ustawieniach → Funkcje AI.'
+    down:
+      model_missing: nie ma tego modelu
+      no_credit: nie ma już środków
+      rate_limited: na razie nie przyjmuje żądań
+      timeout: nie odpowiada na czas
+      unauthorized: odrzuca klucz
+      unreachable: nie można się z nim połączyć
+      upstream: zawodzi
     consent_rows:
       shadow_categorize: 'Kategorie: porównanie z drugim modelem'
     sends:

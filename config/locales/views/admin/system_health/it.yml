@@ -1,0 +1,11 @@
+---
+it:
+  admin:
+    system_health:
+      ai:
+        settings:
+          one: 1 impostazione IA richiede attenzione.
+          other: "%{count} impostazioni IA richiedono attenzione."
+        server_ai: IA del server
+      show:
+        loading_ai: Caricamento dello stato dell'IA in corso

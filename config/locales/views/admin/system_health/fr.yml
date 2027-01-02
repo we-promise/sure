@@ -2,8 +2,6 @@
 fr:
   admin:
     system_health:
-      run_ai_checks:
-        queued: "Vérifications IA mises en file d'attente. Un worker les exécute et les résultats apparaissent ci-dessous une fois terminé, généralement en moins d'une minute."
       hosted_usage:
         loading: "Chargement de l’usage hébergé…"
         title: "Usage hébergé"
@@ -106,21 +104,6 @@ fr:
         title: "Notification de test Sure"
         body: "Ceci est une notification push de test pour votre compte Sure."
       show:
-        ai:
-          run_checks_help: "Lancez les vérifications pour contrôler la disponibilité des services. Un worker les exécute, de la même manière qu'il exécute les tâches d'IA."
-          loading_results: "Chargement des derniers résultats de vérification…"
-          last_checked_in_worker: "Un worker a exécuté les vérifications pour la dernière fois il y a %{time_ago}."
-          checked_ago: "vérifié il y a %{time_ago}"
-          failure_codes:
-            render_failed: "pdftoppm (poppler-utils) n'a pas pu générer la page de test dans ce conteneur. Vérifiez la limite de mémoire du worker et les journaux."
-            images_refused: "Le modèle n'accepte pas les images. Les PDF avec une couche de texte s'importent toujours."
-          labels:
-            probe_cache_ttl: "Résultats conservés pendant"
-          worker:
-            ran_by_title: "Worker ayant exécuté les vérifications"
-            ran_by_description: "Les vérifications ci-dessus s'exécutent dans un processus worker Sidekiq, là où s'exécutent aussi les tâches d'IA : réponses de l'assistant, traitement des PDF, embeddings, catégorisation automatique et détection des commerçants. Chaque exécution enregistre le processus qui l'a menée et s'il a résolu la même configuration que ce processus web."
-            empty:
-              run_description: "Cliquez sur « Relancer les vérifications » pour les mettre en file d'attente. Le résultat s'affiche ici dès qu'un processus worker les a exécutées."
         alert:
           title: Les tâches en arrière-plan ne s'exécutent pas
         counters_section_description: Compteurs Sidekiq agrégés sur toutes les files d'attente.
@@ -145,7 +128,7 @@ fr:
           hosted_usage: "Usage hébergé"
           background_jobs: Tâches en arrière-plan
           configuration: Config
-          ai: IA
+          ai: Statut de l'IA
         title: Santé du système
         values:
           healthy: Sain
@@ -154,6 +137,7 @@ fr:
           seconds: "%{seconds} s"
           time_ago: il y a %{time_ago}
           unhealthy: Dégradé
+        loading_ai: Chargement de l'état de l'IA
       optional_services:
         description: 'Intégrations optionnelles côté opérateur. Les services non configurés sont donnés à titre informatif. Ces vérifications n''inspectent que les paramètres : elles ne testent pas la connectivité, n''envoient pas d''événements de test et ne modifient pas le consentement aux statistiques. Dépliez un service pour voir les détails de configuration.'
         missing_settings: 'Paramètres manquants : %{settings}'
@@ -267,3 +251,8 @@ fr:
           other: Stockage personnalisé ou non reconnu
           test: Disque de test
         unknown_provider: Fournisseur sélectionné non reconnu
+      ai:
+        settings:
+          one: 1 paramètre d'IA nécessite votre attention.
+          other: "%{count} paramètres d'IA nécessitent votre attention."
+        server_ai: IA du serveur

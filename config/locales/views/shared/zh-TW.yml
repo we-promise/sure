@@ -48,3 +48,9 @@ zh-TW:
       generation_failed: 無法完成分析。您輸入的內容沒有變更。
     ai_served_by:
       switched: '%{answered}（由 %{from} 切換）'
+    ai_stopped_banner:
+      title:
+        one: 有一項 AI 功能已停止運作
+        other: "%{count} 項 AI 功能已停止運作"
+      review: 查看 AI 功能
+      dismiss: 關閉

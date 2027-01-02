@@ -57,6 +57,12 @@ zh-CN:
     sync_toast:
       message: 有新数据可用
       refresh: 刷新
+    ai_stopped_banner:
+      title:
+        one: 有一项 AI 功能已停止工作
+        other: "%{count} 项 AI 功能已停止工作"
+      review: 查看 AI 功能
+      dismiss: 关闭
     sidekiq_health_banner:
       title: 部分数据可能已过期
       body: 后台任务未在处理，因此余额、净资产和账户同步可能已过期或缺失。

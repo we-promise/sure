@@ -17,11 +17,22 @@ zh-CN:
       no_family_consent:
         admin: "%{feature} 已为您的家庭关闭。请在设置 → AI 功能中开启。"
         member: "%{feature} 已为您的家庭关闭。家庭管理员可以将其开启。"
+      down:
+        member: "%{feature}不可用：%{endpoint}%{problem}。"
+        admin: "%{feature}不可用：%{endpoint} %{problem}。请参阅“设置 → 服务器 AI”。"
       consent_outdated:
         admin: "%{feature} 已暂停：它现在发送的数据超出了您家庭已同意的范围。请在设置 → AI 功能中查看。"
         member: "%{feature} 已暂停，需等待家庭管理员查看其现在发送的内容。"
       blocked_by_admin:
         member: 家庭管理员已为您关闭 AI。
+    down:
+      model_missing: 没有该模型
+      no_credit: 额度已用完
+      rate_limited: 暂时不再接受请求
+      timeout: 未及时响应
+      unauthorized: 拒绝了密钥
+      unreachable: 无法访问
+      upstream: 出现故障
     consent_rows:
       bill_setup: 账单
       categorize: 分类

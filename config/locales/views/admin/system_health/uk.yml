@@ -48,7 +48,7 @@ uk:
         title: Стан системи
         tabs:
           background_jobs: Фонові завдання
-          ai: ШІ
+          ai: Стан ШІ
         alert:
           title: Фонові завдання не виконуються
         status_section_title: Стан Sidekiq
@@ -76,3 +76,11 @@ uk:
           never: Ніколи
           seconds: '%{seconds} с'
           no_queues: Жодної черги не зареєстровано. Можливо, воркер не запущено.
+        loading_ai: Завантаження стану ШІ
+      ai:
+        settings:
+          one: "%{count} налаштування ШІ потребує уваги."
+          other: "%{count} налаштування ШІ потребують уваги."
+          few: "%{count} налаштування ШІ потребують уваги."
+          many: "%{count} налаштувань ШІ потребують уваги."
+        server_ai: ШІ сервера

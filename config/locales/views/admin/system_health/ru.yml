@@ -48,7 +48,7 @@ ru:
         title: Состояние системы
         tabs:
           background_jobs: Фоновые задачи
-          ai: ИИ
+          ai: Статус ИИ
         alert:
           title: Фоновые задачи не выполняются
         status_section_title: Статус Sidekiq
@@ -76,3 +76,11 @@ ru:
           never: Никогда
           seconds: '%{seconds} с'
           no_queues: Очереди не зарегистрированы. Возможно, воркер не запущен.
+        loading_ai: Загрузка состояния ИИ
+      ai:
+        settings:
+          one: "%{count} настройка ИИ требует внимания."
+          other: "%{count} настройки ИИ требуют внимания."
+          few: "%{count} настройки ИИ требуют внимания."
+          many: "%{count} настроек ИИ требуют внимания."
+        server_ai: ИИ сервера

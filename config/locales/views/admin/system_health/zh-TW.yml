@@ -5,3 +5,9 @@ zh-TW:
       show:
         labels:
           undelivered_ai_runs: 等待重新傳送的 AI 作業
+        loading_ai: 正在載入 AI 健康狀態
+      ai:
+        settings:
+          one: 有 1 項 AI 設定需要處理。
+          other: 有 %{count} 項 AI 設定需要處理。
+        server_ai: 伺服器 AI

@@ -13,11 +13,22 @@ tr:
         admin: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). %{feature}, ücretli modeller yeniden çalışana kadar, yani %{resets_on} tarihine kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.'
         member: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). %{feature}, ücretli modeller yeniden çalışana kadar, yani %{resets_on} tarihine kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.'
         without_detail: Yapay zeka harcama sınırına ulaşıldı. %{feature}, sınır sıfırlanana kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.
+      down:
+        admin: "%{feature} kullanılamıyor: %{endpoint} %{problem}. Ayarlar → Sunucu yapay zekası bölümüne bakın."
+        member: "%{feature} kullanılamıyor: %{endpoint} %{problem}."
       consent_outdated:
         admin: "%{feature} duraklatıldı: artık hanenizin onayladığından fazlasını gönderiyor. Ayarlar → Yapay zeka özellikleri bölümünde gözden geçirin."
         member: "%{feature}, bir aile yöneticisi artık neyi gönderdiğini gözden geçirene kadar duraklatıldı."
       no_family_consent:
         admin: "%{feature} hanenizde kapalı. Ayarlar → Yapay zeka özellikleri bölümünden açın."
+    down:
+      model_missing: modeli yok
+      no_credit: kredisi kalmadı
+      rate_limited: şu an başka istek kabul etmiyor
+      timeout: zamanında yanıt vermedi
+      unauthorized: anahtarını reddetti
+      unreachable: ulaşılamıyor
+      upstream: arıza veriyor
     consent_rows:
       shadow_categorize: 'Kategoriler: ikinci bir modelle karşılaştırma'
     sends:
