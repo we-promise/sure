@@ -13,6 +13,15 @@ Rails.application.configure do
   config.x.simplefin.include_pending = pending_env.blank? ? true : !falsy.include?(pending_env)
   config.x.simplefin.debug_raw = truthy.include?(ENV["SIMPLEFIN_DEBUG_RAW"].to_s.strip.downcase)
 
+  # Limits on following "not ready yet" redirects for one accounts request:
+  # how many (0 turns following off), and for how many seconds from the first
+  # one. Whichever is reached first applies. Blank or invalid values leave them
+  # nil, so Provider::Simplefin uses its defaults.
+  max_redirects_env = ENV["SIMPLEFIN_MAX_REDIRECTS"].to_s.strip
+  config.x.simplefin.max_redirects = max_redirects_env.match?(/\A\d+\z/) ? max_redirects_env.to_i : nil
+  redirect_time_budget_env = ENV["SIMPLEFIN_REDIRECT_TIME_BUDGET"].to_s.strip
+  config.x.simplefin.redirect_time_budget = redirect_time_budget_env.match?(/\A0*[1-9]\d*\z/) ? redirect_time_budget_env.to_i : nil
+
   # Common money market fund tickers that should be treated as cash equivalents
   # These are settlement funds that users consider "cash available to invest"
   # SimpleFIN doesn't provide is_cash_equivalent metadata like Plaid does,
