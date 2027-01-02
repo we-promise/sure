@@ -622,8 +622,11 @@ class ExchangeRateTest < ActiveSupport::TestCase
 
     # With sequential scans priced out, the planner uses an index whenever one
     # can answer the query; without one it still falls back to a sequential scan.
+    # Rows other tests rolled back leave the indexes bloated, which can make the
+    # wrong one look cheaper, so they are rebuilt first.
     def assert_index_lookup(relation, index_name)
       plan = ExchangeRate.transaction do
+        ExchangeRate.connection.execute("REINDEX TABLE exchange_rates")
         ExchangeRate.connection.execute("SET LOCAL enable_seqscan = off")
         ExchangeRate.connection.select_values("EXPLAIN #{relation.to_sql}").join("\n")
       end
