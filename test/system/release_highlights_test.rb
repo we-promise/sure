@@ -4,7 +4,7 @@ class ReleaseHighlightsSystemTest < ApplicationSystemTestCase
   setup do
     @user = users(:family_admin)
     @user.update!(preferences: { "last_seen_release_tag" => "v0.7.5" })
-    Sure.stubs(:version).returns(Semver.new("0.7.5-hotfix.1"))
+    Sure.stubs(:version).returns(Calver.new("0.7.5-hotfix.1"))
 
     Provider::Github.any_instance.stubs(:fetch_release_notes).with("v0.7.5-hotfix.1").returns(
       avatar: nil,
@@ -18,6 +18,7 @@ class ReleaseHighlightsSystemTest < ApplicationSystemTestCase
 
   %w[close overlay escape done].each do |method|
     test "#{method} dismissal acknowledges the hotfix across a full reload" do
+      visit root_path
       find("h1", text: @user.first_name).click
       assert_selector "dialog[open]", text: "Hotfix release notes"
 
@@ -76,6 +77,7 @@ class ReleaseHighlightsSystemTest < ApplicationSystemTestCase
   # Turbo marks a frame busy while it loads. When the notes come back first,
   # the popup would open and the drawer would land on top of it.
   test "the popup waits for a drawer that is still loading" do
+    visit root_path
     page.execute_script("document.getElementById('drawer').setAttribute('busy', '')")
     find("h1", text: @user.first_name).click
 

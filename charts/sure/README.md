@@ -193,6 +193,7 @@ simplefin:
 - The chart configures credentials via `spec.bootstrap.initdb.secret` rather than `managed.roles`. The operator expects the referenced Secret to contain `username` and `password` keys (configurable via values).
 - This chart generates the application DB Secret when `cnpg.cluster.secret.enabled=true` using the keys defined at `cnpg.cluster.secret.usernameKey` (default `username`) and `cnpg.cluster.secret.passwordKey` (default `password`). If you use an existing Secret (`cnpg.cluster.existingSecret`), ensure it contains these keys. The Cluster CR references the Secret by name and maps the keys accordingly.
 - If the CNPG operator is already installed cluster‑wide, you may set `cnpg.enabled=false` and keep `cnpg.cluster.enabled=true`. The chart will still render the `Cluster` CR and compute the in‑cluster `DATABASE_URL`.
+- The PostgreSQL version follows the CNPG operator's default image unless you set `cnpg.cluster.imageName` (the operator this chart installs defaults to PostgreSQL 18). Pin it if you don't want an operator upgrade to change the version. Changing the major version of an existing cluster is a PostgreSQL major upgrade: follow the CloudNativePG upgrade docs and take a backup first.
 - For backups, CNPG requires `spec.backup.method` to be explicit (for example `volumeSnapshot` or `barmanObjectStore`). This chart will infer `method: volumeSnapshot` if a `backup.volumeSnapshot` block is present.
   - For snapshot backups, `backup.volumeSnapshot.className` must be set (the chart will fail the render if it is missing).
   - The CNPG `spec.backup` schema does not support keys like `ttl` or `volumeSnapshot.enabled`; this chart strips those keys to avoid CRD warnings.
@@ -534,6 +535,8 @@ ingress:
       secretName: finance-tls
 ```
 
+To refuse requests for any other `Host`, set `ALLOWED_HOSTS` under `rails.extraEnv` to every ingress host. The probes call `/up`, which the check skips. With Pipelock enabled, MCP requests reach the app under the chart's service name, the release fullname (`sure` for a release named `sure`) or the host in `pipelock.mcpProxy.upstream`, so list that name too or every MCP call through Pipelock gets a 403. `ALLOWED_ORIGINS` and the rest are described in [Restricting who can reach your instance](../../docs/hosting/docker.md#restricting-who-can-reach-your-instance).
+
 ## Boot-required secrets
 
 The Rails initializer for Active Record Encryption loads on boot. To prevent boot crashes, ensure the following environment variables are present for ALL workloads (web, worker, migrate job/initContainer, CronJobs, and the SimpleFin backfill job):
@@ -657,12 +660,19 @@ hpa:
 
 ## Pipelock (AI agent security proxy)
 
-[Pipelock](https://github.com/luckyPipewrench/pipelock) is an optional security proxy that scans AI agent traffic for secret exfiltration, prompt injection, tool poisoning, and SSRF. It runs as a separate Deployment with two listeners:
+[Pipelock](https://github.com/pipelab-org/pipelock) is an optional security proxy that scans AI agent traffic for secret exfiltration, prompt injection, tool poisoning, and SSRF. It runs as a separate Deployment with two listeners:
 
 - **Forward proxy** (port 8888): Applies destination, SSRF, rate, budget, CONNECT-header DLP, and receipt controls to HTTPS tunnels from clients that honor the proxy variables. The chart doesn't configure TLS interception, so encrypted bodies stay opaque.
 - **MCP reverse proxy** (port 8889): Scans inbound MCP traffic from external AI assistants.
 
-The chart pins Pipelock 3.4.0 by tag and multi-architecture image digest. Read the [Pipelock release notes](https://github.com/luckyPipewrench/pipelock/releases/tag/v3.4.0) before overriding that pin.
+The chart pins Pipelock 3.10.0 by tag and multi-architecture image digest. Read the [Pipelock release notes](https://github.com/pipelab-org/pipelock/releases/tag/v3.10.0) before overriding that pin.
+
+### Upgrading from 3.8
+
+- Update or remove any explicit `pipelock.image.tag` override left from the 3.8 Helm values example before upgrading, or it overrides the chart's 3.10.0 default and keeps Pipelock on 3.8.0.
+- If you mount a shared evidence volume for signed action receipts, back up your evidence and stop every Pipelock proxy sharing that recorder directory before upgrading or rolling back. The Pipelock Deployment uses Kubernetes' default rolling update strategy and gives pods up to 600 seconds to close their receipt chain, so scale the Pipelock Deployment to `0` replicas and wait for this release's Pipelock pods (`app.kubernetes.io/component=pipelock,app.kubernetes.io/instance=<release>`) to finish terminating before running `helm upgrade` (which restores the configured replica count).
+- Pipelock 3.10.0 fixes a balanced-mode regression where an ordinary Sure tool result could prevent a later authorized write. Test a read followed by a write after upgrading. Check the JSON-RPC response for errors even when the HTTP status is 200.
+- Sure explicitly enables built-in prompt-injection wording rules to retain its existing checks. For request bodies Pipelock can inspect, `warn` now logs and forwards prompt-injection wording that 3.8 could block. To block those requests, keep enforcement enabled and set `pipelock.requestBodyScanning.action` to `block`. The default HTTPS tunnel does not expose request bodies to the proxy.
 
 ### Enabling Pipelock
 
@@ -670,7 +680,7 @@ The chart pins Pipelock 3.4.0 by tag and multi-architecture image digest. Read t
 pipelock:
   enabled: true
   image:
-    tag: "3.4.0@sha256:2e6caa43967a5ef19cacbce00188d829c1b5de1eb0ad304a51d2085f32c5694c"
+    tag: "3.10.0@sha256:0504fbea32749f91f299c0034fbd4f7e52deecb9ac24818ae81504343260c744"
   mode: balanced   # strict, balanced, or audit
 ```
 
@@ -747,12 +757,20 @@ kubectl create secret generic sure-pipelock-receipts \
   --from-file=flight-recorder-signing.key=./flight-recorder-signing.key
 ```
 
-If you don't have the `pipelock` binary installed, generate the key with the pinned image instead: `docker run --rm -v "$PWD:/out" ghcr.io/luckypipewrench/pipelock:3.4.0@sha256:2e6caa43967a5ef19cacbce00188d829c1b5de1eb0ad304a51d2085f32c5694c signing key generate --purpose receipt-signing --out /out/flight-recorder-signing.key --id sure-k8s`.
+If you don't have the `pipelock` binary installed, generate the key with the pinned image instead: `docker run --rm -v "$PWD:/out" ghcr.io/pipelab-org/pipelock:3.10.0@sha256:0504fbea32749f91f299c0034fbd4f7e52deecb9ac24818ae81504343260c744 signing key generate --purpose receipt-signing --out /out/flight-recorder-signing.key --id sure-k8s`.
 
 Then mount persistent evidence storage and the key:
 
+The example uses the [recommended memory minimum for writing receipts](https://github.com/pipelab-org/pipelock/blob/v3.10.0/docs/performance.md). Concurrent large responses need more memory.
+
 ```yaml
 pipelock:
+  # Size for concurrent large responses if needed.
+  resources:
+    requests:
+      memory: 160Mi
+    limits:
+      memory: 256Mi
   flightRecorder:
     enabled: true
     dir: /var/lib/pipelock/evidence
@@ -823,18 +841,29 @@ pipelock:
         secretName: pipelock-tls
 ```
 
-Security: The Ingress routes to port `mcp` (8889). Ensure `MCP_API_TOKEN` is set so the MCP endpoint requires authentication. The Ingress itself does not add auth.
+Security: The Ingress routes to port `mcp` (8889). Sure requires [MCP authentication](../../docs/hosting/mcp.md) with OAuth or a static token. The Ingress itself does not add auth.
+
+By default the listener runs with `pipelock.mcpProxy.allowUnauthenticated: true`, relying on Sure's own token or OAuth. To make Pipelock require a token too, point `authTokenSecret` at a Secret holding it; clients then send it as `Proxy-Authorization: Bearer <token>`:
+
+```yaml
+pipelock:
+  mcpProxy:
+    authTokenSecret:
+      name: sure-pipelock-mcp-token
+      key: token
+```
+
+Keep `podSecurityContext.fsGroup` (1000 by default) so Pipelock can read the mounted Secret. See [docs/hosting/pipelock.md](../../docs/hosting/pipelock.md#mcp-listener-authentication).
 
 ### Metrics (Prometheus)
 
-Pipelock exposes `/metrics` on the forward proxy port. Enable scraping with a ServiceMonitor:
+Pipelock 3.8 and later serve `/metrics` and `/stats` only on a dedicated listener, not the forward proxy port. Enabling the ServiceMonitor turns that listener on (port 9091, `pipelock.metrics.port`) and scrapes it; set `pipelock.metrics.enabled: true` to expose it without a ServiceMonitor. The listener has no authentication, so restrict access to it with a NetworkPolicy.
 
 ```yaml
 pipelock:
   serviceMonitor:
     enabled: true
     interval: 30s
-    portName: proxy   # matches Service port name for 8888
     additionalLabels:
       release: prometheus   # match your Prometheus Operator selector
 ```
@@ -864,6 +893,8 @@ pipelock:
 ```
 
 ### Extra config (escape hatch)
+
+An explicit `pipelock.extraConfig.prompt_injection_detection` section replaces the chart’s built-in wording rule settings.
 
 For Pipelock config sections not covered by structured values (session profiling, data budgets, kill switch, sandbox, reverse proxy, adaptive enforcement, request policy, redaction, etc.), use `extraConfig`:
 

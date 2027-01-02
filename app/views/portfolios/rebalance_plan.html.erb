@@ -1,0 +1,56 @@
+<%= turbo_frame_tag "portfolio-rebalance-plan" do %>
+  <section class="space-y-4" data-controller="clipboard" data-clipboard-copied-text-value="<%= t(".copied") %>">
+    <div class="px-4 space-y-1">
+      <h3 class="text-sm font-medium text-primary"><%= t(".title") %></h3>
+      <p class="text-xs text-secondary"><%= t(".explainer") %></p>
+    </div>
+
+    <% if @plan.errors.any? %>
+      <div class="px-4">
+        <%= render DS::Alert.new(message: @plan.errors.full_messages.to_sentence, variant: :error, live: :assertive) %>
+      </div>
+    <% end %>
+
+    <%# Each strategy submits the form, so an amount just typed is kept. The
+        hidden field comes first: the button pressed is the later value and wins. %>
+    <%= styled_form_with url: rebalance_plan_portfolio_path, method: :get, class: "px-4 space-y-3" do |form| %>
+      <%= hidden_field_tag :strategy, @plan.strategy, id: nil %>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="grow max-w-xs">
+          <%= form.money_field :cash,
+                label: t(".cash"),
+                value: (@plan.cash unless @plan.errors.include?(:cash)),
+                blank_zero: true,
+                placeholder: "0",
+                min: 0,
+                default_currency: @plan.drift.statement.family.currency,
+                hide_currency: true %>
+        </div>
+        <%# First of the submit buttons, so Enter in the amount presses it. %>
+        <%= render DS::Button.new(text: t(".update"), variant: :secondary, type: :submit) %>
+      </div>
+
+      <%= render DS::SegmentedControl.new(aria_label: t(".strategy")) do |control| %>
+        <% PortfoliosHelper::REBALANCE_STRATEGIES.each do |strategy| %>
+          <% control.with_segment(t(".strategies.#{strategy}"), active: strategy == @plan.strategy, type: "submit", name: "strategy", value: strategy) %>
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <% if @plan.rows.any? %>
+      <%= render DS::Table.new(rows: @plan.rows, inset: true, id: "portfolio-rebalance-rows", label: t(".title")) do |table| %>
+        <% table.with_column(t("portfolios.targets.columns.asset_class"), row_header: true) { |row| asset_class_name(row.bucket) } %>
+        <% table.with_column(t(".columns.action")) { |row| rebalance_action(row) } %>
+        <% table.with_column(t(".columns.amount"), numeric: true, class: "privacy-sensitive") { |row| format_money(row.amount) } %>
+      <% end %>
+
+      <span class="hidden" data-clipboard-target="source"><%= rebalance_plan_text(@plan) %></span>
+      <div class="px-4">
+        <%= render DS::Button.new(text: t(".copy"), variant: :secondary, icon: "copy", data: { action: "clipboard#copy" }) %>
+      </div>
+    <% elsif @plan.errors.none? %>
+      <p class="px-4 text-sm text-secondary"><%= rebalance_nothing_to_do(@plan) %></p>
+    <% end %>
+  </section>
+<% end %>

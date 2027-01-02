@@ -15,15 +15,19 @@ class Assistant::Function::GetBillDetails < Assistant::Function
         #{HISTORY_LIMIT} settled occurrences with their payments, upcoming due dates, price-change
         history, and cost analytics.
 
-        Analytics are computed from confirmed payments on settled occurrences only, never
-        from estimates, and are null when nothing has been paid yet. The one figure that is
-        not payment-derived says so in its name: annualized_declared is the amount on the
-        bill times its cadence, while annualized_cost follows what has actually been paid.
-        Where they disagree, annualized_cost is what the bill is costing.
+        Analytics are null until at least one paid occurrence has a confirmed payment.
+        average_paid, lowest_paid and highest_paid use confirmed payment totals per paid
+        occurrence. annualized_cost projects that average over a year, while
+        annualized_declared uses the bill's declared amount and cadence.
+        paid_this_year sums all confirmed payments dated on or after January 1 of the
+        current year, including partial payments on open occurrences.
 
         history is capped at the last #{HISTORY_LIMIT} settled cycles and price_changes at
         #{PRICE_CHANGE_LOOKBACK_MONTHS} months. history_window and price_change_window report
         the real totals, so do not sum the rows and present the result as a lifetime figure.
+
+        A custom every-N cadence carries interval_count and interval_unit beside frequency
+        "custom", and anchor_date is the date it counts from.
 
         bill_id must be the exact id returned by get_bills.
       INSTRUCTIONS

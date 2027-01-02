@@ -13,13 +13,14 @@ zh-TW:
     api_keys:
       create:
         success: 您的 API 金鑰已成功建立
+        creation_failed: "無法建立您的 API 金鑰，請再試一次。"
       destroy:
         revoked_successfully: API 金鑰已成功撤銷
         revoke_failed: 撤銷 API 金鑰失敗
       shared:
         active: 啟用中
-        created_ago: 建立於 %{time}前
-        last_used_ago: 上次使用於 %{time}前
+        created_ago: '%{time}前建立'
+        last_used_ago: 上次使用：%{time}前
         never_used: 從未使用
         scope_read_only: 唯讀
         scope_read_write: 讀寫
@@ -50,7 +51,7 @@ zh-TW:
           copy_api_key: 複製 API 金鑰
           copy_store_securely: 請複製並妥善保存這把金鑰，您需要用它來驗證您的 API 請求。
           usage_instructions_title: 如何使用您的 API 金鑰
-          usage_instructions: 在向 %{product_name} API 發送請求時，請在 X-Api-Key 標頭 (Header) 中包含您的 API 金鑰：
+          usage_instructions: 向 %{product_name} API 傳送請求時，請在 X-Api-Key 標頭 (Header) 中加入您的 API 金鑰：
           back_to_keys: 返回 API 金鑰
           revoke_key: 撤銷金鑰
           revoke_confirmation: 您確定要撤銷此 API 金鑰嗎？此操作無法復原，且會立即停用所有使用此金鑰的應用程式。
@@ -78,26 +79,26 @@ zh-TW:
       new:
         title: 建立 API 金鑰
         create_new_api_key: 建立新的 API 金鑰
-        subtitle: 產生一組新的 API 金鑰，以程式化的方式存取您的 Sure 資料。
+        subtitle: 產生一組新的 API 金鑰，用程式存取您的 Sure 資料。
         description: 為您的新 API 金鑰設定一個易於辨識的名稱與適當的權限。
         name_label: API 金鑰名稱
         name_placeholder: 例如：My Budget App、Portfolio Tracker
         name_help_text: 取一個好辨識的名稱，方便您日後認出這把金鑰。
-        name_help: 選擇一個描述性名稱，以協助您辨識此金鑰的用途。
+        name_help: 取一個好辨識的名稱，讓您知道這把金鑰的用途。
         permissions_label: 權限範圍
         permissions_help: 選擇這把 API 金鑰應有的權限：
         scope_read_only: 唯讀
-        scope_read_only_description: 檢視您的帳戶、交易與餘額
+        scope_read_only_description: 查看您的帳戶、交易與餘額
         scope_read_write: 讀寫
-        scope_read_write_description: 檢視您的資料並建立新的交易
+        scope_read_write_description: 查看您的資料並建立新的交易
         scope_details:
-          read_accounts: 檢視帳戶資訊、餘額及帳戶層級資料
-          read_transactions: 檢視交易資料、分類及交易詳情
-          read_balances: 檢視歷史餘額資料與帳戶價值趨勢
+          read_accounts: 查看帳戶資訊、餘額及帳戶層級資料
+          read_transactions: 查看交易資料、分類及交易詳情
+          read_balances: 查看歷史餘額資料與帳戶價值趨勢
           write_transactions: 建立與更新交易紀錄（即將推出）
         security_warning_title: 安全性警告
         security_warning_body: 您的 API 金鑰只會在建立後顯示一次，請務必複製並妥善保存。任何取得這把金鑰的人，都能依照您選擇的權限存取您的資料。
-        security_warning: API 金鑰在建立後僅會顯示一次。請將其安全地儲存，切勿公開分享。若遺失金鑰，您將需要重新建立一個。
+        security_warning: API 金鑰在建立後僅會顯示一次。請妥善保存，切勿公開分享。若遺失金鑰，就需要重新建立一組。
         create_key: 建立 API 金鑰
         cancel: 取消
         save_api_key: 儲存 API 金鑰
@@ -112,7 +113,7 @@ zh-TW:
         critical_warning_title: ⚠️ 重要：請立即儲存您的 API 金鑰
         critical_warning_1: 這是您唯一一次能以純文字 (Plain text) 看到 API 金鑰的機會。
         critical_warning_2: 請複製金鑰並將其安全地儲存在您的密碼管理員或應用程式中。
-        critical_warning_3: 若遺失此金鑰，您將需要重新建立一個。
+        critical_warning_3: 若遺失此金鑰，就需要重新建立一組。
         usage_instructions_title: 快速入門
         usage_instructions: 使用 API 金鑰時，請將其包含在 X-Api-Key 標頭中：
         copy_key: 複製 API 金鑰
