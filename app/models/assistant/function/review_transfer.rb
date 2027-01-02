@@ -64,9 +64,13 @@ class Assistant::Function::ReviewTransfer < Assistant::Function
     # otherwise a reject could destroy a transfer another call just confirmed.
     reviewed = transfer.with_lock do
       next false unless transfer.pending?
+      next :other_account_not_writable unless params["action"] == "confirm" || transfer.removal_permitted_for?(user)
 
       params["action"] == "confirm" ? transfer.confirm! : transfer.reject!
       true
+    end
+    if reviewed == :other_account_not_writable
+      return error("other_account_not_writable", "Rejecting this transfer also changes an account you can't edit, so it was not rejected.")
     end
     return error("not_pending", "The transfer was reviewed by another request; it is no longer pending.") unless reviewed
 

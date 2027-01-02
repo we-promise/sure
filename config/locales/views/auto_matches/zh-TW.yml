@@ -16,6 +16,9 @@ zh-TW:
       bulk_rejected:
         one: 已拒絕 1 筆轉帳
         other: 已拒絕 %{count} 筆轉帳
+      other_account_not_writable:
+        one: "1 筆轉帳未被拒絕：拒絕它會變更您無權編輯的帳戶。"
+        other: "%{count} 筆轉帳未被拒絕：拒絕它們會變更您無權編輯的帳戶。"
     empty:
       title: 目前沒有待處理的自動配對建議
       description: 同步時如果發現您的兩個帳戶之間可能有轉帳，就會顯示在這裡讓您確認。

@@ -16,6 +16,9 @@ vi:
       bulk_rejected:
         one: Đã từ chối 1 giao dịch chuyển khoản
         other: "Đã từ chối %{count} giao dịch chuyển khoản"
+      other_account_not_writable:
+        one: "1 giao dịch chuyển khoản không bị từ chối: việc từ chối sẽ thay đổi một tài khoản bạn không thể chỉnh sửa."
+        other: "%{count} giao dịch chuyển khoản không bị từ chối: việc từ chối sẽ thay đổi một tài khoản bạn không thể chỉnh sửa."
     empty:
       title: Không có đề xuất khớp lệnh tự động nào đang chờ xử lý
       description: Khi quá trình đồng bộ phát hiện một giao dịch chuyển khoản có khả năng xảy ra giữa hai tài khoản của bạn, nó sẽ hiển thị ở đây để xem xét.

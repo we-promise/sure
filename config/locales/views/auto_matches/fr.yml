@@ -16,6 +16,9 @@ fr:
       bulk_rejected:
         one: 1 virement rejeté
         other: "%{count} virements rejetés"
+      other_account_not_writable:
+        one: "1 virement n'a pas été rejeté : le rejeter modifie un compte que vous ne pouvez pas modifier."
+        other: "%{count} virements n'ont pas été rejetés : les rejeter modifie un compte que vous ne pouvez pas modifier."
     empty:
       title: Aucune suggestion de rapprochement automatique en attente
       description: Lorsqu'une synchronisation détecte un virement probable entre deux de vos comptes, il apparaîtra ici pour vérification.
