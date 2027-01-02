@@ -19,6 +19,15 @@ class TransactionImportTest < ActiveSupport::TestCase
     assert_equal "1,234.56", @import.number_format
   end
 
+  test "syncing one import's mappings leaves every other import's mappings alone" do
+    other = imports(:trade)
+    kept = other.mappings.create!(key: "Elsewhere", create_when_empty: true, type: "Import::CategoryMapping")
+
+    @import.sync_mappings
+
+    assert Import::Mapping.exists?(kept.id)
+  end
+
   test "does not treat the transaction import template as a Sure export" do
     @import.raw_file_str = @import.csv_template.to_csv
 
@@ -131,6 +140,73 @@ class TransactionImportTest < ActiveSupport::TestCase
   test "publishable? if cleaned and mappings are valid" do
     @import.expects(:cleaned?).returns(true).once
     assert @import.publishable?
+  end
+
+  test "sync_mappings only removes stale mappings for current import" do
+    other_import = @import.family.imports.create!(type: "TransactionImport")
+    other_mapping = other_import.mappings.create!(key: "KeepMe", type: "Import::CategoryMapping")
+
+    import_csv = <<~CSV
+      date,amount,category
+      2024-01-01,-10.00,Food & Drink
+    CSV
+
+    @import.update!(
+      raw_file_str: import_csv,
+      date_col_label: "date",
+      amount_col_label: "amount",
+      category_col_label: "category",
+      date_format: "%Y-%m-%d"
+    )
+    @import.generate_rows_from_csv
+
+    stale_mapping = @import.mappings.create!(key: "Stale", type: "Import::CategoryMapping")
+
+    @import.sync_mappings
+
+    assert_raises(ActiveRecord::RecordNotFound) { stale_mapping.reload }
+    assert Import::CategoryMapping.exists?(other_mapping.id)
+    assert_equal "KeepMe", other_mapping.reload.key
+    assert_equal other_import, other_mapping.import
+  end
+
+  test "sync_mappings removes category mappings for a removed column without touching another family's import" do
+    other_import = families(:empty).imports.create!(type: "TransactionImport")
+    other_mapping = other_import.mappings.create!(key: "KeepMe", type: "Import::CategoryMapping")
+
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: <<~CSV,
+        date,amount,category
+        2024-01-01,-10.00,Food & Drink
+        2024-01-02,-20.00,Groceries
+      CSV
+      date_col_label: "date",
+      amount_col_label: "amount",
+      category_col_label: "category",
+      date_format: "%Y-%m-%d"
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    first_mapping = Import::CategoryMapping.for_import(@import).find_by!(key: "Food & Drink")
+    second_mapping = Import::CategoryMapping.for_import(@import).find_by!(key: "Groceries")
+
+    @import.update!(
+      raw_file_str: <<~CSV,
+        date,amount
+        2024-01-01,-10.00
+      CSV
+      category_col_label: nil,
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_raises(ActiveRecord::RecordNotFound) { first_mapping.reload }
+    assert_raises(ActiveRecord::RecordNotFound) { second_mapping.reload }
+    assert_empty Import::CategoryMapping.for_import(@import).where(key: [ "Food & Drink", "Groceries" ])
+    assert Import::CategoryMapping.exists?(other_mapping.id)
+    assert_equal other_import, other_mapping.reload.import
   end
 
   test "imports transactions, categories, tags, and accounts" do
@@ -262,6 +338,20 @@ class TransactionImportTest < ActiveSupport::TestCase
 
     assert row.valid?
     assert_equal "Checking Account", row.account
+  end
+
+  test "a transaction import still falls back to the balance column" do
+    import = imports(:transaction)
+    import.update!(
+      raw_file_str: "date,Amount,Balance,name\n2024-03-01,,15230.11,Coffee\n",
+      date_col_label: "date",
+      amount_col_label: "Amount",
+      name_col_label: "name",
+      date_format: "%Y-%m-%d"
+    )
+    import.generate_rows_from_csv
+
+    assert_equal "15230.11", import.rows.reload.sole.amount
   end
 
   test "rejects duplicate normalized CSV headers" do

@@ -31,6 +31,10 @@ es:
       operator_subtract: Restar
       operator_multiply: Multiplicar
       operator_divide: Dividir
+      operator_equals: Calcular
+      calculator_show: Mostrar calculadora
+      calculator_hide: Ocultar calculadora
+      expression_placeholder: "p. ej. %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: Calcular tasa
       convert_tab: Convertir con tasa

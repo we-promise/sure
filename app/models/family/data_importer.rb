@@ -31,9 +31,15 @@ class Family::DataImporter
     end
   end
 
-  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
+  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding EquityGrant Valuation Budget BudgetCategory Rule].freeze
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
+  EQUITY_GRANT_ATTRIBUTES = %w[grant_identifier ticker grant_type grant_date total_units strike_price forfeited_on notes].freeze
+  # On every record that names a security, as the first one restored creates it.
+  SECURITY_PRICING_ATTRIBUTES = %w[offline offline_reason price_provider].freeze
+  SECURITY_ATTRIBUTES = (%w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url] + SECURITY_PRICING_ATTRIBUTES).freeze
+  OFFLINE_REASONS = %w[provider_disabled health_check_failed resolution_pending].freeze
+  EQUITY_VEST_ATTRIBUTES = %w[vest_date units units_withheld net_proceeds currency].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
   ACCOUNTABLE_TYPE_CLASSES = {
     "Depository" => Depository, "Investment" => Investment, "Crypto" => Crypto,
@@ -47,7 +53,14 @@ class Family::DataImporter
     interest_rate rate_type term_months start_date down_payment initial_balance
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
   ].freeze
-  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment available_credit due_day statement_close_day expiration_date].freeze
+  TRADE_FEE_LIMIT = BigDecimal("1e15") # trades.fee is decimal(19, 4)
+  # Holding's cost basis ignores a stored rate this large or larger.
+  EXCHANGE_RATE_LIMIT = 1e20
+  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr intro_apr_expires_on after_intro_apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor available_credit credit_limit due_day due_days_after_close statement_close_day expiration_date day_count_convention].freeze
+  # The card details its numericality validations check.
+  CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor after_intro_apr].freeze
+  # The card's whole-day details and the range each is validated to.
+  CREDIT_CARD_DAY_RANGES = { "due_day" => 1..31, "statement_close_day" => 1..31, "due_days_after_close" => 1..60 }.freeze
 
   def self.accountable_class_for(type)
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
@@ -63,6 +76,7 @@ class Family::DataImporter
     transactions: "Transaction",
     budgets: "Budget",
     securities: "Security",
+    equity_grants: "EquityGrant",
     rules: "Rule"
   }.freeze
   SUMMARY_KEYS = {
@@ -83,6 +97,7 @@ class Family::DataImporter
     "RejectedTransfer" => "rejected_transfers",
     "Trade" => "trades",
     "Holding" => "holdings",
+    "EquityGrant" => "equity_grants",
     "Valuation" => "valuations",
     "Budget" => "budgets",
     "BudgetCategory" => "budget_categories",
@@ -107,6 +122,7 @@ class Family::DataImporter
       transactions: {},
       budgets: {},
       securities: {},
+      equity_grants: {},
       rules: {}
     }
     account_targets.each { |source_id, account| @id_mappings[:accounts][source_id] = account.id }
@@ -145,6 +161,7 @@ class Family::DataImporter
       import_rejected_transfers(records["RejectedTransfer"] || [])
       import_trades(records["Trade"] || [])
       import_holdings(records["Holding"] || [])
+      import_equity_grants(records["EquityGrant"] || [])
       import_valuations(records["Valuation"] || [])
       import_budgets(records["Budget"] || [])
       import_budget_categories(records["BudgetCategory"] || [])
@@ -198,6 +215,18 @@ class Family::DataImporter
       @summary[SUMMARY_KEYS.fetch(record_type)].tap do |counts|
         counts[status.to_s] = counts.fetch(status.to_s, 0) + 1
       end
+    end
+
+    def forget_source!(mapping_key, source_id)
+      @id_mappings[mapping_key].delete(source_id)
+      return unless @import_session
+
+      ImportSourceMapping.where(
+        import_session_id: @import_session.id,
+        family_id: @family.id,
+        source_type: MAPPING_TYPES.fetch(mapping_key),
+        source_id: source_id
+      ).delete_all
     end
 
     def map_source!(mapping_key, source_id, target)
@@ -329,12 +358,90 @@ class Family::DataImporter
 
       accountable.assign_attributes(accountable_data.slice(*attributes).compact)
 
+      # A value the card would refuse is dropped, so it does not fail the whole
+      # import: an amount or rate that is not a number (an infinite one goes
+      # with the range checks below), a day that is not a whole number in its
+      # range, or an interest basis the card does not know.
+      if accountable.is_a?(CreditCard)
+        CREDIT_CARD_NUMERIC_ATTRIBUTES.each do |attribute|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          # Rails' numericality refuses a hex literal that Float would read.
+          accountable[attribute] = nil unless Float(raw.to_s, exception: false) && !raw.to_s.match?(/\A[+-]?0[xX]/)
+        end
+        CREDIT_CARD_DAY_RANGES.each do |attribute, range|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          accountable[attribute] = nil unless raw.to_s.match?(/\A[+-]?\d+\z/) && range.cover?(accountable[attribute])
+        end
+        unless CreditCard::DAY_COUNT_BASES.key?(accountable.day_count_convention)
+          accountable.day_count_convention = CreditCard.column_defaults["day_count_convention"]
+        end
+      end
+
+      # An APR or step-up rate the card would refuse is dropped with the whole
+      # intro. The intro's parts need each other, and keeping the intro rate
+      # without its step-up would make it the card's rate for good.
+      if accountable.is_a?(CreditCard) &&
+          (credit_card_readings(accountable, "apr").any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING } ||
+           credit_card_readings(accountable, "after_intro_apr").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) })
+        accountable.apr = nil
+        accountable.after_intro_apr = nil
+        accountable.intro_apr_expires_on = nil
+      end
+
+      # An intro missing its end date, its rate after or the APR it starts
+      # from is one the card would refuse, so it goes. A rate after with no
+      # readable end date becomes the APR, as clearing the end date does on the
+      # card; an end date with no usable rate after leaves the APR unknown.
+      if accountable.is_a?(CreditCard) && !(accountable.intro_apr_expires_on && accountable.after_intro_apr && accountable.apr)
+        if accountable.after_intro_apr && accountable.intro_apr_expires_on.nil?
+          accountable.apr = accountable.after_intro_apr
+        elsif accountable.intro_apr_expires_on_before_type_cast.present?
+          accountable.apr = nil
+        end
+        accountable.after_intro_apr = nil
+        accountable.intro_apr_expires_on = nil
+      end
+
+      # A value its column cannot hold is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard)
+        %w[available_credit apr annual_fee].each do |attribute|
+          accountable[attribute] = nil if credit_card_readings(accountable, attribute).any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING }
+        end
+      end
+
+      # A limit the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "credit_limit").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
+        accountable.credit_limit = nil
+      end
+
+      # Likewise a minimum payment the card would refuse.
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
+        accountable.minimum_payment = nil
+      end
+
+      # A floor or percentage the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment_floor").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
+        accountable.minimum_payment_floor = nil
+      end
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment_percent").any? { |value| !(0..100).cover?(value) }
+        accountable.minimum_payment_percent = nil
+      end
+
       # Through the form's own parser, so a schedule the loan could not read
       # back is rejected instead of stored.
       schedule = accountable_data["variable_rate_schedule"]
       if accountable.is_a?(Loan) && schedule.is_a?(Hash)
         accountable.rate_changes = schedule.map { |date, rate| { "effective_date" => date, "rate" => rate } }
       end
+    end
+
+    # A card detail as stored, and as its numericality validation reads it:
+    # the raw value through Float, rounded to two places. That reading can
+    # carry a string the decimal cast kept in range up to the bound.
+    def credit_card_readings(card, attribute)
+      return [] if card[attribute].nil?
+
+      [ card[attribute], Float(card.read_attribute_before_type_cast(attribute).to_s).round(2) ]
     end
 
     def import_accounts(records)
@@ -375,7 +482,7 @@ class Family::DataImporter
           assign_property_details(accountable, accountable_data) if accountable.is_a?(Property)
           assign_vehicle_details(accountable, accountable_data) if accountable.is_a?(Vehicle)
 
-          account = @family.accounts.build(accountable: accountable)
+          account = @family.accounts.build(accountable: accountable, owner: @import&.publisher)
         end
 
         account.assign_attributes(
@@ -399,6 +506,7 @@ class Family::DataImporter
         account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
 
         account.save!
+        account.auto_share_with_family! if created && @family.share_all_by_default?
 
         # Set opening balance if we have a historical balance and the import
         # does not provide either an explicit opening-anchor valuation or an
@@ -705,6 +813,7 @@ class Family::DataImporter
           trial_ends_on: parse_import_date(data["trial_ends_on"]),
           cancelled_on: parse_import_date(data["cancelled_on"]),
           anchor_date: parse_import_date(data["anchor_date"]),
+          declared_on: parse_import_date(data["declared_on"]),
           end_mode: imported_enum_value(data["end_mode"], RecurringTransaction.end_modes, "never"),
           end_on: parse_import_date(data["end_on"]),
           end_after_count: data["end_after_count"],
@@ -725,6 +834,7 @@ class Family::DataImporter
           }.compact
         )
 
+        recurring_transaction.restoring_from_export = true
         recurring_transaction.save!
         map_source!(:recurring_transactions, old_id, recurring_transaction)
         # A replacement points at another series that may not exist yet, so it
@@ -1027,6 +1137,10 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
+        # A replayed split keeps its own lines, total, date and currency, as a
+        # replayed label does, so a split the user made or changed since
+        # survives, its lines still match it, and no second set is added.
+        replayed_split = entry&.split_parent?
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 
@@ -1036,20 +1150,38 @@ class Family::DataImporter
           merchant_id: new_merchant_id,
           kind: data["kind"] || "standard"
         )
+        # A label is restored on a new entry only, so a re-import keeps one
+        # the user has changed since.
+        transaction.investment_activity_label = data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS) if created
+        # A replayed split keeps its currency, so it keeps its rate too.
+        import_exchange_rate(transaction, data, "Transaction") unless replayed_split
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
-        transaction.extra = transaction.extra.merge(data["extra"]) if data["extra"].is_a?(Hash)
+        if data["extra"].is_a?(Hash)
+          extra = data["extra"]
+          # A rate kept there wins over the top-level one, through the same
+          # check; a missing one leaves that alone.
+          if extra.key?("exchange_rate")
+            extra_rate = extra["exchange_rate"]
+            extra = extra.except("exchange_rate")
+            unless replayed_split || missing_import_value?(extra_rate)
+              import_exchange_rate(transaction, { "exchange_rate" => extra_rate }, "Transaction")
+            end
+          end
+          transaction.extra = transaction.extra.merge(extra)
+        end
 
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
           account: account,
-          date: Date.parse(data["date"].to_s),
-          amount: data["amount"].to_d,
+          date: replayed_split ? entry.date : Date.parse(data["date"].to_s),
+          amount: replayed_split ? entry.amount : data["amount"].to_d,
           name: data["name"] || "Imported transaction",
-          currency: data["currency"] || account.currency,
+          currency: replayed_split ? entry.currency : data["currency"] || account.currency,
           notes: data["notes"],
-          excluded: data["excluded"] || false
+          # A split parent stays excluded; its lines carry the amounts.
+          excluded: replayed_split || data["excluded"] || false
         )
         if @import_session
           entry.external_id = session_entry_external_id("Transaction", old_id)
@@ -1064,14 +1196,14 @@ class Family::DataImporter
         map_source!(:transactions, old_id, transaction)
         split_rows = importable_split_rows(data)
 
-        if split_rows.any?
+        if replayed_split
+          map_replayed_split_lines(entry, split_rows)
+        elsif split_rows.any?
           @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
-          transaction.taggings.destroy_all unless created
-          new_tag_ids.each do |tag_id|
-            transaction.taggings.create!(tag_id: tag_id)
-          end
+          # A new transaction has no tags to clear, so an empty list needs no lookup.
+          transaction.tag_ids = new_tag_ids unless created && new_tag_ids.empty?
 
           @created_entry_ids << entry.id if created
         end
@@ -1083,7 +1215,7 @@ class Family::DataImporter
     def mapped_tag_ids(old_tag_ids, record_type:)
       Array(old_tag_ids).map do |old_tag_id|
         mapped_id(:tags, old_tag_id, record_type: record_type)
-      end.compact.uniq
+      end.compact
     end
 
     def importable_split_rows(data)
@@ -1108,8 +1240,41 @@ class Family::DataImporter
           excluded: boolean_import_value(row, "excluded", default: false),
           tag_ids: mapped_tag_ids(row["tag_ids"], record_type: "Transaction"),
           tag_ids_provided: row.key?("tag_ids"),
-          kind: row["kind"]
+          kind: row["kind"],
+          investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS),
+          rate_data: row.slice("exchange_rate")
         }
+      end
+    end
+
+    # Keeps a file line's mapping only while it names a line of this split that
+    # no earlier file line kept; a re-split since may have deleted it. Every
+    # other line this file lists maps to the first unclaimed split line with
+    # the same name and amount, or to nothing, so none of them points at a
+    # deleted line or one another file line uses.
+    def map_replayed_split_lines(entry, split_rows)
+      children = entry.child_entries.in_split_order.to_a
+      rows = split_rows.select { |row| row[:old_id].present? }.uniq { |row| row[:old_id] }
+      claimed = []
+
+      unmatched = rows.reject do |row|
+        target = mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
+        keep = target && claimed.exclude?(target) && children.any? { |child| child.entryable_id == target }
+        claimed << target if keep
+        keep
+      end
+
+      unmatched.each do |row|
+        fit = children.find do |child|
+          claimed.exclude?(child.entryable_id) && child.amount == row[:amount] && child.name == row[:name]
+        end
+
+        if fit
+          map_source!(:transactions, row[:old_id], fit.entryable)
+          claimed << fit.entryable_id
+        else
+          forget_source!(:transactions, row[:old_id])
+        end
       end
     end
 
@@ -1129,14 +1294,15 @@ class Family::DataImporter
         transaction = child_entry.entryable
         transaction.update!(
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
-          kind: row[:kind].presence || transaction.kind
+          kind: row[:kind].presence || transaction.kind,
+          # Runs only on lines split! just created. A line without its own
+          # label keeps whatever split! set, if anything.
+          investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
+        transaction.save! if import_exchange_rate(transaction, row[:rate_data], "Transaction")
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
-        tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
-        tag_ids.each do |tag_id|
-          transaction.taggings.create!(tag_id: tag_id)
-        end
+        transaction.tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
 
         map_source!(:transactions, row[:old_id], transaction) if row[:old_id].present?
         @created_entry_ids << child_entry.id
@@ -1238,7 +1404,8 @@ class Family::DataImporter
           data["currency"],
           old_security_id: data["security_id"],
           name: data["security_name"],
-          exchange_operating_mic: data["exchange_operating_mic"]
+          exchange_operating_mic: data["exchange_operating_mic"],
+          **data.slice(*SECURITY_PRICING_ATTRIBUTES).symbolize_keys
         )
 
         entry = session_imported_entry(account, "Trade", old_id)
@@ -1252,6 +1419,10 @@ class Family::DataImporter
           price: data["price"].to_d,
           currency: data["currency"] || account.currency
         )
+        # As for a transaction, the label is restored on a new trade only.
+        trade.investment_activity_label = data["investment_activity_label"].presence_in(Trade::ACTIVITY_LABELS) if created
+        import_trade_fee(trade, data)
+        import_exchange_rate(trade, data, "Trade")
 
         entry ||= Entry.new(entryable: trade)
         entry.assign_attributes(
@@ -1259,7 +1430,9 @@ class Family::DataImporter
           date: Date.parse(data["date"].to_s),
           amount: data["amount"].to_d,
           name: "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
-          currency: data["currency"] || account.currency
+          # The cash moves in the entry's currency, which can differ from the
+          # trade's; the export writes it as amount_currency.
+          currency: data["amount_currency"].presence || data["currency"] || account.currency
         )
         if @import_session
           entry.external_id = session_entry_external_id("Trade", old_id)
@@ -1268,7 +1441,7 @@ class Family::DataImporter
 
         entry.save!
         imported[old_id] = entry
-        import_lot_total_cost(entry, data["lot_total_cost"])
+        import_lot_total_cost(entry, data["lot_total_cost"], data["lot_total_cost_currency"])
         @created_entry_ids << entry.id if created
         increment_summary("Trade", created ? :created : :updated)
       end
@@ -1276,18 +1449,62 @@ class Family::DataImporter
       import_lot_sources(records, imported)
     end
 
+    # The fee and exchange rate feed the cost basis and cash balance along with
+    # price and amount, so like them a value in the file is restored on every
+    # import, a replay included. A file without the field, such as one
+    # exported before they were added, leaves what the record has. A value the
+    # record cannot hold is dropped and counted; the record still imports.
+    def import_trade_fee(trade, data)
+      return unless data.key?("fee")
+
+      raw = data["fee"]
+      parsed = missing_import_value?(raw) ? 0.to_d : BigDecimal(raw.to_s, exception: false)
+      # The sign is checked before rounding (-0.00001 rounds to -0.0, which
+      # is not negative?), the size after, as the save rounds to 4 places.
+      fee = parsed&.round(4)
+      return invalid_record!("Trade", "fee", raw) unless parsed&.finite? && !parsed.negative? && fee < TRADE_FEE_LIMIT
+
+      trade.fee = fee
+    end
+
+    # A blank rate clears one: the export writes none when the record had no
+    # rate the app would use. Returns true when it set or cleared the rate.
+    def import_exchange_rate(record, data, record_type)
+      return false unless data.is_a?(Hash) && data.key?("exchange_rate")
+
+      raw = data["exchange_rate"]
+      if missing_import_value?(raw)
+        return false if record.exchange_rate.blank?
+
+        record.exchange_rate = nil
+        return true
+      end
+
+      # Checked as the Float the record stores, so a value that overflows or
+      # underflows it is dropped here rather than failing the save.
+      rate = BigDecimal(raw.to_s, exception: false)&.to_f
+      unless rate&.finite? && rate.positive? && rate < EXCHANGE_RATE_LIMIT
+        invalid_record!(record_type, "exchange_rate", raw)
+        return false
+      end
+
+      record.exchange_rate = rate
+      true
+    end
+
     # The lot is rebuilt from its trade on the next sync, which keeps a cost
     # already on the row, so the user's cost is seeded on the row now. A file
     # without one clears a cost an earlier import of this trade set. A value
-    # the lot cannot hold drops the cost, not the trade.
-    def import_lot_total_cost(entry, raw)
+    # the lot cannot hold drops the cost, not the trade. A file from before the
+    # cost had a currency means the account's.
+    def import_lot_total_cost(entry, raw, raw_currency)
       trade = entry.trade
       # Only a buy's entry keys a lot (source_entry_id is the acquiring
       # trade's entry), so a sell never queries. A buy's lookup is per row
       # and indexed, with no chunk-wide load.
       lot = trade.qty.positive? ? HoldingLot.find_by(account_id: entry.account_id, source_entry_id: entry.id) : nil
 
-      if raw.blank?
+      if missing_import_value?(raw)
         lot.unlock_cost! if lot&.manual_cost?
         return
       end
@@ -1297,7 +1514,14 @@ class Family::DataImporter
 
       lot ||= HoldingLot.new(account_id: entry.account_id, source_entry: entry, security: trade.security,
                              acquired_on: entry.date, qty: trade.qty, currency: entry.account.currency)
-      lot.manual_total_cost = total
+      currency = missing_import_value?(raw_currency) ? entry.account.currency : raw_currency
+      return invalid_record!("Trade", "lot_total_cost_currency", raw_currency) unless currency.is_a?(String) && Money::Currency.all.key?(currency.downcase)
+
+      # Currencies are compared as written: rates use the ISO spelling, and an
+      # account keeps the file's.
+      currency = currency.casecmp?(entry.account.currency) ? entry.account.currency : Money::Currency.new(currency).iso_code
+
+      lot.assign_attributes(manual_total_cost: total, manual_total_cost_currency: currency)
       invalid_record!("Trade", "lot_total_cost", raw) unless lot.save
     end
 
@@ -1370,8 +1594,10 @@ class Family::DataImporter
           exchange_mic: data["exchange_mic"],
           exchange_acronym: data["exchange_acronym"],
           country_code: data["country_code"],
+          country_source: data["country_source"],
           kind: data["kind"],
-          website_url: data["website_url"]
+          website_url: data["website_url"],
+          **data.slice(*SECURITY_PRICING_ATTRIBUTES).symbolize_keys
         )
 
         holding_date = Date.parse(data["date"].to_s)
@@ -1384,11 +1610,86 @@ class Family::DataImporter
           cost_basis: data["cost_basis"]&.to_d,
           cost_basis_source: importable_cost_basis_source(data["cost_basis_source"]),
           cost_basis_locked: truthy?(data["cost_basis_locked"]) || false,
+          cost_basis_carried: truthy?(data["cost_basis_carried"]) || false,
+          cost_basis_locked_qty: data["cost_basis_locked_qty"]&.to_d,
+          cost_basis_locked_unit_cost: data["cost_basis_locked_unit_cost"]&.to_d,
+          cost_basis_locked_at: (Time.zone.parse(data["cost_basis_locked_at"].to_s) if data["cost_basis_locked_at"].present?),
           security_locked: truthy?(data["security_locked"]) || false
         }
 
         created = upsert_imported_holding!(account, security, holding_date, holding_currency, holding_attributes)
         increment_summary("Holding", created ? :created : :updated)
+      end
+    end
+
+    # A grant and its vests are restored together: one the app can't hold is
+    # dropped whole and counted, and the rest still import.
+    def import_equity_grants(records)
+      records.each do |record|
+        data = record["data"]
+        old_id = data["id"]
+
+        require_source_id!("EquityGrant", old_id)
+
+        new_account_id = mapped_id(:accounts, data["account_id"], record_type: "EquityGrant")
+        next unless new_account_id
+
+        account = @family.accounts.find(new_account_id)
+        grant = mapped_record(:equity_grants, old_id, account.equity_grants, record_type: "EquityGrant") || EquityGrant.new(account: account)
+        created = grant.new_record?
+
+        # The database refuses a NUL character, which would stop the whole
+        # restore, and saving it as a session's error would fail as well.
+        if (field = data.keys.find { |key| nul_character?(data[key]) })
+          invalid_record!("EquityGrant", field, "(invalid text)")
+          next
+        end
+
+        if (field = %w[grant_date forfeited_on].find { |date| data[date].present? && parse_import_date(data[date]).nil? })
+          invalid_record!("EquityGrant", field, data[field])
+          next
+        end
+
+        vests = data["vests"].nil? ? [] : data["vests"]
+        field = "vests" unless vests.is_a?(Array) && vests.all?(Hash)
+        field = "security" unless data["security"].blank? || (data["security"].is_a?(Hash) && data["security"]["exchange_operating_mic"].then { |mic| mic.nil? || mic.is_a?(String) })
+        if field
+          invalid_record!("EquityGrant", field, data[field])
+          next
+        end
+
+        # Only an edited file repeats a date, and saving both would keep the last.
+        vest_dates = vests.filter_map { |vest| parse_import_date(vest["vest_date"]) }
+        if (repeated = vest_dates.find { |date| vest_dates.count(date) > 1 })
+          invalid_record!("EquityGrant", "vests", repeated.iso8601)
+          next
+        end
+
+        begin
+          EquityGrant.transaction(requires_new: true) do
+            # The listing the grant was priced from. A grant exported before one
+            # was found has none, and looks its ticker up again.
+            security = data["security"].presence && find_or_create_grant_security(data["security"])
+            grant.assign_attributes(data.slice(*EQUITY_GRANT_ATTRIBUTES))
+            grant.security = security if security
+            grant.save!
+            vests.each do |vest_data|
+              vest = grant.vests.find_or_initialize_by(vest_date: parse_import_date(vest_data["vest_date"]))
+              vest.update!(vest_data.slice(*EQUITY_VEST_ATTRIBUTES))
+            end
+          end
+        rescue ActiveRecord::RecordInvalid => e
+          field = e.record.errors.attribute_names.first
+          invalid_record!("EquityGrant", field.to_s, e.record.try(field))
+          # What the grant changed on its listing is undone as well, so the next
+          # record reads the listing again.
+          @security_cache.clear
+          @id_mappings[:securities].delete(data["security"]["id"]) if data["security"].present?
+          next
+        end
+
+        map_source!(:equity_grants, old_id, grant)
+        increment_summary("EquityGrant", created ? :created : :updated)
       end
     end
 
@@ -1489,7 +1790,7 @@ class Family::DataImporter
       return if value.blank?
 
       Date.parse(value.to_s)
-    rescue Date::Error
+    rescue ArgumentError # Date::Error, or a text too long to be a date
       nil
     end
 
@@ -1894,6 +2195,20 @@ class Family::DataImporter
       ActiveModel::Type::Boolean.new.cast(value)
     end
 
+    def nul_character?(value)
+      case value
+      when String then value.include?("\0")
+      when Array then value.any? { |item| nul_character?(item) }
+      when Hash then nul_character?(value.values)
+      end
+    end
+
+    # No value: nil or an empty string. blank? also takes false, [] and {},
+    # which are malformed values to refuse, not missing ones to skip.
+    def missing_import_value?(value)
+      value.nil? || (value.is_a?(String) && value.strip.empty?)
+    end
+
     def find_or_create_security(ticker, currency, old_security_id: nil, **attributes)
       # Check cache first
       normalized_ticker = ticker.to_s.upcase
@@ -1922,6 +2237,21 @@ class Family::DataImporter
       security
     end
 
+    # A security without an exchange, such as one no provider knows, is matched
+    # only to another without one: a listed company can share its ticker, and
+    # would give the grant that company's value.
+    def find_or_create_grant_security(data)
+      attributes = data.slice(*SECURITY_ATTRIBUTES).symbolize_keys
+      if data["exchange_operating_mic"].present?
+        return find_or_create_security(data["ticker"], nil, old_security_id: data["id"], **attributes)
+      end
+
+      ticker = data["ticker"].to_s.upcase
+      security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker)
+      apply_security_metadata(security, ticker, attributes)
+      security
+    end
+
     def find_security_by_identity(ticker, exchange_operating_mic)
       if exchange_operating_mic.present?
         return Security.find_or_initialize_by(ticker: ticker, exchange_operating_mic: exchange_operating_mic)
@@ -1934,15 +2264,42 @@ class Family::DataImporter
     end
 
     def apply_security_metadata(security, ticker, attributes)
+      if security.new_record?
+        security.offline = truthy?(attributes[:offline]) || false
+        restore_price_source(security, attributes)
+      end
       assign_if_blank_or_placeholder(security, :name, attributes[:name].presence, placeholder: ticker)
       assign_if_blank(security, :exchange_operating_mic, attributes[:exchange_operating_mic].presence&.upcase)
       assign_if_blank(security, :exchange_mic, attributes[:exchange_mic].presence)
       assign_if_blank(security, :exchange_acronym, attributes[:exchange_acronym].presence)
-      assign_if_blank(security, :country_code, attributes[:country_code].presence)
+      # A file's country fills a blank country, with the file's source (trusted
+      # when it names none); only a country a provider gave replaces a hint.
+      country = attributes[:country_code].presence
+      source = attributes[:country_source].presence_in(Security::COUNTRY_SOURCES)
+      if country && (security.country_code.blank? || (source == "provider" && security.country_hint?))
+        security.assign_country(country, source: source)
+      end
       assign_if_blank(security, :website_url, attributes[:website_url].presence)
       security.kind = security_kind_for(attributes[:kind]) if security.new_record? || security.kind.blank?
 
       security.save! if security.new_record? || security.changed?
+    end
+
+    # The provider the prices came from, and why they stopped. The provider is kept
+    # even if it can't be used here: the ticker can be its own code, such as an
+    # MFAPI scheme, which another provider would price as something else. One that
+    # is off takes the listing offline, as turning it off in the settings does,
+    # and turning it on brings the prices back.
+    def restore_price_source(security, attributes)
+      provider = attributes[:price_provider].presence_in(Security.valid_price_providers)
+      reason = attributes[:offline_reason].presence_in(OFFLINE_REASONS) if security.offline?
+      if !security.offline? || reason == "provider_disabled"
+        reason = ("provider_disabled" if provider && Setting.enabled_securities_providers.exclude?(provider))
+        security.offline = reason.present? if provider
+      end
+
+      security.offline_reason = reason
+      security.price_provider = provider
     end
 
     def assign_if_blank(record, attribute, value)

@@ -92,7 +92,7 @@ nl:
       cost_basis_locked_description: "Uw handmatig ingestelde kostprijs wordt niet gewijzigd door synchronisaties."
       unlock_cost_basis: "Ontgrendelen"
       unlock_confirm_title: "Kostprijs ontgrendelen?"
-      unlock_confirm_body: "Dit maakt het mogelijk dat de kostprijs wordt bijgewerkt door provider syncs of transactieberekeningen."
+      unlock_confirm_body: "Dit maakt het mogelijk dat de kostprijs wordt bijgewerkt door provider syncs of transactieberekeningen. Een kostprijs die u op een eerdere datum voor deze positie heeft ingesteld, wordt ook ontgrendeld."
       shares_label: "Aandelen"
       book_value_label: "Boekwaarde"
       market_value_label: "Marktwaarde"

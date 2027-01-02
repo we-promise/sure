@@ -23,18 +23,33 @@ credentials if you configured them there (Rails uses the top-level
 in the `active_record_encryption` block), or, for an install that never
 set `SECRET_KEY_BASE`, in the default of the `compose.yml` it was started
 with. If that file was already
-replaced, read the value from the old container instead. This works without
-a Compose file and also while the container is stopped:
+replaced, read the value from the old `web` container instead. Run this in
+your Sure directory, adding the `-f` and `-p` options you normally pass to
+`docker compose`. It works whether the container is running or stopped:
 
 ```sh
-docker ps -a --filter "name=web" --format "{{.Names}}"   # find the web container
-read -r WEB_CONTAINER   # paste its name
-docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$WEB_CONTAINER" | grep '^SECRET_KEY_BASE='
+WEB_CONTAINER=$(SECRET_KEY_BASE=unused docker compose ps -aq web | head -n 1)
+if [ -n "$WEB_CONTAINER" ]; then
+  docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$WEB_CONTAINER" | grep '^SECRET_KEY_BASE='
+else
+  echo "No web container found for this Compose project"
+fi
 ```
 
-`docker compose exec web printenv SECRET_KEY_BASE` does not help here: it
-reads the new `compose.yml` first and stops with the same "Set
-SECRET_KEY_BASE" error.
+`SECRET_KEY_BASE=unused` is there only so that Compose can load the new
+`compose.yml`, which refuses to load without a value. That is also why a plain
+`docker compose exec web printenv SECRET_KEY_BASE` stops with the "Set
+SECRET_KEY_BASE" error. The command prints the value stored in the container,
+not `unused`; never put `unused` into `.env`.
+
+The container keeps the value it was created with. Starting the app with a
+different key replaces the container, and `docker compose down` removes it, so
+read the value before either. If no container is found, check the directory and
+the options. Without a Compose file, find the container's name with
+`docker ps -a --filter "name=web" --format "{{.Names}}"` (other projects on
+the host can have a `web` container too, so pick the one that belongs to Sure)
+and use that name in place of `"$WEB_CONTAINER"` in the `docker inspect`
+command.
 
 ## 1. Set new keys
 

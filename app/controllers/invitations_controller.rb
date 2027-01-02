@@ -18,7 +18,7 @@ class InvitationsController < ApplicationController
     # one. The answer is the same for any email, so admins cannot probe which
     # emails have an account.
     if save_invitation
-      InvitationMailer.invite_email(@invitation).deliver_later unless self_hosted?
+      InvitationMailer.invite_email(@invitation).deliver_later if Invitation.emailable?(self_hosted: self_hosted?)
       flash[:notice] = t(".success")
     else
       flash[:alert] = @invitation.errors.of_kind?(:email, :own_email) ? t(".own_email") : t(".failure")
@@ -82,6 +82,10 @@ class InvitationsController < ApplicationController
     @invitation = Invitation.find_by!(token: params[:id])
 
     if @invitation.pending?
+      # This page can start SSO without passing through SessionsController#new,
+      # so clear app handoff state left by an abandoned mobile/desktop flow.
+      session.delete(:mobile_sso)
+      session.delete(:desktop_sso)
       render :accept_choice, layout: "auth"
     else
       raise ActiveRecord::RecordNotFound

@@ -12,6 +12,7 @@ id:
           duplicate_actions: "Aturan tidak boleh memiliki tindakan duplikat %{types}"
           nested_conditions: "Kondisi majemuk tidak boleh dibuat bertingkat"
           split_not_alone: "Aturan pembagian tidak boleh memiliki tindakan lain"
+          conflicting_note_actions: "Aturan tidak dapat sekaligus menetapkan dan menambahkan baris pada catatan transaksi"
         rule/action:
           attributes:
             value:

@@ -84,6 +84,13 @@ id:
         classifications:
           asset: "Aset"
           liability: "Liabilitas"
+        apply: "Terapkan"
+        net_cash: "Kas bersih"
+        net_cash_accounts:
+          one: "1 rekening"
+          other: "%{count} rekening"
+        net_cash_hint: "Dana tunai di rekening yang Anda pilih, dikurangi utangnya"
+        search_accounts: "Cari rekening"
       insights_feed:
         title: "Wawasan"
       cashflow_preview:
@@ -122,10 +129,16 @@ id:
         no_data_title: "Tidak ada data arus kas untuk periode waktu ini"
         no_data_description: "Tambahkan transaksi untuk menampilkan data arus kas atau perluas periode waktu"
         add_transaction: "Tambah transaksi"
+        compact_labels: "Tampilan ringkas"
+        show_all_labels: "Beri label semua kategori"
       no_accounts:
         title: "Belum ada rekening"
         description: "Tambahkan rekening untuk menampilkan data kekayaan bersih"
         add_account: "Tambah rekening"
+        connect_bank: "Hubungkan bank"
+        guide: "Baca panduan memulai"
+        import: "Impor dari aplikasi lain"
+        sample_data: "Jelajahi dengan data contoh"
       outflows_donut:
         title: "Arus Keluar"
         total_outflows: "Total Arus Keluar"
@@ -145,6 +158,7 @@ id:
         trades: "Transaksi efek"
         no_investments: "Tidak ada rekening investasi"
         add_investment: "Tambahkan rekening investasi untuk memantau portofolio Anda"
+        top_holdings_label: "Kepemilikan teratas"
       money_flow:
         title: "Uang Masuk / Keluar"
         date_range: "%{start_date} hingga %{end_date}"
@@ -171,3 +185,27 @@ id:
         period_scope_hint: "Menampilkan bulan yang Anda pilih di sini — terpisah dari periode waktu dasbor di bagian atas."
         no_data: "Tidak ada data pengeluaran untuk bulan ini"
         previous_comparison_days: "(1-%{end_day})"
+        compare_picker_aria_label: "Pilih bulan untuk dibandingkan"
+        compare_months:
+          one: "vs bulan lalu"
+          other: "vs %{count} bulan terakhir"
+      cashflow_donut:
+        title: "Cincin Arus Kas"
+        date_range: "%{start_date} hingga %{end_date}"
+        month_picker_aria_label: "Pilih bulan"
+        filter_accounts: "Filter rekening (%{count})"
+        filter_accounts_all: "Semua rekening"
+        period_scope_hint: "Menampilkan bulan yang Anda pilih di sini — terpisah dari periode waktu dasbor di bagian atas."
+        search_accounts: "Cari rekening"
+        apply: "Terapkan"
+        no_data: "Tidak ada arus kas untuk bulan ini"
+        spent: "Terpakai"
+        of_income: "dari %{amount} pendapatan"
+        left_amount: "tersisa %{amount}"
+        over_amount: "lebih %{amount}"
+        left: "Sisa pendapatan"
+        over: "Melebihi pendapatan"
+        inflows: "Arus masuk"
+        outflows: "Arus keluar"
+        weight: "Bobot"
+      welcome_no_name: "Selamat datang kembali"
