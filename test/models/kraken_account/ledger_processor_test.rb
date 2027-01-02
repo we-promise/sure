@@ -254,6 +254,21 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
     assert_nil @account.entries.find_by(external_id: "kraken_ledger_LWBTC1_fee")
   end
 
+  # A snapshot stored before NANO was canonicalised names the coin NANO, while
+  # the ledger row now asks for XNO's price.
+  test "prices an XNO deposit from a snapshot that still says NANO" do
+    set_raw_payload_assets([ { "symbol" => "NANO", "price_symbol" => "NANO", "price_usd" => "0.80" } ])
+    set_ledgers(
+      "LDNANO" => ledger_entry(type: "deposit", asset: "NANO", amount: "10.00000000", fee: "0", time: 1_700_000_000)
+    )
+
+    process
+
+    entry = @account.entries.find_by(external_id: "kraken_ledger_LDNANO", source: "kraken")
+    assert entry
+    assert_in_delta 0.8, entry.entryable.price.to_f, 0.0001
+  end
+
   # The legacy check must not cost a query per ledger row: the principal
   # amounts are loaded with the external ids, in the same bulk read.
   test "the legacy-principal check does not scale entries queries with ledger count" do

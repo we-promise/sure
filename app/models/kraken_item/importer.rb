@@ -366,8 +366,13 @@ class KrakenItem::Importer
       nil
     end
 
+    # Kraken quotes some assets under its own code rather than the canonical
+    # one: BTC trades as XBT, and Nano, canonical XNO, still trades as NANO
+    # (NANOUSD), so the canonical symbol alone would find no pair.
+    KRAKEN_PAIR_SYMBOLS = { "BTC" => "XBT", "XNO" => "NANO" }.freeze
+
     def pair_candidates_for(symbol)
-      kraken_symbol = symbol == "BTC" ? "XBT" : symbol
+      kraken_symbol = KRAKEN_PAIR_SYMBOLS.fetch(symbol, symbol)
       [
         "#{kraken_symbol}USD",
         "#{symbol}USD",

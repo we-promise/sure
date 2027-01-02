@@ -536,10 +536,17 @@ class KrakenAccount::LedgerProcessor
     # Use the current spot price cached in raw_payload["assets"] by the Importer.
     # This is the price at last sync time, not at entry date — a best-effort
     # approximation; precise historical pricing is a future enhancement.
+    #
+    # A snapshot taken before an asset's code was canonicalised still names it
+    # by the old code (NANO for XNO), so an exact match is tried first and the
+    # canonical asset second.
     def stored_price_usd(symbol)
       assets = raw_payload&.dig("assets") || []
-      asset  = assets.find do |a|
-        (a["symbol"] || a[:symbol]).to_s.upcase == symbol.upcase
+      symbol_of = ->(a) { (a["symbol"] || a[:symbol]).to_s }
+      asset = assets.find { |a| symbol_of.(a).upcase == symbol.upcase }
+      if asset.nil?
+        canonical = KrakenAccount::SecurityResolver.canonical_asset(symbol)
+        asset = assets.find { |a| KrakenAccount::SecurityResolver.canonical_asset(symbol_of.(a)) == canonical }
       end
       price = asset&.dig("price_usd") || asset&.dig(:price_usd)
       price.present? ? price.to_d : nil

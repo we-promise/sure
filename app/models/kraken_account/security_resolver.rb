@@ -42,6 +42,12 @@ class KrakenAccount::SecurityResolver
   FIAT_PREFIXES = KrakenAccount::AssetNormalizer::FIAT_PREFIXES
   SYMBOL_FALLBACKS = KrakenAccount::AssetNormalizer::SYMBOL_FALLBACKS
 
+  # Tickers this resolver created before an asset's canonical code changed.
+  # Kraken's NANO resolved to CRYPTO:NANO until it was canonicalised to XNO;
+  # trades already attached to that security stay with the asset, so the old
+  # record is renamed when no CRYPTO:XNO exists yet.
+  LEGACY_TICKERS = { "XNO" => [ "NANO" ] }.freeze
+
   class << self
     def resolve(asset_symbol)
       asset = canonical_asset(asset_symbol)
@@ -49,7 +55,7 @@ class KrakenAccount::SecurityResolver
 
       ticker = "#{TICKER_PREFIX}#{asset}"
 
-      existing_security(ticker) || create_security(ticker, asset)
+      existing_security(ticker) || adopt_legacy_security(ticker, asset) || create_security(ticker, asset)
     end
 
     # "XBT.M" -> "BTC", "DOT28.S" -> "DOT", "CRYPTO:ETH" -> "ETH"
@@ -81,6 +87,30 @@ class KrakenAccount::SecurityResolver
 
         security.update!(price_provider: PRICE_PROVIDER, offline: false) if security.price_provider.blank?
         security
+      end
+
+      # Only when no security has the canonical ticker yet, so the history
+      # already on CRYPTO:NANO stays with the asset. If both exist, the
+      # canonical one is used and the legacy record is left as it is. One kept
+      # under another provider keeps that provider's online state.
+      def adopt_legacy_security(ticker, asset)
+        Array(LEGACY_TICKERS[asset]).each do |legacy|
+          security = existing_security("#{TICKER_PREFIX}#{legacy}")
+          next if security.nil?
+
+          attrs = { ticker: ticker, name: asset }
+          # Lookups under the old code failed for that code, not for the
+          # asset: bring the renamed security back to be priced as XNO.
+          if security.price_provider == PRICE_PROVIDER
+            attrs.merge!(offline: false, offline_reason: nil, failed_fetch_count: 0, failed_fetch_at: nil)
+          end
+          security.update!(attrs)
+          return security
+        rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
+          Rails.logger.warn "KrakenAccount::SecurityResolver - could not rename #{security&.ticker} to #{ticker}: #{e.message}"
+          return Security.find_by(ticker: ticker)
+        end
+        nil
       end
 
       def create_security(ticker, asset)

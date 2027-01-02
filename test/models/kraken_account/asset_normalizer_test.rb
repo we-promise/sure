@@ -15,6 +15,16 @@ class KrakenAccount::AssetNormalizerTest < ActiveSupport::TestCase
     assert_equal "USD", normalizer.normalize("ZUSD")[:symbol]
   end
 
+  test "prices Kraken's NANO under the XNO ticker Binance trades" do
+    normalizer = KrakenAccount::AssetNormalizer.new("NANO" => { "altname" => "NANO" })
+
+    parsed = normalizer.normalize("NANO")
+
+    assert_equal "XNO", parsed[:symbol]
+    assert_equal "XNO", parsed[:price_symbol]
+    assert_equal "NANO", parsed[:raw_asset]
+  end
+
   test "preserves kraken suffix variants while pricing base asset" do
     normalizer = KrakenAccount::AssetNormalizer.new("XETH" => { "altname" => "ETH" })
 

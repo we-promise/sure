@@ -12,6 +12,66 @@ class KrakenAccount::SecurityResolverTest < ActiveSupport::TestCase
     assert_equal "BTC", canonical("XBT")
     assert_equal "ETH", canonical("XETH")
     assert_equal "EUR", canonical("ZEUR")
+    assert_equal "XNO", canonical("NANO")
+  end
+
+  # Kraken's NANO and an on-chain XNO holding are the same coin, and only the
+  # XNO ticker has a Binance price.
+  test "resolves Kraken's NANO to the XNO security" do
+    assert_equal "CRYPTO:XNO", KrakenAccount::SecurityResolver.resolve("NANO").ticker
+  end
+
+  # Before NANO was canonicalised, Kraken trades landed on CRYPTO:NANO. That
+  # record is renamed, so its trades stay with the asset instead of being split
+  # from the ones that now resolve to CRYPTO:XNO.
+  test "renames a legacy CRYPTO:NANO security to CRYPTO:XNO" do
+    legacy = Security.create!(ticker: "CRYPTO:NANO", name: "NANO",
+                              exchange_operating_mic: KrakenAccount::SecurityResolver::EXCHANGE_MIC)
+
+    resolved = KrakenAccount::SecurityResolver.resolve("NANO")
+
+    assert_equal legacy.id, resolved.id
+    assert_equal "CRYPTO:XNO", resolved.reload.ticker
+    assert_nil Security.find_by(ticker: "CRYPTO:NANO")
+  end
+
+  test "brings a legacy CRYPTO:NANO that went offline back online as CRYPTO:XNO" do
+    legacy = Security.create!(ticker: "CRYPTO:NANO", name: "NANO",
+                              exchange_operating_mic: KrakenAccount::SecurityResolver::EXCHANGE_MIC,
+                              price_provider: KrakenAccount::SecurityResolver::PRICE_PROVIDER,
+                              offline: true, offline_reason: "no prices",
+                              failed_fetch_count: 5, failed_fetch_at: 1.day.ago)
+
+    resolved = KrakenAccount::SecurityResolver.resolve("NANO").reload
+
+    assert_equal legacy.id, resolved.id
+    assert_equal "CRYPTO:XNO", resolved.ticker
+    assert_not resolved.offline
+    assert_nil resolved.offline_reason
+    assert_equal 0, resolved.failed_fetch_count
+    assert_nil resolved.failed_fetch_at
+  end
+
+  test "keeps another provider's offline state when renaming a legacy CRYPTO:NANO" do
+    legacy = Security.create!(ticker: "CRYPTO:NANO", name: "NANO",
+                              exchange_operating_mic: KrakenAccount::SecurityResolver::EXCHANGE_MIC,
+                              price_provider: "yahoo_finance", offline: true, failed_fetch_count: 3)
+
+    resolved = KrakenAccount::SecurityResolver.resolve("NANO").reload
+
+    assert_equal legacy.id, resolved.id
+    assert_equal "CRYPTO:XNO", resolved.ticker
+    assert resolved.offline
+    assert_equal 3, resolved.failed_fetch_count
+  end
+
+  test "keeps an existing CRYPTO:XNO and leaves a legacy CRYPTO:NANO alone" do
+    mic = KrakenAccount::SecurityResolver::EXCHANGE_MIC
+    xno = Security.create!(ticker: "CRYPTO:XNO", name: "XNO", exchange_operating_mic: mic)
+    legacy = Security.create!(ticker: "CRYPTO:NANO", name: "NANO", exchange_operating_mic: mic)
+
+    assert_equal xno.id, KrakenAccount::SecurityResolver.resolve("NANO").id
+    assert_equal "CRYPTO:NANO", legacy.reload.ticker
   end
 
   # A staked or bonded balance is the same asset in a different wallet. Left

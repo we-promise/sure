@@ -11,11 +11,14 @@ class KrakenAccount::AssetNormalizer
     "ZCHF" => "CHF",
     "ZJPY" => "JPY"
   }.freeze
+  # Kraken still lists Nano under its old ticker, NANO; Binance, which prices
+  # the bare coin symbol, trades it as XNO (XNOUSDT).
   SYMBOL_FALLBACKS = {
     "XBT" => "BTC",
     "XXBT" => "BTC",
     "XETH" => "ETH",
-    "ZUSD" => "USD"
+    "ZUSD" => "USD",
+    "NANO" => "XNO"
   }.freeze
 
   def initialize(asset_metadata = {})
