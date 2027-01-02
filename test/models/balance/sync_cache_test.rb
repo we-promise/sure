@@ -32,6 +32,22 @@ class Balance::SyncCacheTest < ActiveSupport::TestCase
     assert_equal 150.0, converted_entry.amount  # 100 * 1.5 = 150
   end
 
+  test "splitting a transaction preserves its value at the custom exchange rate" do
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1.08)
+    entry = @account.entries.create!(
+      date: Date.current, name: "Hotel", amount: 100, currency: "EUR",
+      entryable: Transaction.new(exchange_rate: 1.30)
+    )
+
+    assert_equal 130, Balance::SyncCache.new(@account).entries.sum(&:amount)
+
+    entry.split!([ { name: "Room", amount: 60 }, { name: "Meals", amount: 40 } ])
+
+    amounts = Balance::SyncCache.new(@account).entries.map(&:amount)
+    assert_equal 130, amounts.sum
+    assert_equal [ 52, 78 ], amounts.sort
+  end
+
   test "uses standard exchange rate lookup when custom rate not present" do
     # Create an exchange rate in the database
     ExchangeRate.create!(

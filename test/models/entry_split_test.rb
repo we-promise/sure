@@ -47,6 +47,26 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert children.all? { |child| child.transaction.investment_activity_label.nil? }
   end
 
+  test "resplit! carries over the custom rate without copying provider data" do
+    @entry.update!(currency: "EUR")
+    @entry.transaction.update!(extra: { "exchange_rate" => "1.30", "plaid" => { "pending" => false } })
+    @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+
+    assert @entry.resplit!([ { name: "A", amount: 70 }, { name: "B", amount: 30 } ])
+
+    parts = @entry.child_entries.reload.map(&:transaction)
+    assert_equal [ 1.3, 1.3 ], parts.map(&:exchange_rate)
+    assert parts.none? { |part| part.extra.key?("plaid") }
+  end
+
+  test "split! leaves the rate unset when the transaction is in the account currency" do
+    @entry.transaction.update!(exchange_rate: 1.3)
+
+    children = @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+
+    assert children.none? { |child| child.transaction.extra.key?("exchange_rate") }
+  end
+
   test "split! locks only the fields a split sets when asked to" do
     merchant = @entry.account.family.merchants.create!(name: "Lock merchant", type: "FamilyMerchant")
     splits = [
