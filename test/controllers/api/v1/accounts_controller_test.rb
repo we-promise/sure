@@ -407,6 +407,17 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal account.brandfetch_logo_url, response.parsed_body["logo_url"]
   end
 
+  test "logo_url skips a stored logo of a type the endpoint refuses" do
+    account = accounts(:depository)
+    Setting.stubs(:brand_fetch_client_id).returns("client")
+    account.update!(institution_domain: "example.com")
+    attach_logo(account)
+    account.logo.blob.update!(content_type: "image/svg+xml")
+
+    get "/api/v1/accounts/#{account.id}", headers: api_headers(@api_key)
+    assert_equal account.brandfetch_logo_url, response.parsed_body["logo_url"]
+  end
+
   test "listing stored logos doesn't query per account" do
     get "/api/v1/accounts", headers: api_headers(@api_key) # warm up
     logos = accounts(:depository, :credit_card, :investment)
