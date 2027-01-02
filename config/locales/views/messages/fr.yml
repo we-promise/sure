@@ -6,5 +6,6 @@ fr:
       disclaimer: Les réponses de l’IA sont uniquement informatives. Pas de conseils
         financiers !
       placeholder: Demandez n'importe quoi...
+      send_message: Envoyer le message
     create:
       chat_not_found: Cette discussion n'est plus disponible.

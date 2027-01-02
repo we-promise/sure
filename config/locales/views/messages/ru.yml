@@ -6,5 +6,6 @@ ru:
         консультация!
       placeholder: Спросите что угодно ...
       coming_soon: Скоро
+      send_message: Отправить сообщение
     create:
       chat_not_found: Этот чат больше недоступен.

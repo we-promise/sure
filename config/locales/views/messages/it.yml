@@ -4,3 +4,4 @@ it:
     chat_form:
       placeholder: "Chiedi qualsiasi cosa ..."
       disclaimer: "Le risposte IA sono solo informative. Non costituiscono consulenza finanziaria!"
+      send_message: "Invia messaggio"

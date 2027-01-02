@@ -36,6 +36,13 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the message box is required and its send button has a translated name" do
+    get new_chat_url
+
+    assert_select "textarea[name='chat[content]'][required]"
+    assert_select "#chat-form button[type='submit'][aria-label='Send message']"
+  end
+
   test "new chat prefills the Dig in with AI message for one of the family's insights" do
     insight = insights(:spending_anomaly_dining)
 
