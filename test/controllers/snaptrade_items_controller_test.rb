@@ -735,6 +735,54 @@ class SnaptradeItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Depository", account.reload.current_account.accountable_type
   end
 
+  test "setup rechecks a stale account when manual linking wins" do
+    stale = snaptrade_accounts(:fidelity_401k)
+    assert_nil stale.current_account
+    assert_nil stale.account_provider
+    winner = accounts(:investment)
+    SnaptradeAccount.find(stale.id).ensure_account_provider!(winner)
+
+    # Return the snapshot setup read just before the other request linked it.
+    scope = @snaptrade_item.snaptrade_accounts
+    scope.stubs(:find_by).with(id: stale.id).returns(stale)
+    SnaptradeItem.any_instance.stubs(:snaptrade_accounts).returns(scope)
+
+    queries = []
+    subscriber = ->(_name, _start, _finish, _id, payload) { queries << payload[:sql] if payload[:sql] }
+
+    assert_no_enqueued_jobs only: SyncJob do
+      assert_no_difference "Account.count" do
+        ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+          post complete_account_setup_snaptrade_item_url(@snaptrade_item), params: { account_ids: [ stale.id ] }
+        end
+      end
+    end
+
+    assert queries.any? { |sql| sql.include?('"snaptrade_accounts"') && sql.include?("FOR UPDATE") },
+      "Expected setup to acquire a FOR UPDATE row lock on snaptrade_accounts"
+    assert_equal winner, stale.reload.current_account
+  end
+
+  test "setup rolls back the new account and sync date when linking fails" do
+    account = snaptrade_accounts(:fidelity_401k)
+    original_date = Date.new(2024, 1, 1)
+    account.update!(sync_start_date: original_date)
+    SnaptradeAccount.any_instance.expects(:ensure_account_provider!).returns(nil)
+
+    assert_no_enqueued_jobs only: SyncJob do
+      assert_no_difference "Account.count" do
+        post complete_account_setup_snaptrade_item_url(@snaptrade_item), params: {
+          account_ids: [ account.id ],
+          sync_start_dates: { account.id => "2025-01-01" }
+        }
+      end
+    end
+
+    assert_redirected_to setup_accounts_snaptrade_item_path(@snaptrade_item)
+    assert_equal original_date, account.reload.sync_start_date
+    assert_nil account.current_account
+  end
+
   test "select_existing_account prefers registered active item over pending one" do
     pending_item = @user.family.snaptrade_items.create!(
       name: "Pending Registration",

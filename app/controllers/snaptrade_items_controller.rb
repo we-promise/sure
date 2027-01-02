@@ -141,21 +141,25 @@ class SnaptradeItemsController < ApplicationController
         next
       end
 
-      if snaptrade_account.current_account.present?
-        Rails.logger.info "SnapTrade complete_account_setup - snaptrade_account #{snaptrade_account_id} already linked to account #{snaptrade_account.current_account.id}"
-        next
-      end
-
       begin
-        # Save sync_start_date if provided
-        if sync_start_dates[snaptrade_account_id].present?
-          snaptrade_account.update!(sync_start_date: sync_start_dates[snaptrade_account_id])
-        end
+        # Serialize with link_existing_account so the first committed link wins.
+        linked = snaptrade_account.with_lock do
+          if snaptrade_account.account_provider.present?
+            Rails.logger.info "SnapTrade complete_account_setup - snaptrade_account #{snaptrade_account_id} already linked to account #{snaptrade_account.account_provider.account_id}"
+            next
+          end
 
-        Rails.logger.info "SnapTrade complete_account_setup - linking snaptrade_account #{snaptrade_account_id}"
-        link_snaptrade_account(snaptrade_account, account_types[snaptrade_account_id])
-        linked_count += 1
-        Rails.logger.info "SnapTrade complete_account_setup - successfully linked snaptrade_account #{snaptrade_account_id}"
+          if sync_start_dates[snaptrade_account_id].present?
+            snaptrade_account.update!(sync_start_date: sync_start_dates[snaptrade_account_id])
+          end
+
+          Rails.logger.info "SnapTrade complete_account_setup - linking snaptrade_account #{snaptrade_account_id}"
+          link_snaptrade_account(snaptrade_account, account_types[snaptrade_account_id])
+        end
+        if linked
+          linked_count += 1
+          Rails.logger.info "SnapTrade complete_account_setup - successfully linked snaptrade_account #{snaptrade_account_id}"
+        end
       rescue => e
         Rails.logger.error "Failed to link SnapTrade account #{snaptrade_account_id}: #{e.class} - #{e.message}\n#{e.backtrace&.first(5)&.join("\n")}"
         errors << e.message

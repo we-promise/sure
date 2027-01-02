@@ -73,6 +73,11 @@ class McpController < ApplicationController
     def dispatch_jsonrpc(request_id, method, params)
       return unless prepare_mcp_request_context(request_id, method, params)
 
+      unless params.nil? || params.is_a?(Hash)
+        render_jsonrpc_error(request_id, -32602, t("mcp.errors.invalid_params"))
+        return nil
+      end
+
       case method
       when "initialize"
         handle_initialize(params)
