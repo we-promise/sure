@@ -1176,6 +1176,23 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
   end
 
+  # Each series is read once, however many sections use it: the period's, the
+  # last twelve months', the twelve before and each compared account's.
+  test "the page reads no daily return series twice" do
+    accounts = Array.new(2) { create_portfolio_account(family: @family) }
+    dates = [ 700, 400, 20, 10, 0 ].map { |days| days.days.ago.to_date }
+    accounts.each { |account| dates.each { |date| lay_balance account: account, date: date, opening: 1_000, closing: 1_000 } }
+    [ 390, 20 ].each { |days| income_trade account: accounts.first, date: days.days.ago.to_date, amount: 10 }
+    income_trade account: accounts.first, date: 800.days.ago.to_date, amount: 10
+
+    queries = capture_sql_queries { get portfolio_path(period: "last_30_days") }
+    assert_response :success
+
+    series = queries.select { |sql| sql.include?("balances_by_date") }
+    assert_equal 3 + accounts.size, series.uniq.size, "precondition: every section that reads a series is on the page"
+    assert_equal series.uniq.size, series.size
+  end
+
   PORTFOLIO_QUERY_CEILING = 90
 
   test "the account filter narrows the page to one account and keeps it in the period and sort links" do

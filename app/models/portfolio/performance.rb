@@ -180,9 +180,18 @@ class Portfolio::Performance
   # query of its own, so rows this instance read earlier for its returns would
   # pair an old total with a current attribution, and nothing would move the
   # key to correct it.
+  #
+  # The returns can use that series, so a caller that wants both and asks for
+  # the income first has the rows read once.
   def income
-    @income ||= Rails.cache.fetch("#{cache_key}_income") do
-      ActiveRecord::Base.uncached { income_metrics(build_daily_returns) }
+    @income ||= begin
+      key = cache_key
+      Rails.cache.fetch("#{key}_income") do
+        series = build_daily_returns
+        figures = ActiveRecord::Base.uncached { income_metrics(series) }
+        @daily_returns, @daily_returns_key = series, key unless @metrics
+        figures
+      end
     end
   end
 

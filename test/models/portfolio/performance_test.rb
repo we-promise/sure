@@ -767,6 +767,36 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_equal 2, queries.count { |sql| sql.include?("balances_by_date") }
   end
 
+  # The other way round is safe: the income has just read the rows for the same
+  # key, and the returns need nothing else from the series.
+  test "the returns after the income reuse the series it read" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_100, market_flow: 100
+    income_trade account: @account, date: @day_two, amount: 10
+    expected = performance.twr
+    result = performance
+
+    queries = capture_sql_queries do
+      result.income
+      assert_equal expected, result.twr
+    end
+
+    assert_equal 1, queries.count { |sql| sql.include?("balances_by_date") }
+  end
+
+  # Returns already computed keep the rows they came from.
+  test "an income read after the returns leaves their series alone" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_100, market_flow: 100
+    result = performance
+    result.twr
+    series = result.daily_returns
+
+    result.income
+
+    assert_same series, result.daily_returns
+  end
+
   # #income is its own cache entry so that asking for it does not pay for the
   # returns, and that has to hold on a cold instance too. It needs one fact the
   # returns also use -- whether a rate is missing -- and reading that from the

@@ -234,8 +234,11 @@ class Portfolio::SectionRegistry
     # One Portfolio::Performance for the request, so the figures below and
     # the disclosure flags all come from a single computation over a single
     # period rather than from several that could each re-derive it.
+    #
+    # The page shows its income too, and reading that first lets the returns
+    # use the same rows (Portfolio::Performance#income).
     def performance
-      @performance ||= statement.performance(period: period)
+      @performance ||= statement.performance(period: period).tap(&:income)
     end
 
     # The return figures, read here so the partial only formats. Each may
@@ -395,7 +398,7 @@ class Portfolio::SectionRegistry
     # figure that moved with the picker would be a different figure in every
     # view. It opens the day after the same date a year earlier.
     def trailing_performance
-      @trailing_performance ||= statement.performance(period: year_to(as_of))
+      @trailing_performance ||= statement.performance(period: year_to(as_of)).tap(&:income)
     end
 
     def year_to(date)
@@ -457,7 +460,7 @@ class Portfolio::SectionRegistry
       recorded = accounts_recorded_since(earlier_period.start_date)
       return {} if recorded.empty?
 
-      earlier_performance = statement.performance(period: earlier_period)
+      earlier_performance = statement.performance(period: earlier_period).tap(&:income)
       return {} if earlier_performance.rate_missing?
 
       years = [ trailing_by_security, Portfolio::IncomeBySecurity.from_income(earlier_performance.income) ]
