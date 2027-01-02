@@ -2,7 +2,7 @@
 # adding an entry is a plain form post.
 module Settings::Ai::RoutesHelper
   ENTRY_FIELDS = %w[ai_model_id prompt json_mode reasoning_effort context_window].freeze
-  THINKING_LEVELS = %w[none low medium high].freeze
+  THINKING_LEVELS = %w[low medium high].freeze
 
   # The entries as indexed params: { "0" => { "ai_model_id" => ..., ... }, ... }.
   def route_list_params(entries)
@@ -28,12 +28,13 @@ module Settings::Ai::RoutesHelper
 
   def feature_name(feature) = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
 
-  # [label, value] for the Thinking menu: the model's default, then the levels it takes. A level
-  # RubyLLM's registry says it refuses is left out; one a config file set is shown whatever it is.
+  # [label, value] for the Thinking menu: the model's default, Off, then the levels RubyLLM lists for
+  # the model, or the usual three. Off is separate because some models turn thinking off with a toggle
+  # or a token budget. The saved level is always shown.
   def thinking_choices(model, current)
     known = Ai::ModelRegistry.thinking_for(model.ai_endpoint, model.name)
-    levels = THINKING_LEVELS
-    levels = levels.select { |level| level == "none" ? known[:off] : known[:efforts].empty? || known[:efforts].include?(level) } if known
+    levels = (known && known[:efforts].presence || THINKING_LEVELS) - [ "none" ]
+    levels = [ "none", *levels ] if known.nil? || known[:off]
     levels |= [ current ] if current.present?
     [ [ t("settings.ai.thinking.default"), "" ], *levels.map { [ t("settings.ai.thinking.#{_1}", default: _1.humanize), _1 ] } ]
   end
