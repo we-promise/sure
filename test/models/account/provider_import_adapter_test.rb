@@ -1640,7 +1640,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
-  test "SnapTrade replay still repairs legacy Other labels when the Other rule is inactive" do
+  test "SnapTrade replay still repairs legacy Other labels when active rules only assign other labels or are inactive" do
     attributes = { external_id: "legacy_fx_inactive_rule", source: "snaptrade", amount: 15, currency: "USD", date: Date.current, name: "FX" }
     entry = @adapter.import_transaction(**attributes, investment_activity_label: "Other")
     @account.family.rules.create!(
@@ -1649,6 +1649,13 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       active: false,
       conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "FX" } ],
       actions_attributes: [ { action_type: "set_investment_activity_label", value: "Other" } ]
+    )
+    @account.family.rules.create!(
+      name: "Active Dividend Rule",
+      resource_type: "transaction",
+      active: true,
+      conditions_attributes: [ { condition_type: "transaction_name", operator: "=", value: "Something Else" } ],
+      actions_attributes: [ { action_type: "set_investment_activity_label", value: "Dividend" } ]
     )
 
     @adapter.import_transaction(**attributes, investment_activity_label: "Exchange")
@@ -1693,6 +1700,56 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     )
 
     assert_equal BigDecimal("50"), outflow.reload.amount
+    assert transfer.reload.valid?
+  end
+
+  test "SnapTrade replay keeps a pending Transfer inflow sign intact but still applies same-sign updates" do
+    other_account = accounts(:investment)
+    inflow = @adapter.import_transaction(
+      external_id: "legacy_pending_transfer_inflow",
+      source: "snaptrade",
+      amount: -50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep",
+      investment_activity_label: "Other"
+    )
+    outflow = other_account.entries.create!(
+      date: Date.current,
+      amount: 50,
+      currency: "EUR",
+      name: "Sweep Out",
+      entryable: Transaction.new
+    )
+    transfer = Transfer.create!(
+      outflow_transaction: outflow.transaction,
+      inflow_transaction: inflow.transaction,
+      status: "pending"
+    )
+    assert transfer.valid?
+
+    @adapter.import_transaction(
+      external_id: "legacy_pending_transfer_inflow",
+      source: "snaptrade",
+      amount: 50,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep Out",
+      investment_activity_label: "Sweep Out"
+    )
+    assert_equal BigDecimal("-50"), inflow.reload.amount
+    assert transfer.reload.valid?
+
+    @adapter.import_transaction(
+      external_id: "legacy_pending_transfer_inflow",
+      source: "snaptrade",
+      amount: -52,
+      currency: "USD",
+      date: Date.current,
+      name: "Sweep In",
+      investment_activity_label: "Sweep In"
+    )
+    assert_equal BigDecimal("-52"), inflow.reload.amount
     assert transfer.reload.valid?
   end
 
