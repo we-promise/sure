@@ -129,6 +129,305 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
     assert_equal 0, @account.holdings.count
   end
 
+  test "a GBX position has the same holding and fallback balance as the GBP quote" do
+    position = stock_position(units: "17").merge("currency" => { "code" => "GBX" }, "price" => "1064.6", "average_purchase_price" => "920.5")
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+
+    holding = @account.holdings.sole
+    assert_equal [ "GBP", 17, BigDecimal("10.646"), BigDecimal("180.982"), BigDecimal("9.205") ],
+                 [ holding.currency, holding.qty, holding.price, holding.amount, holding.cost_basis ]
+    assert_equal BigDecimal("180.982"), @account.reload.balance
+    assert_equal "1064.6", @snaptrade_account.reload.raw_holdings_payload.first["price"]
+
+    pounds = position.merge("currency" => "GBP", "price" => "10.646", "average_purchase_price" => "9.205")
+    sync_positions!([ pounds ], total: nil, currency: "GBP", cash_balance: 0)
+    assert_equal holding.id, @account.holdings.reload.sole.id
+    assert_equal BigDecimal("180.982"), @account.reload.balance
+    assert_equal BigDecimal("9.205"), holding.reload.cost_basis
+  end
+
+  test "a pence quote uses the declared contract size and preserves a locked basis on refresh" do
+    position = option_position(OCC, "CALL", units: "2", price: "450", cost_basis: "365", multiplier: "10", currency: "GBX")
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 10)
+    holding = @account.holdings.sole
+    assert_equal [ "GBP", 45, 90, BigDecimal("36.5") ], [ holding.currency, holding.price, holding.amount, holding.cost_basis ]
+    assert_equal 100, @account.reload.balance
+
+    holding.update!(cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true)
+    sync_positions!([ position.merge("price" => "510") ], total: nil, currency: "GBP", cash_balance: 10)
+    assert_equal [ 51, 42, "manual" ], [ holding.reload.price, holding.cost_basis, holding.cost_basis_source ]
+  end
+
+  test "a cash-equivalent pence position offsets only sterling cash at its pound value" do
+    position = stock_position(units: "5").except("currency").merge("price" => "250", "cash_equivalent" => true)
+    position["instrument"]["currency"] = "GBX"
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 30, raw_balances_payload: [])
+
+    assert_equal BigDecimal("12.5"), @snaptrade_account.cash_equivalent_position_value("GBP")
+    assert_equal 0, @snaptrade_account.cash_equivalent_position_value("USD")
+    assert_equal BigDecimal("17.5"), @account.reload.cash_balance
+    assert_equal 30, @account.balance
+  end
+
+  test "a GBX quote does not override the API total in another currency" do
+    position = stock_position(units: "5").merge("currency" => "GBX", "price" => "250")
+    sync_positions!([ position ], total: 20, currency: "USD", cash_balance: 4)
+    assert_equal 20, @account.reload.balance
+    holding = @account.holdings.sole
+    assert_equal [ "GBP", BigDecimal("12.5") ], [ holding.currency, holding.amount ]
+  end
+
+  test "a second sync reuses a GBX row from before the fix without changing its locked quantity" do
+    prior = @account.holdings.create!(security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
+      date: Date.current, currency: "GBX", qty: 17, price: "1064.6", amount: "18098.2")
+    prior.set_manual_cost_basis!(920)
+
+    position = stock_position(units: "17").merge("currency" => "GBX", "price" => "1100", "average_purchase_price" => "930")
+    2.times { sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0) }
+
+    assert_equal prior.id, @account.reload.current_holdings.sole.id
+    assert_equal [ "GBP", 11, 187 ], [ prior.reload.currency, prior.price, prior.amount ]
+    assert_predicate prior, :cost_basis_locked?
+    assert_equal [ "manual", BigDecimal("9.2"), BigDecimal("9.2"), 17 ],
+      [ prior.cost_basis_source, prior.cost_basis, prior.cost_basis_locked_unit_cost, prior.cost_basis_locked_qty ]
+  end
+
+  test "pence history is converted once for this provider only and existing pound rows are left alone" do
+    attrs = { security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
+      currency: "GBX", qty: 2, price: "1050", amount: "2100", cost_basis: "975", cost_basis_source: "provider" }
+    old = @account.holdings.create!(**attrs, date: 3.days.ago.to_date)
+    other = @account.holdings.create!(**attrs, account_provider: nil, date: 2.days.ago.to_date)
+    overlap = @account.holdings.create!(**attrs, date: Date.yesterday)
+    pounds = @account.holdings.create!(**attrs, date: Date.yesterday, currency: "GBP", price: 11, amount: 22, cost_basis: 10)
+
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1125")
+    2.times { sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0) }
+
+    assert_equal [ "GBP", BigDecimal("10.5"), 21, BigDecimal("9.75") ], [ old.reload.currency, old.price, old.amount, old.cost_basis ]
+    assert_equal [ "GBX", 2100 ], [ other.reload.currency, other.amount ]
+    assert_equal [ "GBX", 2100 ], [ overlap.reload.currency, overlap.amount ]
+    assert_equal [ "GBP", 22 ], [ pounds.reload.currency, pounds.amount ]
+  end
+
+  test "a pence position cannot claim another provider's pound row" do
+    plaid = AccountProvider.create!(account: @account, provider: plaid_accounts(:one))
+    other = @account.holdings.create!(security: securities(:aapl), account_provider: plaid,
+      date: Date.current, currency: "GBP", qty: 3, price: 10, amount: 30)
+    position = stock_position(units: "17").merge("currency" => "GBX", "price" => "1064.6", "average_purchase_price" => "920.5")
+    DebugLogEntry.expects(:capture).with(has_entries(level: "warn", provider_key: "snaptrade", message: regexp_matches(/another provider/)))
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+
+    assert_equal [ plaid.id, 3, 30, nil ], [ other.reload.account_provider_id, other.qty, other.amount, other.cost_basis ]
+  end
+
+  test "converting GBX history preserves the investment statement's latest import day" do
+    prior = travel_to(2.days.ago) do
+      @account.holdings.create!(security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
+        date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
+    end
+    imported_at = prior.reload.updated_at
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1100")
+
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+
+    current = Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation
+    assert_equal [ Date.current ], current.pluck(:date)
+    assert_equal 22, current.sum(:amount)
+    assert_equal [ "GBP", 21, imported_at ], [ prior.reload.currency, prior.amount, prior.updated_at ]
+  end
+
+  test "a cached GBX position reuses the original locked row" do
+    prior = @account.holdings.create!(security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
+      date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
+    prior.set_manual_cost_basis!(920)
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1100")
+
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0, last_holdings_sync: 2.hours.ago)
+
+    assert_equal [ prior.id ], @account.reload.current_holdings.pluck(:id)
+    assert_equal [ "GBP", 11, 22, BigDecimal("9.2") ], [ prior.reload.currency, prior.price, prior.amount, prior.cost_basis ]
+    assert_predicate prior, :cost_basis_locked?
+  end
+
+  test "a remapped GBX position skips a pound collision on the locked security" do
+    prior = @account.holdings.create!(security: securities(:aapl), account_provider: @snaptrade_account.account_provider,
+      date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
+    prior.remap_security!(securities(:msft))
+    plaid = AccountProvider.create!(account: @account, provider: plaid_accounts(:one))
+    other = @account.holdings.create!(security: securities(:msft), account_provider: plaid,
+      date: Date.current, currency: "GBP", qty: 3, price: 10, amount: 30)
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1100")
+
+    sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+
+    assert_equal 2, @account.holdings.reload.count
+    assert_equal [ "GBX", 2100, securities(:msft) ], [ prior.reload.currency, prior.amount, prior.security ]
+    assert_predicate prior, :security_locked?
+    assert_equal [ plaid.id, 3, 30 ], [ other.reload.account_provider_id, other.qty, other.amount ]
+  end
+
+  test "a GBX remap and locked basis carry past a historical pound collision" do
+    provider = @snaptrade_account.account_provider
+    prior, other = travel_to(1.day.ago) do
+      row = @account.holdings.create!(security: securities(:aapl), account_provider: provider,
+        date: Date.current, currency: "GBX", qty: 2, price: 1050, amount: 2100)
+      row.remap_security!(securities(:msft))
+      row.reload.set_manual_cost_basis!(920)
+      plaid = AccountProvider.create!(account: @account, provider: plaid_accounts(:one))
+      pounds = @account.holdings.create!(security: securities(:msft), account_provider: plaid,
+        date: Date.current, currency: "GBP", qty: 3, price: 10, amount: 30)
+      [ row.reload, pounds.reload ]
+    end
+    history = [ prior.attributes, other.attributes ]
+    position = stock_position(units: "2").merge("currency" => "GBX", "price" => "1100", "average_purchase_price" => "940")
+
+    2.times { sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0) }
+
+    today = @account.holdings.where(account_provider: provider, date: Date.current).sole
+    assert_equal [ securities(:aapl), securities(:msft) ], [ today.provider_security, today.security ]
+    assert_predicate today, :security_locked?
+    assert_equal [ "GBP", 11, 22 ], [ today.currency, today.price, today.amount ]
+    assert_equal [ "manual", BigDecimal("9.2") ], [ today.cost_basis_source, today.cost_basis ]
+    assert_predicate today, :cost_basis_locked?
+    assert_predicate today, :cost_basis_carried?
+    assert_equal history, [ prior.reload.attributes, other.reload.attributes ]
+
+    today.unlock_cost_basis!
+    travel_to(1.day.from_now) do
+      sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+      latest = @account.holdings.where(account_provider: provider, date: Date.current).sole
+      assert_equal securities(:msft), latest.security
+      assert_not_predicate latest, :cost_basis_locked?
+      assert_equal BigDecimal("9.4"), latest.cost_basis
+    end
+  end
+
+  test "a locked GBX row replaces today's calculated pound row and passes its basis on" do
+    prior = store_shares!("GBX", lock: 920)
+    store_shares!("GBP", provider: nil)
+
+    2.times do
+      sync_aapl!
+      assert_equal prior.id, @account.holdings.reload.sole.id
+      assert_locked_pounds "9.2", prior.reload
+    end
+
+    travel_to(1.day.from_now) do
+      sync_aapl!
+      assert_locked_pounds "9.2", @account.reload.current_holdings.sole
+    end
+  end
+
+  test "a GBX row takes over the locked basis of the calculated pound row it replaces" do
+    prior = store_shares!("GBX")
+    store_shares!("GBP", provider: nil, lock: 8)
+
+    2.times { sync_aapl! }
+
+    assert_equal prior.id, @account.holdings.reload.sole.id
+    assert_locked_pounds "8", prior.reload
+    assert_equal [ 2, 8 ], [ prior.cost_basis_locked_qty, prior.cost_basis_locked_unit_cost ]
+  end
+
+  test "yesterday's locked GBX row passes its basis on when today already has a calculated pound row" do
+    travel_to(1.day.ago) { store_shares!("GBX", lock: 920) }
+    store_shares!("GBP", provider: nil)
+
+    2.times { sync_aapl! }
+
+    assert_locked_pounds "9.2", @account.reload.current_holdings.sole
+  end
+
+  test "today's calculated pound row keeps its basis when no lock is stored in pence" do
+    travel_to(1.day.ago) { store_shares!("GBX") }
+    calculated = store_shares!("GBP", provider: nil)
+    calculated.update!(cost_basis: 8, cost_basis_source: "calculated")
+
+    sync_aapl!
+
+    assert_equal [ @snaptrade_account.account_provider, 8, "calculated" ],
+      [ calculated.reload.account_provider, calculated.cost_basis, calculated.cost_basis_source ]
+  end
+
+  test "a locked mixed-case pence row is converted once and keeps its basis" do
+    prior = store_shares!("GBx", lock: 920)
+
+    2.times { sync_aapl!(currency: "GBx") }
+
+    assert_equal prior.id, @account.holdings.reload.sole.id
+    assert_locked_pounds "9.2", prior.reload
+  end
+
+  test "a pence position stored in both spellings for one day becomes one corrected row" do
+    prior = store_shares!("GBx", lock: 920)
+    prior.remap_security!(securities(:msft))
+    store_shares!("GBX")
+
+    2.times { sync_aapl! }
+
+    assert_equal prior.id, @account.holdings.reload.sole.id
+    assert_locked_pounds "9.2", prior.reload
+    assert_equal securities(:msft), prior.security
+  end
+
+  test "pence rows of two positions on one security are left as they are" do
+    travel_to(1.day.ago) do
+      store_shares!("GBX").remap_security!(securities(:msft))
+      store_shares!("GBx", security: securities(:msft), lock: 920)
+    end
+
+    assert_no_changes -> { @account.holdings.where(date: ...Date.current).order(:id).map(&:attributes) } do
+      sync_aapl!
+    end
+    assert_equal securities(:msft), @account.holdings.find_by!(date: Date.current).security
+  end
+
+  %w[GBx GBP].each do |quote|
+    test "a locked pence row another provider keeps from converting passes its basis on to a #{quote} quote" do
+      travel_to(1.day.ago) do
+        store_shares!("GBx", lock: 920)
+        store_shares!("GBP", provider: AccountProvider.create!(account: @account, provider: plaid_accounts(:one)))
+      end
+
+      2.times { sync_aapl!(currency: quote) }
+
+      assert_locked_pounds "9.2", @account.holdings.where(account_provider: @snaptrade_account.account_provider, date: Date.current).sole
+    end
+  end
+
+  test "a skipped pence position does not keep a sold position open" do
+    sync_positions!([ stock_position(securities(:msft).ticker) ])
+    other = store_shares!("GBP", provider: AccountProvider.create!(account: @account, provider: plaid_accounts(:one)))
+
+    sync_aapl!
+
+    assert_equal [ other.id ], @account.reload.current_holdings.pluck(:id)
+  end
+
+  test "a skipped pence position closes once the broker reports no units" do
+    prior = store_shares!("GBX")
+    other = store_shares!("GBP", provider: AccountProvider.create!(account: @account, provider: plaid_accounts(:one)))
+
+    sync_aapl!
+    assert_equal 2, prior.reload.qty
+
+    sync_aapl!(units: "0")
+    assert_equal [ other.id ], @account.reload.current_holdings.pluck(:id)
+  end
+
+  test "a GBX position with cash in another currency keeps the API total" do
+    position = stock_position(units: "10").merge("currency" => "GBX", "price" => "1000")
+    balances = [
+      { "currency" => { "code" => "GBP" }, "cash" => "10" },
+      { "currency" => { "code" => "USD" }, "cash" => "100" }
+    ]
+
+    sync_positions!([ position ], total: 190, currency: "GBP", cash_balance: 10, raw_balances_payload: balances)
+
+    assert_equal 190, @account.reload.balance
+    assert_equal 10, @account.cash_balance
+  end
+
   test "processor trusts API total for multi-currency holdings" do
     security = securities(:aapl)
     Account.any_instance.stubs(:set_current_balance)
@@ -1686,6 +1985,28 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
       @snaptrade_account.update!(currency: "USD", cash_balance: 1000, current_balance: total, last_holdings_sync: Time.current,
         raw_holdings_payload: positions, raw_activities_payload: activities, **attrs)
       SnaptradeAccount::Processor.new(@snaptrade_account.reload).process
+    end
+
+    # 2 shares today at 10.50 pounds each, stored in the given currency
+    def store_shares!(currency, security: securities(:aapl), provider: @snaptrade_account.account_provider, lock: nil)
+      price = currency == "GBP" ? BigDecimal("10.5") : 1050
+      holding = @account.holdings.create!(security: security, account_provider: provider,
+        date: Date.current, currency: currency, qty: 2, price: price, amount: 2 * price)
+      holding.set_manual_cost_basis!(lock) if lock
+      holding
+    end
+
+    # The same shares quoted at 11 pounds each, bought at 9.40
+    def sync_aapl!(currency: "GBX", units: "2")
+      price, cost = currency == "GBP" ? %w[11 9.4] : %w[1100 940]
+      position = stock_position(units: units).merge("currency" => currency, "price" => price, "average_purchase_price" => cost)
+      sync_positions!([ position ], total: nil, currency: "GBP", cash_balance: 0)
+    end
+
+    def assert_locked_pounds(cost_basis, holding)
+      assert_equal [ Date.current, "GBP", 22, "manual", BigDecimal(cost_basis) ],
+        [ holding.date, holding.currency, holding.amount, holding.cost_basis_source, holding.cost_basis ]
+      assert_predicate holding, :cost_basis_locked?
     end
 
     def current_tickers

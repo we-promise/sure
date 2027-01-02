@@ -13,6 +13,12 @@ class Holding < ApplicationRecord
 
   COST_BASIS_SOURCES = %w[manual calculated provider].freeze
 
+  # What a user sets when they enter a holding's cost themselves.
+  COST_BASIS_LOCK_ATTRIBUTES = %w[
+    cost_basis cost_basis_source cost_basis_locked cost_basis_carried
+    cost_basis_locked_qty cost_basis_locked_unit_cost cost_basis_locked_at
+  ].freeze
+
   belongs_to :account
   belongs_to :security
   belongs_to :account_provider, optional: true

@@ -1,5 +1,6 @@
 module SnaptradeAccount::DataHelpers
   extend ActiveSupport::Concern
+  include MinorUnitQuotes
 
   HELD_ROW_SECURITY_ID_SQL = "holdings.security_id".freeze
   PROVIDER_ROW_SECURITY_ID_SQL = <<~SQL.squish.freeze
@@ -287,6 +288,15 @@ module SnaptradeAccount::DataHelpers
       else
         fallback_currency
       end
+    end
+
+    # Position prices and per-share costs use the quote unit. Apply the same
+    # scale to imported holdings, balance estimates and cash equivalents.
+    # The third value is the minor unit a converted quote came in, or nil.
+    def position_currency_and_multiplier(data, symbol_data, fallback_currency)
+      quote = extract_currency(data, symbol_data, fallback_currency)
+      currency, multiplier = normalize_minor_units(quote, contract_multiplier(symbol_data))
+      [ currency, multiplier, (quote.upcase if currency != quote) ]
     end
 
     # SnapTrade reports option `units` in contracts while quoting `price` per
