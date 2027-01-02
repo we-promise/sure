@@ -879,6 +879,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.datetime "created_at", null: false
     t.date "first_provider_rate_on"
     t.string "from_currency", null: false
+    t.date "provider_history_checked_from"
     t.string "provider_name"
     t.boolean "quoted_directly", default: false, null: false
     t.string "to_currency", null: false
