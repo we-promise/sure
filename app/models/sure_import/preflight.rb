@@ -50,6 +50,7 @@ class SureImport::Preflight
     "RejectedTransfer" => %w[inflow_transaction_id outflow_transaction_id],
     "Trade" => %w[account_id date amount qty price ticker],
     "Holding" => %w[account_id date amount qty price ticker],
+    "EquityGrant" => %w[id account_id ticker],
     "Valuation" => %w[account_id date amount],
     "Budget" => %w[id start_date end_date],
     "BudgetCategory" => %w[budget_id category_id],
@@ -85,6 +86,7 @@ class SureImport::Preflight
     "Account" => :accounts,
     "RecurringTransaction" => :recurring_transactions,
     "Transaction" => :transactions,
+    "EquityGrant" => :equity_grants,
     "Budget" => :budgets
   ).freeze
 
@@ -97,6 +99,7 @@ class SureImport::Preflight
     "RejectedTransfer" => { transactions: %w[inflow_transaction_id outflow_transaction_id] },
     "Trade" => { accounts: %w[account_id] },
     "Holding" => { accounts: %w[account_id] },
+    "EquityGrant" => { accounts: %w[account_id] },
     "Valuation" => { accounts: %w[account_id] },
     "BudgetCategory" => { budgets: %w[budget_id], categories: %w[category_id] }
   }.freeze

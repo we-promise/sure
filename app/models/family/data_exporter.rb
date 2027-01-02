@@ -540,6 +540,7 @@ class Family::DataExporter
               ticker: trade.security.ticker,
               security_name: trade.security.name,
               exchange_operating_mic: trade.security.exchange_operating_mic,
+              **trade.security.slice(*Family::DataImporter::SECURITY_PRICING_ATTRIBUTES).symbolize_keys,
               date: trade.entry.date,
               qty: trade.qty,
               price: trade.price,
@@ -580,6 +581,7 @@ class Family::DataExporter
             country_source: holding.security.country_source,
             kind: holding.security.kind,
             website_url: holding.security.website_url,
+            **holding.security.slice(*Family::DataImporter::SECURITY_PRICING_ATTRIBUTES).symbolize_keys,
             date: holding.date,
             qty: holding.qty,
             price: holding.price,
@@ -594,6 +596,14 @@ class Family::DataExporter
             cost_basis_locked_at: holding.cost_basis_locked_at&.iso8601(6),
             security_locked: holding.security_locked
           }
+        }.to_json
+      end
+
+      # Export stock plan grants, each with its vesting schedule
+      EquityGrant.joins(:account).where(accounts: { family_id: @family.id }).includes(:vests, :security).find_each do |grant|
+        lines << {
+          type: "EquityGrant",
+          data: serialize_equity_grant_for_export(grant)
         }.to_json
       end
 
@@ -715,6 +725,27 @@ class Family::DataExporter
         inflow_transaction_id: family_transaction_ids,
         outflow_transaction_id: family_transaction_ids
       )
+    end
+
+    # The security is named apart from the ticker, which can be typed before
+    # one is found, so an import restores the exact listing.
+    def serialize_equity_grant_for_export(grant)
+      {
+        id: grant.id,
+        account_id: grant.account_id,
+        grant_identifier: grant.grant_identifier,
+        ticker: grant.ticker,
+        grant_type: grant.grant_type,
+        grant_date: grant.grant_date,
+        total_units: grant.total_units,
+        strike_price: grant.strike_price,
+        forfeited_on: grant.forfeited_on,
+        notes: grant.notes,
+        security: grant.security&.slice(:id, :ticker, *Family::DataImporter::SECURITY_ATTRIBUTES),
+        vests: grant.vests.map { |vest| vest.as_json(only: Family::DataImporter::EQUITY_VEST_ATTRIBUTES) },
+        created_at: grant.created_at,
+        updated_at: grant.updated_at
+      }
     end
 
     def serialize_recurring_transaction_for_export(recurring_transaction)

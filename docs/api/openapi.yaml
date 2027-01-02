@@ -4071,8 +4071,8 @@ components:
         savings_rate:
           type: string
           nullable: true
-          description: Percentage points; null when income is nonpositive. May be
-            negative.
+          description: Percentage points, rounded to 4 decimal places; null when income
+            is nonpositive. May be negative.
         spending_comparison:
           type: object
           required:

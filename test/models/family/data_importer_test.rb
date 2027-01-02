@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Family::DataImporterTest < ActiveSupport::TestCase
-  include EntriesTestHelper
+  include EntriesTestHelper, ActiveJob::TestHelper
 
   setup do
     @family = families(:empty)
@@ -673,6 +673,38 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     account_ids = Family::DataImporter.new(@family, ndjson).import![:account_ids]
 
     assert_equal %w[average average], Account.where(id: account_ids).pluck(:cost_basis_method)
+  end
+
+  test "round trips which accounts are excluded from reports through full export" do
+    source_family = Family.create!(name: "Source Reports Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    source_family.accounts.create!(name: "Kids Savings", balance: 3_000, currency: "USD", exclude_from_reports: true, accountable: Depository.new)
+    source_family.accounts.create!(name: "Everyday Checking", balance: 5_000, currency: "USD", accountable: Depository.new)
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    assert_equal({ "Kids Savings" => true, "Everyday Checking" => false }, @family.accounts.pluck(:name, :exclude_from_reports).to_h)
+  end
+
+  test "a file without a true or false exclude from reports value keeps the account's own" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    import = ->(**setting) do
+      ndjson = build_ndjson([
+        { type: "Account", data: { id: "old-account-1", name: "Savings", balance: "100", currency: "USD",
+                                   accountable_type: "Depository", accountable: {}, **setting } }
+      ])
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+      @family.accounts.find_by!(name: "Savings").exclude_from_reports
+    end
+
+    assert_equal false, import.call, "a new account is included in reports"
+
+    [ true, false ].each do |own|
+      assert_equal own, import.call(exclude_from_reports: own)
+
+      [ {}, { exclude_from_reports: nil }, { exclude_from_reports: "" }, { exclude_from_reports: "sometimes" } ].each do |setting|
+        assert_equal own, import.call(**setting), "#{setting.inspect} changed #{own}"
+      end
+    end
   end
 
   test "imports non-destructive account status from ndjson" do
@@ -5144,6 +5176,311 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a round trip keeps a stock plan grant, its vests, and its exact security" do
+    source_account, grant = stock_plan_grant
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_account.family)).import!
+
+    imported = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole
+    # Every column but these, so one the backup leaves out fails here.
+    kept = EquityGrant.column_names - %w[id account_id created_at updated_at]
+    assert_equal grant.attributes.slice(*kept), imported.attributes.slice(*kept)
+    vest_values = EquityVest.column_names - %w[id equity_grant_id created_at updated_at]
+    assert_equal grant.vests.map { |vest| vest.attributes.slice(*vest_values) }, imported.vests.map { |vest| vest.attributes.slice(*vest_values) }
+  end
+
+  test "a grant is restored after its account's subtype was changed" do
+    source_account, _grant = stock_plan_grant
+    source_account.investment.update!(subtype: "brokerage")
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_account.family), import_session: session).import!
+
+    assert_equal 1, @family.accounts.find_by!(name: "Stock plan").equity_grants.count
+  end
+
+  test "a grant exported before its security was found looks its ticker up again" do
+    source_account, grant = stock_plan_grant
+    grant.update_columns(security_id: nil)
+    ndjson = full_export_ndjson(source_account.family)
+
+    assert_enqueued_with(job: EquityGrantSecurityJob) { Family::DataImporter.new(@family, ndjson).import! }
+    assert_nil @family.accounts.find_by!(name: "Stock plan").equity_grants.sole.security
+  end
+
+  test "a grant whose stock no provider knows isn't restored as a listed company with its ticker" do
+    source_account, grant = stock_plan_grant
+    unknown = Security.create!(ticker: "ABCD", name: "Private Co", offline: true)
+    grant.update!(ticker: "ABCD", security: unknown)
+    ndjson = full_export_ndjson(source_account.family)
+    grant.destroy!
+    unknown.destroy!
+    listed = Security.create!(ticker: "ABCD", name: "Listed Co", exchange_operating_mic: "XNAS")
+    listed.prices.create!(date: Date.current, price: 80, currency: "USD")
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    imported = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole
+    assert_equal [ "ABCD", "Private Co", nil, true ], imported.security.then { |security| [ security.ticker, security.name, security.exchange_operating_mic, security.offline ] }
+    assert_nil imported.latest_price
+  end
+
+  test "a grant's security that was offline is restored offline, with its exchange" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(offline: true)
+    ndjson = full_export_ndjson(source_account.family)
+    security = grant.security
+    grant.destroy!
+    security.destroy!
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    imported = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole
+    assert_equal [ "GRNT", "XNAS", true ], imported.security.then { |restored| [ restored.ticker, restored.exchange_operating_mic, restored.offline ] }
+  end
+
+  test "a security shared by a trade, a holding and a grant keeps its pricing, whichever is restored first" do
+    source_account, grant = stock_plan_grant
+    stored = { offline: true, offline_reason: "health_check_failed", price_provider: "tiingo" }
+    grant.security.update!(stored)
+    source_account.entries.create!(name: "Buy", date: Date.current, amount: 100, currency: "USD", entryable: Trade.new(security: grant.security, qty: 1, price: 100, currency: "USD"))
+    source_account.holdings.create!(security: grant.security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    source_account.family.destroy!
+
+    [ %w[Trade], %w[Holding], %w[EquityGrant], %w[Trade Holding EquityGrant] ].each do |types|
+      Security.where(ticker: "GRNT").destroy_all
+      family = Family.create!(name: "Restored", currency: "USD")
+      Family::DataImporter.new(family, records.select { |record| [ "Account", *types ].include?(record["type"]) }.map(&:to_json).join("\n")).import!
+
+      assert_equal stored, Security.find_by!(ticker: "GRNT").slice(*stored.keys).symbolize_keys, types.inspect
+      family.destroy!
+    end
+  end
+
+  test "restoring a trade, a holding and a grant leaves the pricing of a security already here" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(offline: true, offline_reason: "health_check_failed", price_provider: "tiingo")
+    source_account.entries.create!(name: "Buy", date: Date.current, amount: 100, currency: "USD", entryable: Trade.new(security: grant.security, qty: 1, price: 100, currency: "USD"))
+    source_account.holdings.create!(security: grant.security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    ndjson = full_export_ndjson(source_account.family)
+    kept = { offline: false, offline_reason: nil, price_provider: "twelve_data" }
+    grant.security.update!(kept)
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal kept, grant.security.reload.slice(*kept.keys).symbolize_keys
+  end
+
+  test "a grant's security whose provider was turned off comes back with that provider" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(price_provider: "tiingo", offline: true, offline_reason: "provider_disabled")
+    ndjson = full_export_ndjson(source_account.family)
+    source_account.family.destroy!
+
+    { [ "twelve_data" ] => [ "tiingo", true, "provider_disabled" ], [ "tiingo" ] => [ "tiingo", false, nil ] }.each do |enabled, expected|
+      Setting.stubs(:enabled_securities_providers).returns(enabled)
+      Setting.stubs(:tiingo_api_key).returns("key")
+      Security.where(ticker: "GRNT").destroy_all
+      family = Family.create!(name: "Restored", currency: "USD")
+      Family::DataImporter.new(family, ndjson).import!
+
+      security = family.accounts.sole.equity_grants.sole.security
+      assert_equal expected, [ security.price_provider, security.offline, security.offline_reason ]
+      family.destroy!
+    end
+  end
+
+  test "a grant's security comes back with its provider and the reason it's offline" do
+    source_account, grant = stock_plan_grant
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    data = records.find { |record| record["type"] == "EquityGrant" }["data"]["security"]
+    source_account.family.destroy!
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+    Setting.stubs(:twelve_data_api_key).returns("key")
+
+    { [ "twelve_data", false, nil ] => [ "twelve_data", false, nil ],
+      [ "tiingo", false, nil ] => [ "tiingo", true, "provider_disabled" ],
+      [ "tiingo", true, "health_check_failed" ] => [ "tiingo", true, "health_check_failed" ],
+      [ nil, true, "resolution_pending" ] => [ nil, true, "resolution_pending" ],
+      [ nil, true, "provider_disabled" ] => [ nil, true, nil ],
+      [ "unknown", true, "made up" ] => [ nil, true, nil ] }.each do |stored, expected|
+      data["price_provider"], data["offline"], data["offline_reason"] = stored
+      Security.where(ticker: "GRNT").destroy_all
+      family = Family.create!(name: "Restored", currency: "USD")
+      Family::DataImporter.new(family, records.map(&:to_json).join("\n")).import!
+
+      security = family.accounts.sole.equity_grants.sole.security
+      assert_equal expected, [ security.price_provider, security.offline, security.offline_reason ], stored.inspect
+      family.destroy!
+    end
+  end
+
+  test "a listing whose provider is off here isn't priced by another, whichever record restores it" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(ticker: "119551", exchange_operating_mic: "XBOM", price_provider: "mfapi")
+    source_account.entries.create!(name: "Buy", date: Date.current, amount: 100, currency: "USD", entryable: Trade.new(security: grant.security, qty: 1, price: 100, currency: "USD"))
+    source_account.holdings.create!(security: grant.security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    source_account.family.destroy!
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+    Setting.stubs(:twelve_data_api_key).returns("key")
+
+    %w[Trade Holding EquityGrant].each do |type|
+      Security.where(ticker: "119551").destroy_all
+      family = Family.create!(name: "Restored", currency: "USD")
+      Family::DataImporter.new(family, records.select { |record| [ "Account", type ].include?(record["type"]) }.map(&:to_json).join("\n")).import!
+
+      security = Security.find_by!(ticker: "119551")
+      assert_equal [ "mfapi", true, "provider_disabled" ], [ security.price_provider, security.offline, security.offline_reason ], type
+      assert_nil security.price_data_provider, type
+      assert_equal :provider_unavailable, security.provider_status, type
+      family.destroy!
+    end
+  end
+
+  test "a grant's security whose provider has no key here keeps it, and isn't priced by another" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(price_provider: "twelve_data")
+    ndjson = full_export_ndjson(source_account.family)
+    source_account.family.destroy!
+    Security.where(ticker: "GRNT").destroy_all
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+    Setting.stubs(:twelve_data_api_key).returns(nil)
+
+    ClimateControl.modify(TWELVE_DATA_API_KEY: nil) do
+      Family::DataImporter.new(@family, ndjson).import!
+
+      security = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole.security
+      assert_equal [ "twelve_data", false, nil ], [ security.price_provider, security.offline, security.offline_reason ]
+      assert_nil security.price_data_provider
+    end
+  end
+
+  test "a chunk with a NUL character in a grant names the field without repeating it" do
+    source_account, grant = stock_plan_grant
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    data = records.find { |record| record["type"] == "EquityGrant" }["data"]
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    %w[notes grant_date].each do |field|
+      kept, data[field] = data[field], "a\0b"
+      error = assert_raises(Family::DataImporter::InvalidRecordError) do
+        Family::DataImporter.new(@family, records.map(&:to_json).join("\n"), import_session: session).import!
+      end
+      assert_equal [ field, "(invalid text)" ], error.details.values_at(:field, :value)
+      data[field] = kept
+    end
+  end
+
+  test "a queue that is down doesn't interrupt restoring a grant without a security" do
+    source_account, grant = stock_plan_grant
+    grant.update_columns(security_id: nil)
+    EquityGrantSecurityJob.stubs(:perform_later).raises(StandardError, "queue down")
+
+    result = Family::DataImporter.new(@family, full_export_ndjson(source_account.family)).import!
+
+    assert_equal [ @family.accounts.find_by!(name: "Stock plan").id ], result[:account_ids]
+    assert_equal 1, result[:summary]["equity_grants"]["created"]
+  end
+
+  test "importing a grant twice in a session updates it, and keeps a security found in between" do
+    source_account, grant = stock_plan_grant
+    grant.update_columns(security_id: nil)
+    ndjson = full_export_ndjson(source_account.family)
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+    imported = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole
+    imported.update_columns(security_id: securities(:aapl).id, total_units: 1)
+
+    result = Family::DataImporter.new(@family, ndjson, import_session: session).import!
+
+    assert_equal imported, @family.accounts.find_by!(name: "Stock plan").equity_grants.sole
+    assert_equal [ 200, securities(:aapl).id, 2 ], [ imported.reload.total_units.to_i, imported.security_id, imported.vests.count ]
+    assert_equal 1, result[:summary]["equity_grants"]["updated"]
+  end
+
+  test "a grant arriving in a later chunk finds its account" do
+    source_account, _grant = stock_plan_grant
+    lines = full_export_ndjson(source_account.family).split("\n")
+    session = @family.import_sessions.create!(expected_chunks: lines.size)
+
+    lines.each { |line| Family::DataImporter.new(@family, line, import_session: session).import! }
+
+    assert_equal 2, @family.accounts.find_by!(name: "Stock plan").equity_grants.sole.vests.count
+  end
+
+  test "a skipped grant changes nothing on its listing, and the next one restores it" do
+    source_account, grant = stock_plan_grant
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    account = records.find { |record| record["type"] == "Account" && record["data"]["name"] == "Stock plan" }
+    good = records.find { |record| record["type"] == "EquityGrant" }
+    skipped = good.deep_dup
+    skipped["data"].merge!("id" => "skipped", "grant_identifier" => "SKIPPED", "vests" => [ { "vest_date" => "2027-01-01", "units" => 0 } ])
+    skipped["data"]["security"].merge!("offline" => true, "name" => "Skipped", "website_url" => "https://skipped.example")
+    source_account.family.destroy!
+
+    [ false, true ].product([ [ skipped, good ], [ good, skipped ] ]).each do |stored, grants|
+      Security.where(ticker: "GRNT").destroy_all
+      Security.create!(ticker: "GRNT", exchange_operating_mic: "XNAS") if stored
+      family = Family.create!(name: "Restored", currency: "USD")
+      result = Family::DataImporter.new(family, [ account, *grants ].map(&:to_json).join("\n")).import!
+
+      assert_equal [ 1, 1 ], result[:summary]["equity_grants"].values_at("created", "skipped")
+      security = family.accounts.sole.equity_grants.sole.security
+      assert_equal [ false, good["data"]["security"]["name"], good["data"]["security"]["website_url"] ], [ security.offline, security.name, security.website_url ], [ stored, grants.first == good ].inspect
+      family.destroy!
+    end
+
+    Security.where(ticker: "GRNT").destroy_all
+    Family::DataImporter.new(@family, [ account, skipped ].map(&:to_json).join("\n")).import!
+    assert_not Security.exists?(ticker: "GRNT")
+  end
+
+  test "a grant with an unusable value is skipped whole and the others still import" do
+    source_account, grant = stock_plan_grant
+    ndjson = full_export_ndjson(source_account.family)
+    record = ndjson.split("\n").map { |line| JSON.parse(line) }.find { |line| line["type"] == "EquityGrant" }
+    broken = [ { "forfeited_on" => "someday" }, { "total_units" => "lots" }, { "vests" => [ { "vest_date" => "2027-01-01", "units" => 5 }, { "vest_date" => "later", "units" => 5 } ] },
+               { "vests" => [ { "vest_date" => "2027-01-01", "units" => 5, "currency" => "DOLLARS" } ] },
+               { "grant_date" => "1" * 129 }, { "vests" => [ nil ] }, { "vests" => false }, { "notes" => "a\0b" }, { "ticker" => "A\0" },
+               { "security" => { "ticker" => "GRNT", "name" => "a\0b", "exchange_operating_mic" => "XNAS" } }, { "vests" => [ { "vest_date" => "2027-01-01", "units" => 5, "currency" => "\0" } ] }, { "vests" => { "vest_date" => "2027-01-01", "units" => 5 } },
+               { "security" => "GRNT" }, { "security" => { "ticker" => "" } }, { "security" => { "ticker" => "", "exchange_operating_mic" => "XNAS" } },
+               { "security" => { "ticker" => "GRNT", "exchange_operating_mic" => 42 } } ]
+    records = broken.each_with_index.map { |change, index| record.merge("data" => record["data"].merge("id" => "bad-#{index}", "grant_identifier" => "BAD-#{index}", **change)) }
+
+    result = Family::DataImporter.new(@family, [ *records.map(&:to_json), ndjson ].join("\n")).import!
+
+    assert_equal [ grant.grant_identifier ], @family.accounts.find_by!(name: "Stock plan").equity_grants.pluck(:grant_identifier)
+    assert_equal({ "created" => 1, "updated" => 0, "skipped" => broken.size, "failed" => 0 }, result[:summary]["equity_grants"])
+  end
+
+  test "a grant with two vests on one date is refused, also when the date is written two ways" do
+    source_account, grant = stock_plan_grant
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    account = records.find { |record| record["type"] == "Account" && record["data"]["name"] == "Stock plan" }
+    good = records.find { |record| record["type"] == "EquityGrant" }
+    repeated = good.deep_dup
+    repeated["data"].merge!("id" => "repeated", "grant_identifier" => "REPEATED", "vests" => [
+      { "vest_date" => "2027-01-01", "units" => 5 }, { "vest_date" => "2027-06-01", "units" => 5 }, { "vest_date" => "January 1, 2027", "units" => 7 }
+    ])
+
+    result = Family::DataImporter.new(@family, [ account, repeated, good ].map(&:to_json).join("\n")).import!
+
+    assert_equal [ 1, 1 ], result[:summary]["equity_grants"].values_at("created", "skipped")
+    assert_equal grant.grant_identifier, @family.accounts.find_by!(name: "Stock plan").equity_grants.sole.grant_identifier
+
+    # A session refuses the whole part, so nothing of it stays.
+    family = Family.create!(name: "Session", currency: "USD")
+    session = family.import_sessions.create!(expected_chunks: 1)
+    error = assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(family, [ account, good, repeated ].map(&:to_json).join("\n"), import_session: session).import!
+    end
+    assert_match "2027-01-01", error.message
+    assert_empty family.accounts.reload
+    assert_empty session.source_mappings.reload
+  end
+
   private
 
     # A -100 contribution split -60/-40, its lines without labels of their own.
@@ -5223,6 +5560,20 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     def build_ndjson(records)
       records.map(&:to_json).join("\n")
+    end
+
+    def stock_plan_grant
+      account = Family.create!(name: "Stock Plan Family", currency: "USD", locale: "en").accounts.create!(
+        name: "Stock plan", balance: 0, currency: "USD", accountable: Investment.new(subtype: "stock_plan")
+      )
+      security = Security.create!(ticker: "GRNT", name: "Grant Co", exchange_operating_mic: "XNAS")
+      grant = account.equity_grants.create!(
+        ticker: "GRNT", security: security, grant_identifier: "OP-7", grant_type: "option", grant_date: Date.new(2025, 3, 15),
+        total_units: 200, strike_price: "12.3456", forfeited_on: Date.new(2027, 2, 1), notes: "New hire"
+      )
+      grant.vests.create!(vest_date: Date.new(2026, 3, 15), units: "50.5", units_withheld: 20, net_proceeds: "610.25")
+      grant.vests.create!(vest_date: Date.new(2027, 3, 15), units: 50)
+      [ account, grant ]
     end
 
     def full_export_ndjson(family)
