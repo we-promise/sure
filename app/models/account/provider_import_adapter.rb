@@ -231,12 +231,13 @@ class Account::ProviderImportAdapter
       # Amount and currency only make sense together, so a lock on either keeps both.
       # Don't flip the sign of a replayed SnapTrade leg that already sits in a
       # Transfer, or the transfer's opposite-amounts invariant would break.
+      transfer_sign_flip_blocked = false
       financial_attributes = { amount: amount, currency: currency, date: effective_date }
       if entry.persisted?
         financial_attributes.delete(:date) if entry.locked?(:date)
-        if entry.locked?(:amount) || entry.locked?(:currency) ||
-            (snaptrade_replay && entry.entryable.is_a?(Transaction) &&
-             entry.amount.to_d * amount.to_d < 0 && entry.transaction.transfer.present?)
+        transfer_sign_flip_blocked = snaptrade_replay && entry.entryable.is_a?(Transaction) &&
+          entry.amount.to_d * amount.to_d < 0 && entry.transaction.transfer.present?
+        if entry.locked?(:amount) || entry.locked?(:currency) || transfer_sign_flip_blocked
           financial_attributes.except!(:amount, :currency)
         end
       end
@@ -277,7 +278,8 @@ class Account::ProviderImportAdapter
           transaction.lock_attr!(:investment_activity_label)
         end
 
-        legacy_movement = snaptrade_replay && transaction.investment_activity_label == "Other" &&
+        legacy_movement = snaptrade_replay && !transfer_sign_flip_blocked &&
+          transaction.investment_activity_label == "Other" &&
           !transaction.locked?(:investment_activity_label) &&
           !transaction.data_enrichments.exists?(attribute_name: "investment_activity_label", source: "rule") &&
           !family_has_active_other_label_rule?
@@ -1318,8 +1320,10 @@ class Account::ProviderImportAdapter
       @account_linked_to_any_goal = account.linked_to_goal?
     end
 
-    # No-op rules assigning "Other" don't write DataEnrichment rows, so skip
-    # legacy "Other" label upgrades when the family has an active "Other" rule.
+    # No-op rules assigning "Other" don't write DataEnrichment rows. Intentional
+    # trade-off: skip legacy "Other" label upgrades while the family has any
+    # active "Other" rule (signs still fix) so sync never simulates or runs
+    # arbitrary rules mid-import.
     def family_has_active_other_label_rule?
       return @family_has_active_other_label_rule if defined?(@family_has_active_other_label_rule)
 

@@ -1700,6 +1700,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     )
 
     assert_equal BigDecimal("50"), outflow.reload.amount
+    assert_equal "Other", outflow.transaction.investment_activity_label
     assert transfer.reload.valid?
   end
 
@@ -1738,6 +1739,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       investment_activity_label: "Sweep Out"
     )
     assert_equal BigDecimal("-50"), inflow.reload.amount
+    assert_equal "Other", inflow.transaction.investment_activity_label
     assert transfer.reload.valid?
 
     @adapter.import_transaction(
@@ -1750,6 +1752,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       investment_activity_label: "Sweep In"
     )
     assert_equal BigDecimal("-52"), inflow.reload.amount
+    assert_equal "Sweep In", inflow.transaction.investment_activity_label
     assert transfer.reload.valid?
   end
 
