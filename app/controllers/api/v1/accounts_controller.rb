@@ -6,7 +6,7 @@ class Api::V1::AccountsController < Api::V1::BaseController
   UPDATABLE_FIELDS = %i[name institution_name institution_domain exclude_from_reports logo].freeze
 
   # Ensure proper scope authorization for read access
-  before_action :ensure_read_scope, only: %i[index show]
+  before_action :ensure_read_scope, only: %i[index show logo]
   before_action :ensure_write_scope, only: :update
   # The typed readers raise a 422 that the catch-all rescues below would turn
   # into a 500, so they run here.
@@ -48,6 +48,22 @@ class Api::V1::AccountsController < Api::V1::BaseController
       error: "internal_server_error",
       message: "An unexpected error occurred"
     }, status: :internal_server_error
+  end
+
+  def logo
+    blob = accessible_accounts.find_by(id: params[:id])&.logo&.blob
+    return head :not_found unless blob&.content_type.in?(Account::LOGO_CONTENT_TYPES)
+    return head :not_found if params.key?(:v) && params[:v] != blob.checksum
+
+    # Serve bytes through the adapter: storage redirects require browser auth.
+    # The original is at most LOGO_MAX_SIZE, and variants can't be made from ICO.
+    data = blob.download
+    expires_in 1.minute, public: false
+    response.headers["Vary"] = "Authorization, X-Api-Key"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    send_data data, type: blob.content_type, disposition: "inline"
+  rescue ActiveStorage::FileNotFoundError
+    head :not_found
   end
 
   # Updates the details the account form edits: name, institution and icon.
@@ -133,6 +149,6 @@ class Api::V1::AccountsController < Api::V1::BaseController
     end
 
     def accounts_scope
-      @search.accounts_scope.includes(:accountable, account_providers: :provider)
+      @search.accounts_scope.includes(:accountable).with_logo_data
     end
 end

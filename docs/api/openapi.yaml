@@ -718,6 +718,13 @@ components:
         institution_domain:
           type: string
           nullable: true
+        logo_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Stored logos use the authenticated /api/v1/accounts/{id}/logo
+            endpoint, versioned by checksum. Other logos are third-party URLs and
+            must be fetched without API credentials. Null without a logo.
         created_at:
           type: string
           format: date-time
@@ -5553,6 +5560,67 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/accounts/{id}/logo":
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Account ID
+      schema:
+        type: string
+        format: uuid
+    - name: v
+      in: query
+      required: false
+      description: Checksum from the account logo URL. When supplied, it must match
+        the current logo.
+      schema:
+        type: string
+    get:
+      summary: Download the stored account logo
+      tags:
+      - Accounts
+      security:
+      - apiKeyAuth: []
+      description: Returns the stored image directly, never a storage redirect. It
+        is at most 1 MB. Requires read scope and access to the account. Cache privately;
+        third-party logos remain external URLs.
+      responses:
+        '200':
+          description: stored logo image
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/vnd.microsoft.icon:
+              schema:
+                type: string
+                format: binary
+            image/x-icon:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: missing or invalid API credentials
+        '403':
+          description: read scope required
+        '404':
+          description: account not accessible, logo missing, or checksum stale
+        '429':
+          description: API rate limit exceeded
   "/api/v1/auth/signup":
     post:
       summary: Sign up a new user
