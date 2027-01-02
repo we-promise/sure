@@ -546,6 +546,17 @@ class TransferTest < ActiveSupport::TestCase
     end
   end
 
+  test "a transaction linked to a refund can't become a transfer leg" do
+    purchase = create_transaction(account: accounts(:depository), amount: 500, date: 3.days.ago.to_date)
+    refund = create_transaction(account: accounts(:credit_card), amount: -500, date: Date.current)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    transfer = Transfer.new(inflow_transaction: refund.transaction, outflow_transaction: purchase.transaction)
+
+    assert_not transfer.valid?
+    assert transfer.errors.of_kind?(:base, :refund_linked)
+  end
+
   private
     def create_pending_transfer(from:, to:, date: Date.current)
       outflow_entry = create_transaction(date: date, account: from, amount: 500)

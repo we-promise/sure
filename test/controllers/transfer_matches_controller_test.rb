@@ -109,6 +109,21 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Transfer created", flash[:notice]
   end
 
+  test "a refund-linked transaction is refused with the reason, not an error" do
+    purchase = create_transaction(amount: 200, account: accounts(:credit_card), date: 5.days.ago.to_date)
+    refund = create_transaction(amount: -80, account: accounts(:depository), date: 2.days.ago.to_date)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transaction_transfer_match_path(refund), params: {
+        transfer_match: { method: "new", target_account_id: accounts(:investment).id }
+      }
+    end
+
+    assert_redirected_to transactions_path
+    assert_match(/refund/i, flash[:alert])
+  end
+
   test "new transfer entry is protected from provider sync" do
     outflow_entry = create_transaction(amount: 100, account: accounts(:depository))
 

@@ -364,7 +364,8 @@
             <% end %>
           </div>
         <% end %>
-        <% unless @entry.split_child? %>
+        <%# A transaction has one kind, so a refund can't also be one-time. %>
+        <% unless @entry.split_child? || @entry.transaction.refund? %>
           <div class="pb-4">
             <%= styled_form_with model: @entry,
                   url: transaction_path(@entry),

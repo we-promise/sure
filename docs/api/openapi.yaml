@@ -2058,11 +2058,13 @@ components:
           - loan_payment
           - one_time
           - investment_contribution
+          - refund
           description: How budgets and reports treat the transaction. loan_payment
             counts as an expense; investment_contribution does too when the family
             counts investment contributions as spending, and is otherwise reported
             as invested and left out of spending and income; funds_movement, cc_payment
-            and one_time are left out of budget totals.
+            and one_time are left out of budget totals; refund is incoming money that
+            gives spending back, so it lowers expenses instead of counting as income.
         excluded:
           type: boolean
           description: Whether the transaction is excluded from budget and report
@@ -11707,6 +11709,22 @@ paths:
                         transaction changes: true or false (also 1 or 0, any case);
                         null is the same as leaving it out. Any other value returns
                         422 and writes nothing.'
+                    refund:
+                      anyOf:
+                      - type: boolean
+                        nullable: true
+                      - type: integer
+                        enum:
+                        - 0
+                        - 1
+                      - type: string
+                        pattern: "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\\s*$"
+                      description: true marks incoming money as a refund with no purchase
+                        (kind refund), so it lowers expenses and is not income; it
+                        needs Preview features and returns 422 for money going out
+                        or a transfer. false takes the mark off, and returns 422 while
+                        the refund is linked to a purchase. To link a refund to its
+                        purchase, use POST /api/v1/transactions/{id}/refund.
         required: true
     delete:
       summary: Delete a transaction

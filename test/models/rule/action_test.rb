@@ -3,6 +3,7 @@ require "test_helper"
 class Rule::ActionTest < ActiveSupport::TestCase
   include EntriesTestHelper
   include GoalPledgeTestHelper
+  include SqlQueryCapture
 
   setup do
     @family = families(:dylan_family)
@@ -973,5 +974,62 @@ class Rule::ActionTest < ActiveSupport::TestCase
     )
 
     assert action.valid?, action.errors.full_messages.to_sentence
+  end
+
+  test "set as transfer skips a transaction linked to a refund and still handles the rest" do
+    refund = create_transaction(date: Date.current, account: @account, amount: -100, name: "Refund").transaction
+    purchase = create_transaction(date: 2.days.ago.to_date, account: accounts(:depository), amount: 100, name: "Purchase").transaction
+    Refund.link!(refund: refund, purchase: purchase)
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "set_as_transfer_or_payment", value: accounts(:credit_card).id)
+                .apply(Transaction.where(id: [ refund.id, @txn1.id ]))
+
+    assert_nil refund.reload.transfer
+    assert Refund.exists?(inflow_transaction_id: refund.id)
+    assert @txn1.reload.transfer.present?
+  end
+
+  test "set as transfer leaves a refund with no purchase alone" do
+    marked = create_transaction(date: Date.current, account: @account, amount: -100, name: "Refund", kind: "refund").transaction
+    unlinked = create_transaction(date: Date.current, account: @account, amount: -50, name: "Refund").transaction
+    purchase = create_transaction(date: 2.days.ago.to_date, account: accounts(:depository), amount: 100, name: "Purchase").transaction
+    Refund.link!(refund: unlinked, purchase: purchase).destroy!
+    target = accounts(:credit_card)
+
+    assert_no_difference [ "Transfer.count", "target.entries.count" ] do
+      Rule::Action.new(rule: @transaction_rule, action_type: "set_as_transfer_or_payment", value: target.id)
+                  .apply(Transaction.where(id: [ marked.id, unlinked.id ]))
+    end
+
+    assert_equal %w[refund refund], [ marked.reload.kind, unlinked.reload.kind ]
+  end
+
+  test "set as transfer looks up refund links once, however many transactions it goes through" do
+    lookups = lambda do |count|
+      purchases = Array.new(count) do
+        create_transaction(date: 2.days.ago.to_date, account: @account, amount: 100, name: "Purchase").transaction.tap do |purchase|
+          Refund.link!(refund: create_transaction(date: Date.current, account: @account, amount: -100, name: "Refund").transaction, purchase: purchase)
+        end
+      end
+      scope = Transaction.where(id: purchases.map(&:id))
+      Rule::Action.new(rule: @transaction_rule, action_type: "set_as_transfer_or_payment", value: accounts(:credit_card).id)
+                  .then { |action| capture_sql_queries { action.apply(scope) }.count { |sql| sql.include?('FROM "refunds"') } }
+    end
+
+    assert_equal 2, lookups.call(1)
+    assert_equal 2, lookups.call(4)
+  end
+
+  test "set as transfer skips a transaction linked as a refund during the run" do
+    refund = create_transaction(date: Date.current, account: @account, amount: -100, name: "Refund").transaction
+    purchase = create_transaction(date: 2.days.ago.to_date, account: accounts(:depository), amount: 100, name: "Purchase").transaction
+    Refund.link!(refund: refund, purchase: purchase)
+    Transaction.any_instance.stubs(:refund_linked?).returns(false) # linked after the action's check
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "set_as_transfer_or_payment", value: accounts(:credit_card).id)
+                .apply(Transaction.where(id: [ refund.id, @txn1.id ]).order(:id))
+
+    assert_nil refund.reload.transfer
+    assert @txn1.reload.transfer.present?
   end
 end

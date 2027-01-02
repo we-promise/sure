@@ -4,7 +4,7 @@ en:
     entries:
       destroy:
         success: "Entry deleted successfully."
-        part_transferred: "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction."
+        part_transferred: "A part of this split is linked as a transfer or a refund. Remove that link before you delete the transaction."
   accounts:
     reconciliation_indicator:
       matched: All transactions reconciled

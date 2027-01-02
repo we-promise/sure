@@ -1,0 +1,34 @@
+---
+en:
+  activerecord:
+    attributes:
+      refund:
+        inflow_transaction: Refund
+        outflow_transaction: Purchase
+    errors:
+      models:
+        refund:
+          attributes:
+            base:
+              dated_before_purchase: A refund can't be dated before its purchase
+              exceeds_purchase: Only %{remaining} of this purchase is left to refund
+              exceeds_purchase_hidden: This refund is more than what's left to refund on
+                this purchase
+              missing_transactions: Both the refund and the purchase are needed
+              same_family: The refund and the purchase must belong to the same family
+            inflow_transaction:
+              excluded: is excluded
+              missing_entry: has no entry
+              not_an_inflow: must be money coming in
+              not_an_outflow: must be money going out
+              pending: is still pending
+              split_parent: is split, so choose one of its parts
+              transfer: is a transfer between your accounts
+            outflow_transaction:
+              excluded: is excluded
+              missing_entry: has no entry
+              not_an_inflow: must be money coming in
+              not_an_outflow: must be money going out
+              pending: is still pending
+              split_parent: is split, so choose one of its parts
+              transfer: is a transfer between your accounts

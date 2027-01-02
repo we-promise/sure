@@ -1,5 +1,5 @@
 class Transaction < ApplicationRecord
-  include Entryable, Transferable, Ruleable, Splittable
+  include Entryable, Transferable, Refundable, Ruleable, Splittable
 
   belongs_to :category, optional: true
   belongs_to :merchant, optional: true
@@ -187,7 +187,8 @@ class Transaction < ApplicationRecord
     cc_payment: "cc_payment", # A CC payment, excluded from budget analytics (CC payments offset the sum of expense transactions)
     loan_payment: "loan_payment", # A payment to a Loan account, treated as an expense in budgets
     one_time: "one_time", # A one-time expense/income, excluded from budget analytics
-    investment_contribution: "investment_contribution" # Transfer to investment/crypto account, treated as an expense in budgets
+    investment_contribution: "investment_contribution", # Transfer to investment/crypto account, treated as an expense in budgets
+    refund: "refund" # Money back for spending: lowers expenses instead of counting as income (see Transaction::Refundable)
   }
 
   # All kinds where money moves between accounts (transfer? returns true).

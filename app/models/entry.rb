@@ -1,5 +1,5 @@
 class Entry < ApplicationRecord
-  include Monetizable, Enrichable
+  include Monetizable, Enrichable, RefundLinked
 
   TRUTHY_VALUES = [ true, "true", "1", 1 ].freeze
   private_constant :TRUTHY_VALUES
@@ -23,6 +23,9 @@ class Entry < ApplicationRecord
   # and leaves the other leg behind as a standalone entry, so the transfer has
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
+  # A split part is one side of a confirmed refund link. A subclass, so every
+  # caller that refuses a transferred part refuses this too.
+  class SplitPartRefundLinkedError < SplitPartTransferredError; end
 
   attr_accessor :unsplitting
 
@@ -761,11 +764,12 @@ class Entry < ApplicationRecord
   # split rules, a rule and an API request) can both pass a splittable? check before either
   # inserts children, and split! only validates its own amounts, so without the lock both sets
   # of children would land and the amount would count twice. A provider sync can also mark the
-  # transaction pending or a transfer in between, so those are re-checked too. Returns true
+  # transaction pending or a transfer in between, and a refund link can land just before the
+  # lock (Refund.lock_legs takes the same row), so those are re-checked too. Returns true
   # when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending? || txn&.refund_linked?
 
       split!(splits, lock_attributes: lock_attributes)
       true
@@ -775,7 +779,8 @@ class Entry < ApplicationRecord
   # Replaces the children of a split under the same lock, so a concurrent unsplit can't be undone
   # and two edits can't both insert children. Returns false when the entry is no longer a split
   # parent. Editing an existing split doesn't re-check whether the parent is pending or a transfer:
-  # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
+  # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer
+  # or a confirmed refund link.
   def resplit!(splits)
     with_split_lock do
       next false unless split_parent?
@@ -787,7 +792,7 @@ class Entry < ApplicationRecord
   end
 
   # Unsplits under the same lock. Returns false when another caller already did. Raises
-  # SplitPartTransferredError while a part is a leg of a confirmed transfer.
+  # SplitPartTransferredError while a part is a leg of a confirmed transfer or a confirmed refund link.
   def unsplit_once!
     with_split_lock do
       next false unless split_parent?
@@ -798,8 +803,8 @@ class Entry < ApplicationRecord
   end
 
   # Deletes this entry for a user. A split is refused like unsplit! while a part
-  # is a leg of a confirmed transfer: deleting the parent takes the part and its
-  # transfer with it and leaves the other leg behind as a standalone entry.
+  # is a leg of a confirmed transfer or a confirmed refund link: deleting the
+  # parent takes the part and its link with it, without the user asking.
   # Syncs and imports that remove entries call destroy! directly.
   def destroy_unless_split_part_transferred!
     return destroy! unless split_parent?
@@ -1202,6 +1207,7 @@ class Entry < ApplicationRecord
       Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
       Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
+      raise SplitPartRefundLinkedError, "Unlink the refund on a split part before changing the split" if split_part_refund_linked?
     end
 
     def split_part_transaction_ids

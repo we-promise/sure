@@ -5,6 +5,8 @@ en:
       models:
         transaction:
           attributes:
+            kind:
+              refund_not_money_in: can only be a refund when the money comes in
             attachments:
               too_many: "cannot exceed %{max} files per transaction"
               empty_file: "file %{index} is empty"
