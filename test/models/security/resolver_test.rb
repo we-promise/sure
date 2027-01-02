@@ -338,6 +338,7 @@ class Security::ResolverTest < ActiveSupport::TestCase
 
       refute resolved.reload.offline?, ticker
       assert_equal [ ticker, "XSWX", "CH" ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
+      resolved.destroy!
     end
   end
 
@@ -412,7 +413,7 @@ class Security::ResolverTest < ActiveSupport::TestCase
     [ "US", "CH" ].each do |country|
       resolved = Security::Resolver.new("NESN", exchange_operating_mic: "XSWX", country_code: country, price_provider: "twelve_data").resolve
 
-      assert_not_equal stored, resolved, country
+      assert_equal [ "NESN", "XSWX", "resolution_pending" ], resolved.values_at(:ticker, :exchange_operating_mic, :offline_reason), country
       assert_equal [ "yahoo_finance", false ], stored.reload.values_at(:price_provider, :offline), country
     end
   end
@@ -882,6 +883,128 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal [ "NESN", "XSWX" ], [ placeholder.ticker, placeholder.exchange_operating_mic ]
     refute placeholder.offline?
     assert_equal placeholder.id, holding.reload.security_id
+  end
+
+  test "a second failed search after a keyless retry keeps the settled security" do
+    yahoo = stub_keyless_yahoo
+    failing = -> { yahoo.stubs(:search_securities).raises(StandardError, "rate limited") }
+
+    [ nil, "XSWX" ].each do |mic|
+      lookup = -> { Security::Resolver.new("NESN.SW", exchange_operating_mic: mic, country_code: "US").resolve }
+      failing.call
+      waiting = lookup.call
+      yahoo.stubs(:search_securities).returns(nestle_search_response)
+      assert_equal waiting, lookup.call
+
+      failing.call
+      assert_no_difference "Security.count" do
+        assert_equal waiting, lookup.call
+      end
+      assert_equal [ "NESN", "XSWX", false ], waiting.reload.values_at(:ticker, :exchange_operating_mic, :offline)
+      waiting.destroy!
+    end
+  end
+
+  test "a listing stored in the other form of its ticker is used, whether the search answers or fails" do
+    yahoo = stub_keyless_yahoo
+    searches = [ -> { yahoo.stubs(:search_securities).raises(StandardError, "rate limited") }, -> { yahoo.stubs(:search_securities).returns(nestle_search_response) } ]
+
+    { "NESN" => [ [ "NESN.SW", nil ], [ "NESN.SW", "XSWX" ] ], "NESN.SW" => [ [ "NESN", "XSWX" ] ] }.each do |ticker, lookups|
+      stored = Security.create!(ticker: ticker, exchange_operating_mic: "XSWX", country_code: "CH")
+      searches.product(lookups, [ nil, "US" ]).each do |search, (symbol, mic), country|
+        search.call
+        assert_no_difference "Security.count" do
+          assert_equal stored, Security::Resolver.new(symbol, exchange_operating_mic: mic, country_code: country).resolve
+        end
+      end
+      stored.destroy!
+    end
+  end
+
+  test "the other form of a ticker is not used for another exchange or a bare ticker" do
+    suffixed = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", country_code: "CH")
+    stub_keyless_yahoo.stubs(:search_securities).raises(StandardError, "rate limited")
+    assert_equal "resolution_pending", Security::Resolver.new("NESN").resolve.offline_reason
+    listings = [ Security.create!(ticker: "NESN", exchange_operating_mic: "XSWX", country_code: "CH"), suffixed ]
+
+    [ [ "NESN.SW", "XNYS" ], [ "NESN", "XETR" ] ].each do |symbol, mic|
+      resolved = Security::Resolver.new(symbol, exchange_operating_mic: mic).resolve
+      assert_equal [ symbol, mic, "resolution_pending" ], resolved.values_at(:ticker, :exchange_operating_mic, :offline_reason)
+    end
+    assert_equal listings, %w[NESN NESN.SW].map { |symbol| Security::Resolver.new(symbol, exchange_operating_mic: "XSWX", country_code: "US").resolve }
+  end
+
+  test "a suffix does not outrank an exchange that was given" do
+    listings = [ %w[NESN XSWX CH], %w[NESN XNYS US] ].map { |ticker, mic, country| Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) }
+    Security.stubs(:search_provider).returns(listings)
+
+    resolved = Security::Resolver.new("NESN.SW", exchange_operating_mic: "XNYS").resolve
+    assert_equal [ "NESN", "XNYS", false ], resolved.values_at(:ticker, :exchange_operating_mic, :offline)
+  end
+
+  test "a stored listing is not replaced by a search that offers only another exchange" do
+    stored = Security.create!(ticker: "NESN", exchange_operating_mic: "XSWX", country_code: "CH")
+    stub_keyless_yahoo
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "NESN", exchange_operating_mic: "XNYS", country_code: "US") ])
+
+    [ [ "NESN.SW", nil ], [ "NESN", "XSWX" ] ].each do |symbol, mic|
+      assert_equal stored, Security::Resolver.new(symbol, exchange_operating_mic: mic, country_code: "US").resolve
+    end
+  end
+
+  test "a suffixed listing that another provider prices by default is left alone" do
+    stored = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", country_code: "CH")
+    stub_twelve_data_beside_yahoo.stubs(:search_securities).returns(nestle_search_response(ticker: "NESN"))
+
+    picked = Security::Resolver.new("NESN", exchange_operating_mic: "XSWX", price_provider: "twelve_data").resolve
+    assert_equal [ "NESN", "twelve_data" ], picked.values_at(:ticker, :price_provider)
+    picked.destroy!
+
+    resolved = Security::Resolver.new("NESN", exchange_operating_mic: "XSWX", country_code: "US").resolve
+    assert_equal [ "NESN", "twelve_data" ], resolved.values_at(:ticker, :price_provider)
+    resolved.destroy!
+
+    # Yahoo is the default here, so the row is used and stays without a provider
+    Setting.stubs(:enabled_securities_providers).returns([ "yahoo_finance", "twelve_data" ])
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "NESN", exchange_operating_mic: "XSWX", country_code: "CH", price_provider: "twelve_data") ])
+    assert_equal stored, Security::Resolver.new("NESN", exchange_operating_mic: "XSWX", country_code: "US").resolve
+    assert_nil stored.reload.price_provider
+  end
+
+  test "a pick takes its own provider's result when Yahoo offers the same listing first" do
+    stub_twelve_data_beside_yahoo.stubs(:search_securities).returns(nestle_search_response(ticker: "NESN"))
+
+    resolved = Security::Resolver.new("NESN.SW", price_provider: "twelve_data").resolve
+    assert_equal [ "NESN", "XSWX", "twelve_data", false ], resolved.values_at(:ticker, :exchange_operating_mic, :price_provider, :offline)
+  end
+
+  test "a placeholder beside a listing in the other form is merged into it" do
+    listed = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", country_code: "CH")
+    placeholder = Security.create!(ticker: "NESN.SW", offline: true, offline_reason: "resolution_pending")
+    stub_keyless_yahoo.stubs(:search_securities).returns(nestle_search_response)
+
+    perform_enqueued_jobs(only: SecurityPlaceholderSettlementJob) do
+      assert_equal listed, Security::Resolver.new("NESN.SW").resolve
+    end
+    assert_not Security.exists?(placeholder.id)
+    assert_not Security.exists?(ticker: "NESN", exchange_operating_mic: "XSWX")
+  end
+
+  test "a placeholder left for an exchange is settled by a lookup of the other form, one without an exchange is not" do
+    yahoo = stub_keyless_yahoo
+
+    { "NESN" => "NESN.SW", "NESN.SW" => "NESN" }.each do |waiting_ticker, symbol|
+      yahoo.stubs(:search_securities).raises(StandardError, "rate limited")
+      waiting, unnamed = [ "XSWX", nil ].map { |mic| Security::Resolver.new(waiting_ticker, exchange_operating_mic: mic).resolve }
+
+      yahoo.stubs(:search_securities).returns(nestle_search_response)
+      assert_no_difference "Security.count" do
+        assert_equal waiting, Security::Resolver.new(symbol, exchange_operating_mic: "XSWX").resolve
+      end
+      assert_equal [ "NESN", "XSWX", false ], waiting.reload.values_at(:ticker, :exchange_operating_mic, :offline)
+      assert_equal [ waiting_ticker, nil, "resolution_pending" ], unnamed.reload.values_at(:ticker, :exchange_operating_mic, :offline_reason)
+      [ waiting, unnamed ].each(&:destroy!)
+    end
   end
 
   test "a suffixed ticker resolves to its own exchange under the keyless fallback" do
