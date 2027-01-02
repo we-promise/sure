@@ -46,6 +46,7 @@ class AccountStatementsController < ApplicationController
     return if account && !require_account_permission!(account)
 
     created = []
+    restored = []
     duplicates = []
     validation_errors = []
 
@@ -55,13 +56,13 @@ class AccountStatementsController < ApplicationController
     rescue AccountStatement::InvalidUploadError
       validation_errors << t("account_statements.create.invalid_file_type")
     rescue AccountStatement::DuplicateUploadError => e
-      duplicates << e.statement
+      (e.restored? ? restored : duplicates) << e.statement
     rescue ActiveRecord::RecordInvalid => e
       validation_errors << e.record.errors.full_messages.to_sentence
     end
 
-    redirect_to redirect_after_create(account, created.first || duplicates.first),
-                flash_for_upload(created:, duplicates:, validation_errors:)
+    redirect_to redirect_after_create(account, [ *created, *restored, *duplicates ].first),
+                flash_for_upload(created:, restored:, duplicates:, validation_errors:)
   end
 
   def update
@@ -198,17 +199,14 @@ class AccountStatementsController < ApplicationController
       statement.account ? account_path(statement.account, tab: "statements") : account_statement_path(statement)
     end
 
-    def flash_for_upload(created:, duplicates:, validation_errors: [])
+    def flash_for_upload(created:, restored:, duplicates:, validation_errors: [])
+      notices = []
+      notices << t("account_statements.create.success", count: created.size) if created.any?
+      notices << t("account_statements.create.restored", count: restored.size) if restored.any?
       alerts = []
       alerts << t("account_statements.create.duplicates", count: duplicates.size) if duplicates.any?
       alerts.concat(validation_errors.compact_blank)
 
-      if created.any?
-        flash = { notice: t("account_statements.create.success", count: created.size) }
-        flash[:alert] = alerts.to_sentence if alerts.any?
-        flash
-      else
-        { alert: alerts.to_sentence }
-      end
+      { notice: notices.join(" ").presence, alert: alerts.to_sentence.presence }.compact
     end
 end

@@ -6,7 +6,7 @@
   <h2><%= t("ai.consent_rows.#{key}") %></h2>
   <p><%= t(".sends") %></p>
   <ul>
-    <% Ai::Routes.sends_for(key).each do |item| %>
+    <% Ai::Routes.sends_for(key, family: @user.family).each do |item| %>
       <li><%= t("ai.sends.#{item}") %></li>
     <% end %>
   </ul>

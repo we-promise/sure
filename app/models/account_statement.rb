@@ -10,10 +10,14 @@ class AccountStatement < ApplicationRecord
   DuplicateUploadError = Class.new(StandardError) do
     attr_reader :statement
 
-    def initialize(statement)
+    def initialize(statement, restored: false)
       @statement = statement
+      @restored = restored
       super("Statement file has already been uploaded")
     end
+
+    # Whether this upload gave the statement back a file that wasn't kept.
+    def restored? = @restored
   end
   InvalidUploadError = Class.new(StandardError)
 
@@ -121,7 +125,11 @@ class AccountStatement < ApplicationRecord
     def create_from_prepared_upload!(family:, account:, prepared_upload:, uploader: nil)
       statement = nil
       duplicate = duplicate_for(family, prepared_upload)
-      raise DuplicateUploadError, duplicate if duplicate
+      if duplicate
+        restored = duplicate.restore_original_file(prepared_upload)
+        duplicate.retry_failed_indexing
+        raise DuplicateUploadError.new(duplicate, restored:)
+      end
 
       statement = family.account_statements.build(
         account: account,
@@ -397,6 +405,56 @@ class AccountStatement < ApplicationRecord
     vector_store_document.present?
   end
 
+  # A household that doesn't keep statement files drops each one once nothing needs it: its search
+  # copy is ready and every import of it is final. With Documents off nothing is indexed, so
+  # nothing is dropped. The statement, its reading and its search copy stay.
+  def purge_original_file_if_settled
+    with_lock do
+      next false if keeps_original_file? || !original_file.attached?
+      next false unless vector_store_document&.status == "ready"
+      next false if pdf_imports.any? { !_1.complete? || _1.rereadable? }
+
+      # Recorded first, so the statement stays valid without its file whichever step fails.
+      update!(original_file_purged_at: Time.current)
+      original_file.purge
+      true
+    end
+  end
+
+  # Uploaded again after its file was dropped: the statement gets the file back. Returns whether it did.
+  def restore_original_file(prepared_upload)
+    with_lock do
+      next false unless original_file_purged? && !original_file.attached?
+
+      original_file.attach(io: StringIO.new(prepared_upload.content), filename:, content_type:)
+      update!(original_file_purged_at: nil)
+    end
+  end
+
+  # Uploaded again after the store couldn't read or index it: its failed copy makes way for a new try.
+  def retry_failed_indexing
+    copy = vector_store_document
+    return unless copy&.status.in?(%w[unreadable error]) && family.embedding_allowed?
+
+    index_in_vector_store_later if family.remove_document(copy)
+  end
+
+  # Cleanup after a search copy or a reading is saved: a queue that refuses it mustn't fail that.
+  def purge_original_file_later
+    PurgeStatementFileJob.perform_later(self) unless keeps_original_file?
+  rescue StandardError => e
+    DebugLogEntry.capture(category: "documents", level: "warn", message: "Couldn't queue dropping a statement's file: #{e.class}",
+                          source: "AccountStatement#purge_original_file_later", family:, metadata: { account_statement_id: id })
+  end
+
+  # Turning "Keep statement files" off doesn't drop the files already stored.
+  def keeps_original_file?
+    since = family.ai_statement_files_dropped_since
+    family.ai_keep_statement_files? || (since.present? && created_at < since)
+  end
+
+  def original_file_purged? = original_file_purged_at.present?
+
   # Returns false rather than raising when no vector store is configured: an
   # install with no embeddings endpoint must still be able to accept uploads.
   def index_in_vector_store!
@@ -669,6 +727,6 @@ class AccountStatement < ApplicationRecord
     end
 
     def original_file_attached
-      errors.add(:original_file, :blank) unless original_file.attached?
+      errors.add(:original_file, :blank) unless original_file.attached? || original_file_purged?
     end
 end

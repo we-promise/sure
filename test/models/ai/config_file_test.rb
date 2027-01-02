@@ -80,6 +80,17 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     assert_equal [ 100_000, preset["max_output_tokens"] ], [ model.context_window, model.max_output_tokens ]
   end
 
+  test "shadow rates name a feature with a comparison route, each a share from 0 to 1" do
+    config = Ai::Config::Structure.to_config({ "settings" => { "ai_shadow_rates" => { "categorize" => 0.1 } } })
+    assert_equal 0.1, config.shadow_rate(:categorize)
+    assert_equal 0.0, config.shadow_rate(:detect_merchants)
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config({ "settings" => { "ai_shadow_rates" => { "chat" => 0.1 } } }) }
+    assert_includes error.message, "chat has no shadow route"
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config({ "settings" => { "ai_shadow_rates" => { "categorize" => 2 } } }) }
+    assert_includes error.message, "from 0 to 1"
+  end
+
   test "an unset ${VAR} names its line" do
     path = write("endpoints:\n  - name: a\n    api_key: ${AI_CONFIG_TEST_UNSET}\n")
 

@@ -1,0 +1,10 @@
+<%# What the household keeps once its files are indexed. Each switch applies to files indexed from then on. %>
+<% storage = t("admin.system_health.configuration.storage_backends.#{ConfigurationHealth.new.storage.backend}") %>
+<%= styled_form_with model: Current.family, url: retention_settings_ai_documents_path, method: :patch, id: "ai_file_retention", class: "space-y-3",
+                     data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+  <% %i[ai_keep_document_files ai_keep_statement_files].each do |setting| %>
+    <%= render DS::SettingRow.new(label: t(".#{setting}"), info: "#{t(".#{setting}_help")} #{t(".kept_on", storage:)}", control_id: "family_#{setting}") do %>
+      <%= form.toggle setting, data: { "auto-submit-form-target": "auto" } %>
+    <% end %>
+  <% end %>
+<% end %>

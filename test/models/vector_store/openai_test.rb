@@ -52,6 +52,15 @@ class VectorStore::OpenaiTest < ActiveSupport::TestCase
     assert_equal BASE, VectorStore::Openai.for_store(nil).endpoint_url
   end
 
+  test "of two endpoints at one address, a family's store is on the one it holds a key for" do
+    family = families(:dylan_family)
+    twin = AiEndpoint.create!(name: "openai_two", protocol: "compatible", base_url: "https://api.openai.com/v1", api_key: "server", vector_store: true)
+    family.ai_endpoint_credentials.create!(ai_endpoint: twin, api_key: "family-key")
+    Ai::Config.expire
+
+    assert_equal "https://api.openai.com/v1", VectorStore::Openai.for_store("https://api.openai.com/v1", family:)&.endpoint_url
+  end
+
   test "create_store goes through Ai::Transport::Http's client, with the endpoint's key and headers" do
     stub_json(:post, "/vector_stores", { id: "vs_abc123" })
 
@@ -99,7 +108,8 @@ class VectorStore::OpenaiTest < ActiveSupport::TestCase
 
   test "file_status: ready, unreadable for an empty index, processing, or error" do
     { { status: "completed", usage_bytes: 2048 } => "ready", { status: "completed", usage_bytes: 0 } => "unreadable",
-      { status: "in_progress" } => "processing", { status: "failed", last_error: { message: "bad file" } } => "error" }.each do |file, expected|
+      { status: "in_progress" } => "processing", { status: "failed", last_error: { code: "server_error", message: "down" } } => "error",
+      { status: "failed", last_error: { code: "invalid_file", message: "bad file" } } => "unreadable" }.each do |file, expected|
       WebMock.reset!
       stub_json(:get, "/vector_stores/vs_abc123/files/file-xyz", { id: "file-xyz", **file })
 
@@ -175,7 +185,7 @@ class VectorStore::OpenaiTest < ActiveSupport::TestCase
 
   test "search asks for a score threshold and drops anything under it" do
     search = stub_request(:post, "#{BASE}/vector_stores/vs_abc123/search")
-               .with { JSON.parse(_1.body).dig("ranking_options", "score_threshold") == VectorStore::Openai::MIN_SCORE }
+               .with { JSON.parse(_1.body).dig("ranking_options", "score_threshold") == Ai::Config::Model::DEFAULT_SEARCH_THRESHOLD }
                .to_return(status: 200, headers: JSON_HEADERS, body: { data: [
                  { file_id: "file-1", filename: "bac.pdf", score: 0.84, content: [ { type: "text", text: "rent" } ] },
                  { file_id: "file-2", filename: "impact.pdf", score: 0.14, content: [ { type: "text", text: "payroll" } ] }
@@ -185,6 +195,20 @@ class VectorStore::OpenaiTest < ActiveSupport::TestCase
 
     assert_requested search
     assert_equal [ { content: "rent", filename: "bac.pdf", score: 0.84, file_id: "file-1" } ], response.data
+  end
+
+  test "the embedding model's own threshold is the one asked for and applied" do
+    VectorStore.stubs(:search_threshold).returns(0.9)
+    search = stub_request(:post, "#{BASE}/vector_stores/vs_abc123/search")
+               .with { JSON.parse(_1.body).dig("ranking_options", "score_threshold") == 0.9 }
+               .to_return(status: 200, headers: JSON_HEADERS, body: { data: [
+                 { file_id: "file-1", filename: "bac.pdf", score: 0.84, content: [ { type: "text", text: "rent" } ] }
+               ] }.to_json)
+
+    response = @adapter.search(store_id: "vs_abc123", query: "monthly apartment rent payment", max_results: 5)
+
+    assert_requested search
+    assert_empty response.data
   end
 
   test "wraps errors in a failure response" do

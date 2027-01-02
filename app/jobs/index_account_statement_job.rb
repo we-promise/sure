@@ -22,6 +22,7 @@ class IndexAccountStatementJob < ApplicationJob
       metadata: { account_statement_id: statement_id }
     )
   rescue StandardError => e
+    statement&.family&.note_indexing_failure(e)
     DebugLogEntry.capture(
       category: "documents",
       level: "warn",

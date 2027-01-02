@@ -197,4 +197,66 @@ class AccountStatement::VectorStoreBridgeTest < ActiveSupport::TestCase
 
     IndexAccountStatementJob.perform_now(statement.id, uploader.id)
   end
+
+  test "a statement with nothing to read is recorded as unreadable, not offered for indexing again" do
+    use_pgvector
+    statement = build_statement.tap(&:save!)
+    assert_includes @family.unindexed_statements, statement
+
+    IndexAccountStatementJob.perform_now(statement.id)
+
+    copy = statement.vector_store_document
+    assert_equal [ "unreadable", nil ], [ copy.status, copy.provider_file_id ]
+    assert_not_includes @family.unindexed_statements, statement
+    assert_nil @family.indexing_failure
+  end
+
+  test "a statement the embedding server was down for can be indexed again, and the reason is kept" do
+    use_pgvector
+    statement = csv_statement
+    Ai::Embeddings.stubs(:index).raises(Ai::Error::Unreachable, "refused")
+
+    IndexAccountStatementJob.perform_now(statement.id)
+
+    assert_nil statement.vector_store_document
+    assert_includes @family.unindexed_statements, statement
+    assert_equal "Unreachable", @family.indexing_failure["error"]
+  end
+
+  test "uploading an unreadable statement again tries again" do
+    use_pgvector
+    content = "%PDF-1.4 damaged"
+    upload = -> { uploaded_file(filename: "scan.pdf", content_type: "application/pdf", content:) }
+    statement = AccountStatement.create_from_upload!(family: @family, account: nil, file: upload.call)
+    IndexAccountStatementJob.perform_now(statement.id)
+
+    assert_enqueued_with(job: IndexAccountStatementJob, args: [ statement.id ]) do
+      assert_raises(AccountStatement::DuplicateUploadError) do
+        AccountStatement.create_from_upload!(family: @family, account: nil, file: upload.call)
+      end
+    end
+    assert_nil statement.vector_store_document
+  end
+
+  test "deleting an unreadable statement removes its record" do
+    use_pgvector
+    statement = build_statement.tap(&:save!)
+    IndexAccountStatementJob.perform_now(statement.id)
+
+    assert_difference -> { @family.family_documents.count }, -1 do
+      assert_no_difference(-> { DebugLogEntry.count }) { statement.destroy! }
+    end
+  end
+
+  private
+    def use_pgvector
+      use_ai_routes
+      VectorStore::Registry.stubs(:adapter).returns(VectorStore::Pgvector.new)
+      @family.update!(vector_store_id: "vs_test", vector_store_identity: Ai::Embeddings.identity(@family))
+    end
+
+    def csv_statement
+      AccountStatement.create_from_upload!(family: @family, account: nil,
+                                           file: uploaded_file(filename: "jan.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n"))
+    end
 end

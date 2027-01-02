@@ -13,6 +13,19 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: I18n.t("account_statements.index.title")
   end
 
+  test "a statement whose file wasn't kept says so where the download was" do
+    statement = AccountStatement.create_from_upload!(family: @account.family, account: @account,
+                                                     file: uploaded_file(filename: "dropped.csv", content_type: "text/csv"))
+    statement.original_file.purge
+    statement.update!(original_file_purged_at: Time.current)
+
+    get account_statement_url(statement)
+    assert_select "span", text: I18n.t("account_statements.table.file_not_kept")
+
+    get account_statements_url
+    assert_select "##{ActionView::RecordIdentifier.dom_id(statement)} span", text: I18n.t("account_statements.table.file_not_kept")
+  end
+
   test "statement vault only lists linked statements for accessible accounts" do
     accessible_statement = AccountStatement.create_from_upload!(
       family: @account.family,
@@ -125,6 +138,19 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to account_url(@account, tab: "statements")
     assert_equal I18n.t("account_statements.create.duplicates", count: 1), flash[:alert]
+  end
+
+  test "uploading a statement whose file wasn't kept says the file was restored" do
+    upload = -> { uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n") }
+    statement = AccountStatement.create_from_upload!(family: @account.family, account: @account, file: upload.call)
+    statement.update!(original_file_purged_at: Time.current)
+    statement.original_file.purge
+
+    post account_statements_url, params: { account_statement: { account_id: @account.id, files: [ upload.call ] } }
+
+    assert statement.reload.original_file.attached?
+    assert_equal "1 statement file was restored.", flash[:notice]
+    assert_nil flash[:alert]
   end
 
   test "continues upload loop after a validation error" do

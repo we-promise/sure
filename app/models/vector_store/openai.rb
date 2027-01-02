@@ -9,19 +9,23 @@
 #   stay after the document or the family is gone.
 class VectorStore::Openai < VectorStore::Base
   # The client for a store created on `endpoint_url` (Family#vector_store_endpoint), found among
-  # every configured OpenAI-compatible endpoint, so a switch to pgvector or a new embed route still reaches it. A
-  # store whose server is no longer configured gets nil: its id means nothing to another server.
-  # A store created before the URL was recorded uses the embed route's endpoint, or failing that
-  # the OpenAI one.
-  def self.for_store(endpoint_url)
-    endpoints = Ai::Config.current.endpoints.select { _1.protocol == :compatible && _1.api_key }
-    endpoint = if endpoint_url.present?
-      endpoints.find { Ai::Transport::Http.same_url?(Ai::Transport::Http.openai_base(_1), endpoint_url) }
+  # every configured OpenAI-compatible endpoint, so a switch to pgvector or a new embed route still
+  # reaches it. nil when that server is no longer configured: the store's id means nothing to
+  # another. Without a URL (an old store) it's the embed route's endpoint, else the OpenAI one.
+  # family: for a store made on the family's own key, which only that key reaches; nil without one.
+  def self.for_store(endpoint_url, family: nil)
+    endpoints = Ai::Config.current.endpoints.select { _1.protocol == :compatible && (_1.api_key || family) }
+    matching = if endpoint_url.present?
+      endpoints.select { Ai::Transport::Http.same_url?(Ai::Transport::Http.openai_base(_1), endpoint_url) }
     else
-      Ai::Config.current.routes_for(:embed).map(&:endpoint).find { _1.vector_store? && _1.api_key } ||
-        endpoints.find { _1.name.in?(%w[openai openai_compatible]) }
+      Array(Ai::Config.current.routes_for(:embed).map(&:endpoint).find { _1.vector_store? && _1.api_key } ||
+        endpoints.find { _1.name.in?(%w[openai openai_compatible]) })
     end
-    new(endpoint:) if endpoint
+    return matching.first&.then { new(endpoint: _1) } unless family
+
+    # Two endpoints can share an address: the one the family holds a key on is the store's.
+    credential = family.ai_endpoint_credentials.includes(:ai_endpoint).find { |held| matching.any? { _1.name == held.ai_endpoint.name } && held.api_key.present? }
+    new(endpoint: credential.apply_to(matching.find { _1.name == credential.ai_endpoint.name })) if credential
   end
 
   # The URL the client calls, default included, so an endpoint configured without one is still
@@ -85,6 +89,9 @@ class VectorStore::Openai < VectorStore::Base
     end
   end
 
+  # OpenAI's codes for a file it can't read, whenever it's sent.
+  UNREADABLE_CODES = %w[unsupported_file invalid_file].freeze
+
   # Where OpenAI's indexing of a file stands: { status: ready | processing | unreadable | error,
   # error: }.
   def file_status(store_id:, file_id:)
@@ -93,7 +100,9 @@ class VectorStore::Openai < VectorStore::Base
       case file["status"]
       when "in_progress" then { status: "processing" }
       when "completed" then { status: file["usage_bytes"].to_i.zero? ? "unreadable" : "ready" }
-      else { status: "error", error: file.dig("last_error", "message") || file["status"] }
+      else
+        status = file.dig("last_error", "code").in?(UNREADABLE_CODES) ? "unreadable" : "error"
+        { status:, error: file.dig("last_error", "message") || file["status"] }
       end
     end
   end
@@ -108,11 +117,11 @@ class VectorStore::Openai < VectorStore::Base
     with_response do
       response = client.vector_stores.search(
         id: store_id,
-        parameters: { query: query, max_num_results: max_results, ranking_options: { score_threshold: MIN_SCORE } }
+        parameters: { query: query, max_num_results: max_results, ranking_options: { score_threshold: min_score } }
       )
 
       (response["data"] || []).filter_map do |result|
-        next if result["score"].to_f < MIN_SCORE
+        next if result["score"].to_f < min_score
 
         {
           content: Array(result["content"]).filter_map { |c| c["text"] }.join("\n"),

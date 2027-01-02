@@ -22,6 +22,12 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
 
   def first_model(config, feature) = config.routes_for(feature).first&.model
 
+  test "the deprecated variables keep the saved comparison rate" do
+    Setting.ai_shadow_rates = { "categorize" => 0.25 }
+
+    assert_equal 0.25, build("OPENAI_ACCESS_TOKEN" => "sk-test").shadow_rate(:categorize)
+  end
+
   test "an OpenAI key gives the OpenAI preset with today's model, tuning and vector store" do
     config = build("OPENAI_ACCESS_TOKEN" => "sk-test", "OPENAI_REQUEST_TIMEOUT" => "90",
                    "OPENAI_EXTRA_HEADERS" => '{"X-Team":"a","X-Session":"{session_id}"}')

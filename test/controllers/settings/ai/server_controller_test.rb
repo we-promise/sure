@@ -118,6 +118,7 @@ class Settings::Ai::ServerControllerTest < ActionDispatch::IntegrationTest
 
     rows = css_select("#providers li").map { _1.text.squish }
     assert rows.any? { _1.include?("embed") && _1.include?("Used by Documents") }
+    assert rows.any? { _1.include?("jev") && _1.include?("Used by Categories comparison") }
     assert rows.any? { _1.include?("gpu") && _1.include?("Not used by any feature yet") }
   end
 

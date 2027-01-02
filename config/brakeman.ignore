@@ -215,6 +215,98 @@
       "user_input": ":account_id",
       "confidence": "High",
       "note": "account_id is never mass-assigned: build_declared_bill resolves it through Account.writable_by(user).find_by; a foreign or read-only id adds account_invalid and the controller returns 422 rather than creating a bill. An omitted account stays nil. category_id is checked by RecurringTransaction#category_belongs_to_family, which rejects another family's category."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "c993f1219ec91efd632ef2735ebbb762d1391f1082a3c1b6c1e4ec255e54f788",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/models/vector_store/pgvector.rb",
+      "line": 98,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "connection.exec_insert(\"INSERT INTO #{quoted(ensure_table!(Ai::Embeddings.index(chunk_text(extract_text(file_content, filename)), :family => family)))}\\n  (id, store_id, file_id, filename, chunk_index, content, embedding, metadata, created_at, updated_at)\\nVALUES\\n  ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\\n\", \"VectorStore::Pgvector InsertChunk\", [bind_param(\"id\", SecureRandom.uuid), bind_param(\"store_id\", store_id), bind_param(\"file_id\", SecureRandom.uuid), bind_param(\"filename\", filename), bind_param(\"chunk_index\", index), bind_param(\"content\", chunk_content), bind_param(\"embedding\", \"[#{Ai::Embeddings.index(chunk_text(extract_text(file_content, filename)), :family => family)[index].join(\",\")}]\", ActiveRecord::Type::String.new), bind_param(\"metadata\", \"{}\"), bind_param(\"created_at\", Time.current), bind_param(\"updated_at\", Time.current)])",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "VectorStore::Pgvector",
+        "method": "upload_file"
+      },
+      "user_input": "quoted(ensure_table!(Ai::Embeddings.index(chunk_text(extract_text(file_content, filename)), :family => family)))",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "The table name is vector_store_chunks_ plus an Integer dimension count, one table per vector size, and is quoted by the connection; every value is a bind parameter."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "679f7f5ca76f6fa9067ca0c48d5b21edb880619e818c1d9f385c178889b06606",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/models/vector_store/pgvector.rb",
+      "line": 80,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "connection.exec_delete(\"DELETE FROM #{quoted(table)} WHERE store_id = $1\", \"VectorStore::Pgvector DeleteStore\", [bind_param(\"store_id\", store_id)])",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "VectorStore::Pgvector",
+        "method": "delete_store"
+      },
+      "user_input": "quoted(table)",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "The table name is vector_store_chunks_ plus Integer(dimensions), one table per vector size, and is quoted by the connection; every value is a bind parameter."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "d301da8b838aa2c36ffebd741647aec93fdc541cc22a8b162372fdd98dd5d287",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/models/vector_store/pgvector.rb",
+      "line": 151,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "connection.exec_query(\"SELECT content, filename, file_id,\\n       1 - (embedding <=> $1::vector) AS score\\nFROM   #{quoted(self.class.table_name(Ai::Embeddings.query(query, :family => family, :user => user).size))}\\nWHERE  store_id = $2\\nORDER  BY embedding <=> $1::vector\\nLIMIT  $3\\n\", \"VectorStore::Pgvector Search\", [bind_param(\"embedding\", \"[#{Ai::Embeddings.query(query, :family => family, :user => user).join(\",\")}]\", ActiveRecord::Type::String.new), bind_param(\"store_id\", store_id), bind_param(\"limit\", max_results)])",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "VectorStore::Pgvector",
+        "method": "search"
+      },
+      "user_input": "quoted(self.class.table_name(Ai::Embeddings.query(query, :family => family, :user => user).size))",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "The table name is vector_store_chunks_ plus an Integer dimension count, one table per vector size, and is quoted by the connection; every value is a bind parameter."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "9955a15eeb53a0d3caeb3ba973d72d3f51281f215b6434825d7784387251538e",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/models/vector_store/pgvector.rb",
+      "line": 138,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "connection.exec_delete(\"DELETE FROM #{quoted(table)} WHERE store_id = $1 AND file_id = $2\", \"VectorStore::Pgvector RemoveFile\", [bind_param(\"store_id\", store_id), bind_param(\"file_id\", file_id)])",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "VectorStore::Pgvector",
+        "method": "remove_file"
+      },
+      "user_input": "quoted(table)",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "The table name is vector_store_chunks_ plus Integer(dimensions), one table per vector size, and is quoted by the connection; every value is a bind parameter."
     }
   ],
   "brakeman_version": "7.1.0"

@@ -44,6 +44,34 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
     assert @family.ai_consented?(:categorize)
   end
 
+  test "a family admin turns comparisons on, moves older document copies and keeps uploads" do
+    @family.consent_ai!(%i[categorize embed], by: @admin)
+    @family.family_documents.delete_all
+    @family.family_documents.create!(filename: "lease.pdf", provider_file_id: "file-old", status: "ready",
+                                     metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small" })
+    @family.update!(vector_store_id: "vs-new", vector_store_identity: Ai::Embeddings.identity(@family))
+
+    visit_ready settings_ai_features_path
+    within("#shadow_categorize") { find("label", text: I18n.t("settings.ai.features.comparison.label")).click }
+    assert_text I18n.t("settings.ai.features.update.turned_on.one", feature: "Categories comparison")
+    assert @family.reload.ai_consented?(:shadow_categorize)
+    capture "features-comparison"
+
+    visit_ready settings_ai_documents_path
+    assert_text "1 document was indexed with text-embedding-3-small on openai"
+    within("#ai_file_retention") { find("label", text: I18n.t("settings.ai.documents.retention.ai_keep_document_files")).click }
+    assert_text I18n.t("settings.ai.documents.retention.saved")
+    assert @family.reload.ai_keep_document_files?
+    capture "documents-older"
+
+    click_button I18n.t("settings.ai.documents.older.delete")
+    within("#confirm-dialog") do
+      assert_text I18n.t("settings.ai.documents.older.delete_body")
+      find("button[value='confirm']:not([hidden])").click
+    end
+    assert_text I18n.t("settings.ai.documents.delete_older.queued")
+  end
+
   test "every control on the page has a name of its own" do
     @family.consent_ai!(Ai::Routes::PAGE_FEATURES, by: @admin)
     visit_ready settings_ai_features_path

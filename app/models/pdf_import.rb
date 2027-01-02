@@ -22,6 +22,9 @@ class PdfImport < Import
   validates :read_as, inclusion: { in: READ_AS }, allow_nil: true
   validate :account_statement_matches_import
 
+  # Its statement's file may go once the reading is final (AccountStatement#purge_original_file_if_settled).
+  after_update_commit -> { account_statement&.purge_original_file_later }, if: -> { saved_change_to_status?(to: "complete") }
+
   class << self
     # PdfImport's importing status doubles as a processing claim: the AI
     # extraction claim from process_with_ai_later (no rows yet) or a regular
@@ -343,9 +346,9 @@ class PdfImport < Import
   def extraction_flagged? = extraction_checks.present? && extraction_checks["passed"] == false
 
   # "Read again as…" is offered before anything is published: while the rows wait for review,
-  # after a failure, or when a flagged reading finished without rows.
+  # after a failure, or when a flagged reading finished without rows; never once its file was dropped.
   def rereadable?
-    !entries.exists? && (pending? || failed? || cancelled? || (complete? && extraction_flagged?))
+    !account_statement&.original_file_purged? && !entries.exists? && (pending? || failed? || cancelled? || (complete? && extraction_flagged?))
   end
 
   # "Read again as…": a badly read statement, read another way without changing the config. The

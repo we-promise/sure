@@ -33,4 +33,23 @@ class Ai::EmbeddingsTest < ActiveSupport::TestCase
     assert_requested separate_with_token, times: 1
     assert_requested openai, times: 1
   end
+
+  test "a vector store's identity changes with its address or the family's key, an embedding model's doesn't" do
+    family = families(:dylan_family)
+    identity = ->(vector_store:, **endpoint) do
+      model = ai_model(name: "bge+m3", endpoint: ai_endpoint(name: "store", vector_store:, **endpoint))
+      Ai::Config.override = Ai::Config.new(endpoints: [ model.endpoint ], models: [ model ], routes: { embed: [ Ai::Route.new(feature: :embed, model:) ] },
+                                           vector_store_backend: vector_store ? :openai : :pgvector)
+      Ai::Embeddings.identity(family)
+    end
+    first = identity.call(vector_store: true, base_url: "https://a.example.test/v1", api_key: "k")
+
+    assert_equal first, identity.call(vector_store: true, base_url: "https://a.example.test/v1/", api_key: "server-key-rotated")
+    assert_not_equal first, identity.call(vector_store: true, base_url: "https://b.example.test/v1", api_key: "k")
+    assert_equal [ "store", "bge+m3" ], Ai::Embeddings.named_in(first)
+
+    Ai::Embeddings.stubs(:family_key?).returns(true)
+    assert_not_equal first, identity.call(vector_store: true, base_url: "https://a.example.test/v1", api_key: "k")
+    assert_equal "pgvector:store/bge+m3", identity.call(vector_store: false, base_url: "https://a.example.test/v1", api_key: "k")
+  end
 end

@@ -27,7 +27,6 @@ id:
       bill_configuration: Pengaturan tagihan saat ini
       category_names: Nama kategori Anda
       chat_messages: Pesan obrolan Anda
-      depends_on_vector_store: Dokumen yang Anda unggah, sebagai file utuh ke vector store atau sebagai potongan teks ke model embedding
       looked_up_financial_data: Data keuangan yang dicari asisten untuk menjawab
       merchant_names: Nama merchant
       search_query: Teks pencarian Anda

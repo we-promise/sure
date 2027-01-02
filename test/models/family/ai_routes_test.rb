@@ -53,12 +53,31 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
     assert_equal :not_configured, Ai.availability(:bill_setup, family: @family).reason
   end
 
-  test "embedding and the shadow route keep the instance route and the server's keys" do
+  test "embedding keeps the instance's one model, on the household's key when it holds one there" do
+    cloud_embed!
+    @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:embed), api_key: "family-key")
+
+    assert_equal [ "embed/nomic-embed-text/family-key" ], described(:embed)
+    assert_equal [ "embed/nomic-embed-text/test-key" ], described(:embed, family: families(:empty)), "another household keeps the server's key"
+    assert_not AiFamilyRoute.new(family: @family, feature: "embed").valid?
+    assert_equal Ai::Embeddings.identity(families(:empty)), Ai::Embeddings.identity(@family),
+                 "an embedding model's vectors compare whatever key made them"
+  end
+
+  test "on a vector store endpoint, a household's own key is a store of its own" do
+    Ai::Config::Endpoint.any_instance.stubs(:vector_store?).returns(true)
+    cloud_embed!
+    operator = Ai::Embeddings.identity(@family)
+    @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:embed), api_key: "family-key")
+
+    assert_match(/\+\h{12}\z/, Ai::Embeddings.identity(@family))
+    assert_not_equal operator, Ai::Embeddings.identity(@family)
+  end
+
+  test "the shadow route is the operator's, on the server's keys" do
     key!
 
-    assert_equal [ "embed/nomic-embed-text/test-key" ], described(:embed)
     assert_equal [ "jev/jev-latest/test-key" ], described(:shadow_categorize)
-    assert_not AiFamilyRoute.new(family: @family, feature: "embed").valid?
   end
 
   test "an agent in the instance chat route keeps the agent's own key" do
@@ -127,6 +146,9 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
   end
 
   private
+    # Households hold keys only on cloud endpoints.
+    def cloud_embed! = ai_endpoints(:embed).update!(location: "cloud", base_url: "https://embed.example.test/v1")
+
     def key! = @family.ai_endpoint_credentials.find_or_create_by!(ai_endpoint: @openai) { _1.api_key = "family-key" }
 
     def own_model(name, capabilities:)
@@ -140,5 +162,5 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
       end
     end
 
-    def described(feature) = @family.ai_routes_for(feature).map { "#{_1.endpoint.name}/#{_1.model.name}/#{_1.endpoint.api_key}" }
+    def described(feature, family: @family) = family.ai_routes_for(feature).map { "#{_1.endpoint.name}/#{_1.model.name}/#{_1.endpoint.api_key}" }
 end
