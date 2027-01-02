@@ -225,7 +225,7 @@ class Budget < ApplicationRecord
   end
 
   def transactions
-    scope = family.transactions.visible.in_period(period)
+    scope = (mixed_transactions || family.transactions).visible.in_period(period)
     accounts = income_statement_accounts
 
     if accounts
@@ -245,6 +245,16 @@ class Budget < ApplicationRecord
   # The accounts reportable_transactions counts for this viewer; nil means all.
   def reporting_account_ids
     income_statement.included_account_ids
+  end
+
+  # A toggle or share can change the visible rows even if the union of
+  # account IDs is unchanged. Include both sides in the search cache key.
+  def reporting_scope_key
+    ids = reporting_account_ids
+    return "all" unless ids
+
+    scope = mixed_transactions ? [ @shared_category_ids.sort, shared_account_ids.sort, viewer_account_ids.sort ] : ids.sort
+    Digest::SHA256.hexdigest(scope.to_json)
   end
 
   # --- Cash on hand, next to the plan ---
@@ -634,7 +644,7 @@ class Budget < ApplicationRecord
     def income_statement
       # A family currency change leaves earlier budgets in their original unit.
       @income_statement ||= IncomeStatement.new(family, user: current_user, accounts: income_statement_accounts,
-        target_currency: currency || family.currency)
+        target_currency: currency || family.currency, transactions: mixed_transactions)
     end
 
     # A household without rollover keeps the viewer's usual finance accounts.
@@ -643,15 +653,35 @@ class Budget < ApplicationRecord
       return @income_statement_accounts if @income_statement_accounts
       return family.accounts.where(owner_id: user_id).included_in_reports if user_id.present?
 
-      if global_rollover? || category_rollover_enabled?
-        Budget.household_rollover_accounts(family)
-      end
+      return Budget.household_rollover_accounts(family) if global_rollover?
+      return unless mixed_transactions
+
+      family.accounts.where(id: shared_account_ids | viewer_account_ids)
     end
 
-    def category_rollover_enabled?
-      return budget_categories.any?(&:rollover_enabled?) if budget_categories.loaded?
+    # Only rollover lines use the shared scope. A parent includes its children,
+    # so a shared parent must also exclude private spending on those children.
+    def mixed_transactions
+      return if @income_statement_accounts || user_id.present? || global_rollover?
+      return @mixed_transactions if defined?(@mixed_transactions)
 
-      budget_categories.exists?(rollover_enabled: true)
+      enabled = budget_categories.select(&:rollover_enabled?).map(&:category_id)
+      return @mixed_transactions = nil if enabled.empty?
+
+      @shared_category_ids = enabled | family.categories.where(parent_id: enabled).pluck(:id)
+      rows = family.transactions.joins(:entry)
+      shared = rows.where(category_id: @shared_category_ids, entries: { account_id: shared_account_ids })
+      other = rows.where.not(category_id: @shared_category_ids).or(rows.where(category_id: nil))
+      @mixed_transactions = shared.or(other.where(entries: { account_id: viewer_account_ids }))
+    end
+
+    def shared_account_ids
+      @shared_account_ids ||= Budget.household_rollover_accounts(family).pluck(:id)
+    end
+
+    def viewer_account_ids
+      viewer = current_user || Current.user
+      @viewer_account_ids ||= viewer ? viewer.finance_accounts.included_in_reports.pluck(:id) : shared_account_ids
     end
 
     def net_totals

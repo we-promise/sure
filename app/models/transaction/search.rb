@@ -409,8 +409,7 @@ class Transaction::Search
     def budget_cache_key
       return unless budget
 
-      ids = budget.reporting_account_ids
-      [ budget.id, ids ? Digest::SHA256.hexdigest(ids.sort.to_json) : "all" ].join(":")
+      [ budget.id, budget.reporting_scope_key ].join(":")
     end
 
     def look_ahead?

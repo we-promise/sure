@@ -1133,6 +1133,53 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_no_recompute
   end
 
+  test "one rollover category leaves unrelated private spending visible only to its owner" do
+    owner = users(:josh)
+    private_account = create_account(owner: owner)
+    other = @family.categories.create!(name: "Entertainment", color: "#123456")
+    first = initialized_budget(3.months.ago)
+    allocate(first, 100)
+    first.budget_categories.find_by!(category: other).update!(budgeted_spending: 80)
+    spend(20, budget: first)
+    create_transaction(account: private_account, date: first.start_date, amount: 40, category: @category)
+    create_transaction(account: private_account, date: first.start_date, amount: 30, category: other)
+    create_transaction(account: private_account, date: first.start_date, amount: 5)
+    second = initialized_budget(2.months.ago)
+    allocate(second, 100)
+
+    [ owner, users(:ann) ].each do |viewer|
+      budget = Budget.find_or_bootstrap(@family, start_date: first.start_date, user: viewer)
+      entertainment = budget.budget_categories.find_by!(category: other)
+      assert_equal viewer == owner ? 30 : 0, entertainment.actual_spending
+      assert_equal viewer == owner ? 50 : 80, entertainment.available_to_spend
+      assert_equal viewer == owner ? 55 : 20, budget.actual_spending
+      assert_equal viewer == owner ? 3 : 1, budget.reportable_transactions.count
+      assert_equal viewer == owner ? 3 : 1, budget.transactions.count
+      assert_equal 80, stored_rollover(second)
+    end
+  end
+
+  test "moving rollover between categories invalidates a cached drilldown with the same accounts" do
+    viewer = users(:josh)
+    private_account = create_account(owner: viewer)
+    other = @family.categories.create!(name: "Entertainment", color: "#123456")
+    first = initialized_budget(3.months.ago)
+    line = allocate(first, 100)
+    create_transaction(account: private_account, date: first.start_date, amount: 40, category: other)
+    read = -> { Budget.find_or_bootstrap(@family, start_date: first.start_date, user: viewer) }
+    before = read.call
+    assert_equal 40, before.actual_spending
+    previous_key = before.reporting_scope_key
+
+    line.update!(rollover_enabled: false)
+    first.budget_categories.find_by!(category: other).update!(rollover_enabled: true)
+    after = read.call
+    assert_equal before.reporting_account_ids.sort, after.reporting_account_ids.sort
+    assert_not_equal previous_key, after.reporting_scope_key
+    assert_equal 0, after.actual_spending
+    assert_empty after.reportable_transactions
+  end
+
   test "household spending, drilldown and carry agree for both readers in both modes" do
     private_account = create_account(owner: users(:josh), name: "Private")
     first = initialized_budget(3.months.ago)

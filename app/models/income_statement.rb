@@ -11,7 +11,8 @@ class IncomeStatement
   # budget's "owned accounts only" view) instead of inferring it from
   # `user.finance_accounts`. `user` is still kept for cache-key/estimate
   # purposes when both are given.
-  def initialize(family, user: nil, accounts: nil, target_currency: family.currency)
+  def initialize(family, user: nil, accounts: nil, target_currency: family.currency, transactions: nil)
+    @transactions = transactions
     @target_currency = target_currency
     @family = family
     @user = user || Current.user
@@ -90,8 +91,7 @@ class IncomeStatement
                         .with_split_children(RecurringAllocation.to_family_bills(family).select(:entry_id))
                         .select(:entryable_id)
     rows = totals_query(
-      transactions_scope: family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)
-                                .in_period(period).where(id: paying_bills),
+      transactions_scope: period_transactions(period).where(id: paying_bills),
       date_range: period.date_range,
       freshness: bill_allocations_version
     )
@@ -351,7 +351,7 @@ class IncomeStatement
     end
 
     def period_transactions(period)
-      family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period)
+      (@transactions || family.transactions).visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period)
     end
 
     def totals_for_period(period, tag_ids: nil)
