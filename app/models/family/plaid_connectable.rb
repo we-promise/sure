@@ -29,8 +29,13 @@ module Family::PlaidConnectable
     plaid(region).present?
   end
 
-  # The family's key sets this user may link with in the region.
+  # The family's key sets this user may link with in the region. EU keys only
+  # link for a family in the EU, as with can_connect_plaid_eu?, so a family
+  # that moved out keeps its EU sets without linking new banks with them.
+  # Its items keep syncing: they use their own set, not this list.
   def plaid_credentials_usable_by(user, region:)
+    return plaid_credentials.none if region.to_s == "eu" && !eu?
+
     plaid_credentials.where(plaid_region: region).usable_by(user).ordered
   end
 

@@ -213,6 +213,15 @@ class Family::PlaidConnectableTest < ActiveSupport::TestCase
     assert @family.can_connect_plaid_eu?
   end
 
+  test "plaid_credentials_usable_by lists no EU sets once the family moved out of the EU" do
+    @family.update!(country: "FR")
+    create_plaid_credential(plaid_region: "eu")
+    assert_equal 1, @family.plaid_credentials_usable_by(users(:family_admin), region: :eu).count
+
+    @family.update!(country: "US")
+    assert_empty @family.plaid_credentials_usable_by(users(:family_admin), region: :eu)
+  end
+
   test "plaid_credentials_usable_by lists an admin's sets for the region and none for a member" do
     @family.update!(country: "FR")
     create_plaid_credential(owner: users(:family_member))

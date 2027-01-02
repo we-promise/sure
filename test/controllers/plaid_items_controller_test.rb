@@ -1142,6 +1142,43 @@ class PlaidItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  # A family that moved out of the EU keeps its EU set, but links no new bank
+  # with it, not even from a picker link saved or a Link session opened
+  # before the move.
+  test "new and create refuse an EU key set once the family moved out of the EU" do
+    families(:dylan_family).update!(country: "FR")
+    plaid_credential = create_plaid_credential(plaid_region: "eu")
+    families(:dylan_family).update!(country: "US")
+    instance_provider = stub_plaid_provider(region: :eu)
+    instance_provider.expects(:get_link_token).never
+    instance_provider.expects(:exchange_public_token).never
+    Provider::Plaid.expects(:new).never
+
+    get new_plaid_item_url(region: "eu", plaid_credential_id: plaid_credential.id)
+    assert_response :not_found
+
+    assert_no_difference "PlaidItem.count" do
+      post_link(institution_id: "ins_new", institution_name: "New Bank", region: "eu", plaid_credential_id: plaid_credential.id)
+    end
+    assert_response :not_found
+  end
+
+  test "a connection on an EU key set can still be fixed after the family moved out of the EU" do
+    families(:dylan_family).update!(country: "FR")
+    plaid_credential = create_plaid_credential(plaid_region: "eu")
+    plaid_item = plaid_items(:one)
+    plaid_item.update!(plaid_region: "eu", plaid_credential: plaid_credential)
+    families(:dylan_family).update!(country: "US")
+    stub_plaid_client_for(plaid_credential).expects(:get_link_token)
+      .with(has_entries(access_token: plaid_item.access_token))
+      .returns(OpenStruct.new(link_token: "link-token-update"))
+
+    get edit_plaid_item_url(plaid_item)
+
+    assert_response :success
+    assert_select "[data-plaid-link-token-value=?][data-plaid-is-update-value=true]", "link-token-update"
+  end
+
   # Update mode reuses the item's access token, which only the keys that made it accept.
   test "edit opens update-mode Link with the item's key set" do
     plaid_credential = create_plaid_credential
