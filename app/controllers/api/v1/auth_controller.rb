@@ -435,6 +435,42 @@ module Api
         }
       end
 
+      # Responds the same way, after the same work, whether or not the account
+      # exists. MobilePasswordResetJob decides if an email is sent.
+      def request_password_reset
+        MobilePasswordResetJob.perform_later(params[:email].to_s)
+
+        render json: { message: "If an account exists, you'll receive a reset link shortly." }
+      end
+
+      def reset_password
+        unless AuthConfig.password_features_enabled?
+          render json: { error: "Password reset is not available." }, status: :forbidden
+          return
+        end
+
+        result = User::PasswordReset.new(
+          token: params[:token],
+          password: params[:password],
+          password_confirmation: params[:password_confirmation],
+          request: request
+        ).call
+
+        case result.status
+        when :ok
+          render json: { message: "Password updated. You've been signed out on all devices." }
+        when :sso_only
+          render json: { error: "This account uses social sign-in. Password reset is not available." }, status: :unprocessable_entity
+        when :invalid_token
+          render json: { error: "Reset link is invalid or has expired." }, status: :unprocessable_entity
+        else
+          render json: { error: "Password is invalid", errors: result.user.errors.full_messages }, status: :unprocessable_entity
+        end
+      rescue ActiveRecord::ActiveRecordError => e
+        Rails.logger.error("[Auth] Password reset failed: #{e.class} - #{e.message}")
+        render json: { error: "Could not reset your password. Please try again." }, status: :unprocessable_entity
+      end
+
       private
 
         # Mirrors SessionsController#create: with SSO-only mode on, the only

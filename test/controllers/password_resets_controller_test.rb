@@ -218,4 +218,40 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_not access_token.reload.revoked?
   end
+
+  test "create keeps the reset token out of the delivery job" do
+    post password_reset_path, params: { email: @user.email }
+
+    job = enqueued_jobs.find { |enqueued| enqueued["job_class"] == "ActionMailer::MailDeliveryJob" }
+    assert_equal [ "user" ], job["arguments"].last["params"].keys.reject { |key| key.start_with?("_") }
+  end
+
+  test "mobile_redirect opens the app with the token" do
+    get mobile_redirect_password_reset_path(token: "a+b/c=&d")
+
+    assert_response :ok
+    deep_link = "sureapp://password-reset?token=a%2Bb%2Fc%3D%26d"
+    assert_select "head meta[http-equiv=refresh][content=?]", "0; url=#{deep_link}"
+    assert_select "a[href=?]", deep_link, text: "Reset your password"
+  end
+
+  test "mobile_redirect does not load analytics" do
+    config = Rails.configuration.x.posthog
+    config.stubs(:api_key).returns("operator-owned-project")
+    config.stubs(:host).returns("https://eu.i.posthog.com")
+    Rails.env.stubs(:production?).returns(true)
+
+    get new_password_reset_path
+    assert_includes response.body, "posthog.init"
+
+    get mobile_redirect_password_reset_path(token: "token")
+    assert_not_includes response.body, "posthog.init"
+  end
+
+  test "mobile_redirect redirects when password features are disabled" do
+    AuthConfig.stubs(:password_features_enabled?).returns(false)
+
+    get mobile_redirect_password_reset_path(token: "token")
+    assert_redirected_to new_session_path
+  end
 end

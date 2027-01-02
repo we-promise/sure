@@ -1654,4 +1654,96 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal [], JSON.parse(response.body)["providers"]
   end
+
+  test "request_password_reset responds the same for known and unknown emails" do
+    bodies = [ users(:family_admin).email, "nobody@example.com" ].map do |email|
+      assert_enqueued_with(job: MobilePasswordResetJob, args: [ email ]) do
+        post "/api/v1/auth/password_reset", params: { email: email }, as: :json
+      end
+      assert_response :success
+      response.body
+    end
+
+    assert_equal 1, bodies.uniq.size
+  end
+
+  test "a user can reset their password from the emailed mobile link" do
+    user = users(:family_admin)
+    new_password = "NewSecure1!"
+
+    emails = capture_emails do
+      perform_enqueued_jobs do
+        post "/api/v1/auth/password_reset", params: { email: user.email }, as: :json
+      end
+    end
+    link = Nokogiri::HTML(emails.sole.body.decoded).at_css("a")["href"]
+
+    get URI.parse(link).request_uri
+    assert_response :success
+    deep_link = URI.parse(css_select("a[href^='sureapp://password-reset']").first["href"])
+    token = Rack::Utils.parse_query(deep_link.query).fetch("token")
+
+    patch "/api/v1/auth/password_reset", params: {
+      token: token, password: new_password, password_confirmation: new_password
+    }, as: :json
+    assert_response :success
+
+    post "/api/v1/auth/login", params: { email: user.email, password: new_password, device: @device_info }, as: :json
+    assert_response :success
+
+    patch "/api/v1/auth/password_reset", params: {
+      token: token, password: "Another1!", password_confirmation: "Another1!"
+    }, as: :json
+    assert_response :unprocessable_entity
+    assert_equal "Reset link is invalid or has expired.", response.parsed_body["error"]
+  end
+
+  test "reset_password lists the password rules that were not met" do
+    user = users(:family_admin)
+
+    patch "/api/v1/auth/password_reset", params: {
+      token: user.generate_token_for(:password_reset), password: "password", password_confirmation: "password"
+    }, as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "Password is invalid", response.parsed_body["error"]
+    assert_equal 3, response.parsed_body["errors"].size
+    assert_not user.reload.authenticate("password")
+  end
+
+  test "reset_password rejects malformed values without raising" do
+    token = users(:family_admin).generate_token_for(:password_reset)
+
+    [
+      { token: [ token ], password: "NewSecure1!", password_confirmation: "NewSecure1!" },
+      { token: token, password: 12345678, password_confirmation: 12345678 },
+      { token: token, password: { a: "b" }, password_confirmation: { a: "b" } },
+      {}
+    ].each do |body|
+      patch "/api/v1/auth/password_reset", params: body, as: :json
+      assert_response :unprocessable_entity
+      assert response.parsed_body["error"].present?
+    end
+  end
+
+  test "reset_password rejects an SSO-only account" do
+    patch "/api/v1/auth/password_reset", params: {
+      token: users(:sso_only).generate_token_for(:password_reset), password: "NewSecure1!", password_confirmation: "NewSecure1!"
+    }, as: :json
+
+    assert_response :unprocessable_entity
+    assert_match "social sign-in", response.parsed_body["error"]
+  end
+
+  test "reset_password is forbidden when password features are disabled" do
+    AuthConfig.stubs(:password_features_enabled?).returns(false)
+    user = users(:family_admin)
+
+    patch "/api/v1/auth/password_reset", params: {
+      token: user.generate_token_for(:password_reset), password: "NewSecure1!", password_confirmation: "NewSecure1!"
+    }, as: :json
+
+    assert_response :forbidden
+    assert_not user.reload.authenticate("NewSecure1!")
+  end
 end

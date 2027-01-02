@@ -40,6 +40,7 @@ class RackAttackTest < ActionDispatch::IntegrationTest
       oidc_account_link/ip oidc_account_link/email
       api_login/ip api_login/email
       api_sso_link/ip api_sso_link/email
+      api_password_reset/ip api_password_reset/email
       password_change/ip password_change/user
     ].each do |name|
       assert_includes throttles, name, "#{name} should have rate limiting configured"
@@ -222,6 +223,39 @@ class RackAttackTest < ActionDispatch::IntegrationTest
 
     malformed_request = throttle_request("/api/v1/auth/login", method: "POST", json_body_raw: "not json")
     assert_nil api_login_email_block.call(malformed_request)
+  end
+
+  test "api password reset throttles count reset requests but not password submissions" do
+    ip_block = Rack::Attack.throttles["api_password_reset/ip"].block
+    email_block = Rack::Attack.throttles["api_password_reset/email"].block
+
+    %w[/api/v1/auth/password_reset /api/v1/auth/password_reset.json].each do |path|
+      request = throttle_request(path, method: "POST", json_body: { email: " User@Example.com " })
+      assert_equal "203.0.113.5", ip_block.call(request)
+      assert_equal "user@example.com", email_block.call(request)
+    end
+
+    submission = throttle_request("/api/v1/auth/password_reset", method: "PATCH", json_body: { token: "t", password: "NewSecure1!" })
+    assert_nil ip_block.call(submission)
+    assert_nil email_block.call(submission)
+
+    login = throttle_request("/api/v1/auth/login", method: "POST", json_body: { email: "user@example.com" })
+    assert_nil ip_block.call(login)
+  end
+
+  test "email throttles count the address Rails uses when the query and body differ" do
+    path = "/api/v1/auth/password_reset?email=query@example.com"
+    email_block = Rack::Attack.throttles["api_password_reset/email"].block
+
+    form = throttle_request(path, method: "POST", params: { "email" => "body@example.com" })
+    assert_equal "query@example.com", email_block.call(form)
+
+    json = throttle_request(path, method: "POST", json_body: { email: "body@example.com" })
+    assert_equal "query@example.com", email_block.call(json)
+
+    assert_enqueued_with(job: MobilePasswordResetJob, args: [ "query@example.com" ]) do
+      post path, params: { email: "body@example.com" }, as: :json
+    end
   end
 
   test "password change throttles discriminate by ip and signed-in user, and ignore unrelated requests" do
