@@ -2,7 +2,8 @@ module Family::PlaidConnectable
   extend ActiveSupport::Concern
 
   # Raised when a key set is edited, deleted or moved to another family while a
-  # public token is exchanged with it.
+  # public token is exchanged with it, or when the user linking with it moved
+  # to another family or lost the right to use it meanwhile.
   PlaidCredentialChangedError = Class.new(StandardError)
 
   # What an access token is bound to, plus the family its item is saved in.
@@ -61,9 +62,17 @@ module Family::PlaidConnectable
         # takes them in. The insert needs a key-share lock on the user's row
         # for owner_id, so holding the set first could deadlock with a
         # transfer that holds the user and waits for the set.
-        User.where(id: Current.user.id).lock("FOR KEY SHARE").pick(:id) if Current.user
+        linking_user = User.lock("FOR KEY SHARE").find_by(id: Current.user.id) if Current.user
         plaid_credential = PlaidCredential.lock.find_by(id: plaid_credential.id)
         raise PlaidCredentialChangedError unless plaid_credential&.attributes&.slice(*PLAID_CREDENTIAL_TOKEN_ATTRIBUTES) == exchanged_with
+
+        # Current.user was loaded before the exchange, and the item's owner
+        # check reads it, so the locked row is what says whether the user is
+        # still in this family and may still use the set. A set someone else
+        # owns stays here when the user moves to another family.
+        if Current.user && !plaid_credential_still_usable_by?(linking_user, plaid_credential)
+          raise PlaidCredentialChangedError
+        end
       end
 
       plaid_items.create!(
@@ -82,9 +91,9 @@ module Family::PlaidConnectable
     plaid_item
   rescue PlaidCredentialChangedError, ActiveRecord::Deadlocked
     # Unless the item was saved (sync_later can deadlock too), nothing holds
-    # the new access token: the set changed, so no item can use it, or a
-    # deadlock rolled the save back (Family#destroy, for one, deletes a
-    # family's sets before its users). So the Item is removed at Plaid.
+    # the new access token, so the Item is removed at Plaid: the set or the
+    # user changed, so no item may use it, or a deadlock rolled the save back
+    # (Family#destroy, for one, deletes a family's sets before its users).
     provider.remove_item(public_token_response.access_token) unless plaid_item
     raise
   end
@@ -110,5 +119,10 @@ module Family::PlaidConnectable
 
     def plaid_for(region, plaid_credential)
       plaid_credential ? plaid_credential.provider : plaid(region)
+    end
+
+    def plaid_credential_still_usable_by?(user, plaid_credential)
+      user&.family_id == id &&
+        plaid_credentials_usable_by(user, region: plaid_credential.plaid_region).exists?(plaid_credential.id)
     end
 end

@@ -1222,6 +1222,22 @@ class PlaidItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("plaid_items.create.plaid_credential_changed"), flash[:alert]
   end
 
+  # The set is the member's, so it stays behind when the admin moves.
+  test "create drops the connection when the admin moved to another family during the exchange" do
+    plaid_credential = create_plaid_credential(owner: users(:family_member))
+    client = stub_plaid_client_for(plaid_credential)
+    client.expects(:exchange_public_token)
+      .with { User.where(id: @user.id).update_all(family_id: families(:empty).id) == 1 }
+      .returns(OpenStruct.new(access_token: "access-sandbox-set", item_id: "item-sandbox-set"))
+    client.expects(:remove_item).with("access-sandbox-set").once
+
+    assert_no_difference "PlaidItem.count" do
+      post_link(institution_id: "ins_new", institution_name: "New Bank", plaid_credential_id: plaid_credential.id)
+    end
+
+    assert_equal I18n.t("plaid_items.create.plaid_credential_changed"), flash[:alert]
+  end
+
   test "create refuses a key set the user may not use" do
     sign_in users(:family_member)
     plaid_credential = create_plaid_credential(owner: users(:family_member))

@@ -86,6 +86,27 @@ class Family::PlaidConnectableTest < ActiveSupport::TestCase
     assert_item_refused(plaid_credential)
   end
 
+  # Current.user below is as the request loaded it, before a transfer moved
+  # the admin to another family during the exchange. The set is the member's,
+  # so it stayed behind, and the item's owner check reads Current.user.
+  test "create_plaid_item! removes the new Plaid item if the linking admin moved to another family meanwhile" do
+    plaid_credential = create_plaid_credential(owner: users(:family_member))
+    expect_exchange_and_removal(plaid_credential)
+    Current.session = users(:family_admin).sessions.create!
+    User.where(id: Current.user.id).update_all(family_id: families(:empty).id)
+
+    assert_item_refused(plaid_credential)
+  end
+
+  test "create_plaid_item! removes the new Plaid item if the linking admin stopped being an admin meanwhile" do
+    plaid_credential = create_plaid_credential(owner: users(:family_member))
+    expect_exchange_and_removal(plaid_credential)
+    Current.session = users(:family_admin).sessions.create!
+    User.where(id: Current.user.id).update_all(role: "member")
+
+    assert_item_refused(plaid_credential)
+  end
+
   # Plaid accepts a rotated secret for an existing access token.
   test "create_plaid_item! saves the item if only its key set's secret changed meanwhile" do
     plaid_credential = create_plaid_credential
