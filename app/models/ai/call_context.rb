@@ -11,9 +11,14 @@ module Ai::CallContext
   CALL_KEY = :ai_call_context
   CORRELATION_KEY = :ai_correlation_id
 
+  # What a call's requests sent and got back, filled in as they run, so a call that fails keeps it:
+  # the reasoning effort on its last request (nil is the model's default) and the model each answer
+  # named, which a gateway can route elsewhere than asked.
+  Exchange = Struct.new(:reasoning_effort, :answering_models)
+
   # route_model: the Ai::Config::Model the call runs on, which prices it (UsageSubscriber). It holds
   # the endpoint's key, so it stays out of #metadata.
-  Call = Data.define(:route_model, :feature, :call_id, :correlation_id, :family_id, :endpoint, :model, :deadline) do
+  Call = Data.define(:route_model, :feature, :call_id, :correlation_id, :family_id, :endpoint, :model, :deadline, :exchange) do
     # Seconds left in the attempt budget, or nil when the call has none.
     def remaining = deadline && (deadline - Ai::CallContext.now)
 
@@ -50,7 +55,7 @@ module Ai::CallContext
   # Around one transport call. `budget` is the seconds one attempt may take, retries included.
   def call(feature:, model:, family: nil, budget: nil)
     call = Call.new(route_model: model, feature: feature.to_s, call_id: SecureRandom.uuid, correlation_id:, family_id: family&.id,
-                    endpoint: model.endpoint.name, model: model.name, deadline: budget && now + budget)
+                    endpoint: model.endpoint.name, model: model.name, deadline: budget && now + budget, exchange: Exchange.new(nil, []))
     previous = Fiber[CALL_KEY]
     Fiber[CALL_KEY] = call
 
@@ -59,6 +64,15 @@ module Ai::CallContext
     end
   ensure
     Fiber[CALL_KEY] = previous
+  end
+
+  # Only what the server reported: no name, no record. Jev's pool threads share the list.
+  def answered_by(model_name)
+    current&.exchange&.answering_models&.push(model_name) if model_name.present?
+  end
+
+  def sending_effort(effort)
+    current&.exchange&.reasoning_effort = effort
   end
 
   def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)

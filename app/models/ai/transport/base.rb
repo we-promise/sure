@@ -311,6 +311,8 @@ class Ai::Transport::Base
     # request (files by name and size, never their bytes), the output, usage and error class.
     # `finish_reason` names the answering attempt's stop reason; the `usage.ruby_llm`
     # events don't carry it, and the usage subscriber needs it for the row it writes.
+    # `reasoning_effort` is the effort sent, which a retry may have dropped (the request has the one
+    # asked for), and `answering_models` the models the answers named, nil when none did.
     def instrument(name, model:, request:)
       call = Ai::CallContext.current
       payload = { feature: call&.feature, call_id: call&.call_id, correlation_id: call&.correlation_id,
@@ -333,6 +335,9 @@ class Ai::Transport::Base
         payload[:error_message] = Ai::Instrumentation::Redactor.scrub(error.message, secrets: endpoint.secrets)
         payload[:http_status] = error.status
         raise
+      ensure
+        payload[:reasoning_effort] = call&.exchange&.reasoning_effort
+        payload[:answering_models] = call&.exchange&.answering_models&.uniq.presence
       end
     end
 

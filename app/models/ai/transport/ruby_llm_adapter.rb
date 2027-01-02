@@ -119,17 +119,20 @@ module Ai::Transport::RubyLlmAdapter
     # goes through `with_schema` on every protocol: `response_format` on
     # chat completions and the Responses API, Anthropic's native `output_config`. Returns
     # [text, Ai::Tokens, finish reason]. A fallback request gets only what's left of the
-    # call's budget, so the call's fallbacks can't outlast it.
+    # call's budget, so the call's fallbacks can't outlast it. `provider_options` carry the effort
+    # instead where a server needs them to.
     def complete_json(request, schema: true, response_format: nil, effort: nil, provider_options: {})
       chat = ruby_llm_chat(request.model, timeout: within_budget(endpoint.timeout_seconds)).with_instructions(request.instructions)
       chat.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
       chat.with_schema(name: request.schema_name, schema: Ai::Schema::Dialect.apply(request.schema, endpoint.schema_dialect), strict: true) if schema
-      chat.with_thinking(effort:) if effort
+      Ai::CallContext.sending_effort(effort)
+      chat.with_thinking(effort:) if effort && provider_options.empty?
       options = provider_options.merge(response_format ? { response_format: } : {})
       chat.with_provider_options(options) if options.any?
       chat.add_message(role: :user, content: request.input, attachments: ruby_llm_attachments(request.attachments).presence)
 
       message = mapping_errors { endpoint.local? ? chat.generate(&streamed) : chat.generate }
+      Ai::CallContext.answered_by(message.model)
       [ message.content.to_s, Ai::Tokens.from_ruby_llm(message.tokens), message.finish_reason ]
     end
 
@@ -217,6 +220,7 @@ module Ai::Transport::RubyLlmAdapter
       llm.after_message do |message|
         next unless message.role == :assistant
 
+        Ai::CallContext.answered_by(message.model)
         turn[:usage] += Ai::Tokens.from_ruby_llm(message.tokens)
         turn[:tools].concat(message.tool_calls.to_h.values.map(&:name))
       end
