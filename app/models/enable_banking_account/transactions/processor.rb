@@ -127,12 +127,7 @@ class EnableBankingAccount::Transactions::Processor
           next
         end
 
-        if sync_start_date && EnableBankingEntry::Processor.transaction_date(transaction_data, timezone) < sync_start_date
-          skipped_count += 1
-          next
-        end
-
-        result = EnableBankingEntry::Processor.new(
+        entry_processor = EnableBankingEntry::Processor.new(
           transaction_data,
           enable_banking_account: enable_banking_account,
           import_adapter: shared_adapter,
@@ -141,7 +136,15 @@ class EnableBankingAccount::Transactions::Processor
           excluded_external_ids: excluded_ids,
           external_id: ext_id,
           pending_external_ids: pending_external_ids
-        ).process
+        )
+
+        if sync_start_date && EnableBankingEntry::Processor.transaction_date(transaction_data, timezone) < sync_start_date &&
+           !updates_imported_purchase?(transaction_data, ext_id, entry_processor)
+          skipped_count += 1
+          next
+        end
+
+        result = entry_processor.process
 
         if result.nil?
           failed_count += 1
@@ -199,6 +202,25 @@ class EnableBankingAccount::Transactions::Processor
       @external_ids ||= EnableBankingEntry::Processor.external_ids_for(
         enable_banking_account.raw_transactions_payload, account: enable_banking_account.current_account
       )
+    end
+
+    # A purchase imported under its value_date can turn out to be from before
+    # sync_start_date once its card is recognised. Its row still updates that
+    # entry, for example to settle it. Without an entry, it is skipped like any
+    # other row from before the start date.
+    def updates_imported_purchase?(transaction_data, external_id, entry_processor)
+      return false unless transaction_data.with_indifferent_access[:_purchase_dated]
+
+      imported_purchase_ids.include?(external_id) || entry_processor.settles_pending_entry?
+    end
+
+    def imported_purchase_ids
+      @imported_purchase_ids ||= begin
+        rows = enable_banking_account.raw_transactions_payload
+        ids = rows.zip(external_ids).filter_map { |row, id| id if row.with_indifferent_access[:_purchase_dated] }
+        account = enable_banking_account.current_account
+        account ? account.entries.where(source: "enable_banking", external_id: ids).pluck(:external_id).to_set : Set.new
+      end
     end
 
     # Rows keeping their plain id go first, so a pending entry under a shared

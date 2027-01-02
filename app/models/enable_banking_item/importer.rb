@@ -1108,6 +1108,14 @@ class EnableBankingItem::Importer
         end
       end
 
+      # Pending rows too, so that a pending purchase and its booked row keep
+      # sharing a content id.
+      purchase_dated_card = purchase_dated_card?(enable_banking_account, all_transactions)
+      if purchase_dated_card
+        all_transactions = tag_as_purchase_dated(all_transactions)
+        pending_transactions = tag_as_purchase_dated(pending_transactions)
+      end
+
       booked_transactions = all_transactions.reject { |tx| tx.with_indifferent_access[:_pending] }
 
       book_fingerprints = booked_transactions
@@ -1160,6 +1168,15 @@ class EnableBankingItem::Importer
       # A copy: pruning the stored array in place would leave the record dirty,
       # and the guarded write below cannot lock a record with unsaved changes.
       existing_transactions = enable_banking_account.raw_transactions_payload.to_a.dup
+
+      # Rows stored before their card was recognised. Their entries move in the
+      # guarded write that stores the tagged rows.
+      newly_tagged = {}
+      if purchase_dated_card
+        stored_rows = existing_transactions
+        existing_transactions = tag_as_purchase_dated(complete_purchase_dates(stored_rows, all_transactions))
+        newly_tagged = stored_rows.zip(existing_transactions).reject { |stored, tagged| stored.as_json == tagged.as_json }.to_h
+      end
 
       removed_pending = false
 
@@ -1222,9 +1239,10 @@ class EnableBankingItem::Importer
           existing_transactions, retained_transactions, all_transactions, ids_by_row
         )
 
-        if removed_pending || next_snapshot.as_json != existing_transactions.as_json
+        if removed_pending || newly_tagged.any? || next_snapshot.as_json != existing_transactions.as_json
           # The re-keys and the snapshot they describe commit or roll back together.
           write_snapshot_unless_changed(enable_banking_account, stored_payload) do
+            move_entries_to_purchase_dates!(enable_banking_account, newly_tagged)
             rekey_rotated_identifiers!(
               enable_banking_account, existing_transactions, next_snapshot, superseded_rows, incoming_transactions
             )
@@ -1232,8 +1250,9 @@ class EnableBankingItem::Importer
             enable_banking_account.upsert_enable_banking_transactions_snapshot!(next_snapshot)
           end
         end
-      elsif removed_pending
+      elsif removed_pending || newly_tagged.any?
         write_snapshot_unless_changed(enable_banking_account, stored_payload) do
+          move_entries_to_purchase_dates!(enable_banking_account, newly_tagged)
           enable_banking_account.upsert_enable_banking_transactions_snapshot!(existing_transactions)
         end
       end
@@ -1326,7 +1345,7 @@ class EnableBankingItem::Importer
     # them apart (EnableBankingEntry::Processor.external_ids_for gives rows
     # sharing a transaction_id their own ids).
     def build_transaction_content_key(tx)
-      date = tx[:booking_date].presence || tx[:value_date].presence || tx[:transaction_date]
+      date = EnableBankingEntry::Processor.content_date(tx)
       amount = tx.dig(:transaction_amount, :amount).presence || tx[:amount]
       currency = tx.dig(:transaction_amount, :currency).presence || tx[:currency]
       creditor = tx.dig(:creditor, :name).presence || tx[:creditor_name]
@@ -1475,9 +1494,19 @@ class EnableBankingItem::Importer
       return transactions unless start_date
 
       transactions.reject do |tx|
-        date = row_date(tx)
+        date = window_date(tx)
         date.present? && date < start_date
       end
+    end
+
+    # The ASPSP may only deliver a purchase-dated row weeks after the purchase,
+    # around its value_date, or give it a value_date before the purchase. Either
+    # date in the window keeps it.
+    def window_date(transaction)
+      tx = transaction.with_indifferent_access
+      return row_date(tx) unless tx[:_purchase_dated]
+
+      [ row_date(tx), row_date(tx.except(:_purchase_dated)) ].compact.max
     end
 
     # Pairs stored rows with fetched rows describing the same movement. A row that
@@ -1526,6 +1555,11 @@ class EnableBankingItem::Importer
         new_id = new_ids[new_row]
         [ old_id, new_id, new_row ] if old_id.present? && new_id.present? && old_id != new_id
       end
+      rename_entries!(account, renames)
+    end
+
+    # @param renames [Array<Array(String, String, Hash)>] old id, new id and the row now carrying it
+    def rename_entries!(account, renames)
       return if renames.empty?
 
       entries = account.entries.where(source: "enable_banking")
@@ -1547,6 +1581,31 @@ class EnableBankingItem::Importer
       end
     end
 
+    # A stored row whose entry was merged into another one, or claimed by it, is
+    # skipped by EnableBankingAccount::Transactions::Processor through the id
+    # kept in that transaction's extra, so the kept id has to follow the row.
+    def rename_excluded_ids!(account, renames)
+      new_ids = renames.to_h { |old_id, new_id, _row| [ old_id, new_id ] }
+      return if new_ids.empty?
+
+      Transaction.joins(:entry).where(entries: { account_id: account.id }).where(<<~SQL.squish).find_each do |transaction|
+        transactions.extra ? 'manual_merge'
+        OR transactions.extra ? 'auto_claimed_pending_ids'
+        OR transactions.extra ? 'superseded_external_ids'
+      SQL
+        extra = transaction.extra.deep_dup
+        [ "auto_claimed_pending_ids", EnableBankingEntry::Processor::SUPERSEDED_IDS_KEY ].each do |key|
+          extra[key] = Array.wrap(extra[key]).map { |id| new_ids.fetch(id, id) } if extra.key?(key)
+        end
+        Array.wrap(extra["manual_merge"]).each do |merge|
+          id = merge["merged_from_external_id"]
+          merge["merged_from_external_id"] = new_ids[id] if new_ids.key?(id)
+        end
+
+        transaction.update_column(:extra, extra) if extra != transaction.extra
+      end
+    end
+
     # Skips the write when another sync replaced the snapshot after this one read
     # it; re-keying against a stale snapshot would insert a duplicate entry.
     def write_snapshot_unless_changed(enable_banking_account, stored_payload)
@@ -1563,7 +1622,7 @@ class EnableBankingItem::Importer
     # Dated as EnableBankingEntry::Processor dates the entry, in the family's zone.
     def row_date(transaction)
       tx = transaction.with_indifferent_access
-      return nil if (tx[:booking_date] || tx[:value_date] || tx[:transaction_date]).blank?
+      return nil if EnableBankingEntry::Processor.raw_date_value(tx).blank?
 
       EnableBankingEntry::Processor.transaction_date(tx, enable_banking_item.family&.timezone)
     rescue ArgumentError, TypeError, RangeError
@@ -1576,6 +1635,98 @@ class EnableBankingItem::Importer
       tx = transaction.with_indifferent_access
       pending = tx.dig(:extra, :enable_banking, :pending) || tx[:_pending] || EnableBankingEntry::Processor.unidentified_hold?(tx)
       pending ? true : false
+    end
+
+    # Some cards (Mediobanca Premier IT) book purchases without a booking_date:
+    # transaction_date is the purchase date and value_date is shared by the whole
+    # month. Dated by value_date, equal purchases on different days would also
+    # get the same content id, and all but one would be lost.
+    def purchase_dated_card?(enable_banking_account, fetched_transactions)
+      return false unless enable_banking_account.suggested_account_type == "CreditCard"
+
+      (fetched_transactions + enable_banking_account.raw_transactions_payload.to_a).any? do |tx|
+        data = tx.with_indifferent_access
+        # The tag keeps a card recognised, so its ids don't go back to value_date.
+        # Some ASPSPs send booked rows without a status.
+        data[:_purchase_dated] ||
+          ([ "BOOK", nil ].include?(data[:status].presence) && !pending_row?(data) && purchase_date_only?(data))
+      end
+    end
+
+    def purchase_date_only?(transaction)
+      tx = transaction.with_indifferent_access
+      tx[:booking_date].blank? && tx[:value_date].present? && tx[:transaction_date].present? &&
+        row_date(tx.merge(_purchase_dated: true)).present?
+    end
+
+    def tag_as_purchase_dated(transactions)
+      transactions.map do |tx|
+        purchase_date_only?(tx) ? tx.with_indifferent_access.merge(_purchase_dated: true) : tx
+      end
+    end
+
+    # The bank can first send a purchase with only one of its two dates. The
+    # stored row takes the missing one from the fetched row that has the same
+    # content and the same known date, so that both share an id. Fetched rows
+    # already stored with both dates are other purchases. A stored row with an
+    # identifier is left out: its content could match another purchase.
+    def complete_purchase_dates(stored_rows, fetched_rows)
+      content_id = ->(row) { EnableBankingEntry::Processor.content_external_id(row) }
+      complete_ids = tag_as_purchase_dated(stored_rows).select { |row| row[:_purchase_dated] }.map(&content_id).to_set
+
+      candidates = fetched_rows.select { |row| row[:_purchase_dated] && !complete_ids.include?(content_id.call(row)) }
+      by_known_date = [ :value_date, :transaction_date ].index_with do |known_date|
+        missing_date = known_date == :value_date ? :transaction_date : :value_date
+        candidates.group_by { |row| content_id.call(row.with_indifferent_access.except(missing_date, :_purchase_dated)) }
+      end
+
+      used = Set.new.compare_by_identity
+      stored_rows.map do |stored_row|
+        row = stored_row.with_indifferent_access
+        known_dates = [ :value_date, :transaction_date ].select { |key| row[key].present? }
+        next stored_row if row[:booking_date].present? || known_dates.size != 1
+        next stored_row unless EnableBankingEntry::Processor.identifierless?(row)
+
+        match = by_known_date[known_dates.first][content_id.call(row)].to_a
+          .find { |candidate| !used.include?(candidate) && (pending_row?(row) || !pending_row?(candidate)) }
+        next stored_row unless match
+
+        used << match
+        row.merge(match.with_indifferent_access.slice(:value_date, :transaction_date))
+      end
+    end
+
+    # The tag changes the content id of a row without identifiers, so its entry,
+    # or the record that it was merged into another one, moves to the new id;
+    # otherwise the processor would import the purchase a second time.
+    #
+    # The date is corrected here because the processor never updates the date of
+    # an entry that claimed a pending one. Only the date value_date gave is
+    # replaced, not the user's, nor the one of the pending entry that was claimed.
+    #
+    # @param tagged_rows [Hash{Hash => Hash}] rows as stored, with their tagged version
+    def move_entries_to_purchase_dates!(enable_banking_account, tagged_rows)
+      account = enable_banking_account.current_account
+      return if account.nil? || tagged_rows.empty?
+
+      renames = tagged_rows.filter_map do |stored_row, tagged_row|
+        old_id = EnableBankingEntry::Processor.compute_external_id(stored_row)
+        new_id = EnableBankingEntry::Processor.compute_external_id(tagged_row)
+        [ old_id, new_id, tagged_row ] if old_id.present? && new_id.present? && old_id != new_id
+      end
+      rename_entries!(account, renames)
+      rename_excluded_ids!(account, renames)
+
+      ids = EnableBankingEntry::Processor.external_ids_for(tagged_rows.values, account: account)
+      # Locked, so an edit made meanwhile is seen by the protection checks.
+      entries = account.entries.where(source: "enable_banking", external_id: ids.compact).lock.index_by(&:external_id)
+      tagged_rows.zip(ids).each do |(stored_row, tagged_row), id|
+        entry = entries[id]
+        next if entry.nil? || entry.protected_from_sync? || entry.locked?(:date)
+        next unless entry.date == row_date(stored_row)
+
+        entry.update_columns(date: row_date(tagged_row), updated_at: Time.current)
+      end
     end
 
     def tag_as_pending(transactions)
@@ -1754,6 +1905,9 @@ class EnableBankingItem::Importer
       [ [ start, enable_banking_item.sync_start_date ].compact.max, Date.current ].min
     end
 
+    # Reads value_date before transaction_date even on purchase-dated rows: the
+    # ASPSP may filter date_from on it, so a window starting from the newest
+    # purchase could miss later ones of the same month.
     def newest_stored_transaction_date(enable_banking_account)
       newest = enable_banking_account.raw_transactions_payload.to_a.filter_map do |tx|
         tx = tx.with_indifferent_access

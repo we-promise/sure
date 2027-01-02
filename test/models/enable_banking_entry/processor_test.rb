@@ -118,6 +118,16 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
                  EnableBankingEntry::Processor.compute_external_id(tx)
   end
 
+  test "a row tagged as purchase-dated uses transaction_date only without a booking_date" do
+    row = { booking_date: nil, value_date: "2026-10-01", transaction_date: "2026-10-06" }
+    tagged = row.merge(_purchase_dated: true)
+
+    assert_equal Date.new(2026, 10, 1), EnableBankingEntry::Processor.transaction_date(row, "UTC")
+    assert_equal Date.new(2026, 10, 6), EnableBankingEntry::Processor.transaction_date(tagged, "UTC")
+    assert_equal Date.new(2026, 10, 8),
+                 EnableBankingEntry::Processor.transaction_date(tagged.merge(booking_date: "2026-10-08"), "UTC")
+  end
+
   test "compute_external_id returns nil for transaction with no identifiable content" do
     assert_nil EnableBankingEntry::Processor.compute_external_id({})
     assert_nil EnableBankingEntry::Processor.compute_external_id(transaction_id: nil, entry_reference: nil)
