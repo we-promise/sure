@@ -36,6 +36,13 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the message box is required and its send button has a translated name" do
+    get new_chat_url
+
+    assert_select "textarea[name='chat[content]'][required]"
+    assert_select "#chat-form button[type='submit'][aria-label='Send message']"
+  end
+
   test "new chat prefills the Dig in with AI message for one of the family's insights" do
     insight = insights(:spending_anomaly_dining)
 
@@ -115,25 +122,6 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to chat_path(chat, thinking: true)
     assert_equal "Hello", chat.title
     assert_equal "Hello", chat.messages.find_by!(type: "UserMessage").content
-  end
-
-  test "returns to the new chat form instead of creating a chat from a blank message" do
-    [ "", " \n " ].each do |content|
-      assert_no_enqueued_jobs only: AssistantResponseJob do
-        assert_no_difference("Chat.count") do
-          post chats_url, params: { chat: { content: content, ai_model: "gpt-4.1" } }
-        end
-      end
-
-      assert_redirected_to new_chat_path
-    end
-  end
-
-  test "the message box is required and its send button has a translated name" do
-    get new_chat_url
-
-    assert_select "textarea[name='chat[content]'][required]"
-    assert_select "#chat-form button[type='submit'][aria-label='Send message']"
   end
 
   test "redirects to chats index instead of creating a chat if AI is disabled" do

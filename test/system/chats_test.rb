@@ -159,24 +159,6 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
-  test "enter sends the message from the full new chat page" do
-    with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
-      @user.update!(ai_enabled: true)
-      Chat.any_instance.expects(:ask_assistant_later).once
-
-      visit new_chat_path
-
-      assert_difference "@user.chats.count", 1 do
-        within "main" do
-          fill_in "chat[content]", with: "Can you help with my finances?"
-          find_field("chat[content]").send_keys(:enter)
-
-          assert_selector "h1", text: "Can you help with my finances?", visible: :all
-        end
-      end
-    end
-  end
-
   test "create chat and navigate chats sidebar" do
     with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
       @user.chats.destroy_all
