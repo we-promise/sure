@@ -18,6 +18,14 @@ class Tag::DropdownsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(@entry, :tag_option)}_#{tags(:two).id}[aria-selected=false]"
   end
 
+  test "lists applied tags first, then the rest alphabetically" do
+    get tag_dropdown_url(entry_id: @entry.id)
+
+    assert_response :success
+    expected_ids = [ tags(:one), tags(:two), tags(:three) ].map { |tag| "#{dom_id(@entry, :tag_option)}_#{tag.id}" }
+    assert_equal expected_ids, css_select("[role='option']").map { |option| option["id"] }
+  end
+
   test "does not load another family's transaction" do
     other_entry = entries(:transaction)
     sign_in users(:empty)

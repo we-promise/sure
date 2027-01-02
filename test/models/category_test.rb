@@ -286,4 +286,18 @@ class CategoryTest < ActiveSupport::TestCase
 
     assert_equal [ c ], result.to_a
   end
+
+  test "Group.for with first: leads with that category's group and puts it ahead of its siblings" do
+    bars = @family.categories.create!(name: "Bars", parent: categories(:food_and_drink))
+
+    groups = Category::Group.for(@family.categories, first: categories(:one))
+    assert_equal [ categories(:one), categories(:food_and_drink), categories(:income) ], groups.map(&:category)
+
+    groups = Category::Group.for(@family.categories, first: categories(:subcategory))
+    assert_equal categories(:food_and_drink), groups.first.category
+    assert_equal [ categories(:subcategory), bars ], groups.first.subcategories
+
+    groups = Category::Group.for(@family.categories)
+    assert_equal [ bars, categories(:subcategory) ], groups.first.subcategories
+  end
 end

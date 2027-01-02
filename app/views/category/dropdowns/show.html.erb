@@ -72,7 +72,8 @@
           </div>
         <% end %>
         <% if @categories.any? %>
-          <% Category::Group.for(@categories).each do |group| %>
+          <%# The current category's group leads the full list. %>
+          <% Category::Group.for(@categories, first: @selected_category).each do |group| %>
             <%= render "category/dropdowns/row", category: group.category %>
 
             <% group.subcategories.each do |category| %>

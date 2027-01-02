@@ -494,6 +494,22 @@ class TransactionsTest < ApplicationSystemTestCase
       "focus should remain on the toggled option"
   end
 
+  test "reopening the tag picker after a toggle lists the applied tags first" do
+    summary_id = dom_id(@transaction.entryable, "tag_summary_desktop")
+    option_prefix = "#{dom_id(@transaction, :tag_option)}_"
+    toggled_id = "#{option_prefix}#{tags(:three).id}"
+
+    find("##{summary_id}").click
+    find("##{toggled_id} button").click
+    assert_selector "##{toggled_id}[aria-selected='true']"
+
+    find("##{toggled_id} button").send_keys(:escape)
+    find("##{summary_id}").click
+
+    expected_ids = [ tags(:three), tags(:one), tags(:two) ].map { |tag| "#{option_prefix}#{tag.id}" }
+    assert_equal expected_ids, all("[id^='#{option_prefix}']", count: 3).map { |option| option[:id] }
+  end
+
   test "can select and deselect entire page of transactions" do
     all_transactions_checkbox.check
     assert_selection_count(number_of_transactions_on_page)
