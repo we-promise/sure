@@ -1,14 +1,16 @@
 AVAILABLE CATEGORIES: <%= categories.map { _1[:name] }.join(", ") %>
 
 TRANSACTIONS TO CATEGORIZE:
-<%= transactions.map { |t| "- ID: #{t[:id]}, Amount: #{t[:amount]}, Type: #{t[:classification]}, Description: \"#{t[:description].presence || t[:merchant].presence || ""}\"" }.join("\n") %>
+<% transactions.each do |t| -%>
+- ID: <%= t[:id] %>, Amount: <%= t[:amount] %>, Type: <%= t[:classification] %>, Description: "<%= t[:description].presence || t[:merchant] %>"<% if t[:description].present? && t[:merchant].present? %>, Merchant: "<%= t[:merchant] %>"<% end %>
+<% end -%>
 
 CATEGORIZATION GUIDELINES:
 - Prefer specific subcategories over general parent categories when confident
 - Food delivery services should be categorized based on the underlying merchant type
 - Square payments (SQ *) should be inferred from the merchant name after the prefix
 - Warehouse/club stores should be categorized based on their primary purpose
-- Return "null" for generic transactions (e.g., POS terminals, wire transfers, checks, ATM withdrawals)
+- Return "null" for generic transactions only when neither the description nor the merchant identifies a category (e.g., POS terminals, wire transfers, checks, ATM withdrawals)
 
 IMPORTANT:
 - Use EXACT category names from the list above
