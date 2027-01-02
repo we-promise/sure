@@ -218,4 +218,11 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_not access_token.reload.revoked?
   end
+
+  test "create keeps the reset token out of the delivery job" do
+    post password_reset_path, params: { email: @user.email }
+
+    job = enqueued_jobs.find { |enqueued| enqueued["job_class"] == "ActionMailer::MailDeliveryJob" }
+    assert_equal [ "user" ], job["arguments"].last["params"].keys.reject { |key| key.start_with?("_") }
+  end
 end
