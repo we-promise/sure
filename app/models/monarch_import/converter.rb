@@ -22,8 +22,9 @@ class MonarchImport::Converter
   # connection linked later matches these entries instead of duplicating them.
   EXTRA_KEY = "monarch".freeze
   # How the Monarch to Sure API tool's import sessions identify transactions.
-  SESSION_SOURCE_PREFIX = "sure_import_session:".freeze
-  SESSION_EXTERNAL_ID_PREFIX = "Transaction:monarch-transaction:".freeze
+  SESSION_SOURCE_PREFIX = ImportSession::ENTRY_SOURCE_PREFIX
+  SESSION_SOURCE_ID_PREFIX = "monarch-transaction:".freeze
+  SESSION_EXTERNAL_ID_PREFIX = "Transaction:#{SESSION_SOURCE_ID_PREFIX}".freeze
   LIABILITY_TYPES = %w[CreditCard Loan OtherLiability].freeze
   # Sure's balance calculator ignores transactions in these accounts (see
   # Balance::BaseCalculator), so only valuations set their balance.
@@ -179,7 +180,17 @@ class MonarchImport::Converter
         .where("transactions.extra -> ? ->> 'transaction_id' IS NOT NULL", EXTRA_KEY)
         .pluck(Arel.sql(ActiveRecord::Base.sanitize_sql([ "transactions.extra -> ? ->> 'transaction_id'", EXTRA_KEY ])), "entries.id")
       tool = session_entries(account.entries).pluck(:external_id, :id).map { |external_id, id| [ external_id.delete_prefix(SESSION_EXTERNAL_ID_PREFIX), id ] }
-      (native + tool).to_h
+      (native + tool + claimed_tool_ids(account)).to_h
+    end
+
+    # A bank connection that matched an entry the API tool imported put its own
+    # ID on it. The import session's mapping still has the Monarch ID.
+    def claimed_tool_ids(account)
+      family.import_source_mappings.where(source_type: "Transaction")
+        .where("source_id LIKE ?", "#{ActiveRecord::Base.sanitize_sql_like(SESSION_SOURCE_ID_PREFIX)}%")
+        .joins("INNER JOIN entries ON entries.entryable_type = 'Transaction' AND entries.entryable_id = import_source_mappings.target_id")
+        .where(entries: { account_id: account.id })
+        .pluck(:source_id, "entries.id").map { |source_id, id| [ source_id.delete_prefix(SESSION_SOURCE_ID_PREFIX), id ] }
     end
 
     # Entries the API tool imported. Both the source and the ID prefix must

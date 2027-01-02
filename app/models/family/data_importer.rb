@@ -331,7 +331,7 @@ class Family::DataImporter
     def session_entry_source
       return unless @import_session
 
-      "sure_import_session:#{@import_session.id}"
+      "#{ImportSession::ENTRY_SOURCE_PREFIX}#{@import_session.id}"
     end
 
     def session_entry_external_id(record_type, source_id)
@@ -344,7 +344,13 @@ class Family::DataImporter
       external_id = session_entry_external_id(record_type, source_id)
       return if external_id.blank?
 
-      account.entries.find_by(source: session_entry_source, external_id: external_id)
+      entry = account.entries.find_by(source: session_entry_source, external_id: external_id)
+      return entry if entry || record_type != "Transaction"
+
+      # A bank connection that matched the entry since put its own ID on it. The
+      # mapping still names it. A split's line is mapped too, but isn't a record.
+      transaction_id = mapped_id(:transactions, source_id, record_type: record_type, required: false)
+      account.entries.find_by(entryable_type: "Transaction", entryable_id: transaction_id, parent_entry_id: nil) if transaction_id
     end
 
     # A missing or null value keeps the column's default, so older exports,
@@ -1141,6 +1147,9 @@ class Family::DataImporter
         # replayed label does, so a split the user made or changed since
         # survives, its lines still match it, and no second set is added.
         replayed_split = entry&.split_parent?
+        # A bank connection that matched the entry since gave it the day and amount
+        # it booked, so those stay too.
+        keep_booking = replayed_split || (entry && entry.source != session_entry_source)
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 
@@ -1153,8 +1162,8 @@ class Family::DataImporter
         # A label is restored on a new entry only, so a re-import keeps one
         # the user has changed since.
         transaction.investment_activity_label = data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS) if created
-        # A replayed split keeps its currency, so it keeps its rate too.
-        import_exchange_rate(transaction, data, "Transaction") unless replayed_split
+        # An entry that keeps its currency keeps its rate too.
+        import_exchange_rate(transaction, data, "Transaction") unless keep_booking
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
@@ -1165,7 +1174,7 @@ class Family::DataImporter
           if extra.key?("exchange_rate")
             extra_rate = extra["exchange_rate"]
             extra = extra.except("exchange_rate")
-            unless replayed_split || missing_import_value?(extra_rate)
+            unless keep_booking || missing_import_value?(extra_rate)
               import_exchange_rate(transaction, { "exchange_rate" => extra_rate }, "Transaction")
             end
           end
@@ -1175,15 +1184,15 @@ class Family::DataImporter
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
           account: account,
-          date: replayed_split ? entry.date : Date.parse(data["date"].to_s),
-          amount: replayed_split ? entry.amount : data["amount"].to_d,
+          date: keep_booking ? entry.date : Date.parse(data["date"].to_s),
+          amount: keep_booking ? entry.amount : data["amount"].to_d,
           name: data["name"] || "Imported transaction",
-          currency: replayed_split ? entry.currency : data["currency"] || account.currency,
+          currency: keep_booking ? entry.currency : data["currency"] || account.currency,
           notes: data["notes"],
           # A split parent stays excluded; its lines carry the amounts.
           excluded: replayed_split || data["excluded"] || false
         )
-        if @import_session
+        if @import_session && entry.new_record?
           entry.external_id = session_entry_external_id("Transaction", old_id)
           entry.source = session_entry_source
         end

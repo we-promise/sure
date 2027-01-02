@@ -820,7 +820,7 @@ class Account::ProviderImportAdapter
 
   # Finds a potential duplicate transaction from manual entry or CSV import
   # Matches on date, amount, currency, and optionally name
-  # Only matches transactions without external_id (manual/CSV imported)
+  # Only matches transactions no provider holds (manual, CSV imported, or restored)
   #
   # @param date [Date, String] Transaction date
   # @param amount [BigDecimal, Numeric] Transaction amount
@@ -845,7 +845,7 @@ class Account::ProviderImportAdapter
     # 1. Same date (or within date_window of it)
     # 2. Same amount (exact match)
     # 3. Same currency
-    # 4. No external_id (manual/CSV imported transactions), unless the caller
+    # 4. Not held by a provider (see Entry.unclaimed_by_provider), unless the caller
     #    opted into provider-sourced entries too
     # 5. Entry type is Transaction (not Trade or Valuation)
     # 6. Optionally same name (if name parameter is provided)
@@ -864,7 +864,7 @@ class Account::ProviderImportAdapter
       query.where(date: (date - date_window.days)..(date + date_window.days))
     end
 
-    query = query.where(external_id: nil) unless include_provider_entries
+    query = query.unclaimed_by_provider unless include_provider_entries
 
     # Add name filter if provided
     query = query.where(name: name) if name.present?
@@ -895,7 +895,8 @@ class Account::ProviderImportAdapter
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
     account.entries
-      .where(entryable_type: "Transaction", external_id: nil, amount: amount, currency: currency)
+      .unclaimed_by_provider
+      .where(entryable_type: "Transaction", amount: amount, currency: currency)
       .where(date: (date - date_window.days)..(date + date_window.days))
       .where("entries.created_at < entries.date")
       .to_a

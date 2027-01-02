@@ -110,6 +110,12 @@ class Entry < ApplicationRecord
   before_save :clear_exclusion_marks, if: -> { @excluded_assigned }
   after_save -> { @excluded_assigned = false }
 
+  # Entries no bank connection holds: one without an external_id, or one whose
+  # external_id is a backup's own, from an import session.
+  scope :unclaimed_by_provider, -> {
+    where(external_id: nil).or(where("entries.source LIKE ?", "#{sanitize_sql_like(ImportSession::ENTRY_SOURCE_PREFIX)}%"))
+  }
+
   # Split rows in the order they were entered. Without an ORDER BY PostgreSQL
   # returns them in physical order, which shifts as rows are rewritten.
   scope :in_split_order, -> { order(:created_at, :id) }

@@ -6,6 +6,8 @@ class ImportSession < ApplicationRecord
 
   IMPORT_TYPES = %w[SureImport].freeze
   STATUSES = %w[pending importing complete failed].freeze
+  # Starts the source of every entry a session imports, before the session's id.
+  ENTRY_SOURCE_PREFIX = "sure_import_session:".freeze
 
   belongs_to :family
   has_many :imports, -> { order(:sequence, :created_at) }, dependent: :destroy
