@@ -27,6 +27,26 @@ class TradeRepublicAccount::ActivitiesProcessor
   }.freeze
   CASH_UNLABELED_KEYS = %w[contribution withdrawal].freeze
   SETTLEMENT_COUNTERPART_PREFIX = "trade_republic_settlement_"
+  # Some Trade Republic event types can be a credit or a debit: a tax
+  # correction can raise the tax instead of refunding it, and a corporate
+  # action cash payment can carry a Vorabpauschale charge. Their category
+  # says nothing about the direction, so the signed provider amount decides
+  # when it is present and non-zero; every other type keeps its category
+  # direction. The ssp_*_invoice forms are the same events as their SSP_*
+  # counterparts.
+  #
+  # Coupling: cash_sign is only wired into the CATEGORY_DEPOSIT and
+  # CATEGORY_DIVIDEND branches in process_event. Every type listed here
+  # must map to one of those two categories; adding a type that maps to
+  # withdrawal or interest would compute the sign and silently ignore it.
+  SIGNED_AMOUNT_EVENT_TYPES = %w[
+    SSP_TAX_CORRECTION
+    ssp_tax_correction_invoice
+    TAX_REFUND
+    SSP_CORPORATE_ACTION_CASH
+    ssp_corporate_action_invoice_cash
+    SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND
+  ].freeze
   # Keeps the diagnostics entry small for accounts with a long backlog.
   MAX_LOGGED_INCOMPLETE_EXECUTIONS = 50
 
@@ -219,6 +239,11 @@ class TradeRepublicAccount::ActivitiesProcessor
       # cancel out, so the item books nothing.
       return nil if Provider::TradeRepublicTimelineEvent.stamp_duty_cancellation?(event)
 
+      # Tax corrections and corporate action cash can be a credit or a debit;
+      # for those the signed provider amount decides the direction, and every
+      # other cash movement keeps its category direction.
+      cash_sign = signed_amount_sign(event, detail) || -1
+
       case event_category(event)
       when CATEGORY_ORDER_EXECUTION
         return nil if duplicate_savings_plan_invoice?(event, detail, date)
@@ -226,13 +251,16 @@ class TradeRepublicAccount::ActivitiesProcessor
 
         import_order_execution(event, detail, external_id, date) ? :trade : nil
       when CATEGORY_DEPOSIT
-        import_labeled_cash_movement(event, detail, external_id, date, cash_label_key(event, default: "contribution"), sign: -1)
+        # A signed-amount debit in this branch is money leaving the account,
+        # not a contribution: the Contribution label would book it as an
+        # investment contribution and hide it from spending reports.
+        import_labeled_cash_movement(event, detail, external_id, date, cash_label_key(event, default: cash_sign == 1 ? "withdrawal" : "contribution"), sign: cash_sign)
       when CATEGORY_WITHDRAWAL
         import_labeled_cash_movement(event, detail, external_id, date, cash_label_key(event, default: "withdrawal"), sign: 1)
       when CATEGORY_INTEREST
         import_labeled_cash_movement(event, detail, external_id, date, "interest", sign: -1)
       when CATEGORY_DIVIDEND
-        import_labeled_cash_movement(event, detail, external_id, date, "dividend", sign: -1)
+        import_labeled_cash_movement(event, detail, external_id, date, "dividend", sign: cash_sign)
       end
     rescue => e
       @failed_count += 1
@@ -485,17 +513,28 @@ class TradeRepublicAccount::ActivitiesProcessor
       ) ? :transaction : nil
     end
 
+    # One savepoint per cash movement: unlinking a reversed transfer leg
+    # and importing the corrected amount either both land or neither does.
     def import_cash_movement(event, detail, external_id, date, label:, activity_label:, sign:, kind: nil, settles_trade: false)
+      ActiveRecord::Base.transaction(requires_new: true) do
+        import_cash_movement_in_transaction(event, detail, external_id, date, label: label, activity_label: activity_label, sign: sign, kind: kind, settles_trade: settles_trade)
+      end
+    end
+
+    def import_cash_movement_in_transaction(event, detail, external_id, date, label:, activity_label:, sign:, kind: nil, settles_trade: false)
       amount = parse_decimal(detail[:amount])
       return false unless amount && !amount.zero?
 
       legacy_kind = legacy_cash_kinds[external_id]
+      unlink_transfer_reversed_by_signed_amount!(event, detail, external_id, sign * amount.abs)
       entry = import_adapter.import_transaction(
         external_id: external_id,
-        # The normalized category is the source of truth for direction. TR
-        # payloads use different signs across timeline topics, so forwarding
-        # `detail[:signed_amount]` would turn deposits into withdrawals (and
-        # vice versa) depending on which topic produced the event.
+        # The normalized category is the source of truth for direction,
+        # except for SIGNED_AMOUNT_EVENT_TYPES, where the caller passes the
+        # sign of `detail[:signed_amount]`. TR payloads use different signs
+        # across timeline topics, so forwarding the signed amount for every
+        # type would turn deposits into withdrawals (and vice versa)
+        # depending on which topic produced the event.
         amount: sign * amount.abs,
         currency: detail[:currency].presence || currency,
         date: date,
@@ -521,7 +560,12 @@ class TradeRepublicAccount::ActivitiesProcessor
         }
       )
       clear_status_note!(entry, event) if detail[:note].blank?
-      reset_legacy_cash_kind!(entry, event, legacy_kind) if legacy_kind && kind.nil?
+      # On an unsplit investment account an ordinary deposit is a real
+      # contribution, so only a signed-amount debit gets the legacy reset
+      # there; the cash account resets every legacy row.
+      if legacy_kind && kind.nil? && (@trade_republic_account.cash? || (signed_amount_sign(event, detail) == 1 && entry.amount.positive?))
+        reset_legacy_cash_kind!(entry, event, legacy_kind)
+      end
       link_settlement_counterpart!(entry) if settles_trade
 
       true
@@ -618,12 +662,37 @@ class TradeRepublicAccount::ActivitiesProcessor
       ACTIVITY_LABELS_BY_KEY[label_key]
     end
 
+    # A signed-amount correction can reverse a row an earlier sync booked
+    # the other way. If that row is a transfer leg, keeping the link would
+    # leave the pair with two legs in the same direction, so the link goes
+    # before the corrected amount is imported. A protected row or a locked
+    # amount or currency keeps its stored direction, and its link with it.
+    # Fee entries belong to the household, not the link, so they stay.
+    def unlink_transfer_reversed_by_signed_amount!(event, detail, external_id, new_amount)
+      return unless signed_amount_sign(event, detail)
+
+      existing = account.entries.find_by(external_id: external_id, source: "trade_republic")
+      transaction = existing&.entryable
+      return unless transaction.is_a?(Transaction) && transaction.transfer.present?
+      return if existing.protected_from_sync? || existing.locked?(:amount) || existing.locked?(:currency)
+      return if existing.amount.zero? || (existing.amount.positive? == new_amount.positive?)
+
+      transfer = transaction.transfer
+      transfer.fee_transactions.each { |fee| fee.update!(transfer: nil) }
+      # The loaded association would still cascade to the detached fees.
+      transfer.fee_transactions.reset
+      transfer.destroy!
+    end
+
     # Cash-account deposits and withdrawals are imported as standard
     # transactions; automatic transfer matching turns them into a transfer
     # when the counterpart account is in Sure, whatever the payment type.
     # Earlier syncs stored deposits as investment contributions (with the
     # category and label the adapter assigned with that kind) and payment
-    # events as funds movements. Reset those rows unless the user edited them
+    # events as funds movements. The same contribution classification was
+    # stored for a signed-amount debit on an unsplit investment account,
+    # where the deposit branch used the Contribution label before the
+    # Withdrawal default. Reset those rows unless the user edited them
     # or they belong to a matched transfer. Only rows stored with such a kind
     # are passed in: a family can assign the same category or label through a
     # Rule, which must survive a sync.
@@ -633,13 +702,17 @@ class TradeRepublicAccount::ActivitiesProcessor
       return if entry.protected_from_sync? || transaction.transfer.present?
 
       if legacy_kind == "investment_contribution"
-        return unless entry.amount.negative?
+        # No sign check: a re-sync can also correct a legacy credit into a
+        # debit (a tax correction that raises the tax, say). That row is
+        # an expense now, and keeping the contribution kind, category and
+        # label would hide it from spending reports. Explicit settlement
+        # kinds never reach here, they pass a non-nil kind.
 
         attrs = { kind: "standard" }
         attrs[:category_id] = nil if investment_contribution_category_ids.include?(transaction.category_id) &&
-          !rule_assigned?(transaction, :category_id)
+          !rule_assigned?(transaction, :category_id) && !transaction.locked?(:category_id)
         attrs[:investment_activity_label] = nil if transaction.investment_activity_label == "Contribution" &&
-          !rule_assigned?(transaction, :investment_activity_label)
+          !rule_assigned?(transaction, :investment_activity_label) && !transaction.locked?(:investment_activity_label)
         transaction.update!(attrs)
       elsif transfer_event?(event)
         transaction.update!(kind: "standard")
@@ -656,15 +729,11 @@ class TradeRepublicAccount::ActivitiesProcessor
     # the kind earlier syncs stored.
     def legacy_cash_kinds
       @legacy_cash_kinds ||=
-        if @trade_republic_account.cash?
-          Transaction.where(kind: %w[investment_contribution funds_movement])
-            .joins(:entry)
-            .where(entries: { account_id: account.id, source: "trade_republic" })
-            .pluck("entries.external_id", :kind)
-            .to_h
-        else
-          {}
-        end
+        Transaction.where(kind: %w[investment_contribution funds_movement])
+          .joins(:entry)
+          .where(entries: { account_id: account.id, source: "trade_republic" })
+          .pluck("entries.external_id", :kind)
+          .to_h
     end
 
     def investment_contribution_category_ids
@@ -691,6 +760,20 @@ class TradeRepublicAccount::ActivitiesProcessor
 
       event[:category].to_s.presence ||
         Provider::TradeRepublicClient::EVENT_TYPE_CATEGORIES[event[:eventType].to_s].to_s
+    end
+
+    # The sign the provider amount carries for event types whose category
+    # does not decide the direction, or nil to keep the category sign.
+    # Trade Republic signs money out as negative and money in as positive;
+    # import_cash_movement books money out as a positive amount, so the
+    # signs are flipped here.
+    def signed_amount_sign(event, detail)
+      return nil unless SIGNED_AMOUNT_EVENT_TYPES.include?(event[:eventType].to_s)
+
+      signed_amount = parse_decimal(detail[:signed_amount])
+      return nil if signed_amount.nil? || signed_amount.zero?
+
+      signed_amount.negative? ? 1 : -1
     end
 
     def cash_label_key(event, default:)
