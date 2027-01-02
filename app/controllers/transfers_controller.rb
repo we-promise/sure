@@ -7,18 +7,17 @@ class TransfersController < ApplicationController
 
   before_action :set_transfer, only: %i[show destroy update update_tags mark_as_recurring]
   before_action :set_accounts, only: %i[new create]
+  before_action :set_categories, only: %i[new show create]
+  before_action :set_tags, only: %i[new show create]
 
   helper_method :new_transfer_idempotency_key
 
   def new
     @transfer = Transfer.new
     @from_account_id = params[:from_account_id]
-    @tags = Current.family.tags.alphabetically
   end
 
   def show
-    @categories = Current.family.categories.alphabetically_by_hierarchy
-    @tags = Current.family.tags.alphabetically
     assign_compact_row_context
 
     # Whether the current user can hit `mark_as_recurring` (feature flag on)
@@ -44,7 +43,7 @@ class TransfersController < ApplicationController
     return unless require_account_permission!(source_account, redirect_path: transactions_path)
     return unless require_account_permission!(destination_account, redirect_path: transactions_path)
 
-    @transfer = Transfer::Creator.new(
+    creator_params = {
       family: Current.family,
       source_account_id: source_account.id,
       destination_account_id: destination_account.id,
@@ -55,7 +54,12 @@ class TransfersController < ApplicationController
       destination_fee_amount: transfer_params[:destination_fee_amount],
       tag_ids: transfer_params[:tag_ids],
       idempotency_key: submitted_idempotency_key
-    ).create
+    }
+    # The form submits category_id only once the user picks an option, so a
+    # blank value is an explicit Uncategorized, not an untouched picker.
+    creator_params[:category_id] = transfer_params[:category_id] if transfer_params.key?(:category_id)
+
+    @transfer = Transfer::Creator.new(**creator_params).create
 
     if @transfer.persisted?
       success_message = "Transfer created"
@@ -65,7 +69,7 @@ class TransfersController < ApplicationController
       end
     else
       @from_account_id = transfer_params[:from_account_id]
-      @tags = Current.family.tags.alphabetically
+      @selected_category_id = transfer_params[:category_id]
       render :new, status: :unprocessable_entity
     end
   rescue Money::ConversionError
@@ -74,7 +78,7 @@ class TransfersController < ApplicationController
     @transfer.errors.add(:base, t(".exchange_rate_unavailable"))
     @from_account_id = transfer_params[:from_account_id]
     set_accounts
-    @tags = Current.family.tags.alphabetically
+    @selected_category_id = transfer_params[:category_id]
     render :new, status: :unprocessable_entity
   rescue ArgumentError
     @transfer ||= Transfer.new
@@ -82,7 +86,7 @@ class TransfersController < ApplicationController
     @transfer.errors.add(:date, t(".date_invalid"))
     @from_account_id = transfer_params[:from_account_id]
     set_accounts
-    @tags = Current.family.tags.alphabetically
+    @selected_category_id = transfer_params[:category_id]
     render :new, status: :unprocessable_entity
   rescue Transfer::Creator::StaleIdempotencyKeyError
     @transfer ||= Transfer.new
@@ -90,7 +94,7 @@ class TransfersController < ApplicationController
     @transfer.errors.add(:base, t(".stale_form"))
     @from_account_id = transfer_params[:from_account_id]
     set_accounts
-    @tags = Current.family.tags.alphabetically
+    @selected_category_id = transfer_params[:category_id]
     render :new, status: :unprocessable_entity
   end
 
@@ -377,7 +381,7 @@ class TransfersController < ApplicationController
     end
 
     def transfer_params
-      params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :name, :excluded, :exchange_rate, :source_fee_amount, :destination_fee_amount, tag_ids: [])
+      params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :name, :excluded, :exchange_rate, :source_fee_amount, :destination_fee_amount, :category_id, tag_ids: [])
     end
 
     # Anti-double-submit token: a random UUID rendered fresh on every "new
@@ -405,6 +409,14 @@ class TransfersController < ApplicationController
           :account_providers,
           logo_attachment: :blob
         )
+    end
+
+    def set_categories
+      @categories = Current.family.categories.alphabetically_by_hierarchy
+    end
+
+    def set_tags
+      @tags = Current.family.tags.alphabetically
     end
 
     def transfer_update_params
@@ -435,22 +447,27 @@ class TransfersController < ApplicationController
     def update_transfer_details
       # Confirming from the transaction list sends only the status; leave the
       # category and notes alone unless the form actually submitted them.
-      if transfer_update_params.key?(:category_id)
-        outflow = @transfer.outflow_transaction
-        # Reloaded under its row lock, so a cleanup clearing the category
-        # meanwhile cannot leave an unchanged choice saved as a locked blank.
-        # The lock marks it the user's choice, which syncs and the
-        # stale-category cleanup leave alone, as they do a category set on the
-        # transaction itself. Dropping the automatic categorizers' claim keeps
-        # it the user's even where it is the value the AI or Bayes had set.
-        outflow.with_lock do
-          outflow.update!(category_id: transfer_update_params[:category_id])
-          outflow.lock_attr!(:category_id)
-          Transaction.drop_automatic_category_claims!([ outflow.id ])
-        end
-      end
-      if transfer_update_params.key?(:notes)
-        @transfer.update!(notes: transfer_update_params[:notes])
+      update_transfer_category if transfer_update_params.key?(:category_id)
+      @transfer.update!(notes: transfer_update_params[:notes]) if transfer_update_params.key?(:notes)
+    end
+
+    def update_transfer_category
+      category_id = transfer_update_params[:category_id].presence
+      # A category outside the family is ignored rather than read as a blank
+      # choice, which would clear and lock the current one.
+      return if category_id && !Current.family.categories.exists?(id: category_id)
+
+      outflow = @transfer.outflow_transaction
+      # Reloaded under its row lock, so a cleanup clearing the category
+      # meanwhile cannot leave an unchanged choice saved as a locked blank.
+      # The lock marks it the user's choice, which syncs and the
+      # stale-category cleanup leave alone, as they do a category set on the
+      # transaction itself. Dropping the automatic categorizers' claim keeps
+      # it the user's even where it is the value the AI or Bayes had set.
+      outflow.with_lock do
+        outflow.update!(category_id: category_id)
+        outflow.lock_attr!(:category_id)
+        Transaction.drop_automatic_category_claims!([ outflow.id ])
       end
     end
 

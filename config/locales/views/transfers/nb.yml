@@ -10,6 +10,7 @@ nb:
       success: Overføring fjernet
     form:
       amount: Beløp
+      category: Kategori
       date: Dato
       expense: Utgift
       from: Fra
@@ -18,6 +19,7 @@ nb:
       submit: Opprett overføring
       to: Til
       transfer: Overføring
+      uncategorized: Ukategorisert
       bank_charges: Bankgebyrer
       outgoing_fee: Gebyr for utgående overføring
       incoming_fee: Gebyr for innkommende overføring

@@ -10,6 +10,7 @@ pt-BR:
       success: Transferência removida
     form:
       amount: Valor
+      category: Categoria
       bank_charges: Tarifas bancárias
       outgoing_fee: Tarifa de envio da transferência
       incoming_fee: Tarifa de recebimento da transferência
@@ -25,6 +26,7 @@ pt-BR:
       submit: Criar transferência
       to: Para
       transfer: Transferência
+      uncategorized: Sem categoria
     new:
       title: Nova transferência
     show:

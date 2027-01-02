@@ -46,6 +46,31 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     assert_equal "Transfer from #{@source_account.name}", inflow.entry.name
   end
 
+  test "blank category_id is an explicit Uncategorized for an investment contribution" do
+    outflow = create_with_category("").outflow_transaction
+
+    assert_nil outflow.category
+    assert outflow.locked?(:category_id)
+  end
+
+  test "keeps and locks the category chosen for a loan payment" do
+    category = @family.categories.create!(name: "Mortgage")
+    outflow = create_with_category(category.id, destination: accounts(:loan)).outflow_transaction
+
+    assert_equal "loan_payment", outflow.kind
+    assert_equal category, outflow.category
+    assert outflow.locked?(:category_id)
+  end
+
+  test "ignores a category chosen for a transfer that cannot be categorized" do
+    category = @family.categories.create!(name: "Rainy day")
+    outflow = create_with_category(category.id, destination: accounts(:credit_card)).outflow_transaction
+
+    assert_equal "cc_payment", outflow.kind
+    assert_nil outflow.category
+    assert_not outflow.locked?(:category_id)
+  end
+
   test "creates basic transfer between depository accounts" do
     other_depository = @family.accounts.create!(name: "Savings", balance: 1000, currency: "USD", accountable: Depository.new)
 
@@ -72,6 +97,14 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     # Verify inflow transaction
     inflow = transfer.inflow_transaction
     assert_equal "funds_movement", inflow.kind
+  end
+
+  test "a category belonging to another family counts as no choice" do
+    foreign = families(:empty).categories.create!(name: "Other family category")
+    outflow = create_with_category(foreign.id).outflow_transaction
+
+    assert_equal @investment_category, outflow.category
+    assert_not outflow.locked?(:category_id)
   end
 
   test "creates investment contribution when transferring from depository to crypto" do
@@ -465,4 +498,16 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     assert transfer.persisted?
     assert_equal "open", pledge.reload.status
   end
+
+  private
+    def create_with_category(category_id, destination: @destination_account)
+      Transfer::Creator.new(
+        family: @family,
+        source_account_id: @source_account.id,
+        destination_account_id: destination.id,
+        date: @date,
+        amount: @amount,
+        category_id: category_id
+      ).create
+    end
 end
