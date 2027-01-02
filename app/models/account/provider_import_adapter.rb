@@ -520,6 +520,7 @@ class Account::ProviderImportAdapter
             end
 
             holding = account.holdings.find_by(find_by_attrs)
+            holding = nil if holding && remapped_position?(holding, security, account_provider_id)
           end
         end
 
@@ -542,8 +543,9 @@ class Account::ProviderImportAdapter
         remapped_attrs[:account_provider_id] = account_provider_id if account_provider_id.present?
         holding = account.holdings.find_by(remapped_attrs)
 
-        holding ||= account.holdings.find_by(security: security, date: date, currency: currency) ||
-          Holding.new(account: account, security: security, date: date, currency: currency)
+        holding ||= account.holdings.find_by(security: security, date: date, currency: currency)
+        holding = nil if holding && remapped_position?(holding, security, account_provider_id)
+        holding ||= Holding.new(account: account, security: security, date: date, currency: currency)
       end
 
       # Early cross-provider composite-key conflict guard: avoid attempting a write
@@ -622,11 +624,18 @@ class Account::ProviderImportAdapter
         # that can occur when another provider (or concurrent import) already
         # created a row for this composite key. Use the existing row and keep
         # the outer transaction valid by isolating the error in a savepoint.
-        existing = account.holdings.find_by(
-          security: security,
+        # The row being written may carry a security the user remapped to, not the one
+        # the provider reported, so the collision is on that one.
+        # Locked, so a cost basis the user saves meanwhile is seen or waits.
+        existing = account.holdings.lock.find_by(
+          security_id: holding.security_id,
           date: date,
           currency: currency
         )
+        # The provider can also report the chosen security as a position of its
+        # own. Whichever of the two was imported first keeps the row.
+        raise e if existing && (remapped_position?(existing, security, account_provider_id) ||
+          (holding.security_id != security.id && other_position?(existing, security, account_provider_id)))
 
         if existing
           # If an existing row belongs to a different provider, do NOT claim it.
@@ -638,11 +647,21 @@ class Account::ProviderImportAdapter
             holding = existing
           else
             # Same provider (or unowned). Apply latest snapshot and attach external_id for idempotency.
+            # A position with one id for good was found on its earlier row, which
+            # stays as that day's history and gives up the id and its corrections.
+            # Locked for the same reason as the row being adopted.
+            moved_from = account.holdings.lock.find(holding.id) if holding.persisted? && holding.date_in_database < date
+            if moved_from
+              carried = moved_from
+              corrections = corrections_from(moved_from, provider_security_id: security.id)
+            end
+
             updates = {
               qty: quantity,
               price: price,
               amount: amount,
-              price_at_parity: false
+              price_at_parity: false,
+              updated_at: Time.current
             }
 
             # Reconcile cost_basis to respect priority hierarchy
@@ -652,10 +671,17 @@ class Account::ProviderImportAdapter
               incoming_source: "provider"
             )
 
-            if collision_reconciled[:should_update]
+            if corrections.key?(:cost_basis) && !existing.cost_basis_locked? && !recalculated_since?(carried, existing, quantity)
+              # The user's lock outranks any figure on a row they did not lock.
+              # Marked as a copy of it, as on a row this import creates.
+              updates.merge!(corrections.slice(:cost_basis, :cost_basis_source, :cost_basis_locked), cost_basis_carried: true)
+            elsif collision_reconciled[:should_update]
               updates[:cost_basis] = collision_reconciled[:cost_basis]
               updates[:cost_basis_source] = collision_reconciled[:cost_basis_source]
             end
+
+            # A remap the user made still applies to the row this import adopts
+            updates.merge!(corrections.slice(:provider_security_id, :security_locked)) if corrections.key?(:security)
 
             # Adopt the row to this provider if it's currently unowned
             if account_provider_id.present? && existing.account_provider_id.nil?
@@ -667,11 +693,12 @@ class Account::ProviderImportAdapter
               updates[:external_id] = external_id
             end
 
-            begin
-              # Use update_columns to avoid validations and keep this collision handler best-effort.
+            # Use update_columns to avoid validations. In a savepoint, and not
+            # rescued: a failed statement swallowed here would leave the outer
+            # transaction to roll back in silence.
+            Holding.transaction(requires_new: true) do
+              moved_from.update_columns(external_id: nil) if moved_from && moved_from.external_id == external_id
               existing.update_columns(updates.compact)
-            rescue => _
-              # Best-effort only; avoid raising in collision handler
             end
 
             holding = existing
@@ -1234,6 +1261,39 @@ class Account::ProviderImportAdapter
         corrections[:cost_basis_locked] = true
       end
       corrections
+    end
+
+    # Whether a row already belongs to another position of this provider
+    def other_position?(row, security, account_provider_id)
+      row.account_provider_id.present? && row.account_provider_id == account_provider_id &&
+        (row.provider_security_id || row.security_id) != security.id
+    end
+
+    # Whether a row holds another position of this provider that the user
+    # remapped onto `security`
+    def remapped_position?(row, security, account_provider_id)
+      row.security_locked? && row.security_id == security.id && other_position?(row, security, account_provider_id)
+    end
+
+    # Whether `row` has a calculated basis that accounts for a trade or a split
+    # since the user locked the one on `locked`. These are the terms on which
+    # Holding::Materializer#carried_manual_cost_basis stops carrying a lock.
+    def recalculated_since?(locked, row, quantity)
+      return false unless row.cost_basis_source == "calculated" && row.cost_basis.present?
+
+      # A row the lock was carried onto does not record when, or for how many
+      # units, the user set it.
+      lock = account.holdings
+        .where(security_id: locked.security_id, currency: locked.currency, cost_basis_locked: true, cost_basis_carried: false)
+        .where(date: ..locked.date).order(date: :desc).first || locked
+      return true if lock.qty != quantity
+      return true if lock.cost_basis_locked_qty && quantity > lock.cost_basis_locked_qty
+
+      trades = account.trades.where(security_id: row.security_id).where.not(qty: 0)
+      return true if trades.where(entries: { date: (lock.date + 1)..row.date }).exists?
+
+      lock.cost_basis_locked_at.present? &&
+        trades.where(entries: { date: ..lock.date }).where("entries.created_at > ?", lock.cost_basis_locked_at).exists?
     end
 
     # The latest earlier holding of the security the provider reports. A
