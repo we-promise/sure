@@ -166,64 +166,45 @@ class ChartSidebarResizeTest < ApplicationSystemTestCase
   # narrows. A stretched drawing would keep the starting labels across such a
   # step, overlapping or needlessly cut back until the end: it redraws then.
   test "the bar chart shows the labels that fit its width on every frame of a sidebar animation" do
-    page.driver.browser.manage.window.resize_to(1400, 900)
+    # Narrow enough that the dashboard's months are short ("Jan") beside the open
+    # sidebar, and wide enough that they are full ("Jan 2026") once it closes.
+    page.driver.browser.manage.window.resize_to(1250, 900)
     visit root_path
     bar = "#main [data-controller~='bar-chart']"
     assert_selector "#{bar} svg"
     page.execute_script(%(document.querySelector("#{bar}").scrollIntoView({ block: "center" })))
     wait_until_settled
 
-    # Twelve months, so the step from full labels ("Jan 26") to short ones
-    # ("Jan") falls inside the range the sidebar toggle moves this chart
-    # through. A four-digit year only fits in a narrow font such as Liberation
-    # Sans. Set as the chart's data attribute; a size change draws it.
-    page.execute_script(<<~JS)
-      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      window.__months = months;
-      const element = document.querySelector("#{bar}");
-      element.setAttribute("data-bar-chart-data-value", JSON.stringify(months.map((m, i) => ({ label: `${m} 26`, short_label: m, income: 1000 + i * 50, expense: 800 + i * 40, highlighted: i === 11 }))));
-      element.style.width = `${element.clientWidth - 1}px`;
-      // Held long enough to settle (and draw) before going back.
-      setTimeout(() => { element.style.width = ""; }, 400);
-    JS
-    page.document.synchronize(10) do
-      count = page.evaluate_script(%(Array.from(document.querySelectorAll("#{bar} svg g text")).filter((t) => window.__months.some((m) => t.textContent.startsWith(m))).length))
-      raise Capybara::ExpectationNotMet, "the twelve months are not drawn yet (#{count})" unless count == 12
-    end
-
     # What a drawing shows, read from the page: every other label hidden,
     # short labels, or full ones; and whether two shown labels overlap.
     page.execute_script(<<~JS)
       window.__shown = (element) => {
-        const labels = Array.from(element.querySelectorAll("svg g text")).filter((t) => window.__months.some((m) => t.textContent.startsWith(m)));
+        const months = JSON.parse(element.dataset.barChartDataValue);
+        const labels = Array.from(element.querySelectorAll("svg g text"));
         const visible = labels.filter((t) => t.style.display !== "none" && t.getAttribute("display") !== "none");
         const boxes = visible.map((t) => t.getBoundingClientRect()).sort((a, b) => a.left - b.left);
         const overlap = boxes.some((box, i) => i > 0 && box.left < boxes[i - 1].right);
-        const mode = visible.length < labels.length ? "alternate" : labels.every((t, i) => t.textContent === window.__months[i]) ? "short" : "full";
+        const mode = visible.length < labels.length ? "alternate" : labels.every((t, i) => t.textContent === months[i].short_label) ? "short" : labels.every((t, i) => t.textContent === months[i].label) ? "full" : "mixed";
         return { mode, overlap };
       };
     JS
 
     page.execute_script(<<~JS)
-      window.__frames = []; window.__sampling = true;
+      window.__frames = [];
       const element = document.querySelector("#{bar}");
-      const afterPaint = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
-      const sample = () => {
+      window.__sample = () => {
         const svg = element.querySelector("svg");
         const width = element.clientWidth;
         if (svg && Math.round(Number(svg.getAttribute("width"))) === width) {
           const { mode, overlap } = window.__shown(element);
           window.__frames.push([width, mode, overlap]);
         }
-        if (window.__sampling) afterPaint(sample);
       };
-      sample();
     JS
     before = net_worth_width
-    toggle_left_sidebar
+    step_left_sidebar
     wait_until_settled(changed_from: before)
-    sleep 0.3
-    page.execute_script("window.__sampling = false")
+    page.execute_script("window.__sample()")
     frames = page.evaluate_script("window.__frames")
 
     # What the chart shows when drawn at rest at each of those widths.
