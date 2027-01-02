@@ -261,7 +261,7 @@ class Security::MergerTest < ActiveSupport::TestCase
     other = families(:empty)
     pending = @placeholder.classification_proposals.create!(family: other, region: "europe")
     rejected = @placeholder.classification_proposals.create!(family: family, asset_class: "equity")
-    rejected.reject!
+    rejected.reject!(revision: rejected.revision)
     @listed.classification_proposals.create!(family: family, region: "north_america")
     reviewed_at = rejected.updated_at
     proposed_at = pending.updated_at
@@ -277,7 +277,7 @@ class Security::MergerTest < ActiveSupport::TestCase
     family = families(:dylan_family)
     @placeholder.classification_proposals.create!(family: family, region: "europe")
     kept = @listed.classification_proposals.create!(family: family, region: "north_america")
-    kept.reject!
+    kept.reject!(revision: kept.revision)
 
     Security::Merger.new(from: @placeholder, into: @listed).merge!
 

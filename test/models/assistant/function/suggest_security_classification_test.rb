@@ -238,7 +238,8 @@ class Assistant::Function::SuggestSecurityClassificationTest < ActiveSupport::Te
   # A person's decision stands: the tool says the proposal was already
   # reviewed rather than reporting a write that did not happen.
   test "a security whose proposal was already rejected is skipped as reviewed" do
-    Security::ClassificationProposal.propose!(security: @security, family: @family, asset_class: "equity").reject!
+    proposal = Security::ClassificationProposal.propose!(security: @security, family: @family, asset_class: "equity")
+    proposal.reject!(revision: proposal.revision)
 
     result = @function.call("proposals" => [ { "ticker" => "AAPL", "asset_class" => "commodity" } ])
 

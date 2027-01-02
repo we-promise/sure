@@ -80,7 +80,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   # A person's decision stands: re-proposing does not reopen a rejection nor
   # erase an approval, and the caller learns it from `pending?`.
   test "re-proposing after a rejection leaves the rejection in place" do
-    propose(asset_class: "equity").reject!
+    reject(propose(asset_class: "equity"))
 
     proposal = propose(asset_class: "commodity")
 
@@ -89,7 +89,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   end
 
   test "re-proposing after an approval leaves the approval in place" do
-    propose(asset_class: "equity", asset_sub_class: "stock").approve!
+    approve(propose(asset_class: "equity", asset_sub_class: "stock"))
 
     proposal = propose(asset_class: "commodity")
 
@@ -214,7 +214,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
     # Another request wins the race and approves it.
     Security::ClassificationProposal.where(id: proposal.id).update_all(status: "approved")
 
-    assert_not proposal.reject!, "the stale request must not be told it rejected anything"
+    assert_not reject(proposal), "the stale request must not be told it rejected anything"
     assert_equal "approved", proposal.reload.status,
                  "a rejection overwrote a status set by a request that had already finished"
   end
@@ -224,10 +224,62 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
 
     Security::ClassificationProposal.where(id: proposal.id).update_all(status: "rejected")
 
-    assert_not proposal.approve!, "the stale request must not be told it approved anything"
+    assert_not approve(proposal), "the stale request must not be told it approved anything"
     assert_equal "rejected", proposal.reload.status
     assert_nil @security.reload.asset_class,
                "the security was written by an approve that lost the race"
+  end
+
+  # `propose!` replaces a pending answer in place, so the row a reviewer read
+  # can hold a different answer by the time they decide. The second `propose!`
+  # works on its own copy of the row, as another request would.
+  test "approving refuses an answer replaced since the reviewer read it" do
+    proposal = propose(asset_class: "equity", asset_sub_class: "stock")
+    read = proposal.revision
+    propose(asset_class: "fixed_income", asset_sub_class: "bond")
+
+    assert_not proposal.approve!(revision: read), "approved an answer the reviewer never saw"
+    assert_nil @security.reload.asset_class, "the replacement answer was written to the security"
+    assert_predicate proposal.reload, :pending?
+  end
+
+  test "rejecting refuses an answer replaced since the reviewer read it" do
+    proposal = propose(asset_class: "equity", asset_sub_class: "stock")
+    read = proposal.revision
+    propose(asset_class: "fixed_income", asset_sub_class: "bond")
+
+    assert_not proposal.reject!(revision: read), "rejected an answer the reviewer never saw"
+    assert_predicate proposal.reload, :pending?
+  end
+
+  test "a replacement within the same second still refuses the approval" do
+    read_at = Time.zone.parse("2026-01-05 10:00:00.250000")
+    proposal = travel_to(read_at, with_usec: true) { propose(asset_class: "equity", asset_sub_class: "stock") }
+    read = proposal.revision
+    travel_to(read_at + 0.5.seconds, with_usec: true) { propose(asset_class: "fixed_income", asset_sub_class: "bond") }
+
+    assert_not proposal.approve!(revision: read), "a same-second replacement kept the revision the reviewer read"
+    assert_nil @security.reload.asset_class
+  end
+
+  # Re-proposing the same answer writes nothing, so what the reviewer read is
+  # still what they approve.
+  test "re-proposing the same answer keeps the revision the reviewer read" do
+    proposal = propose(asset_class: "equity", asset_sub_class: "stock")
+    read = proposal.revision
+    propose(asset_class: "equity", asset_sub_class: "stock")
+
+    assert proposal.approve!(revision: read)
+    assert_equal %w[equity stock], [ @security.reload.asset_class, @security.asset_sub_class ]
+  end
+
+  test "a decision without the revision the reviewer read is refused" do
+    proposal = propose(asset_class: "equity", asset_sub_class: "stock")
+
+    assert_not proposal.approve!(revision: nil)
+    assert_not proposal.reject!(revision: nil)
+    assert_predicate proposal.reload, :pending?
+    assert_nil @security.reload.asset_class
   end
 
   test "approving writes the security and records the source as ai" do
@@ -236,7 +288,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
       sector: "Technology", region: "north_america"
     )
 
-    assert proposal.approve!
+    assert approve(proposal)
 
     @security.reload
     assert_equal "equity", @security.asset_class
@@ -255,7 +307,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
     # Approval saves the security, and a configured Brandfetch would fetch a
     # logo in that save, which this test is not about.
     Setting.stubs(:brand_fetch_client_id).returns(nil)
-    propose(asset_class: "fixed_income", asset_sub_class: "bond", sector: "Technology").approve!
+    approve(propose(asset_class: "fixed_income", asset_sub_class: "bond", sector: "Technology"))
 
     provider = capable_provider
     provider.stubs(:class).returns(Provider::TwelveData)
@@ -289,7 +341,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
       classification_source: "manual", classification_locked: true
     )
 
-    assert_not proposal.approve!
+    assert_not approve(proposal)
     assert_equal "fixed_income", @security.reload.asset_class,
                  "an approval overwrote a classification locked after the proposal"
     assert proposal.reload.pending?, "a refused approval should not be marked approved"
@@ -305,7 +357,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
       classification_source: "provider", classification_locked: true
     )
 
-    assert_not proposal.approve!
+    assert_not approve(proposal)
     assert_equal %w[fixed_income bond provider],
                  @security.reload.values_at(:asset_class, :asset_sub_class, :classification_source)
     assert proposal.reload.pending?
@@ -319,7 +371,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
       classification_source: "manual", classification_locked: false
     )
 
-    assert_not proposal.approve!
+    assert_not approve(proposal)
     assert_equal %w[fixed_income bond manual],
                  @security.reload.values_at(:asset_class, :asset_sub_class, :classification_source)
     assert proposal.reload.pending?
@@ -334,7 +386,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
       sector: "Technology", classification_source: "provider"
     )
 
-    propose(region: "europe").approve!
+    approve(propose(region: "europe"))
 
     @security.reload
     assert_equal "europe", @security.region
@@ -353,7 +405,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   # The same rule from the other side, so the fix cannot be "never stamp ai":
   # a proposal that DOES answer the asset class claims the classification.
   test "a proposal that answers the asset class claims the classification" do
-    propose(asset_class: "equity", asset_sub_class: "stock").approve!
+    approve(propose(asset_class: "equity", asset_sub_class: "stock"))
 
     @security.reload
     assert_equal "equity", @security.asset_class
@@ -363,7 +415,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   # And a security nothing has classified stays unclaimed when the proposal
   # only answers a region, so a provider can still fill the asset columns.
   test "a region-only approval leaves an unclassified security open to a provider" do
-    propose(region: "europe").approve!
+    approve(propose(region: "europe"))
 
     @security.reload
     assert_equal "europe", @security.region
@@ -381,7 +433,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
       asset_class: "equity", asset_sub_class: "stock", classification_source: "provider"
     )
 
-    propose(asset_class: "fixed_income", asset_sub_class: nil).approve!
+    approve(propose(asset_class: "fixed_income", asset_sub_class: nil))
 
     @security.reload
     assert_equal "fixed_income", @security.asset_class
@@ -394,7 +446,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   test "a proposal that answers both asset columns writes both" do
     @security.update!(asset_class: "equity", asset_sub_class: "stock")
 
-    propose(asset_class: "fixed_income", asset_sub_class: "bond").approve!
+    approve(propose(asset_class: "fixed_income", asset_sub_class: "bond"))
 
     @security.reload
     assert_equal %w[fixed_income bond], @security.values_at(:asset_class, :asset_sub_class)
@@ -404,7 +456,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   test "a region-only proposal leaves both asset columns untouched" do
     @security.update!(asset_class: "equity", asset_sub_class: "stock")
 
-    propose(asset_class: nil, asset_sub_class: nil, region: "europe").approve!
+    approve(propose(asset_class: nil, asset_sub_class: nil, region: "europe"))
 
     @security.reload
     assert_equal %w[equity stock], @security.values_at(:asset_class, :asset_sub_class)
@@ -419,7 +471,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   test "answering only the class a fund already has keeps its sub-class" do
     @security.update!(asset_class: "equity", asset_sub_class: "etf", classification_source: "provider")
 
-    assert propose(asset_class: "equity", sector: "Technology").approve!
+    assert approve(propose(asset_class: "equity", sector: "Technology"))
 
     assert_equal "etf", @security.reload.asset_sub_class
   end
@@ -430,7 +482,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   test "answering the class of a fund that has only its wrapper keeps the wrapper" do
     @security.update_columns(asset_class: nil, asset_sub_class: "etf", country_code: "US", region: nil)
 
-    assert propose(asset_class: "equity").approve!
+    assert approve(propose(asset_class: "equity"))
 
     @security.reload
     assert_equal %w[equity etf], @security.values_at(:asset_class, :asset_sub_class)
@@ -442,7 +494,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   test "answering the class of a security with only a class-specific sub-class clears it" do
     @security.update_columns(asset_class: nil, asset_sub_class: "bond")
 
-    assert propose(asset_class: "equity").approve!
+    assert approve(propose(asset_class: "equity"))
 
     @security.reload
     assert_equal "equity", @security.asset_class
@@ -454,7 +506,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   test "changing the class of a fund clears a wrapper the proposal did not answer" do
     @security.update!(asset_class: "equity", asset_sub_class: "etf", classification_source: "provider")
 
-    assert propose(asset_class: "fixed_income").approve!
+    assert approve(propose(asset_class: "fixed_income"))
 
     @security.reload
     assert_equal "fixed_income", @security.asset_class
@@ -464,7 +516,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   test "a fund approved without a region loses the region its listing implies" do
     @security.update_columns(country_code: "IE", region: "europe")
 
-    assert propose(asset_class: "equity", asset_sub_class: "etf").approve!
+    assert approve(propose(asset_class: "equity", asset_sub_class: "etf"))
 
     assert_nil @security.reload.region
   end
@@ -472,7 +524,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   test "a fund approved without a region keeps a region someone set by hand" do
     @security.update_columns(country_code: "IE", region: "north_america")
 
-    assert propose(asset_class: "equity", asset_sub_class: "etf").approve!
+    assert approve(propose(asset_class: "equity", asset_sub_class: "etf"))
 
     assert_equal "north_america", @security.reload.region
   end
@@ -492,7 +544,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
 
     travel_to(proposal.updated_at + 1.minute) { @security.import_provider_details }
 
-    assert_not proposal.approve!
+    assert_not approve(proposal)
     assert_equal [ "equity", "provider" ], [ @security.reload.asset_class, @security.classification_source ]
     assert_predicate proposal.reload, :pending?
   end
@@ -502,16 +554,16 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
     @security.update_columns(price_provider: "no_such_provider")
 
     assert_difference -> { DebugLogEntry.where(message: "Classification proposal could not be approved").count }, 1 do
-      assert_not proposal.approve!
+      assert_not approve(proposal)
     end
     assert proposal.reload.pending?
   end
 
   test "rejecting an already-approved proposal is refused" do
     proposal = propose(asset_class: "equity", asset_sub_class: "stock")
-    proposal.approve!
+    approve(proposal)
 
-    assert_not proposal.reject!
+    assert_not reject(proposal)
     assert proposal.reload.approved?, "an approved proposal was moved back to rejected"
     assert_equal "ai", @security.reload.classification_source
   end
@@ -524,7 +576,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
                       region: "north_america", classification_source: "provider")
     before = @security.reload.attributes.slice(*%w[asset_class asset_sub_class sector region classification_source classification_locked])
 
-    assert proposal.reject!
+    assert reject(proposal)
 
     assert proposal.reload.rejected?
     assert_equal before, @security.reload.attributes.slice(*before.keys)
@@ -536,7 +588,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
     proposal = propose(asset_class: "equity")
     @security.update!(asset_class: "fixed_income", classification_source: "manual")
 
-    assert proposal.reject!
+    assert reject(proposal)
     assert proposal.reload.rejected?
   end
 
@@ -560,7 +612,7 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
                                classification_source: nil, classification_locked: false)
       before = @security.reload.attributes.slice(*columns)
 
-      assert propose(**answer).approve!, "#{answer} was not approved"
+      assert approve(propose(**answer)), "#{answer} was not approved"
       assert_not_equal before, @security.reload.attributes.slice(*columns), "#{answer} approved as a no-op"
     end
   end
@@ -643,6 +695,14 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
   end
 
   private
+    def approve(proposal)
+      proposal.approve!(revision: proposal.revision)
+    end
+
+    def reject(proposal)
+      proposal.reject!(revision: proposal.revision)
+    end
+
     def propose(**attrs)
       Security::ClassificationProposal.propose!(
         security: @security, family: @family, **attrs
