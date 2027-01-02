@@ -68,6 +68,7 @@ module Family::AutoTransferMatchable
     exclude_same_connection_pairs: false,
     require_compatible_categories: false,
     displace_pending_cross_currency: false,
+    exclude_opted_out_accounts: false,
     on_or_after: nil
   )
     date_window = coerce_transfer_match_date_window!(date_window)
@@ -96,6 +97,7 @@ module Family::AutoTransferMatchable
         exclude_same_connection_pairs:,
         require_compatible_categories:,
         displace_pending_cross_currency:,
+        exclude_opted_out_accounts:,
         lower_exchange_rate_bound: 1 - exchange_rate_tolerance,
         upper_exchange_rate_bound: 1 + exchange_rate_tolerance
       }
@@ -189,7 +191,10 @@ module Family::AutoTransferMatchable
         require_compatible_categories: true,
         # A pending cross-currency guess is not final: an exact same-currency
         # counterpart that turns up later replaces it (find_or_create_transfer!).
-        displace_pending_cross_currency: true
+        displace_pending_cross_currency: true,
+        # An account the user excluded from auto-match is never paired here;
+        # manual matching and the hint still offer it.
+        exclude_opted_out_accounts: true
       }
       candidates = transfer_match_candidates(**match_options, on_or_after:).to_a
       if on_or_after
@@ -229,7 +234,58 @@ module Family::AutoTransferMatchable
     sync_principal_only_loan_accounts(created_transfers)
   end
 
+  # Sets whether `account` is excluded from auto-match. Excluding it destroys its
+  # pending suggestions (destroyed, not rejected, so they can come back) that are
+  # still untouched: both legs "standard", no fee or notes, and both accounts
+  # writable by `user`, who could otherwise not confirm or reject them. It waits
+  # for the family's auto-match lock first, so a run that already selected its
+  # candidates can't re-create a suggestion after the cleanup. Every lock wait is
+  # bounded by Transfer.edit_lock_timeout and raises
+  # ActiveRecord::LockWaitTimeout past it, leaving the flag unchanged. Returns
+  # false, doing nothing, when the flag read under the lock already matches.
+  def update_auto_match_exclusion!(account, excluded:, user:)
+    Transfer.transaction do
+      Transfer.connection.select_value(
+        Transfer.sanitize_sql_array([ "SELECT set_config('lock_timeout', ?, true)", Transfer.edit_lock_timeout ])
+      )
+      lock_auto_match_transfers!(wait: true)
+      next false if account.reload.exclude_from_auto_match? == excluded
+
+      account.update!(exclude_from_auto_match: excluded)
+      next true unless excluded
+
+      # Each one is checked again under its row lock: a confirm, note, fee or
+      # leg kind change committed since the selection keeps it.
+      pending_auto_match_suggestion_ids(account, user).each do |transfer_id|
+        transfer = Transfer.lock.find_by(id: transfer_id)
+        next unless transfer && Transfer.pending.where(id: transfer_id)
+          .joins(:inflow_transaction, :outflow_transaction)
+          .where(inflow_transaction: { kind: "standard" }, outflow_transaction: { kind: "standard" })
+          .where(untouched_transfer_sql("transfers")).exists?
+
+        transfer.destroy!
+      end
+      true
+    end
+  end
+
   private
+    # Pending suggestions with `account` on a leg, both legs "standard", no fee or
+    # notes, and both accounts writable by `user`.
+    def pending_auto_match_suggestion_ids(account, user)
+      account_transaction_ids = account.transactions.select(:id)
+      writable_transaction_ids = Entry.where(entryable_type: "Transaction", account_id: accounts.writable_by(user).pluck(:id)).select(:entryable_id)
+
+      Transfer.pending
+        .where(inflow_transaction_id: account_transaction_ids)
+        .or(Transfer.pending.where(outflow_transaction_id: account_transaction_ids))
+        .where(inflow_transaction_id: writable_transaction_ids, outflow_transaction_id: writable_transaction_ids)
+        .joins(:inflow_transaction, :outflow_transaction)
+        .where(inflow_transaction: { kind: "standard" }, outflow_transaction: { kind: "standard" })
+        .where(untouched_transfer_sql("transfers"))
+        .pluck(:id)
+    end
+
     # Several runs skipped together (one per account of a provider sync) queue
     # one retry between them. The guard is explicit because sidekiq-unique-jobs'
     # lock options don't take effect on ActiveJob jobs here.
@@ -244,11 +300,12 @@ module Family::AutoTransferMatchable
       "auto_match_transfers:retry:#{id}"
     end
 
-    # True when this transaction now holds the family's auto-match lock.
-    def lock_auto_match_transfers!
+    # True when this transaction now holds the family's auto-match lock. With
+    # `wait`, blocks until it does.
+    def lock_auto_match_transfers!(wait: false)
       key = Digest::SHA1.hexdigest("auto_match_transfers:#{id}").to_i(16) % (2**63)
       locked = self.class.connection.exec_query(
-        "SELECT pg_try_advisory_xact_lock($1) AS locked",
+        wait ? "SELECT TRUE AS locked FROM (SELECT pg_advisory_xact_lock($1)) acquired" : "SELECT pg_try_advisory_xact_lock($1) AS locked",
         "Auto Match Transfers Lock",
         [ ActiveRecord::Relation::QueryAttribute.new("key", key, ActiveRecord::Type::BigInteger.new) ]
       ).rows.first&.first
@@ -471,12 +528,20 @@ module Family::AutoTransferMatchable
               displaced_outflows.kind = 'standard' AND
               displaced_inflow_entries.currency <> displaced_outflow_entries.currency
           ) AND
-          NOT EXISTS (
-            SELECT 1 FROM transactions displaced_fees
-            WHERE displaced_fees.transfer_id = #{transfers_alias}.id
-          ) AND
-          (#{transfers_alias}.notes IS NULL OR btrim(#{transfers_alias}.notes) = '')
+          #{untouched_transfer_sql(transfers_alias)}
         )
+      SQL
+    end
+
+    # The transfer at `transfers_alias` carries no fee transaction and no notes,
+    # which would be lost if it were destroyed.
+    def untouched_transfer_sql(transfers_alias)
+      <<~SQL.squish
+        NOT EXISTS (
+          SELECT 1 FROM transactions untouched_fees
+          WHERE untouched_fees.transfer_id = #{transfers_alias}.id
+        ) AND
+        (#{transfers_alias}.notes IS NULL OR btrim(#{transfers_alias}.notes) = '')
       SQL
     end
 
@@ -683,6 +748,7 @@ module Family::AutoTransferMatchable
             outflow_accounts.family_id = :family_id AND
             inflow_accounts.status IN ('draft', 'active') AND
             outflow_accounts.status IN ('draft', 'active') AND
+            (:exclude_opted_out_accounts = FALSE OR (inflow_accounts.exclude_from_auto_match = FALSE AND outflow_accounts.exclude_from_auto_match = FALSE)) AND
             existing_transfers.id IS NULL AND
             (:account_id IS NULL OR inflow_candidates.account_id = :account_id OR outflow_candidates.account_id = :account_id) AND
             (:inflow_transaction_id IS NULL OR inflow_candidates.entryable_id = :inflow_transaction_id) AND
@@ -768,6 +834,7 @@ module Family::AutoTransferMatchable
             outflow_accounts.family_id = :family_id AND
             inflow_accounts.status IN ('draft', 'active') AND
             outflow_accounts.status IN ('draft', 'active') AND
+            (:exclude_opted_out_accounts = FALSE OR (inflow_accounts.exclude_from_auto_match = FALSE AND outflow_accounts.exclude_from_auto_match = FALSE)) AND
             existing_transfers.id IS NULL AND
             (:account_id IS NULL OR inflow_candidates.account_id = :account_id OR outflow_candidates.account_id = :account_id) AND
             ABS(inflow_candidates.amount / NULLIF(outflow_candidates.amount * COALESCE(
