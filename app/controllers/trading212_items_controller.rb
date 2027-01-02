@@ -57,7 +57,9 @@ class Trading212ItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
+    return unless require_linkable_account!(@account)
+
     @available_trading212_accounts = Current.family.trading212_items
       .includes(trading212_accounts: { account_provider: :account })
       .flat_map(&:trading212_accounts)
@@ -69,7 +71,7 @@ class Trading212ItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find_by(id: params[:account_id])
+    account = Current.user.accessible_accounts.find_by(id: params[:account_id])
     t212_account = Current.family.trading212_items
       .joins(:trading212_accounts)
       .where(trading212_accounts: { id: params[:trading212_account_id] })
@@ -81,6 +83,8 @@ class Trading212ItemsController < ApplicationController
       redirect_to settings_providers_path, alert: t(".not_found")
       return
     end
+
+    return unless require_linkable_account!(account)
 
     if account.accountable_type != "Investment" || account.account_providers.any? || account.plaid_account_id.present? || account.simplefin_account_id.present?
       redirect_to account_path(account), alert: t(".only_manual_investment")
@@ -141,6 +145,7 @@ class Trading212ItemsController < ApplicationController
     end
 
     @linkable_accounts = Current.family.accounts
+      .writable_by(Current.user)
       .visible
       .where(accountable_type: "Investment")
       .left_joins(:account_providers)

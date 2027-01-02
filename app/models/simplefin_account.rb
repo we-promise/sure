@@ -44,7 +44,9 @@ class SimplefinAccount < ApplicationRecord
       .find_or_initialize_by(provider_type: "SimplefinAccount", provider_id: id)
       .tap do |p|
         p.account = acct
-        p.save!
+        # In a savepoint, so a failed save rescued below does not lose what the
+        # caller's transaction has already done.
+        AccountProvider.transaction(requires_new: true) { p.save! }
       end
 
     # Reload the association so future accesses don't return stale/nil value

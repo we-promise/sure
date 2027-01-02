@@ -150,6 +150,30 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not RedbarkItem::AccountFlow.new(family: @family, item: @redbark_item.reload).unlinked_provider_accounts.exists?(id: @redbark_account.id)
   end
 
+  include ProviderLinkAuthorizationTests
+  provider_link_authorization_tests(
+    select_url: :select_existing_account_redbark_items_url,
+    link_url: :link_existing_account_redbark_items_url,
+    target: ->(owner) {
+      @family.accounts.create!(owner: owner, name: "Manual Savings", balance: 0, currency: "AUD",
+                               accountable: Depository.create!(subtype: "savings"))
+    },
+    provider_account: -> {
+      id = SecureRandom.uuid
+      @redbark_item.redbark_accounts.create!(id: id, redbark_account_id: id, name: "Redbark Saver",
+                                             currency: "AUD", current_balance: 100)
+    },
+    provider_param: :redbark_account_id,
+    prepare: -> {
+      accounts = @redbark_item.redbark_accounts.reload.map do |redbark_account|
+        { id: redbark_account.redbark_account_id, name: redbark_account.name, institutionName: "Bank",
+          currency: "AUD", type: "transaction" }
+      end
+      RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns(accounts)
+    },
+    refused_as_missing: "redbark_items"
+  )
+
   test "complete_account_setup persists the chosen sync_start_date on the account" do
     start_date = 6.months.ago.to_date
 

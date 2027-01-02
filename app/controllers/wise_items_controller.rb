@@ -206,13 +206,15 @@ class WiseItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find_by(id: params[:account_id])
+    @account = Current.user.accessible_accounts.find_by(id: params[:account_id])
     @return_to = safe_return_to_path
     @wise_item = resolve_wise_item_for_selection
 
     unless @account && @wise_item
       redirect_to accounts_path, alert: t("wise_items.select_existing_account.not_found") and return
     end
+
+    return unless require_linkable_account!(@account)
 
     # Only a balance in the account's currency can be linked to it
     # (#existing_account_link_refusal).
@@ -222,12 +224,14 @@ class WiseItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find_by(id: params[:account_id])
+    account = Current.user.accessible_accounts.find_by(id: params[:account_id])
     wise_account = find_wise_account_for_linking(params[:wise_account_id])
 
     unless account && wise_account
       redirect_to accounts_path, alert: t("wise_items.link_existing_account.not_found") and return
     end
+
+    return unless require_linkable_account!(account)
 
     if (refusal = existing_account_link_refusal(account, wise_account))
       redirect_to safe_return_to_path || accounts_path, alert: refusal and return

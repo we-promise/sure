@@ -298,6 +298,28 @@ class MonobankItemsControllerTest < ActionDispatch::IntegrationTest
     assert @monobank_item.reload.scheduled_for_deletion?
   end
 
+  include ProviderLinkAuthorizationTests
+  provider_link_authorization_tests(
+    select_url: :select_existing_account_monobank_items_url,
+    link_url: :link_existing_account_monobank_items_url,
+    target: ->(owner) {
+      @family.accounts.create!(owner: owner, name: "Manual Card", balance: 0, currency: "UAH",
+                               accountable: Depository.new)
+    },
+    provider_account: -> {
+      id = SecureRandom.uuid
+      @monobank_item.monobank_accounts.create!(id: id, account_id: id, name: "White card", currency: "UAH",
+                                               account_kind: "card", account_type: "white")
+    },
+    provider_param: :monobank_account_id,
+    params: -> { { monobank_item_id: @monobank_item.id } },
+    prepare: -> {
+      accounts = @monobank_item.monobank_accounts.reload.map { |account| { id: account.account_id, kind: "card", type: "white", balance: 0, currencyCode: 980 } }
+      Provider::Monobank.any_instance.stubs(:get_accounts).returns(accounts)
+    },
+    refused_as_missing: "monobank_items"
+  )
+
   test "linking without a usable connection asks for one to be set up" do
     @monobank_item.update_columns(access_token: "")
 
