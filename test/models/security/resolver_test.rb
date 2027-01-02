@@ -371,6 +371,66 @@ class Security::ResolverTest < ActiveSupport::TestCase
     end
   end
 
+  test "a listing picked from one provider is not saved with Yahoo's suffixed ticker" do
+    twelve_data = stub_twelve_data_beside_yahoo
+
+    # With a timeout and with an empty answer. XNYS also lists a NESN, which is not the one picked.
+    [ [ provider_error_response(StandardError.new("timed out")), "resolution_pending" ], [ provider_success_response([]), nil ] ].each do |answer, reason|
+      [ "US", "CH", nil ].each do |country|
+        label = "#{country.inspect}, #{reason.inspect}"
+        twelve_data.stubs(:search_securities).returns(answer)
+        pick = -> { Security::Resolver.new("NESN", exchange_operating_mic: "XSWX", country_code: country, price_provider: "twelve_data").resolve }
+
+        waiting = pick.call
+        assert waiting.reload.offline?, label
+        assert_equal [ "NESN", "XSWX", reason ], waiting.values_at(:ticker, :exchange_operating_mic, :offline_reason), label
+        assert_not Security.exists?(ticker: "NESN.SW"), label
+
+        twelve_data.stubs(:search_securities).returns(nestle_search_response(ticker: "NESN"))
+        assert_equal waiting, pick.call, label
+        assert_not waiting.reload.offline?, label
+        assert_equal [ "NESN", "XSWX", "twelve_data" ], waiting.values_at(:ticker, :exchange_operating_mic, :price_provider), label
+        waiting.destroy!
+      end
+    end
+  end
+
+  test "a pick without an exchange waits for its provider instead of taking Yahoo's suffixed ticker" do
+    twelve_data = stub_twelve_data_beside_yahoo(other_listing: false)
+    twelve_data.stubs(:search_securities).returns(provider_error_response(StandardError.new("timed out")))
+    pick = -> { Security::Resolver.new("NESN", country_code: "CH", price_provider: "twelve_data").resolve }
+
+    waiting = pick.call
+    assert_equal [ "NESN", nil, "resolution_pending" ], waiting.reload.values_at(:ticker, :exchange_operating_mic, :offline_reason)
+
+    twelve_data.stubs(:search_securities).returns(nestle_search_response(ticker: "NESN"))
+    assert_equal waiting, pick.call
+    assert_equal [ "NESN", "XSWX", "twelve_data", false ], waiting.reload.values_at(:ticker, :exchange_operating_mic, :price_provider, :offline)
+  end
+
+  test "a pick from another provider leaves the price provider of a stored Yahoo listing" do
+    stored = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", country_code: "CH", price_provider: "yahoo_finance")
+    stub_twelve_data_beside_yahoo.stubs(:search_securities).returns(provider_error_response(StandardError.new("timed out")))
+
+    [ "US", "CH" ].each do |country|
+      resolved = Security::Resolver.new("NESN", exchange_operating_mic: "XSWX", country_code: country, price_provider: "twelve_data").resolve
+
+      assert_not_equal stored, resolved, country
+      assert_equal [ "yahoo_finance", false ], stored.reload.values_at(:price_provider, :offline), country
+    end
+  end
+
+  test "Yahoo's suffixed ticker is still taken without a pick and for a pick of Yahoo" do
+    stub_twelve_data_beside_yahoo.stubs(:search_securities).returns(provider_error_response(StandardError.new("timed out")))
+
+    [ [ "NESN", nil ], [ "NESN.SW", "yahoo_finance" ] ].each do |symbol, pick|
+      Security.where(ticker: "NESN.SW").delete_all
+      resolved = Security::Resolver.new(symbol, exchange_operating_mic: "XSWX", country_code: "US", price_provider: pick).resolve
+
+      assert_equal [ "NESN.SW", "XSWX", "yahoo_finance", false ], resolved.reload.values_at(:ticker, :exchange_operating_mic, :price_provider, :offline), symbol
+    end
+  end
+
   test "the dot of a share class does not name a foreign listing" do
     [ [ "BRK.B", "XNYS", "US" ], [ "BBD.B", nil, "CA" ] ].each do |ticker, mic, country|
       Security.stubs(:search_provider).returns([ Security.new(ticker: ticker, exchange_operating_mic: mic, country_code: country) ])
@@ -890,8 +950,22 @@ class Security::ResolverTest < ActiveSupport::TestCase
       end
     end
 
-    def nestle_search_response(other_listing: false)
-      listings = [ [ "NESN.SW", "XSWX", "CH", "CHF" ] ]
+    # Both enabled; Yahoo answers with its suffixed ticker
+    def stub_twelve_data_beside_yahoo(other_listing: true)
+      yahoo = mock("yahoo_finance")
+      yahoo.stubs(:class).returns(Provider::YahooFinance)
+      yahoo.stubs(:search_securities).returns(nestle_search_response(other_listing: other_listing))
+      Provider::Registry.stubs(:yahoo_finance).returns(yahoo)
+      Setting.stubs(:enabled_securities_providers).returns([ "twelve_data", "yahoo_finance" ])
+
+      mock("twelve_data").tap do |twelve_data|
+        twelve_data.stubs(:class).returns(Provider::TwelveData)
+        Provider::Registry.stubs(:twelve_data).returns(twelve_data)
+      end
+    end
+
+    def nestle_search_response(ticker: "NESN.SW", other_listing: false)
+      listings = [ [ ticker, "XSWX", "CH", "CHF" ] ]
       listings.unshift([ "NESN", "XNYS", "US", "USD" ]) if other_listing
 
       provider_success_response(listings.map do |symbol, mic, country, currency|

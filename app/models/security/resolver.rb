@@ -164,7 +164,7 @@ class Security::Resolver
           exchange_operating_mic
         )
 
-        ticker_matches && exchange_matches
+        ticker_matches && exchange_matches && !yahoo_symbol_for_other_pick?(s)
       end
 
       return nil unless match
@@ -202,6 +202,9 @@ class Security::Resolver
       # The row held back from the DB fast path is an exact ticker match;
       # a search that only offers other tickers does not replace it.
       return nil if @db_match_held_for_retry && match.ticker&.upcase.to_s != symbol
+      # The listing the user picked, in a form the picked provider can't price.
+      # A lower-ranked candidate would be another listing, so none is taken.
+      return nil if yahoo_symbol_for_other_pick?(match)
 
       find_or_create_provider_match!(match)
     end
@@ -280,6 +283,17 @@ class Security::Resolver
       bare_ticker = ticker.delete_suffix(suffix)
       symbol == "#{bare_ticker}#{suffix}" ||
         (symbol == bare_ticker && exchange_operating_mics_equivalent?(match.exchange_operating_mic, exchange_operating_mic))
+    end
+
+    # Whether the match is the bare symbol with Yahoo's suffix although the user
+    # picked another provider, e.g. NESN.SW for a NESN picked from Twelve Data while
+    # its search fails. The pick is saved with the ticker, and only Yahoo knows this one.
+    def yahoo_symbol_for_other_pick?(match)
+      return false if [ nil, "yahoo_finance", match.price_provider ].include?(price_provider)
+
+      ticker = match.ticker.to_s.upcase
+      suffix = yahoo_suffix_for(ticker, Security.canonical_exchange_operating_mic(match.exchange_operating_mic))
+      suffix.present? && ticker == "#{symbol}#{suffix}"
     end
 
     # EXCHANGE_CONFIG doesn't list every exchange. On the others the suffix is
