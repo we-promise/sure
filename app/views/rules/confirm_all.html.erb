@@ -15,12 +15,12 @@
         <%= render DS::Alert.new(title: t("rules.apply_all.ai_cost_title"), variant: :info) do %>
           <% if @estimated_cost.present? %>
             <p>
-              <%= t("rules.apply_all.ai_cost_message", transactions: @total_affected_count) %>
+              <%= t("rules.apply_all.ai_cost_message", transactions: @ai_transaction_count) %>
               <%= t("rules.apply_all.estimated_cost", cost: sprintf("%.4f", @estimated_cost)) %>
             </p>
           <% else %>
             <p>
-              <%= t("rules.apply_all.ai_cost_message", transactions: @total_affected_count) %>
+              <%= t("rules.apply_all.ai_cost_message", transactions: @ai_transaction_count) %>
               <% if @selected_model.present? %>
                 <span class="font-semibold"><%= t("rules.apply_all.cost_unavailable_model", model: @selected_model) %></span>
               <% else %>

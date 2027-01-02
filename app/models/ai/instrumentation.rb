@@ -38,9 +38,12 @@ module Ai::Instrumentation
   end
 
   # The `.ai` events neither logged as a failure nor traced: health probes, which AiHealth::Probe
-  # logs itself and which carry no family data, and a background call that found its model host
-  # busy, whose job comes back every few seconds until it's free.
-  def unreported?(event) = event.name == "probe.ai" || event.payload[:error] == Ai::Error::Busy.name
+  # logs itself and which carry no family data, a background call that found its model host
+  # busy, whose job comes back every few seconds until it's free, and a call stopped before a try
+  # because an item stopped being sendable, which Ai::Generation builds again without it.
+  UNREPORTED_ERRORS = [ Ai::Error::Busy, Ai::Error::Unsendable ].map(&:name).freeze
+
+  def unreported?(event) = event.name == "probe.ai" || UNREPORTED_ERRORS.include?(event.payload[:error])
 
   # Once per process: metadata mode sets the global OpenTelemetry tracer provider.
   def start_tracing!(env: ENV)

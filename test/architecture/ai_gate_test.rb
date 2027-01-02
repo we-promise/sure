@@ -420,6 +420,16 @@ class AiGateTest < ActiveSupport::TestCase
     end
   end
 
+  test "the call's sendable check runs once the request has a place" do
+    local = ai_endpoint(base_url: "http://gpu.local:8080/v1", location: :local)
+
+    assert_raises(Ai::Error::Unsendable) do
+      Ai::Sequencer.checking_sendable(-> { false }) do
+        Ai::Transport::Instrumenter.new(nil, endpoint: local).instrument("request.ruby_llm", {}) { flunk "it shouldn't be sent" }
+      end
+    end
+  end
+
   test "the gate's size is the endpoint's parallel_requests, or 1" do
     assert_equal 1, Ai::Sequencer.gate_for(ai_endpoint(base_url: "http://a.local:8080/v1", location: :local)).size
     assert_equal 4, Ai::Sequencer.gate_for(ai_endpoint(base_url: "http://b.local:8080/v1", location: :local, parallel_requests: 4)).size

@@ -22,14 +22,13 @@
     <%= render "rules/ai_unavailable", availabilities: @unavailable_ai %>
 
     <% if @quote_ai_cost %>
-      <% affected_count = @rule.affected_resource_count %>
       <div class="mb-4">
         <%= render DS::Alert.new(title: t(".ai_cost_title"), variant: :info) do %>
           <% if @estimated_cost.present? %>
-            <p><%= t(".ai_cost_with_estimate_html", count: affected_count, cost: sprintf("%.4f", @estimated_cost)) %></p>
+            <p><%= t(".ai_cost_with_estimate_html", count: @ai_transaction_count, cost: sprintf("%.4f", @estimated_cost)) %></p>
           <% else %>
             <p>
-              <%= t(".ai_cost_no_estimate_html", count: affected_count) %>
+              <%= t(".ai_cost_no_estimate_html", count: @ai_transaction_count) %>
               <% if @selected_model.present? %>
                 <span class="font-semibold"><%= t(".cost_unavailable_model", model: @selected_model) %></span>
               <% else %>

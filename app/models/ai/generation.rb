@@ -93,6 +93,13 @@ class Ai::Generation
 
   attr_reader :family, :user
 
+  # Keeps those of a batch's items that may still be sent (RuleRun::AiProgress). A request is built
+  # from what it keeps and checked again before each try, a retry, a gate interrupt and another JSON
+  # mode included (Ai::Sequencer.sendable): when an item stopped being sendable meanwhile, the
+  # request is built again without it. The items it drops go unanswered, and a batch it empties
+  # sends nothing and doesn't count as answered.
+  attr_writer :sendable
+
   def initialize(family:, user: nil)
     @family, @user = family, user
   end
@@ -156,6 +163,7 @@ class Ai::Generation
 
     @logged_ids = Set.new
     @skipped = []
+    @filtered = []
     @skipped_in_slice = Set.new
     result = Ai::Sequencer.cancellable(cancelled) do
       batch_key ? call_batched(routes, batches:, cancelled:, answered_before:) : call_single(routes, cancelled:)
@@ -240,6 +248,8 @@ class Ai::Generation
           break
         end
         answers.each do |by, value|
+          next if value.nil?   # nothing was left to send (#sendable)
+
           served = by
           Array(value[merge_key]).each { answered_by[_1[merge_by]] = by } if merge_key
           values << value
@@ -349,8 +359,8 @@ class Ai::Generation
 
       # Part of the slice was answered: keep the answers. The rest is retried later when a route
       # failed over or was down (a timeout, an outage), and left unanswered when it fits no route,
-      # breaks every answer or can't take the input.
-      if answers.any?
+      # breaks every answer or can't take the input. A piece #sendable emptied answered nothing.
+      if answers.any? { |(_, _, value)| value }
         return [ ordered.call, pending ] if transient
 
         log_unanswered(pending)
@@ -495,10 +505,25 @@ class Ai::Generation
       [ values, left ]
     end
 
+    # The coerced answer, or nil when #sendable left nothing of `slice` to send.
     def run(route, slice)
-      generation = slice ? with_items(slice) : self
-      return judge(route, generation) if route.judge?
+      if slice && @sendable
+        kept = @sendable.call(slice)
+        @filtered.concat(slice - kept)
+        slice = kept
+        return if slice.empty?
+      end
 
+      generation = slice ? with_items(slice) : self
+      still_sendable = -> { @sendable.call(slice).size == slice.size } if slice && @sendable
+      Ai::Sequencer.checking_sendable(still_sendable) do
+        route.judge? ? judge(route, generation) : generate(route, generation)
+      end
+    rescue Ai::Error::Unsendable
+      retry   # built again from what is still sendable
+    end
+
+    def generate(route, generation)
       prompt = Ai::Prompt.for(feature_key, default: prompt_key, route:, family:, locale: prompt_locale, locals: generation.prompt_locals)
       request = Ai::Transport::Base::Request.new(
         feature: request_feature, family:, model: route.model, instructions: prompt.instructions, input: prompt.input,
@@ -513,12 +538,13 @@ class Ai::Generation
       judgement_class.new(**generation.arguments, family:).run(route, feature: request_feature)
     end
 
-    # Items the answer left out: an answer missing up to half of its items is still accepted.
+    # Items the answer left out: an answer missing up to half of its items is still accepted. Items
+    # #sendable kept from the request were never asked about, so they are filtered, not unanswered.
     def log_omitted(items, values)
       return unless merge_key   # one answer for the whole batch, with nothing to leave out
 
       answered_ids = values.flat_map { Array(_1[merge_key]) }.map { _1[merge_by].to_s }
-      log_unanswered(items.reject { answered_ids.include?(item_id(_1).to_s) })
+      log_unanswered((items - @filtered).reject { answered_ids.include?(item_id(_1).to_s) })
     end
 
     # Ids only: the items themselves hold the family's data. A unit can be reported by both
@@ -566,6 +592,6 @@ class Ai::Generation
     def prompt_locale = user&.locale.presence || family&.locale.presence
 
     def result(value:, route:, remaining: [], answered_by: {})
-      Ai::Result.new(value:, route:, remaining:, answered_by:, skipped: @skipped.dup)
+      Ai::Result.new(value:, route:, remaining:, answered_by:, skipped: @skipped.dup, filtered: @filtered.dup)
     end
 end

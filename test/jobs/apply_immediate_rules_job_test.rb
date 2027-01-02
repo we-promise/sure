@@ -1,7 +1,7 @@
 require "test_helper"
 
 class ApplyImmediateRulesJobTest < ActiveJob::TestCase
-  include EntriesTestHelper
+  include EntriesTestHelper, AiRuleScopeTestHelper
 
   setup do
     use_ai_routes
@@ -189,6 +189,35 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
     assert_enqueued_with(job: ApplyImmediateRulesJob) do
       ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
     end
+  end
+
+  test "AI actions take only the changed transactions the person who changed them may categorize" do
+    probes = ai_scope_probes
+    ai_scope_rule.update!(apply_immediately: true)
+
+    ApplyImmediateRulesJob.perform_now(families(:dylan_family), transaction_ids: probes.values, user_id: users(:family_member).id)
+
+    assert_equal probes.values_at(:shared, :member_private).sort, ai_batch_ids
+  end
+
+  test "AI actions take every changed transaction when nobody made the change" do
+    probes = ai_scope_probes
+    ai_scope_rule.update!(apply_immediately: true)
+
+    ApplyImmediateRulesJob.perform_now(families(:dylan_family), transaction_ids: probes.values)
+
+    assert_equal probes.values.sort, ai_batch_ids
+  end
+
+  test "still runs when the member who made the change is deleted while it waits" do
+    create_rule("Groceries", category: @groceries, apply_immediately: true)
+    member = @family.users.create!(email: "leaving-immediate@example.com", password: "Password123!", role: :member)
+    Rule.apply_immediately_later(@family, [ @changed.id ], user: member)
+    member.destroy!
+
+    perform_enqueued_jobs
+
+    assert_equal @groceries, @changed.reload.category
   end
 
   private

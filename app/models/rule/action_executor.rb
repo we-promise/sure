@@ -67,6 +67,12 @@ class Rule::ActionExecutor
     true
   end
 
+  # Runs the action in a run started by the user with +user_id+, or by nobody (nil, e.g. after a
+  # sync). Rules act on the whole family; Rule::AiEnrichment narrows this for the AI actions.
+  def run(scope, user_id:, **options, &on_modified)
+    execute(scope, **options, &on_modified)
+  end
+
   def execute(scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
     raise NotImplementedError, "Action executor #{self.class.name} must implement #execute"
   end

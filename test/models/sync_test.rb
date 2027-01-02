@@ -175,6 +175,8 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal [ imported.entryable_id, recategorized.entryable_id ].sort, transaction_ids.sort
     assert_not_includes transaction_ids, old_transaction.entryable_id
     assert_not_includes transaction_ids, other_account.entryable_id
+    # Nobody started a provider sync, so the run has no user
+    assert_nil jobs.first[:args].last["user_id"]
     assert_no_enqueued_jobs(only: ApplyRulesJob)
   end
 

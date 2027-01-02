@@ -2,9 +2,10 @@
 # raises its Ai::Error.
 # `route` is the last route that answered; `answered_by` maps each answered item id to its own,
 # since a slice can be answered part by one route and part by its fallback.
-# `skipped` holds the items no route could answer, which the call logged and went on without.
-Ai::Result = Data.define(:value, :error, :availability, :route, :remaining, :answered_by, :skipped) do
-  def initialize(value: nil, error: nil, availability: nil, route: nil, remaining: [], answered_by: {}, skipped: [])
+# `skipped` holds the items no route could answer, which the call logged and went on without;
+# `filtered`, the items it didn't send because they stopped being sendable (Ai::Generation#sendable).
+Ai::Result = Data.define(:value, :error, :availability, :route, :remaining, :answered_by, :skipped, :filtered) do
+  def initialize(value: nil, error: nil, availability: nil, route: nil, remaining: [], answered_by: {}, skipped: [], filtered: [])
     super
   end
 

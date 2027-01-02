@@ -69,7 +69,7 @@ class Ai::GenerationJob < ApplicationJob
                        applied, answered_before || result.route.present?)
       end
       # Only once committed: a deadlock in the step retries the whole job, which would sample again.
-      Ai::Shadow.enqueue(generation, result)
+      Ai::Shadow.enqueue(generation, result, requester.ai_shadow_args)
       self.class.enqueue_step(next_job) unless last
     end
   rescue StepTaken

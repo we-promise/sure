@@ -28,17 +28,10 @@ module Ai::Sequencer
   def lane = Fiber[:ai_lane] || :interactive
 
   # Runs the block in `lane`; nil leaves the current lane as it is.
-  def with_lane(lane)
-    return yield if lane.nil?
-    raise ArgumentError, "unknown lane: #{lane.inspect}" unless LANES.include?(lane)
+  def with_lane(lane, &)
+    raise ArgumentError, "unknown lane: #{lane.inspect}" unless lane.nil? || LANES.include?(lane)
 
-    begin
-      previous = Fiber[:ai_lane]
-      Fiber[:ai_lane] = lane
-      yield
-    ensure
-      Fiber[:ai_lane] = previous
-    end
+    with_fiber(:ai_lane, lane, &)
   end
 
   # The generation's cancel check. A request makes it before each try (Ai::Transport::Base#attempt),
@@ -46,15 +39,30 @@ module Ai::Sequencer
   # request raises Ai::Error::Cancelled instead of being sent, or stops being read.
   def cancelled = Fiber[:ai_cancelled]
 
-  def cancellable(check)
-    return yield if check.nil?
+  def cancellable(check, &) = with_fiber(:ai_cancelled, check, &)
+
+  # The generation's check that every item of the request it built may still be sent
+  # (Ai::Generation#sendable). A request makes it where it makes the cancel check, before each try
+  # and once it has a place at a gate: when it answers false, the request raises
+  # Ai::Error::Unsendable instead of being sent, and the generation builds it again.
+  def sendable = Fiber[:ai_sendable]
+
+  def checking_sendable(check, &) = with_fiber(:ai_sendable, check, &)
+
+  def check_sendable!
+    raise Ai::Error::Unsendable, "an item stopped being sendable before the request was sent" if sendable&.call == false
+  end
+
+  # Runs the block with `value` in the fiber storage under `key`; nil leaves it as it is.
+  def with_fiber(key, value)
+    return yield if value.nil?
 
     begin
-      previous = Fiber[:ai_cancelled]
-      Fiber[:ai_cancelled] = check
+      previous = Fiber[key]
+      Fiber[key] = value
       yield
     ensure
-      Fiber[:ai_cancelled] = previous
+      Fiber[key] = previous
     end
   end
 

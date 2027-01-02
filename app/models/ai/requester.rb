@@ -14,8 +14,9 @@
 #     def ai_finished(count)                       # once, after the last batch
 #     def ai_failed(error)                         # once, when the job gives up
 #     def ai_cancelled?                            # true when the user cancelled
-#     def self.from_shadow_job(ids:, family_id:)   # with ai_shadow_generation: optional, for Ai::ShadowJob
+#     def self.from_shadow_job(ids:, family_id:, **) # with ai_shadow_generation: optional, for Ai::ShadowJob
 #     def ai_shadow_generation                     # these ids as they are now
+#     def ai_shadow_args                           # ids from_shadow_job needs besides these (optional)
 #   end
 module Ai::Requester
   extend ActiveSupport::Concern
@@ -36,4 +37,7 @@ module Ai::Requester
 
   # The correlation id the job's calls carry.
   def ai_correlation_id = nil
+
+  # What the shadow job passes to from_shadow_job besides the ids and the family: ids, never records.
+  def ai_shadow_args = {}
 end

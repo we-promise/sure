@@ -650,7 +650,7 @@ class Sync < ApplicationRecord
       # changed transactions reads through the synced accounts' history.
       return unless family.rules.applied_immediately.exists?
 
-      Rule.apply_immediately_later(family, transaction_ids_changed_by_child_account_syncs(family))
+      Rule.apply_immediately_later(family, transaction_ids_changed_by_child_account_syncs(family), user: nil)
     rescue => e
       # The sync itself is done: a failure here must not skip the completion
       # broadcast. The nightly run still applies the rules.

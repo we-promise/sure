@@ -105,6 +105,104 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     assert_equal %w[t1 t2], result.remaining_ids.sort
   end
 
+  test "sendable is checked before each route's request, and a batch with nothing left to send sends nothing" do
+    use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
+    sendable = %w[t0 t1]
+    requests = stub_ai(:detect_merchants) do |request|
+      next AiTestGeneration.answer(request) unless request.model.endpoint.name == "gpu"
+
+      sendable.delete("t1")
+      raise Ai::Error::Timeout, "slow"
+    end
+    sending = generation(2).tap { |g| g.sendable = ->(items) { items.select { sendable.include?(_1[:id]) } } }
+
+    assert_equal %w[t0], answered_ids(sending.call)
+    assert_equal [ 2, 1 ], requests.map { _1.input.scan(/- ID: t\d/).size }
+
+    sendable.clear
+    requests.clear
+    result = sending.call
+
+    assert result.success?
+    assert_empty answered_ids(result)
+    assert_empty requests
+  end
+
+  test "a request sent again after a retry or a gate interrupt is built again without what stopped being sendable" do
+    [ Ai::Error::Timeout, Ai::Error::Preempted ].each do |error|
+      sendable = %w[t0 t1]
+      tries = 0
+      requests = stub_ai(:detect_merchants) do |request|
+        tries += 1
+        next AiTestGeneration.answer(request) if tries > 1
+
+        sendable.delete("t1")
+        raise error, "again"
+      end
+      retry_stubbed_requests!
+      sending = generation(2).tap { |g| g.sendable = ->(items) { items.select { sendable.include?(_1[:id]) } } }
+
+      assert_equal %w[t0], answered_ids(sending.call), error.name
+      assert_equal [ 2, 1 ], requests.map { _1.input.scan(/- ID: t\d/).size }, error.name
+    end
+  end
+
+  test "items left out because they stopped being sendable are filtered, not logged as unanswered" do
+    stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    sending = generation(2).tap { |g| g.sendable = ->(items) { items.reject { _1[:id] == "t1" } } }
+
+    result = nil
+    assert_no_difference -> { DebugLogEntry.where(message: "Items no route could answer were left unanswered").count } do
+      result = sending.call
+    end
+
+    assert_equal %w[t0], answered_ids(result)
+    assert_equal %w[t1], result.filtered.map { _1[:id] }
+    assert_empty result.skipped
+  end
+
+  test "a batch with nothing left to send answers nothing, so a later unusable batch still fails the run" do
+    use_ai_model_settings(batch_size: 1)
+    stub_ai(:detect_merchants) { { merchants: [] } }
+    sending = generation(2).tap { |g| g.sendable = ->(items) { items.reject { _1[:id] == "t0" } } }
+
+    first = sending.call(batches: 1)
+    assert first.success?
+    assert_nil first.route, "no route answered it, so the next job isn't told a batch was answered"
+    assert_equal %w[t1], first.remaining_ids
+
+    assert_kind_of Ai::Error::InvalidOutput, sending.call.error
+  end
+
+  test "a piece with nothing left to send after a split doesn't hide that the rest was unusable" do
+    sendable = %w[t0 t1]
+    stub_ai(:detect_merchants) do |request|
+      next { merchants: [] } if request.input.scan(/- ID: t\d/).size == 1
+
+      sendable.delete("t0")
+      raise Ai::Error::ContextTooLong, "too long"
+    end
+    sending = generation(2).tap { |g| g.sendable = ->(items) { items.select { sendable.include?(_1[:id]) } } }
+
+    assert_kind_of Ai::Error::InvalidOutput, sending.call.error
+  end
+
+  test "a request the sendable check stops is neither logged as a failure nor traced" do
+    stub_ai(:detect_merchants) { flunk "it shouldn't be sent" }
+    retry_stubbed_requests!
+    request = Ai::Transport::Base::Request.new(feature: :detect_merchants, family: @family, model: ai_model, instructions: "i", input: "x", schema: {}, schema_name: "s")
+
+    events = capture_ai_events do
+      assert_no_difference "DebugLogEntry.count" do
+        assert_raises(Ai::Error::Unsendable) do
+          Ai::Sequencer.checking_sendable(-> { false }) { Ai::Transport.for(ai_endpoint).generate(request) }
+        end
+      end
+    end
+
+    assert events.any? && events.all? { Ai::Instrumentation.unreported?(_1) }
+  end
+
   test "an outage on a later batch keeps the answered batches and leaves the rest for a later job" do
     use_ai_model_settings(batch_size: 2)
     stub_ai(:detect_merchants) do |request|
