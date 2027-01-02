@@ -553,6 +553,29 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal @dining, children["Whole Foods other"].transaction.category
   end
 
+  test "a split rule higher up keeps a merchant it sets, even the parent's own" do
+    own, other = %w[Own Other].map { |name| @family.merchants.create!(name: name, type: "FamilyMerchant") }
+    @whole_foods.update!(merchant: own)
+    split = { splits: [
+      { type: "percentage", name: "Whole Foods set", share: "50", merchant_id: own.id },
+      { type: "percentage", name: "Whole Foods inherited", share: "50" }
+    ] }
+    { "split_transaction" => split.to_json, "set_transaction_merchant" => other.id }.each do |type, value|
+      @family.rules.create!(
+        name: type, resource_type: "transaction", active: true,
+        conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+        actions: [ Rule::Action.new(action_type: type, value: value) ]
+      )
+    end
+
+    run_active_rules
+
+    children = @whole_foods.entry.reload.child_entries.index_by(&:name)
+    assert_equal own, children["Whole Foods set"].transaction.merchant
+    # The split set no merchant here, so the rule below still may.
+    assert_equal other, children["Whole Foods inherited"].transaction.merchant
+  end
+
   test "a category rule looks its category up once, not again for its claims" do
     5.times { |i| create_rule("Rule #{i}", "Whole Foods", category: i.even? ? @groceries : @dining) }
 

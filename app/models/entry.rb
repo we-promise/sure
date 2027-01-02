@@ -763,11 +763,11 @@ class Entry < ApplicationRecord
   # of children would land and the amount would count twice. A provider sync can also mark the
   # transaction pending or a transfer in between, so those are re-checked too. Returns true
   # when it split.
-  def split_once!(splits, lock_attributes: false)
+  def split_once!(splits, lock_attributes: false, lock_parent_merchant: false)
     with_split_lock do |txn|
       next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
 
-      split!(splits, lock_attributes: lock_attributes)
+      split!(splits, lock_attributes: lock_attributes, lock_parent_merchant: lock_parent_merchant)
       true
     end
   end
@@ -776,12 +776,12 @@ class Entry < ApplicationRecord
   # and two edits can't both insert children. Returns false when the entry is no longer a split
   # parent. Editing an existing split doesn't re-check whether the parent is pending or a transfer:
   # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
-  def resplit!(splits)
+  def resplit!(splits, lock_attributes: false)
     with_split_lock do
       next false unless split_parent?
 
       unsplit!
-      split!(splits)
+      split!(splits, lock_attributes: lock_attributes)
       true
     end
   end
@@ -826,8 +826,10 @@ class Entry < ApplicationRecord
   #   merchant_id and tag_ids are optional per split and fall back to the parent's merchant / no tags.
   # @param lock_attributes [Boolean] locks the category and merchant each split sets on its child, so
   #   rules further down (or a later run) don't overwrite them. Tags are only ever added by rules.
+  # @param lock_parent_merchant [Boolean] also locks a merchant that equals the parent's. For split
+  #   rules, where a merchant on a part is always set on purpose.
   # @return [Array<Entry>] the created child entries
-  def split!(splits, lock_attributes: false)
+  def split!(splits, lock_attributes: false, lock_parent_merchant: false)
     total = splits.sum { |s| s[:amount].to_d }
     unless total == amount
       raise ActiveRecord::RecordInvalid.new(self), "Split amounts must sum to parent amount (expected #{amount}, got #{total})"
@@ -844,7 +846,11 @@ class Entry < ApplicationRecord
         )
         if lock_attributes
           locked_at = Time.current
-          child_transaction.locked_attributes = split_attrs.slice(:category_id, :merchant_id).compact_blank.keys.index_with { locked_at }
+          chosen = split_attrs.slice(:category_id, :merchant_id).compact_blank
+          # A part sent the parent's merchant keeps what it would inherit anyway: the edit
+          # dialog and a client re-sending a split it read back send inherited merchants too.
+          chosen.delete(:merchant_id) if !lock_parent_merchant && chosen[:merchant_id].to_s == entryable.try(:merchant_id).to_s
+          child_transaction.locked_attributes = chosen.keys.index_with { locked_at }
         end
 
         child_entries.create!(

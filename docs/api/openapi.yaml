@@ -80,10 +80,15 @@ components:
                   category_id:
                     type: string
                     nullable: true
+                    description: A category sent here is locked on the child, so automatic
+                      rule runs leave it alone
                   merchant_id:
                     type: string
                     nullable: true
-                    description: Omitted or null, the child takes the parent's merchant
+                    description: Omitted or null, the child takes the parent's merchant.
+                      A merchant other than the parent's is locked on the child, so
+                      automatic rule runs leave it alone; the parent's merchant stays
+                      unlocked, as when omitted
                   tag_ids:
                     type: array
                     items:
@@ -10504,9 +10509,11 @@ paths:
       - Transactions
       security:
       - apiKeyAuth: []
-      description: Splits a transaction into child transactions. The child amounts
+      description: 'Splits a transaction into child transactions. The child amounts
         must sum exactly to the parent amount, using the same sign convention the
-        transaction endpoints return. The parent becomes excluded from totals.
+        transaction endpoints return. The parent becomes excluded from totals. A category_id,
+        or a merchant_id other than the parent''s, is locked on the child: automatic
+        rule runs leave it alone, but applying rules by hand can still change it.'
       parameters: []
       responses:
         '201':
@@ -10545,10 +10552,12 @@ paths:
       - Transactions
       security:
       - apiKeyAuth: []
-      description: Replaces the children of an existing split. The previous children
+      description: 'Replaces the children of an existing split. The previous children
         are destroyed, so anything set on them afterwards is not carried over. Send
         each child in full, including its notes, merchant_id and tag_ids. A child
-        without a merchant_id takes the parent's merchant.
+        without a merchant_id takes the parent''s merchant. A category_id, or a merchant_id
+        other than the parent''s, is locked on the child: automatic rule runs leave
+        it alone, but applying rules by hand can still change it.'
       parameters: []
       responses:
         '200':

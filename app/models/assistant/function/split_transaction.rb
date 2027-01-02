@@ -96,7 +96,12 @@ class Assistant::Function::SplitTransaction < Assistant::Function
     splits = build_splits(params["splits"], entry)
     return splits if splits.is_a?(Hash)
 
-    done = replacing ? entry.resplit!(splits) : entry.split_once!(splits)
+    # Locked as update_transaction locks what it sets, so later rule runs leave it alone.
+    done = if replacing
+      entry.resplit!(splits, lock_attributes: true)
+    else
+      entry.split_once!(splits, lock_attributes: true)
+    end
     unless done
       entry.reload
       transaction.reload

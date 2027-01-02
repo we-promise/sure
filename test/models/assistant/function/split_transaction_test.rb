@@ -55,6 +55,26 @@ class Assistant::Function::SplitTransactionTest < ActiveSupport::TestCase
     assert_empty second.tags
   end
 
+  test "locks the category and merchant it sets, on a split and on a re-split" do
+    [ {}, { "replace_existing" => true } ].each do |options|
+      result = @function.call(
+        "id" => @transaction.id,
+        "splits" => [
+          { "name" => "Chosen", "amount" => "295", "category_id" => categories(:food_and_drink).id, "merchant_id" => merchants(:amazon).id },
+          { "name" => "Plain", "amount" => "295" }
+        ],
+        **options
+      )
+      assert_equal true, result[:success], result[:message]
+
+      chosen = @entry.child_entries.find_by!(name: "Chosen").entryable
+      plain = @entry.child_entries.find_by!(name: "Plain").entryable
+      assert chosen.locked?(:category_id)
+      assert chosen.locked?(:merchant_id)
+      assert_not plain.locked?(:category_id), "a part sent without a category stays open to rules"
+    end
+  end
+
   test "splits income using positive amounts like get_transactions returns" do
     income = create_transaction(account: accounts(:depository), amount: -200, name: "Refund")
 
