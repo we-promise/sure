@@ -69,6 +69,55 @@ or the entries, unsavable:
 - Deleting either transaction deletes the link (`dependent: :destroy`, and
   `on_delete: :cascade` on both foreign keys); the other side stands alone.
 
+## Accounting
+
+A refund is never income. Reports apply one rule, with one fallback:
+
+- **A link the report covers.** The purchase counts at its amount less what
+  its confirmed refunds gave back, each converted to the family currency at
+  its own date, in the purchase's month, category, tags and account. The
+  refund's own row is left out. Refunds that exceed the purchase take it
+  below zero, so the excess is reported, not dropped.
+- **Any other refund** (no link, or a side the report doesn't cover) counts on
+  its own row as negative spending in its own category and month.
+
+A group whose refunds exceed its spending shows the surplus as income in that
+category, never as negative spending. Account balances are untouched. A
+pending (suggested) link changes nothing, and an excluded, pending or
+future-dated refund gives nothing back yet. An excluded purchase takes its
+linked refunds out of reports with it.
+
+A report covers a link when it covers both accounts: the member can see them,
+they are included in reports and not tax-advantaged, and, for household
+insights, both are shared. So a refund in an account someone can't see never
+changes what they see.
+
+- `Refund.counted_links_sql` is the one definition of a link a report counts.
+  `Refund.given_back_sql` (the purchase's side) and
+  `Refund.counted_through_purchase_sql` (the refund's side) are built on it,
+  and take the report's account rule as `covered:`. Don't write this join
+  anywhere else.
+- `IncomeStatement::ScopedTransactionsQuery` applies it to every income
+  statement query: `classification_sql` makes the refund kind an expense,
+  `converted_amount_sql` nets the purchase,
+  `refund_through_purchase_excluded_sql` drops the refund row and
+  `netted_classification_sql` moves a group's surplus to income. `Totals`,
+  `FamilyStats`, `CategoryStats` and `DailyExpenseTotals` use them, so
+  budgets, the dashboard, both Sankeys and insights follow. A new query over
+  income or expenses must use them too.
+- An account filter narrows the link rule too: `IncomeStatement#totals_for`,
+  `#monthly_income_expense_totals` and `#reportable_currencies` pass their
+  `account_ids` on as the covered accounts. `FamilyStats` and `CategoryStats`
+  count accounts of any status, so the other side of a link is held to the
+  same rule (`linked_account_status_sql`).
+- The Reports page builds some breakdowns in Ruby, from the same definition:
+  `Transaction.excluding_refunds_given_back` (which also drops a refund that
+  is pending or dated after today) and `Refund.refunded_totals`
+  with the report's accounts (`report_account_ids`), then
+  `ReportsController#report_row_amount` and `#move_refund_surplus_to_income`.
+- `IncomeStatement::Totals#currencies` includes the currencies of refunds that
+  lower a purchase, so a check for missing rates sees a refund's currency.
+
 ## Neighbouring features
 
 - `Transfer` refuses a refund-linked leg, on create and again on confirm, so a

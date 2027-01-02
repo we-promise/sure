@@ -39,9 +39,12 @@ class IncomeStatement::AccountSankey
   private
     # Accounts the statement reports on, each with its own netting. One scoped
     # statement per account keeps the netting identical to the category view.
+    # A refund counts through its purchase when both are in accounts of the
+    # graph, so each statement is told about all of them.
     def account_flows
-      @statement.eligible_accounts.order(:name).filter_map do |account|
-        statement = @statement.family.income_statement(user: @statement.user, accounts: Account.where(id: account.id))
+      accounts = @statement.eligible_accounts.order(:name).to_a
+      accounts.filter_map do |account|
+        statement = IncomeStatement.new(@statement.family, user: @statement.user, accounts: Account.where(id: account.id), refund_accounts: accounts)
         groups = IncomeStatement::CategoryNetting.new(statement, period: @period).groups
         income = groups.sum { |group| side_total(group, :income) }.to_d
         spending = groups.sum { |group| side_total(group, :expense) }.to_d

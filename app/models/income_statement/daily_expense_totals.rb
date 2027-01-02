@@ -43,32 +43,37 @@ class IncomeStatement::DailyExpenseTotals
     end
 
     # Mirrors IncomeStatement::Totals' transactions subquery, but groups by
-    # entry date (and category, when asked) instead of category alone, and
-    # keeps only the expense rows. The classification CASE is repeated in the
-    # GROUP BY (rather than referenced by alias) because only some databases
-    # accept aliases there.
+    # entry date as well as category, and keeps only the expense rows. A day
+    # on which refunds outweigh spending is negative, so a running total comes
+    # down with it. A category whose refunds outweigh its spending over the
+    # whole period is income in the totals, so it is left out here: the days
+    # add up to the period's expenses.
     def query_sql_body
       <<~SQL
-        SELECT day, #{category_column_sql("category_id")}total FROM (
-          SELECT
-            ae.date as day,
-            #{category_column_sql("at.category_id as category_id")}
-            #{classification_sql("at")} as classification,
-            ABS(COALESCE(SUM(#{converted_amount_sql("at")}), 0)) as total
-          FROM (#{@transactions_scope.to_sql}) at
-          #{entries_join_sql("at")}
-          #{accounts_join_sql}
-          WHERE at.kind NOT IN (#{budget_excluded_kinds_sql})
-            #{investment_activity_label_sql("at")}
-            AND ae.excluded = false
-            AND a.family_id = :family_id
-            AND a.status IN ('draft', 'active')
-            AND a.exclude_from_reports = false
-            #{exclude_tax_advantaged_sql}
-            #{include_finance_accounts_sql}
-          GROUP BY ae.date, #{category_column_sql("at.category_id")}#{classification_sql("at")}
-        ) daily
-        WHERE classification = 'expense'
+        SELECT day, #{category_column_sql("category_id")}SUM(total) as total FROM (
+          SELECT day, category_id, total, SUM(total) OVER (PARTITION BY category_id) as period_total FROM (
+            SELECT
+              ae.date as day,
+              at.category_id as category_id,
+              COALESCE(SUM(#{converted_amount_sql("at")}), 0) as total
+            FROM (#{@transactions_scope.to_sql}) at
+            #{entries_join_sql("at")}
+            #{accounts_join_sql}
+            WHERE (#{classification_sql("at")}) = 'expense'
+              AND at.kind NOT IN (#{budget_excluded_kinds_sql})
+              #{investment_activity_label_sql("at")}
+              AND ae.excluded = false
+              AND a.family_id = :family_id
+              AND a.status IN ('draft', 'active')
+              AND a.exclude_from_reports = false
+              #{refund_through_purchase_excluded_sql("at")}
+              #{exclude_tax_advantaged_sql}
+              #{include_finance_accounts_sql}
+            GROUP BY ae.date, at.category_id
+          ) daily
+        ) with_period_totals
+        WHERE period_total >= 0
+        GROUP BY day#{", category_id" if @by_category}
         ORDER BY day
       SQL
     end

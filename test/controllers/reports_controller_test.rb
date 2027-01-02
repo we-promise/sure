@@ -2606,6 +2606,129 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-section-key=biggest_expenses] tbody tr:nth-child(2)", text: /One-time/, count: 0
   end
 
+  test "biggest expenses ranks a refunded purchase at its net cost" do
+    settled = seed_five_settled_expenses
+    purchase = create_transaction(name: "Returned sofa", amount: 1_000, date: BIGGEST_MONTH + 1)
+    refund = create_transaction(name: "Sofa refund", amount: -950, date: BIGGEST_MONTH + 5)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    get biggest_expenses_reports_path
+
+    assert_equal settled, biggest_expense_names
+  end
+
+  test "the activity breakdown and export count a refunded purchase at its net cost" do
+    @family.accounts.each { |account| account.entries.destroy_all }
+    clothing = @family.categories.create!(name: "Reports Clothing", color: "#111111")
+    purchase = create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, category: clothing)
+    refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -80)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    get reports_path(period_type: :monthly)
+    assert_response :ok
+
+    rows = css_select("tr[data-category='category-#{clothing.id}']")
+    assert_equal 1, rows.size, "the refund must not add an income row for its category"
+    assert_includes rows.first.text, "$120.00"
+
+    get export_transactions_reports_path(format: :csv, period_type: :monthly,
+                                         start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    assert_response :ok
+    assert_no_match(/INCOME/, @response.body)
+    assert_match(/"Reports Clothing".*"\$120\.00"/, @response.body)
+  end
+
+  test "the activity breakdown and export count a refund with no purchase against its category" do
+    @family.accounts.each { |account| account.entries.destroy_all }
+    clothing = @family.categories.create!(name: "Reports Clothing", color: "#111111")
+    create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, category: clothing)
+    refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -80, category: clothing)
+    refund.transaction.update!(kind: "refund")
+
+    get reports_path(period_type: :monthly)
+    assert_response :ok
+
+    rows = css_select("tr[data-category='category-#{clothing.id}']")
+    assert_equal 1, rows.size, "the refund must not add an income row for its category"
+    assert_includes rows.first.text, "$120.00"
+
+    get export_transactions_reports_path(format: :csv, period_type: :monthly,
+                                         start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    assert_response :ok
+    assert_no_match(/INCOME/, @response.body)
+    assert_match(/"Reports Clothing".*"\$120\.00"/, @response.body)
+  end
+
+  test "the activity breakdown and export count no refund that is pending or dated after today" do
+    travel_to Date.current.beginning_of_month + 14.days do
+      @family.accounts.each { |account| account.entries.destroy_all }
+      clothing = @family.categories.create!(name: "Reports Clothing", color: "#111111")
+      purchase = create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, category: clothing)
+      pending = create_transaction(account: accounts(:depository), name: "Pending refund", amount: -30, category: clothing)
+      linked = create_transaction(account: accounts(:depository), name: "Linked refund", amount: -50, category: clothing)
+      Refund.link!(refund: linked.transaction, purchase: purchase.transaction)
+      future = create_transaction(account: accounts(:depository), name: "Future refund", amount: -20, date: 2.days.from_now.to_date, category: clothing)
+      [ pending, future ].each { |entry| entry.transaction.update!(kind: "refund") }
+      [ pending, linked ].each { |entry| entry.transaction.update!(extra: { "plaid" => { "pending" => true } }) }
+
+      get reports_path(period_type: :monthly)
+      assert_response :ok
+      rows = css_select("tr[data-category='category-#{clothing.id}']")
+      assert_equal 1, rows.size
+      assert_includes rows.first.text, "$200.00"
+
+      get export_transactions_reports_path(format: :csv, period_type: :monthly,
+                                           start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+      assert_response :ok
+      assert_match(/"Reports Clothing".*"\$200\.00"/, @response.body)
+    end
+  end
+
+  test "the activity breakdown shows refunds beyond a category's spending as income" do
+    @family.accounts.each { |account| account.entries.destroy_all }
+    clothing = @family.categories.create!(name: "Reports Clothing", color: "#111111")
+    refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -80, category: clothing)
+    refund.transaction.update!(kind: "refund")
+
+    get export_transactions_reports_path(format: :csv, period_type: :monthly,
+                                         start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    assert_response :ok
+    assert_match(/INCOME/, @response.body)
+    assert_no_match(/EXPENSES/, @response.body)
+    assert_match(/"Reports Clothing".*"\$80\.00"/, @response.body)
+  end
+
+  test "the activity breakdown keeps a refund in one subcategory apart from spending in another" do
+    @family.accounts.each { |account| account.entries.destroy_all }
+    clothing = @family.categories.create!(name: "Reports Clothing", color: "#111111")
+    shoes = @family.categories.create!(name: "Reports Shoes", parent: clothing)
+    coats = @family.categories.create!(name: "Reports Coats", parent: clothing)
+    create_transaction(account: accounts(:credit_card), name: "Boots", amount: 100, category: shoes)
+    create_transaction(account: accounts(:depository), name: "Coat refund", amount: -80, category: coats, kind: "refund")
+
+    get reports_path(period_type: :monthly)
+    assert_response :ok
+
+    totals = css_select("tr[data-category='category-#{clothing.id}']").map { |row| row.text[/\$[\d.,]+/] }
+    assert_equal [ "$100.00", "$80.00" ], totals.sort
+    assert_no_match(/-\$80/, css_select("tr[data-category]").text)
+  end
+
+  test "an account filter counts a link to another account as unlinked" do
+    @family.accounts.each { |account| account.entries.destroy_all }
+    clothing = @family.categories.create!(name: "Reports Clothing", color: "#111111")
+    purchase = create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, category: clothing)
+    refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -80)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    get reports_path(period_type: :monthly, filter_account_id: accounts(:credit_card).id)
+    assert_response :ok
+
+    rows = css_select("tr[data-category='category-#{clothing.id}']")
+    assert_equal 1, rows.size
+    assert_includes rows.first.text, "$200.00"
+  end
+
   test "biggest expenses leaves out trades" do
     security = securities(:aapl)
     create_trade(security, account: accounts(:investment), qty: 100, date: BIGGEST_MONTH + 1, price: 500)

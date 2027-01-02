@@ -10,19 +10,21 @@ class IncomeStatement
   # `accounts:` overrides the account scope entirely (e.g. a personal
   # budget's "owned accounts only" view) instead of inferring it from
   # `user.finance_accounts`. `user` is still kept for cache-key/estimate
-  # purposes when both are given.
-  def initialize(family, user: nil, accounts: nil)
+  # purposes when both are given. `refund_accounts:` are the accounts a refund
+  # link may count across, when that is more than the accounts reported on.
+  def initialize(family, user: nil, accounts: nil, refund_accounts: nil)
     @family = family
     @user = user || Current.user
     @accounts = accounts
+    @refund_account_ids = refund_accounts&.pluck(:id)&.sort
   end
 
-  def totals(transactions_scope: nil, date_range:)
+  def totals(transactions_scope: nil, date_range:, account_ids: nil)
     # Default to excluding pending transactions from budget/analytics calculations
     # Pending transactions shouldn't affect budget totals until they post
     transactions_scope ||= family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)
 
-    result = totals_query(transactions_scope: transactions_scope, date_range: date_range)
+    result = totals_query(transactions_scope: transactions_scope, date_range: date_range, account_ids: account_ids)
 
     total_income = result.select { |t| t.classification == "income" }.sum(&:total)
     total_expense = result.select { |t| t.classification == "expense" }.sum(&:total)
@@ -50,7 +52,8 @@ class IncomeStatement
       scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
       rows = monthly_totals_query(
         transactions_scope: scope,
-        date_range: period.date_range
+        date_range: period.date_range,
+        account_ids: account_ids
       )
 
       rows.group_by(&:month).transform_values do |month_rows|
@@ -208,7 +211,7 @@ class IncomeStatement
     scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
     scope = scope.with_any_tag(tag_ids) if tag_ids.present?
 
-    totals(transactions_scope: scope, date_range: period.date_range)
+    totals(transactions_scope: scope, date_range: period.date_range, account_ids: account_ids)
   end
 
   # Accounts actually reflected in totals/totals_for: visible, not excluded
@@ -272,7 +275,7 @@ class IncomeStatement
     scope = period_transactions(period)
     scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
 
-    Totals.new(family, transactions_scope: scope, date_range: period.date_range, included_account_ids:).currencies(include_invested:)
+    Totals.new(family, transactions_scope: scope, date_range: period.date_range, included_account_ids: covered_account_ids(account_ids)).currencies(include_invested:)
   end
 
   # The accounts these reports count; nil means every family account.
@@ -285,6 +288,16 @@ class IncomeStatement
   end
 
   private
+    # The accounts a report narrowed to `account_ids` covers. A refund link
+    # counts only when both its accounts are covered, so the narrowing has to
+    # reach the link checks too, not just the rows.
+    def covered_account_ids(account_ids)
+      return included_account_ids if account_ids.blank?
+
+      ids = Array(account_ids).map(&:to_s)
+      included_account_ids ? included_account_ids.select { |id| ids.include?(id.to_s) } : ids
+    end
+
     ScopeTotals = Data.define(:transactions_count, :income_money, :expense_money, :invested_money)
     PeriodTotal = Data.define(:classification, :total, :currency, :category_totals)
     CategoryTotal = Data.define(:category, :total, :currency, :weight)
@@ -439,6 +452,10 @@ class IncomeStatement
       @included_account_ids_hash ||= included_account_ids ? Digest::MD5.hexdigest(included_account_ids.sort.join(",")) : nil
     end
 
+    def refund_account_ids_hash
+      Digest::MD5.hexdigest(@refund_account_ids.join(",")) if @refund_account_ids
+    end
+
     # An IncomeStatement is a request-scoped reporting snapshot, like its memoized
     # period totals. Share these aggregate reads across totals and daily series.
     # Rates, target currency, tag membership and whether investing counts as
@@ -471,20 +488,22 @@ class IncomeStatement
 
     # `freshness` adds whatever else the scope reads beyond the entries the
     # default key already tracks.
-    def totals_query(transactions_scope:, date_range:, freshness: nil)
+    # `account_ids` narrows which accounts a refund link may count across, so
+    # it is part of the key as well as of the scope.
+    def totals_query(transactions_scope:, date_range:, freshness: nil, account_ids: nil)
       sql_hash = Digest::MD5.hexdigest(transactions_scope.to_sql)
 
       Rails.cache.fetch([
-        "income_statement", "totals_query", Totals::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, included_account_ids_hash, sql_hash, date_range.begin, date_range.end, *cache_freshness_key, *freshness
-      ]) { Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: included_account_ids).call }
+        "income_statement", "totals_query", Totals::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, included_account_ids_hash, Array(account_ids).map(&:to_s).sort, sql_hash, date_range.begin, date_range.end, *cache_freshness_key, *freshness, *refund_account_ids_hash
+      ]) { Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: covered_account_ids(account_ids), refund_account_ids: @refund_account_ids).call }
     end
 
-    def monthly_totals_query(transactions_scope:, date_range:)
+    def monthly_totals_query(transactions_scope:, date_range:, account_ids: nil)
       sql_hash = Digest::MD5.hexdigest(transactions_scope.to_sql)
 
       Rails.cache.fetch([
-        "income_statement", "monthly_totals_query", Totals::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, included_account_ids_hash, sql_hash, date_range.begin, date_range.end, *cache_freshness_key, family.accounts.maximum(:updated_at)&.to_i
-      ]) { Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: included_account_ids, group_by_month: true).call }
+        "income_statement", "monthly_totals_query", Totals::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, included_account_ids_hash, Array(account_ids).map(&:to_s).sort, sql_hash, date_range.begin, date_range.end, *cache_freshness_key, family.accounts.maximum(:updated_at)&.to_i
+      ]) { Totals.new(family, transactions_scope: transactions_scope, date_range: date_range, included_account_ids: covered_account_ids(account_ids), group_by_month: true).call }
     end
 
     def monetizable_currency

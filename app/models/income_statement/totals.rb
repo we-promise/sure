@@ -1,15 +1,16 @@
 class IncomeStatement::Totals
   # Bump when TotalsRow changes: persisted rows must deserialize with this shape.
-  CACHE_VERSION = "v4"
+  CACHE_VERSION = "v5"
 
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, transactions_scope:, date_range:, include_trades: true, included_account_ids: nil, group_by_month: false)
+  def initialize(family, transactions_scope:, date_range:, include_trades: true, included_account_ids: nil, refund_account_ids: nil, group_by_month: false)
     @family = family
     @transactions_scope = transactions_scope
     @date_range = date_range
     @include_trades = include_trades
     @included_account_ids = included_account_ids
+    @refund_account_ids = refund_account_ids
     @group_by_month = group_by_month
 
     raise ArgumentError, "group_by_month requires include_trades" if @group_by_month && !@include_trades
@@ -40,12 +41,17 @@ class IncomeStatement::Totals
   end
 
   # Currencies of the entries that add to these totals, with or without a rate.
-  # `include_invested: false` keeps to the income and expense totals.
+  # `include_invested: false` keeps to the income and expense totals. The
+  # refunds that lower a purchase count too: a refund with no rate gives
+  # nothing back, so a caller checking for missing rates must see its currency.
   def currencies(include_invested: true)
     return [] if @included_account_ids&.empty?
 
+    from = "FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql}"
+    where = "WHERE #{reportable_conditions_sql('at')} AND ae.amount <> 0#{" AND #{not_invested_sql('at')}" unless include_invested}"
+    refunds = "CROSS JOIN LATERAL (SELECT rfe.currency #{Refund.counted_links_sql(covered: method(:report_account_sql))} AND rf.outflow_transaction_id = at.id) refund"
     ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array([
-      "SELECT DISTINCT ae.currency FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql} WHERE #{reportable_conditions_sql('at')} AND ae.amount <> 0#{" AND #{not_invested_sql('at')}" unless include_invested}",
+      "SELECT ae.currency #{from} #{where} UNION SELECT refund.currency #{from} #{refunds} #{where}",
       sql_params
     ]))
   end
@@ -102,7 +108,7 @@ class IncomeStatement::Totals
         SELECT
           c.id as category_id,
           c.parent_id as parent_category_id,
-          #{classification_sql("at")} as classification,
+          #{netted_classification_sql("at")} as classification,
           ABS(SUM(#{converted_amount_sql("at")})) as total,
           COUNT(ae.id) as transactions_count,
           false as is_uncategorized_investment
@@ -120,7 +126,7 @@ class IncomeStatement::Totals
         SELECT
           c.id as category_id,
           c.parent_id as parent_category_id,
-          #{classification_sql("at")} as classification,
+          #{netted_classification_sql("at")} as classification,
           ABS(SUM(#{converted_amount_sql("at")})) as total,
           COUNT(ae.id) as entry_count,
           false as is_uncategorized_investment#{",\n          date_trunc('month', ae.date)::date as month" if @group_by_month}
