@@ -395,6 +395,21 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "claims an upcoming transaction restored through an import session, but not another client's" do
+    date = 3.days.from_now.to_date
+    restored, other = [ "sure_import_session:abc", "api_client" ].zip([ 40, 50 ]).map do |source, amount|
+      @account.entries.create!(date: date, amount: amount, currency: "USD", name: "Bill",
+        source: source, external_id: "Transaction:txn-1", entryable: Transaction.new)
+    end
+
+    claimed, added = [ 40, 50 ].map do |amount|
+      @adapter.import_transaction(external_id: "bank-#{amount}", source: "plaid", date: date - 1, amount: amount, currency: "USD", name: "Bill")
+    end
+
+    assert_equal restored, claimed
+    assert_not_equal other, added
+  end
+
   test "updates existing transaction instead of creating duplicate" do
     # Create initial transaction
     entry = @adapter.import_transaction(

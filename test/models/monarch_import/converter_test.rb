@@ -157,6 +157,18 @@ class MonarchImport::ConverterTest < ActiveSupport::TestCase
     assert_equal 1, convert("Checking" => { target: account }).stats["transactions_skipped_already_in_sure"]
   end
 
+  test "a transaction from the Monarch to Sure tool is recognised after a bank connection matched it" do
+    account = existing_account(opening_date: Date.new(2023, 12, 1), opening_balance: 100)
+    entry = account.entries.create!(date: Date.new(2024, 1, 2), amount: 10, currency: "USD", name: "Grocer",
+      source: "simplefin", external_id: "bank-1", entryable: Transaction.new)
+    @family.import_sessions.create!.source_mappings.create!(family: @family, source_type: "Transaction",
+      source_id: "monarch-transaction:1", target: entry.transaction)
+    result = convert("Checking" => { target: account })
+
+    assert_equal 1, result.stats["transactions_skipped_already_in_sure"]
+    assert_equal 0, result.overlapping_transactions["Checking"]
+  end
+
   test "a tool-style external ID from another source is not taken as a Monarch import" do
     account = existing_account(opening_date: Date.new(2023, 12, 1), opening_balance: 100)
     account.entries.create!(date: Date.new(2024, 1, 3), amount: 25, currency: "USD", name: "Other",

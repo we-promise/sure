@@ -331,7 +331,7 @@ class Family::DataImporter
     def session_entry_source
       return unless @import_session
 
-      "sure_import_session:#{@import_session.id}"
+      "#{ImportSession::ENTRY_SOURCE_PREFIX}#{@import_session.id}"
     end
 
     def session_entry_external_id(record_type, source_id)
@@ -344,7 +344,13 @@ class Family::DataImporter
       external_id = session_entry_external_id(record_type, source_id)
       return if external_id.blank?
 
-      account.entries.find_by(source: session_entry_source, external_id: external_id)
+      entry = account.entries.find_by(source: session_entry_source, external_id: external_id)
+      return entry if entry || record_type != "Transaction"
+
+      # A bank connection that matched the entry since put its own ID on it. The
+      # mapping still names it. A split's line is mapped too, but isn't a record.
+      transaction_id = mapped_id(:transactions, source_id, record_type: record_type, required: false)
+      account.entries.find_by(entryable_type: "Transaction", entryable_id: transaction_id, parent_entry_id: nil) if transaction_id
     end
 
     # A missing or null value keeps the column's default, so older exports,
@@ -1183,7 +1189,7 @@ class Family::DataImporter
           # A split parent stays excluded; its lines carry the amounts.
           excluded: replayed_split || data["excluded"] || false
         )
-        if @import_session
+        if @import_session && entry.new_record?
           entry.external_id = session_entry_external_id("Transaction", old_id)
           entry.source = session_entry_source
         end

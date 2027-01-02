@@ -1950,6 +1950,31 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Replayed", entry.reload.name
   end
 
+  test "a bank connection matches a transaction restored through a session, and replays still update it" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    ndjson = lambda do |name|
+      build_ndjson([
+        { type: "Account", data: { id: "acct-1", name: "Restored", balance: "100", currency: "USD", accountable_type: "Depository" } },
+        { type: "Transaction", data: { id: "txn-1", account_id: "acct-1", date: "2024-01-15", amount: "40.00", currency: "USD", name: name } }
+      ])
+    end
+    Family::DataImporter.new(@family, ndjson.call("Restored"), import_session: session).import!
+    account = @family.accounts.find_by!(name: "Restored")
+    restored = account.entries.find_by!(entryable_type: "Transaction")
+    sync = lambda do
+      Account::ProviderImportAdapter.new(account).import_transaction(
+        external_id: "bank-1", source: "simplefin", date: Date.new(2024, 1, 15), amount: 40, currency: "USD", name: "BANK COPY"
+      )
+    end
+
+    assert_no_difference -> { account.entries.count } do
+      assert_equal restored, sync.call
+      Family::DataImporter.new(@family, ndjson.call("Sent again"), import_session: session).import!
+      assert_equal [ "Sent again", "bank-1", "simplefin" ], restored.reload.then { |entry| [ entry.name, entry.external_id, entry.source ] }
+      assert_equal restored, sync.call
+    end
+  end
+
   test "session transaction reimport without tags clears the replayed transaction's tags only" do
     session = @family.import_sessions.create!(expected_chunks: 1)
     account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")
