@@ -1,4 +1,12 @@
 module EntriesTestHelper
+  def share_with_active_members(account)
+    account.family.users.where(active: true).each do |member|
+      next if member.id == account.owner_id
+
+      account.account_shares.find_or_create_by!(user: member)
+    end
+  end
+
   def create_transaction(attributes = {})
     entry_attributes = attributes.except(:category, :tags, :merchant, :kind)
     transaction_attributes = attributes.slice(:category, :tags, :merchant, :kind)

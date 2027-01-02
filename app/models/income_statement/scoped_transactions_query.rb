@@ -20,7 +20,7 @@ module IncomeStatement::ScopedTransactionsQuery
       "CASE WHEN #{t}.kind = 'investment_contribution' THEN '#{contribution}' WHEN #{t}.kind = 'loan_payment' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END"
     end
 
-    # Entry amount converted to the family currency (see ExchangeRate.rate_sql).
+    # Entry amount converted to the target currency (see ExchangeRate.rate_sql).
     # Contribution/loan-payment outflows are flipped positive so they add to
     # expense totals. NULL for a currency with no rate at all, so the entry is
     # left out of a SUM rather than counted at 1. Totals wrap their SUM
@@ -107,7 +107,7 @@ module IncomeStatement::ScopedTransactionsQuery
     # Bind params every income statement query needs; classes merge their
     # extras (date range, interval, account ids) on top.
     def base_sql_params(extra = {})
-      { target_currency: @family.currency, family_id: @family.id, today: Date.current }.merge(extra).tap do |params|
+      { target_currency: @target_currency || @family.currency, family_id: @family.id, today: Date.current }.merge(extra).tap do |params|
         ids = @family.tax_advantaged_account_ids
         params[:tax_advantaged_account_ids] = ids if ids.present?
       end

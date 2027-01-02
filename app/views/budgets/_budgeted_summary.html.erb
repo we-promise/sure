@@ -36,9 +36,7 @@
   <div class="p-4">
     <h3 class="text-sm text-secondary mb-2"><%= t(".budgeted") %></h3>
 
-    <span class="inline-block mb-2 text-xl font-medium text-primary privacy-sensitive">
-      <%= format_money(budget.budgeted_spending_money) %>
-    </span>
+    <%= render "budgets/spending_limit", budget: budget %>
 
     <div>
       <div class="flex h-1.5 mb-3 gap-1">

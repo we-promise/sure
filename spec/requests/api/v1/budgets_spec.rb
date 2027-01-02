@@ -107,6 +107,7 @@ RSpec.describe 'API V1 Budgets', type: :request do
               schema: { type: :string, format: :uuid }
 
     get 'Retrieve a budget' do
+      description 'Available amounts include the recalculated carry when global rollover is enabled.'
       tags 'Budgets'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'

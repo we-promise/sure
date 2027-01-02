@@ -18,6 +18,7 @@ uk:
       income: "Дохід"
       expenses: "Витрати"
     budgeted_summary:
+      includes_rollover: "З них перенесено %{amount}"
       expected_income: "Очікуваний дохід"
       budgeted: "Заплановано"
       earned: "%{amount} зароблено"
@@ -25,6 +26,9 @@ uk:
       left: "%{amount} залишилось"
       spent: "%{amount} витрачено"
     edit:
+      global_rollover: "Переносити залишок однією сумою"
+      category_rollover: "За категоріями"
+      rollover: "Перенесення залишку з цього місяця"
       setup_title: "Налаштуйте свій бюджет"
       setup_description: "Введіть свої щомісячні доходи та заплановані витрати нижче, щоб налаштувати свій бюджет."
       budgeted_spending: "Заплановані витрати"

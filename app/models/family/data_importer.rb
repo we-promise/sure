@@ -1820,7 +1820,10 @@ class Family::DataImporter
           currency: data["currency"] || @family.currency
         )
 
+        rollover = ActiveModel::Type::Boolean.new.cast(data["global_rollover"])
+        budget.global_rollover = rollover unless rollover.nil?
         budget.save!
+        @rollover_user_ids << budget.user_id
         map_source!(:budgets, old_id, budget)
         increment_summary("Budget", created ? :created : :updated)
       end

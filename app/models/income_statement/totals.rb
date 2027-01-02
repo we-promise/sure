@@ -4,8 +4,9 @@ class IncomeStatement::Totals
 
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, transactions_scope:, date_range:, include_trades: true, included_account_ids: nil, group_by_month: false)
+  def initialize(family, target_currency: family.currency, transactions_scope:, date_range:, include_trades: true, included_account_ids: nil, group_by_month: false)
     @family = family
+    @target_currency = target_currency
     @transactions_scope = transactions_scope
     @date_range = date_range
     @include_trades = include_trades

@@ -1,0 +1,16 @@
+---
+ro:
+  budgets:
+    budget_nav:
+      setup: Configurare
+      categories: Categorii
+    budgeted_summary:
+      includes_rollover: "Include un sold reportat de %{amount}"
+    edit:
+      global_rollover: "Reportează soldul rămas ca sumă unică"
+      category_rollover: "Pe categorii"
+      rollover: "Report începând din această lună"
+  budget_categories:
+    budget_category_form:
+      rollover_label: "Report"
+      rollover_title: "Reportează în luna următoare suma necheltuită din această categorie"

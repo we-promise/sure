@@ -48,6 +48,7 @@ de:
       categories: Kategorien
       setup: Setup
     budgeted_summary:
+      includes_rollover: "Davon %{amount} Übertrag"
       budgeted: Budgetiert
       earned: "%{amount} eingenommen"
       expected_income: Erwartete Einnahmen
@@ -64,6 +65,9 @@ de:
       fresh_button: Neu anfangen
       title: Budget einrichten
     edit:
+      global_rollover: "Restbudget als Gesamtbetrag übertragen"
+      category_rollover: "Pro Kategorie"
+      rollover: "Übertrag ab diesem Monat"
       autosuggest_description: Grundlage ist dein bisheriger Transaktionsverlauf. KI kann sich irren, prüf die Werte vor dem Fortfahren.
       autosuggest_title: Einnahmen & Ausgaben automatisch vorschlagen
       budgeted_spending: Geplante Ausgaben

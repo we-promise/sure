@@ -7,6 +7,63 @@ class BudgetTest < ActiveSupport::TestCase
     @family = families(:empty)
   end
 
+  test "scheduled spending reduces cached global carry when its date arrives" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = @family.accounts.create!(name: "Checking", currency: "USD", balance: 0, accountable: Depository.new)
+    share_with_active_members(account)
+    travel_to Date.current.beginning_of_month
+    create_transaction(account: account, amount: 40, date: Date.tomorrow)
+    first = Budget.find_or_bootstrap(@family, start_date: Date.current)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    second = Budget.find_or_bootstrap(@family, start_date: Date.current.next_month)
+    second.configure!({ budgeted_spending: 200 })
+    assert_equal 100, second.reload_with_rollover.rolled_over_amount
+
+    travel 1.day
+
+    assert_equal 60, second.reload_with_rollover.rolled_over_amount
+  end
+
+  test "category rollover remains the default until the owner opts in" do
+    assert_not budgets(:one).global_rollover?
+    first = Budget.find_or_bootstrap(@family, start_date: 1.month.ago.to_date)
+    assert_not first.global_rollover?
+    first.configure!({ budgeted_spending: 100 })
+    assert_not Budget.find_or_bootstrap(@family, start_date: Date.current).global_rollover?
+  end
+
+  test "a global surplus increases the next limit without changing its base" do
+    first = Budget.find_or_bootstrap(@family, start_date: 2.months.ago.to_date)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    second = Budget.find_or_bootstrap(@family, start_date: 1.month.ago.to_date)
+    assert second.global_rollover?
+    second.configure!({ budgeted_spending: 200 })
+    second.reload
+    assert_equal 100, second.rolled_over_amount
+    assert_equal 200, second.budgeted_spending
+    assert_equal 300, second.available_to_spend
+    assert_equal 300, second.available_to_allocate
+
+    third = Budget.find_or_bootstrap(@family, start_date: Date.current)
+    third.configure!({ budgeted_spending: 50 })
+    assert_equal 300, third.reload.rolled_over_amount
+    second.configure!({}, global_rollover: false)
+    assert_equal 0, second.reload.rolled_over_amount
+    assert_equal 0, third.reload.rolled_over_amount
+    assert first.reload.global_rollover?
+  end
+
+  test "global rollover nets actual spending and never carries a deficit" do
+    first = Budget.find_or_bootstrap(@family, start_date: 1.month.ago.to_date)
+    second = Budget.find_or_bootstrap(@family, start_date: Date.current)
+    Budget.any_instance.stubs(:actual_spending).returns(140.to_d)
+    first.configure!({ budgeted_spending: 200 }, global_rollover: true)
+    second.configure!({ budgeted_spending: 100 })
+    assert_equal 60, second.reload.rolled_over_amount
+    first.configure!({ budgeted_spending: 100 })
+    assert_equal 0, second.reload.rolled_over_amount
+  end
+
   test "budget_date_valid? allows going back 2 years even without entries" do
     two_years_ago = 2.years.ago.beginning_of_month
     assert Budget.budget_date_valid?(two_years_ago, family: @family)

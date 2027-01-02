@@ -18,6 +18,7 @@ it:
       income: "Entrate"
       expenses: "Spese"
     budgeted_summary:
+      includes_rollover: "Di cui %{amount} riportati"
       expected_income: "Entrate previste"
       budgeted: "Pianificato"
       earned: "%{amount} guadagnato"
@@ -25,6 +26,9 @@ it:
       left: "%{amount} rimasto"
       spent: "%{amount} speso"
     edit:
+      rollover: "Riporto da questo mese in poi"
+      category_rollover: "Usa le impostazioni per categoria"
+      global_rollover: "Riporta l’avanzo come saldo unico"
       setup_title: "Configura il tuo budget"
       setup_description: "Inserisci le tue entrate mensili e le spese pianificate per configurare il budget."
       budgeted_spending: "Spese pianificate"
@@ -70,6 +74,8 @@ it:
       over_set: "> 100% impostato"
       percent_set: "%{percent} impostato"
     budget_category_form:
+      rollover_label: "Riporto"
+      rollover_title: "Riporta al mese successivo l’importo non speso in questa categoria"
       monthly_average: "%{amount}/mese medio"
       shared_placeholder: Condiviso
       shared_title: Lascia vuoto per condividere il budget del genitore

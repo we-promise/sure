@@ -21,6 +21,7 @@ pt-PT:
       income: "Rendimentos"
       expenses: "Despesas"
     budgeted_summary:
+      includes_rollover: "Inclui %{amount} de saldo transitado"
       expected_income: "Rendimentos esperados"
       budgeted: "Orçamentado"
       earned: "%{amount} ganho"
@@ -28,6 +29,9 @@ pt-PT:
       left: "%{amount} restante"
       spent: "%{amount} gasto"
     edit:
+      global_rollover: "Transferir o saldo restante num único montante"
+      category_rollover: "Por categoria"
+      rollover: "Transição a partir deste mês"
       setup_title: "Configure o seu orçamento"
       setup_description: "Introduza os seus rendimentos mensais e os gastos planeados abaixo para configurar o seu orçamento."
       budgeted_spending: "Gastos orçamentados"

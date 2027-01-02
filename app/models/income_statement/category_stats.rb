@@ -4,8 +4,9 @@ class IncomeStatement::CategoryStats
 
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, interval: "month", account_ids: nil)
+  def initialize(family, target_currency: family.currency, interval: "month", account_ids: nil)
     @family = family
+    @target_currency = target_currency
     @interval = interval
     @account_ids = account_ids
   end

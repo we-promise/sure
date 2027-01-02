@@ -11,8 +11,9 @@ class IncomeStatement::DailyExpenseTotals
   # `by_category: true` splits each day's total by the transactions'
   # category_id (nil for uncategorized), so callers can narrow the series to
   # some categories without another query.
-  def initialize(family, transactions_scope:, date_range:, included_account_ids: nil, by_category: false)
+  def initialize(family, target_currency: family.currency, transactions_scope:, date_range:, included_account_ids: nil, by_category: false)
     @family = family
+    @target_currency = target_currency
     @transactions_scope = transactions_scope
     @date_range = date_range
     @included_account_ids = included_account_ids

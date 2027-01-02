@@ -89,6 +89,7 @@ pl:
       categories: Kategorie
       setup: Konfiguracja
     budgeted_summary:
+      includes_rollover: "W tym przeniesione środki: %{amount}"
       budgeted: Zabudżetowano
       earned: Zarobiono %{amount}
       expected_income: Oczekiwany przychód
@@ -105,6 +106,9 @@ pl:
       fresh_button: Zacznij od zera
       title: Skonfiguruj swój budżet
     edit:
+      global_rollover: "Przenieś nadwyżkę jako jedną kwotę"
+      category_rollover: "Według kategorii"
+      rollover: "Przenoszenie od tego miesiąca"
       autosuggest_description: Będzie oparte na historii transakcji. AI może się mylić,
         sprawdź przed kontynuowaniem.
       autosuggest_title: Automatyczna sugestia budżetu przychodów i wydatków

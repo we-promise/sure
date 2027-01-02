@@ -21,6 +21,7 @@ nl:
       income: "Inkomsten"
       expenses: "Uitgaven"
     budgeted_summary:
+      includes_rollover: "Inclusief %{amount} aan overgedragen saldo"
       expected_income: "Verwachte inkomsten"
       budgeted: "Gebudgetteerd"
       earned: "%{amount} verdiend"
@@ -28,6 +29,9 @@ nl:
       left: "%{amount} over"
       spent: "%{amount} uitgegeven"
     edit:
+      global_rollover: "Draag het resterende budget als één bedrag over"
+      category_rollover: "Per categorie"
+      rollover: "Overdracht vanaf deze maand"
       setup_title: "Stel uw budget in"
       setup_description: "Voer hieronder uw maandelijkse inkomsten en geplande uitgaven in om uw budget in te stellen."
       budgeted_spending: "Gebudgetteerde uitgaven"

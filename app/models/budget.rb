@@ -23,9 +23,14 @@ class Budget < ApplicationRecord
   monetize :budgeted_spending, :allocated_spending,
            :actual_spending, :available_to_spend, :available_to_allocate,
            :estimated_spending, :estimated_income, :actual_income, :remaining_expected_income,
-           :total_rolled_over
+           :total_rolled_over, :effective_spending_limit, :rolled_over_amount
 
   class << self
+    # Everyone reading a shared balance must see the spending that produced it.
+    def household_rollover_accounts(family)
+      family.accounts.accessible_by_all_active_members.included_in_reports
+    end
+
     # The owners whose budgets `user` can read, as `user_id` values: nil (the
     # household budget), the user's own personal budget and every owner who
     # granted them a BudgetShare, read-only or read-write. viewable_by? is the
@@ -91,6 +96,7 @@ class Budget < ApplicationRecord
           user: owner
         ) do |b|
           b.currency = family.currency
+          b.global_rollover = b.most_recent_initialized_budget&.global_rollover? || false
         end
 
         budget.current_user = user
@@ -98,6 +104,7 @@ class Budget < ApplicationRecord
 
         Budget::RolloverCalculator.new(family: family, user: owner).recompute!
 
+        budget.reload if budget.global_rollover?
         budget
       end
     end
@@ -142,6 +149,25 @@ class Budget < ApplicationRecord
     self.class.date_to_param(start_date)
   end
 
+  def configure!(attributes, global_rollover: nil)
+    transaction do
+      self.global_rollover = global_rollover unless global_rollover.nil?
+      update!(attributes)
+      if saved_change_to_global_rollover?
+        family.budgets.where(user_id: user_id).where("start_date > ?", start_date)
+          .where.not(global_rollover: global_rollover)
+          .update_all(global_rollover: global_rollover, updated_at: Time.current)
+      end
+    end
+
+    Budget::RolloverCalculator.new(family: family, user: user).recompute!
+  end
+
+  def reload_with_rollover
+    Budget::RolloverCalculator.new(family: family, user: user).recompute! if global_rollover?
+    reload
+  end
+
   def sync_budget_categories
     # Category changes can leave the association memoized before this sync runs.
     current_categories_by_id = family.categories.reload.index_by(&:id)
@@ -159,7 +185,7 @@ class Budget < ApplicationRecord
           budget_id: id,
           category_id: category_id,
           budgeted_spending: 0,
-          currency: family.currency,
+          currency: currency,
           rollover_enabled: inherited_rollover.fetch(category_id, false)
         }
       end
@@ -194,20 +220,16 @@ class Budget < ApplicationRecord
   def uncategorized_budget_category
     budget_categories.uncategorized.tap do |bc|
       bc.budgeted_spending = [ available_to_allocate, 0 ].max
-      bc.currency = family.currency
+      bc.currency = currency
     end
   end
 
-  # Personal budgets only ever reflect the owner's own accounts, regardless
-  # of who's viewing (a shared read-only/read-write viewer sees the owner's
-  # numbers, not their own accessible accounts). The household budget keeps
-  # the pre-personal-budgets behavior: whatever the requesting viewer can
-  # see, since it has no single owner to scope by.
   def transactions
-    scope = family.transactions.visible.in_period(period)
+    scope = (mixed_transactions || family.transactions).visible.in_period(period)
+    accounts = income_statement_accounts
 
-    if user_id.present?
-      scope = scope.joins(:entry).where(entries: { account_id: family.accounts.where(owner_id: user_id).included_in_reports.select(:id) })
+    if accounts
+      scope = scope.joins(:entry).where(entries: { account_id: accounts.select(:id) })
     elsif current_user
       scope = scope.joins(:entry).where(entries: { account_id: family.accounts.accessible_by(current_user).included_in_reports.select(:id) })
     end
@@ -223,6 +245,16 @@ class Budget < ApplicationRecord
   # The accounts reportable_transactions counts for this viewer; nil means all.
   def reporting_account_ids
     income_statement.included_account_ids
+  end
+
+  # A toggle or share can change the visible rows even if the union of
+  # account IDs is unchanged. Include both sides in the search cache key.
+  def reporting_scope_key
+    ids = reporting_account_ids
+    return "all" unless ids
+
+    scope = mixed_transactions ? [ @shared_category_ids.sort, shared_account_ids.sort, viewer_account_ids.sort ] : ids.sort
+    Digest::SHA256.hexdigest(scope.to_json)
   end
 
   # --- Cash on hand, next to the plan ---
@@ -241,7 +273,7 @@ class Budget < ApplicationRecord
   # Liquidity only. Cash held inside investment accounts (Account#cash_balance)
   # is deliberately out: it is not money available to this month's budget.
   #
-  # Scoped like #transactions — a personal budget sees only its owner's
+  # Cash stays viewer-specific even with rollover. A personal budget sees its owner's
   # accounts, the household one what the viewer can see — because a figure
   # labelled "available" must mean available to the person reading it.
   def cash_accounts
@@ -355,6 +387,7 @@ class Budget < ApplicationRecord
     Budget.transaction do
       update!(
         budgeted_spending: source_budget.budgeted_spending,
+        global_rollover: source_budget.global_rollover,
         expected_income: source_budget.expected_income
       )
 
@@ -495,14 +528,18 @@ class Budget < ApplicationRecord
     income_statement.avg_expense(category: category)
   end
 
+  def effective_spending_limit
+    budgeted_spending.to_d + (global_rollover? ? rolled_over_amount : 0)
+  end
+
   def available_to_spend
-    (budgeted_spending || 0) - actual_spending
+    effective_spending_limit - actual_spending
   end
 
   def percent_of_budget_spent
-    return 0 unless budgeted_spending > 0
+    return 0 unless effective_spending_limit.positive?
 
-    (actual_spending / budgeted_spending.to_f) * 100
+    (actual_spending / effective_spending_limit.to_f) * 100
   end
 
   # The part of actual_spending that paid bills, line by line: a line's
@@ -534,21 +571,23 @@ class Budget < ApplicationRecord
   end
 
   def allocated_percent
-    return 0 unless budgeted_spending && budgeted_spending > 0
+    return 0 unless effective_spending_limit.positive?
 
-    (allocated_spending / budgeted_spending.to_f) * 100
+    (allocated_spending / effective_spending_limit.to_f) * 100
   end
 
   def available_to_allocate
-    (budgeted_spending || 0) - allocated_spending
+    effective_spending_limit - allocated_spending
   end
 
-  # Informational aggregate only -- deliberately kept out of
+  # In category mode the aggregate is informational only, kept out of
   # `allocated_spending` and `available_to_allocate`, which stay a pure
   # "what did I plan to spend this month" pair. Ring-fenced subcategories
   # carry their own surplus and their parent's is net of theirs, so summing
   # every non-inheriting category counts each amount once.
   def total_rolled_over
+    return rolled_over_amount if global_rollover?
+
     budget_categories.reject(&:inherits_parent_budget?).sum(&:rolled_over_amount)
   end
 
@@ -603,18 +642,48 @@ class Budget < ApplicationRecord
       0.to_d
     end
     def income_statement
-      @income_statement ||= family.income_statement(user: current_user, accounts: income_statement_accounts)
+      # A family currency change leaves earlier budgets in their original unit.
+      @income_statement ||= IncomeStatement.new(family, user: current_user, accounts: income_statement_accounts,
+        target_currency: currency || family.currency, transactions: mixed_transactions)
     end
 
-    # nil for the household budget (IncomeStatement falls back to whatever
-    # `current_user` can see, unchanged pre-personal-budgets behavior). For a
-    # personal budget, restrict to the owner's own accounts so a shared
-    # viewer sees the owner's numbers, and household vs. personal actually
-    # differ instead of both reflecting the viewer's full accessible set.
+    # A household without rollover keeps the viewer's usual finance accounts.
+    # A personal budget always follows its owner, even when shared.
     def income_statement_accounts
       return @income_statement_accounts if @income_statement_accounts
+      return family.accounts.where(owner_id: user_id).included_in_reports if user_id.present?
 
-      family.accounts.where(owner_id: user_id).included_in_reports if user_id.present?
+      return Budget.household_rollover_accounts(family) if global_rollover?
+      return unless mixed_transactions
+
+      family.accounts.where(id: shared_account_ids | viewer_account_ids)
+    end
+
+    # Only rollover lines use the shared scope. A parent includes its children,
+    # so a shared parent must also exclude private spending on those children.
+    def mixed_transactions
+      return if @income_statement_accounts || user_id.present? || global_rollover?
+      return @mixed_transactions if defined?(@mixed_transactions)
+
+      enabled = budget_categories.filter_map do |line|
+        line.category_id if line.rollover_enabled? && !line.inherits_parent_budget?
+      end
+      return @mixed_transactions = nil if enabled.empty?
+
+      @shared_category_ids = enabled | family.categories.where(parent_id: enabled).pluck(:id)
+      rows = family.transactions.joins(:entry)
+      shared = rows.where(category_id: @shared_category_ids, entries: { account_id: shared_account_ids })
+      other = rows.where.not(category_id: @shared_category_ids).or(rows.where(category_id: nil))
+      @mixed_transactions = shared.or(other.where(entries: { account_id: viewer_account_ids }))
+    end
+
+    def shared_account_ids
+      @shared_account_ids ||= Budget.household_rollover_accounts(family).pluck(:id)
+    end
+
+    def viewer_account_ids
+      viewer = current_user || Current.user
+      @viewer_account_ids ||= viewer ? viewer.finance_accounts.included_in_reports.pluck(:id) : shared_account_ids
     end
 
     def net_totals

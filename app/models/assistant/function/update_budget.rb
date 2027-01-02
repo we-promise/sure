@@ -12,7 +12,7 @@ class Assistant::Function::UpdateBudget < Assistant::Function
         and/or per-category budgeted amounts.
 
         Call get_budget first to see current amounts and exact category names.
-        Amounts are plain non-negative numbers in the family's currency. Only the
+        Amounts are plain non-negative numbers in the selected budget's currency. Only the
         fields and categories you pass are changed. Setting a subcategory's amount
         keeps its parent's total in sync automatically. The "Uncategorized" bucket
         cannot be set directly — it is the unallocated remainder of total budgeted
@@ -56,12 +56,12 @@ class Assistant::Function::UpdateBudget < Assistant::Function
         budgeted_spending: {
           type: "number",
           minimum: 0,
-          description: "Total planned spending for the month, in the family currency."
+          description: "Total planned spending for the month, in the budget currency."
         },
         expected_income: {
           type: "number",
           minimum: 0,
-          description: "Expected income for the month, in the family currency."
+          description: "Expected income for the month, in the budget currency."
         },
         categories: {
           type: "array",
@@ -121,19 +121,20 @@ class Assistant::Function::UpdateBudget < Assistant::Function
       subcategories, parents = changes.partition { |budget_category, _amount| budget_category.subcategory? }
       (subcategories + parents).each do |budget_category, amount|
         budget_category.update_budgeted_spending!(amount)
-        updated << { category: budget_category.name, budgeted_spending: format_money(budget_category.reload.budgeted_spending) }
+        updated << { category: budget_category.name, budgeted_spending: format_money(budget_category.reload.budgeted_spending, budget.currency) }
       end
     end
 
-    budget.reload
+    budget.reload_with_rollover
     {
       success: true,
       month: budget.to_param,
+      currency: budget.currency,
       totals: {
-        budgeted_spending: format_money(budget.budgeted_spending),
-        expected_income: (format_money(budget.expected_income) if budget.expects_income?),
-        allocated_spending: format_money(budget.allocated_spending),
-        available_to_allocate: format_money(budget.available_to_allocate)
+        budgeted_spending: format_money(budget.budgeted_spending, budget.currency),
+        expected_income: (format_money(budget.expected_income, budget.currency) if budget.expects_income?),
+        allocated_spending: format_money(budget.allocated_spending, budget.currency),
+        available_to_allocate: format_money(budget.available_to_allocate, budget.currency)
       },
       updated_categories: updated,
       message: "Budget for #{budget.start_date.strftime('%B %Y')} updated."
@@ -171,8 +172,8 @@ class Assistant::Function::UpdateBudget < Assistant::Function
         raise(Assistant::Error, "No budget row exists for category '#{category.name}' in #{budget.to_param}.")
     end
 
-    def format_money(value)
-      Money.new(value || 0, family.currency).format
+    def format_money(value, currency)
+      Money.new(value || 0, currency).format
     end
 
     def error(key, message)

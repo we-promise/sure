@@ -1,0 +1,8 @@
+<%# locals: (budget:) %>
+
+<span class="inline-block mb-2 text-xl font-medium text-primary privacy-sensitive">
+  <%= format_money(budget.effective_spending_limit_money) %>
+  <% if budget.global_rollover? && budget.rolled_over_amount.positive? %>
+    <span class="text-sm text-secondary"><%= t("budgets.budgeted_summary.includes_rollover", amount: format_money(budget.rolled_over_amount_money)) %></span>
+  <% end %>
+</span>

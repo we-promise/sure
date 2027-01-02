@@ -685,6 +685,7 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     @family = families(:empty)
     @category = @family.categories.create!(name: "Vacations", color: "#6172F3")
     @account = create_account(owner: nil)
+    share_with_active_members(@account)
   end
 
   test "carries a surplus into the next month" do
@@ -700,6 +701,27 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_equal 0, stored_rollover(first)
     assert_equal 70, stored_rollover(second)
     assert_equal 170, budget_category_for(second).available_to_spend
+  end
+
+  test "global rollover nets uncategorized spending and suspends category carry without losing preferences" do
+    first = initialized_budget(2.months.ago)
+    allocate(first, 100)
+    spend(30, budget: first)
+    spend(40, budget: first, category: nil)
+    second = initialized_budget(1.month.ago)
+    allocate(second, 100)
+    recompute!
+    assert_equal 70, stored_rollover(second)
+
+    first.configure!({ budgeted_spending: 200 }, global_rollover: true)
+    assert_equal 130, second.reload.rolled_over_amount
+    assert_equal 0, stored_rollover(second)
+    assert_equal 130, second.total_rolled_over
+    assert_equal 5030, second.available_to_allocate
+
+    first.configure!({}, global_rollover: false)
+    assert_equal 0, second.reload.rolled_over_amount
+    assert_equal 70, stored_rollover(second)
   end
 
   test "an overspent month rolls over nothing rather than a negative" do
@@ -955,6 +977,7 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
 
   test "a tax-advantaged subtype recomputes a settled chain" do
     investment = @family.accounts.create!(accountable: Investment.new(subtype: "brokerage"), name: "Brokerage", currency: "USD", balance: 0, status: "active")
+    share_with_active_members(investment)
     second = settle_chain { |first| create_transaction(account: investment, date: first.start_date, amount: 30, category: @category) }.last
     assert_equal 70, stored_rollover(second)
 
@@ -966,7 +989,8 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
   end
 
   test "a share permission change keeps a settled chain" do
-    share = AccountShare.create!(account: @account, user: @family.users.first!, include_in_finances: true)
+    share = @account.account_shares.first!
+    share.update!(include_in_finances: true, permission: "read_only")
     settle_chain
 
     share.update!(permission: "full_control")
@@ -975,7 +999,8 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
   end
 
   test "a share's include in finances flag recomputes a settled chain" do
-    share = AccountShare.create!(account: @account, user: @family.users.first!, include_in_finances: true)
+    share = @account.account_shares.first!
+    share.update!(include_in_finances: true, permission: "read_only")
     settle_chain
 
     share.update!(include_in_finances: false)
@@ -1022,26 +1047,223 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_equal 250, budget_category_for(second).budgeted_spending
   end
 
-  test "the household carry is the same whoever triggers the recompute" do
-    # Owned by josh, so ann's finance accounts don't include it. Before the
-    # account scope was pinned, IncomeStatement fell back to Current.user and
-    # each member's page view overwrote the shared row with their own number.
-    josh_account = create_account(owner: users(:josh), name: "Josh only")
-
+  test "private spending stays out of household category and global carry for every viewer" do
+    private_account = create_account(owner: users(:josh), name: "Josh only")
     first = initialized_budget(2.months.ago)
     allocate(first, 100)
-    create_transaction(account: josh_account, date: first.start_date, amount: 30, category: @category)
-
+    spend(10, budget: first)
+    create_transaction(account: private_account, date: first.start_date, amount: 30, category: @category)
     second = initialized_budget(1.month.ago)
     allocate(second, 100)
 
-    Current.stubs(:user).returns(users(:ann))
-    recompute!
-    assert_equal 70, stored_rollover(second)
+    [ users(:ann), users(:josh) ].each do |viewer|
+      Current.stubs(:user).returns(viewer)
+      first.configure!({ budgeted_spending: 100 }, global_rollover: false)
+      assert_equal 90, stored_rollover(second)
+      first.configure!({}, global_rollover: true)
+      assert_equal 90, second.reload.rolled_over_amount
+    end
+  end
 
-    Current.stubs(:user).returns(users(:josh))
+  test "cached global carry follows account access and active membership" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(2.months.ago)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    spend(30, budget: first)
+    second = initialized_budget(1.month.ago)
     recompute!
-    assert_equal 70, stored_rollover(second)
+    recompute!
+    assert_equal 70, second.reload.rolled_over_amount
+
+    member = @account.account_shares.first!.user
+    @account.account_shares.find_by!(user: member).destroy!
+    recompute!
+    recompute!
+    assert_equal 100, second.reload.rolled_over_amount
+
+    member.update_column(:active, false)
+    recompute!
+    assert_equal 70, second.reload.rolled_over_amount
+  end
+
+  test "no common accounts leaves household spending empty while personal carry follows the owner" do
+    @family.update!(personal_budgets: true)
+    owner = users(:josh)
+    private_account = create_account(owner: owner, name: "Private")
+    @account.account_shares.delete_all
+    start = 3.months.ago.to_date.beginning_of_month
+    create_transaction(account: private_account, date: start, amount: 40, category: @category)
+
+    [ nil, owner ].each do |user|
+      first = initialized_budget(start, user: user)
+      first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+      second = initialized_budget(start.next_month, user: user)
+      recompute!(user: user)
+
+      first.current_user = users(:ann)
+      assert_equal user ? 40 : 0, first.actual_spending
+      assert_equal user ? 1 : 0, first.reportable_transactions.count
+      assert_equal first.available_to_spend, second.reload.rolled_over_amount
+    end
+  end
+
+  test "converted surplus settles at storage precision for both modes and shared insights" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(3.months.ago)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    allocate(first, 100)
+    ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: first.start_date, rate: "1.194315")
+    create_transaction(account: @account, amount: 16, currency: "GBP", date: first.start_date, category: @category)
+    second = initialized_budget(2.months.ago)
+    allocate(second, 100)
+
+    recompute!
+    assert_equal "80.8910".to_d, second.reload.rolled_over_amount
+    calculator = Budget::RolloverCalculator.new(family: @family, user: nil)
+    assert_equal second.rolled_over_amount, calculator.global_carry_for(second, accounts: @family.accounts)
+    timestamp = second.updated_at
+    recompute!
+    assert_equal timestamp, second.reload.updated_at
+    calculator.expects(:recompute_chain!).never
+    calculator.recompute!
+
+    first.configure!({}, global_rollover: false)
+    assert_equal "80.8910".to_d, stored_rollover(second)
+    recompute!
+    assert_no_recompute
+  end
+
+  test "an inheriting subcategory follows the parent rollover scope despite its saved switch" do
+    owner = users(:josh)
+    private_account = create_account(owner: owner)
+    child = @family.categories.create!(name: "Flights", parent: @category)
+    first = initialized_budget(3.months.ago)
+    parent = allocate(first, 100, rollover: false)
+    line = first.budget_categories.find_by!(category: child)
+    line.update!(budgeted_spending: 0, rollover_enabled: true)
+    assert line.inherits_parent_budget?
+    create_transaction(account: private_account, date: first.start_date, amount: 30, category: child)
+
+    read = ->(viewer) { Budget.find_or_bootstrap(@family, start_date: first.start_date, user: viewer) }
+    budget = read.call(owner)
+    assert_equal 30, budget.actual_spending
+    assert_equal 30, budget.budget_categories.find_by!(category: child).actual_spending
+    assert_equal 30, budget.budget_categories.find_by!(category: @category).actual_spending
+    assert_equal 1, budget.reportable_transactions.count
+    assert_equal 1, budget.transactions.count
+    assert_empty read.call(users(:ann)).reportable_transactions
+
+    parent.update!(rollover_enabled: true)
+    shared = read.call(owner)
+    assert_equal 0, shared.actual_spending
+    assert_empty shared.reportable_transactions
+  end
+
+  test "one rollover category leaves unrelated private spending visible only to its owner" do
+    owner = users(:josh)
+    private_account = create_account(owner: owner)
+    other = @family.categories.create!(name: "Entertainment", color: "#123456")
+    first = initialized_budget(3.months.ago)
+    allocate(first, 100)
+    first.budget_categories.find_by!(category: other).update!(budgeted_spending: 80)
+    spend(20, budget: first)
+    create_transaction(account: private_account, date: first.start_date, amount: 40, category: @category)
+    create_transaction(account: private_account, date: first.start_date, amount: 30, category: other)
+    create_transaction(account: private_account, date: first.start_date, amount: 5)
+    second = initialized_budget(2.months.ago)
+    allocate(second, 100)
+
+    [ owner, users(:ann) ].each do |viewer|
+      budget = Budget.find_or_bootstrap(@family, start_date: first.start_date, user: viewer)
+      entertainment = budget.budget_categories.find_by!(category: other)
+      assert_equal viewer == owner ? 30 : 0, entertainment.actual_spending
+      assert_equal viewer == owner ? 50 : 80, entertainment.available_to_spend
+      assert_equal viewer == owner ? 55 : 20, budget.actual_spending
+      assert_equal viewer == owner ? 3 : 1, budget.reportable_transactions.count
+      assert_equal viewer == owner ? 3 : 1, budget.transactions.count
+      assert_equal 80, stored_rollover(second)
+    end
+  end
+
+  test "moving rollover between categories invalidates a cached drilldown with the same accounts" do
+    viewer = users(:josh)
+    private_account = create_account(owner: viewer)
+    other = @family.categories.create!(name: "Entertainment", color: "#123456")
+    first = initialized_budget(3.months.ago)
+    line = allocate(first, 100)
+    create_transaction(account: private_account, date: first.start_date, amount: 40, category: other)
+    read = -> { Budget.find_or_bootstrap(@family, start_date: first.start_date, user: viewer) }
+    before = read.call
+    assert_equal 40, before.actual_spending
+    previous_key = before.reporting_scope_key
+
+    line.update!(rollover_enabled: false)
+    first.budget_categories.find_by!(category: other).update!(rollover_enabled: true)
+    after = read.call
+    assert_equal before.reporting_account_ids.sort, after.reporting_account_ids.sort
+    assert_not_equal previous_key, after.reporting_scope_key
+    assert_equal 0, after.actual_spending
+    assert_empty after.reportable_transactions
+  end
+
+  test "household spending, drilldown and carry agree for both readers in both modes" do
+    private_account = create_account(owner: users(:josh), name: "Private")
+    first = initialized_budget(3.months.ago)
+    allocate(first, 100)
+    spend(20, budget: first)
+    create_transaction(account: private_account, date: first.start_date, amount: 80, category: @category)
+    second = initialized_budget(2.months.ago)
+    allocate(second, 100)
+
+    [ true, false ].each do |global|
+      first.configure!({ budgeted_spending: 100 }, global_rollover: global)
+      [ users(:josh), users(:ann) ].each do |viewer|
+        budget = Budget.find_or_bootstrap(@family, start_date: first.start_date, user: viewer)
+        assert_equal 20, budget.actual_spending
+        assert_equal 80, budget.available_to_spend
+        assert_equal 1, budget.reportable_transactions.count
+        assert_equal 1, budget.transactions.count
+        assert_equal budget.available_to_spend, global ? second.reload.rolled_over_amount : stored_rollover(second)
+      end
+    end
+  end
+
+  test "global carry and shared insights use the original currency after a family switch" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(3.months.ago)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    spend(40, budget: first)
+    second = initialized_budget(2.months.ago)
+    @family.update!(currency: "EUR")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: first.start_date, rate: 0.5)
+    third = initialized_budget(1.month.ago)
+    calculator = Budget::RolloverCalculator.new(family: @family, user: nil)
+
+    assert_equal 20, @family.income_statement.net_category_totals(period: first.period).total_net_expense
+    calculator.recompute!
+    assert_equal 60, second.reload.rolled_over_amount
+    assert_equal 60, calculator.global_carry_for(second, accounts: @family.accounts)
+    assert_equal 0, third.reload.rolled_over_amount
+    assert_equal 40, first.reload.actual_spending
+    assert_equal "USD", first.uncategorized_budget_category.currency
+    assert_equal "EUR", @family.currency
+  end
+
+  test "changes to a historical target rate refresh the settled global chain" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(3.months.ago)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    rate = ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: first.start_date, rate: 1.5)
+    create_transaction(account: @account, amount: 20, currency: "GBP", date: first.start_date)
+    second = initialized_budget(2.months.ago)
+    @family.update!(currency: "EUR")
+    recompute!
+    recompute!
+    assert_equal 70, second.reload.rolled_over_amount
+
+    rate.update!(rate: 2)
+    recompute!
+    assert_equal 60, second.reload.rolled_over_amount
   end
 
   test "the carry stops at a currency change rather than crossing it" do

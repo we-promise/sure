@@ -41,6 +41,18 @@ class Api::V1::BudgetsControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
+  test "show refreshes global carry after an earlier budget changes" do
+    previous = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.prev_month)
+    previous.configure!({ budgeted_spending: 60 }, global_rollover: true)
+    previous.update!(budgeted_spending: 20)
+
+    get api_v1_budget_url(@budget.id), headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal 252_000, response.parsed_body["available_to_allocate_cents"]
+    assert_equal 302_000, response.parsed_body["available_to_spend_cents"]
+  end
+
   test "lists budgets scoped to the current family" do
     get api_v1_budgets_url, headers: api_headers(@api_key)
 

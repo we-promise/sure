@@ -1,6 +1,18 @@
 require "application_system_test_case"
 
 class BudgetFormTest < ApplicationSystemTestCase
+  test "global rollover replaces category toggles in setup" do
+    sign_in users(:family_admin)
+    visit edit_budget_path(Budget.date_to_param(Date.current))
+    click_button "Use category settings"
+    find('[role="option"]', text: "Carry unused budget as one balance").click
+    fill_in "budget_budgeted_spending", with: "1000"
+    click_button "Continue"
+    assert_current_path budget_budget_categories_path(Budget.date_to_param(Date.current))
+    assert_no_selector "input[name='budget_category[rollover_enabled]']", visible: :all
+    assert budgets(:one).reload.global_rollover?
+  end
+
   # Income is optional, so nothing would stop a blanked one from being saved.
   test "switching autosuggest off brings back the amounts it replaced" do
     Budget.any_instance.stubs(:estimated_income).returns(3_000)

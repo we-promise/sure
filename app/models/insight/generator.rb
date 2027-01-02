@@ -106,7 +106,7 @@ class Insight::Generator
       @current_budget
     end
 
-    def build_insight(insight_type:, priority:, title:, template_key:, facts:, dedup_key:, metadata:, period: nil)
+    def build_insight(insight_type:, priority:, title:, template_key:, facts:, dedup_key:, metadata:, period: nil, currency: family.currency)
       GeneratedInsight.new(
         insight_type: insight_type,
         priority: priority,
@@ -114,7 +114,7 @@ class Insight::Generator
         template_key: template_key,
         facts: facts,
         metadata: metadata,
-        currency: family.currency,
+        currency: currency,
         period_start: period&.start_date,
         period_end: period&.end_date,
         dedup_key: dedup_key

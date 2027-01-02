@@ -58,6 +58,36 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert_equal current_start, starts.last
   end
 
+  test "refreshes global carry before reporting prior months" do
+    first = Budget.find_or_bootstrap(@family, start_date: 4.months.ago.to_date)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    second = Budget.find_or_bootstrap(@family, start_date: 3.months.ago.to_date)
+    second.configure!({ budgeted_spending: 200 })
+    assert_equal 100, second.reload.rolled_over_amount
+    first.update!(budgeted_spending: 40)
+
+    result = @function.call("month" => 2.months.ago.strftime("%Y-%m"), "prior_months" => 1)
+
+    historical = result[:months].first
+    assert_equal second.to_param, historical[:month]
+    expected = Money.new(240, @family.currency).format
+    assert_equal expected, historical[:totals][:available_to_allocate]
+    assert_equal expected, historical[:totals][:available_to_spend]
+  end
+
+  test "refreshes valid history when the target is past the planning horizon" do
+    last_month = Date.current.beginning_of_month + 2.years
+    first = Budget.find_or_bootstrap(@family, start_date: last_month.prev_month)
+    first.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    Budget.find_or_bootstrap(@family, start_date: last_month).configure!({ budgeted_spending: 200 })
+    first.update!(budgeted_spending: 40)
+
+    result = @function.call("month" => last_month.next_month.strftime("%Y-%m"), "prior_months" => 1)
+
+    assert_equal 1, result[:months].size
+    assert_equal Money.new(240, @family.currency).format, result[:months].first[:totals][:available_to_allocate]
+  end
+
   test "does not bootstrap budgets for prior_months that do not exist" do
     initial_count = Budget.count
 
@@ -237,6 +267,48 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
        available_to_spend percent_of_budget_spent overage_percent].each do |key|
       assert totals.key?(key), "totals should include #{key}"
     end
+  end
+
+  test "each month uses its own currency when a family changes currency" do
+    prior = initialized_budget(Date.current.beginning_of_month << 3)
+    prior.configure!({}, global_rollover: true)
+    historical = initialized_budget(prior.start_date.next_month)
+    @family.update!(currency: "EUR")
+    target = initialized_budget(historical.start_date.next_month)
+
+    result = @function.call("month" => target.to_param, "prior_months" => 1)
+    old_month, new_month = result[:months]
+
+    assert_equal "USD", old_month[:currency]
+    assert_equal Money.new(1000, "USD").format, old_month[:totals][:rolled_over_amount]
+    assert_equal "EUR", new_month[:currency]
+    assert_equal Money.new(0, "EUR").format, new_month[:totals][:rolled_over_amount]
+    assert_equal Money.new(1000, "EUR").format, new_month[:totals][:available_to_spend]
+  end
+
+  test "reports the active rollover mode and restores saved category choices" do
+    category = @family.categories.create!(name: "Gifts", color: "#123456")
+    prior = initialized_budget(Date.current.beginning_of_month << 3)
+    current = initialized_budget(Date.current.beginning_of_month << 2)
+    [ prior, current ].each do |budget|
+      budget.budget_categories.find_by!(category: category).update!(budgeted_spending: 200, rollover_enabled: true)
+    end
+    month = -> { @function.call("month" => current.to_param)[:months].first }
+    gifts = ->(data) { data[:categories].find { |line| line[:name] == "Gifts" } }
+
+    prior.configure!({}, global_rollover: true)
+    pooled = month.call
+    assert_equal "global", pooled[:rollover_mode]
+    assert_equal Money.new(1000, @family.currency).format, pooled[:totals][:rolled_over_amount]
+    assert_not gifts.call(pooled).key?(:rollover_enabled)
+    assert_not gifts.call(pooled).key?(:rolled_over_amount)
+
+    prior.configure!({}, global_rollover: false)
+    restored = month.call
+    assert_equal "category", restored[:rollover_mode]
+    assert_equal "$0.00", restored[:totals][:rolled_over_amount]
+    assert gifts.call(restored)[:rollover_enabled]
+    assert_equal "$200.00", gifts.call(restored)[:rolled_over_amount]
   end
 
   test "reports rollover and the carried amount on a line that rolls over" do

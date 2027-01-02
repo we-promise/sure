@@ -21,6 +21,7 @@ zh-TW:
       income: 收入
       expenses: 支出
     budgeted_summary:
+      includes_rollover: "含上期結轉的 %{amount}"
       expected_income: 預期收入
       budgeted: 預算
       earned: 已收入 %{amount}
@@ -28,6 +29,9 @@ zh-TW:
       left: 剩餘 %{amount}
       spent: 已支出 %{amount}
     edit:
+      global_rollover: "將剩餘預算合併結轉"
+      category_rollover: "按分類結轉"
+      rollover: "從本月起的結轉方式"
       setup_title: 設定您的預算
       setup_description: 輸入您這個月打算支出的金額。如果也想追蹤收入，可以一併填入預期收入。
       budgeted_spending: 預算支出

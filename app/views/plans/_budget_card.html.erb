@@ -51,7 +51,7 @@
         <%= format_money(budget.actual_spending_money) %>
       </span>
       <span class="text-sm text-subdued privacy-sensitive">
-        <%= t(".of_total", total: format_money(budget.budgeted_spending_money)) %>
+        <%= t(".of_total", total: format_money(budget.effective_spending_limit_money)) %>
       </span>
     </div>
     <p class="text-xs text-subdued mt-1 mb-4">

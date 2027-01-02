@@ -83,6 +83,17 @@ class Api::V1::BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_kind_of Integer, response_data["available_to_spend_cents"]
   end
 
+  test "show reports category rollover as inactive while global mode is enabled" do
+    @budget_category.update!(rollover_enabled: true)
+    @budget.configure!({}, global_rollover: true)
+
+    get api_v1_budget_category_url(@budget_category), headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal false, response.parsed_body["rollover_enabled"]
+    assert @budget_category.reload.rollover_enabled?
+  end
+
   test "show exposes the carry that makes available_to_spend exceed the allocation" do
     previous_budget = @family.budgets.create!(
       start_date: 6.months.ago.beginning_of_month.to_date,

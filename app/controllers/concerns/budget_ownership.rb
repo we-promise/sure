@@ -43,6 +43,7 @@ module BudgetOwnership
         # below, so shared-budget navigation doesn't dead-end.
         budget_start, budget_end = Budget.period_for(start_date, family: Current.family)
         existing = Current.family.budgets.find_by(start_date: budget_start, end_date: budget_end, user: target_user)
+        existing.reload_with_rollover if existing&.global_rollover?
         return existing if existing
 
         return Budget.find_or_bootstrap(Current.family, start_date: start_date, user: Current.user, household: false)

@@ -19,6 +19,10 @@
         <%= f.money_field :budgeted_spending, label: t(".budgeted_spending"), required: true, disable_currency: true %>
         <%= f.money_field :expected_income, label: t(".expected_income"), disable_currency: true %>
 
+        <%= f.collection_select :global_rollover,
+                                [[t(".category_rollover"), "false"], [t(".global_rollover"), "true"]],
+                                :last, :first, selected: @budget.global_rollover.to_s, label: t(".rollover") %>
+
         <% if @budget.estimated_income && @budget.estimated_spending %>
           <% currency = Money::Currency.new(@budget.currency) %>
           <div class="border border-tertiary rounded-lg p-3 flex">

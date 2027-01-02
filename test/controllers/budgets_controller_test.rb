@@ -10,6 +10,19 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     ensure_tailwind_build
   end
 
+  test "show includes global carry when the full limit is allocated" do
+    previous = Budget.find_or_bootstrap(@user.family, start_date: 1.month.ago.to_date)
+    previous.configure!({ budgeted_spending: previous.actual_spending + 60 }, global_rollover: true)
+    budget = Budget.find_or_bootstrap(@user.family, start_date: Date.current)
+    budget.budget_categories.find_by!(category: categories(:food_and_drink)).update_budgeted_spending!(5060)
+    assert_equal 0, budget.reload.available_to_allocate
+
+    get budget_url(budget)
+
+    assert_response :success
+    assert_select "span", text: I18n.t("budgets.budgeted_summary.includes_rollover", amount: "$60.00")
+  end
+
   test "index redirects to the current month budget" do
     get budgets_url
 
@@ -325,6 +338,29 @@ class BudgetsControllerSharingTest < ActionDispatch::IntegrationTest
     # Falls back to the viewer's own budget rather than the owner's.
     assert_response :success
     assert Budget.exists?(family: @family, start_date: @date, user_id: @viewer.id)
+  end
+
+  test "shared budget and Plan refresh the owner's global carry without creating a viewer budget" do
+    previous = Budget.find_or_bootstrap(@family, start_date: @date.prev_month, user: @owner)
+    previous.configure!({ budgeted_spending: 100 }, global_rollover: true)
+    budget = Budget.find_or_bootstrap(@family, start_date: @date, user: @owner)
+    budget.configure!({ budgeted_spending: 200 })
+    BudgetShare.create!(owner: @owner, viewer: @viewer, permission: "read_only")
+    @viewer.update!(preferences: { "preview_features_enabled" => true })
+    sign_in @viewer
+
+    previous.update!(budgeted_spending: 40)
+    get budget_url(budget, owner: @owner.id)
+    assert_response :success
+    assert_equal 40, budget.reload.rolled_over_amount
+    assert_includes response.body, "$240.00"
+
+    previous.update!(budgeted_spending: 20)
+    get plan_url(owner: @owner.id)
+    assert_response :success
+    assert_equal 20, budget.reload.rolled_over_amount
+    assert_includes response.body, "$220.00"
+    assert_not @family.budgets.exists?(user: @viewer)
   end
 
   test "a read_only BudgetShare lets the viewer see but not edit the owner's budget" do

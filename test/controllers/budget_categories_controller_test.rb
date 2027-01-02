@@ -169,6 +169,19 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0.0, @parent_budget_category[:rolled_over_amount].to_f
   end
 
+  test "a stale category form preserves the saved rollover choice in global mode" do
+    @parent_budget_category.update!(rollover_enabled: true)
+    @budget.configure!({}, global_rollover: true)
+
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: 600, rollover_enabled: "0" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert_equal 600, @parent_budget_category.reload.budgeted_spending
+    assert @parent_budget_category.rollover_enabled?
+  end
+
   test "an amount-only save carries no rollover choice forward" do
     later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
     later_line = later_budget.budget_categories.find_by!(category: @parent_category)
