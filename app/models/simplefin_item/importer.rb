@@ -146,6 +146,8 @@ class SimplefinItem::Importer
       # In pre-prompt balances-only discovery, do NOT auto-create provider-linked accounts.
       # Only update balance for already-linked accounts (if any), to avoid creating duplicates in setup.
       if (acct = sfa.current_account)
+        return if acct.lock!.verified_investment_snapshot_date?
+
         adapter = Account::ProviderImportAdapter.new(acct)
 
         # Normalize balances for SimpleFIN liabilities so immediate UI is correct after discovery
@@ -1106,7 +1108,7 @@ class SimplefinItem::Importer
           end
 
           # If holdings changed for an investment/crypto account, enqueue holdings apply job and recompute cash balance
-          if holdings_changed && [ "Investment", "Crypto" ].include?(acct.accountable_type)
+          if holdings_changed && [ "Investment", "Crypto" ].include?(acct.accountable_type) && !acct.lock!.verified_investment_snapshot_date?
             SimplefinHoldingsApplyJob.perform_later(simplefin_account.id)
 
             # Recompute cash balance using existing calculator; avoid altering canonical ledger balances

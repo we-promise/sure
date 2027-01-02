@@ -453,19 +453,28 @@ class Balance::ChartSeriesBuilder
           SELECT
             snapshot.account_id,
             snapshot.date,
+            snapshot.verified,
             LEAD(snapshot.date) OVER (PARTITION BY snapshot.account_id ORDER BY snapshot.date) AS next_date
           FROM (
-            SELECT DISTINCT h.account_id, h.date
+            SELECT DISTINCT h.account_id, h.date, FALSE AS verified
             FROM holdings h
             WHERE h.account_id = ANY(array[:account_ids]::uuid[])
               AND h.account_provider_id IS NOT NULL
+            UNION ALL
+            -- A complete close can have no holdings at all. Its balance still
+            -- marks the date on which every omitted position stopped carrying.
+            SELECT b.account_id, b.date, TRUE
+            FROM selected_accounts a
+            JOIN balances b ON b.account_id = a.id AND b.currency = a.currency
+            WHERE a.verified_investment_snapshot_date IS NOT NULL
+              AND b.verified_investment_snapshot
           ) snapshot
         ),
         -- The account's latest provider snapshot on or before each series date. Resolved
         -- once per (date, account) here: as a lateral beside the security join, Postgres
         -- re-scanned the account's holdings for every (date, security).
         provider_snapshots AS MATERIALIZED (
-          SELECT d.date, pd.account_id, pd.date AS snapshot_date
+          SELECT d.date, pd.account_id, pd.date AS snapshot_date, pd.verified
           FROM dates d
           JOIN provider_dates pd
             ON pd.date <= d.date
@@ -476,6 +485,12 @@ class Balance::ChartSeriesBuilder
             d.date,
             COALESCE(SUM(
               CASE
+                -- Use only this close's positions and costs, never a prior basis.
+                WHEN provider_snapshot.verified THEN
+                  CASE WHEN last_h.date = provider_snapshot.snapshot_date AND last_h.cost_basis IS NOT NULL
+                    THEN (last_h.amount - last_h.cost_basis * last_h.qty) *
+                      CASE WHEN last_h.currency = :target_currency THEN 1 ELSE er.rate END
+                    ELSE 0 END
                 WHEN last_basis.cost_basis IS NOT NULL
                   AND (
                     provider_snapshot.snapshot_date IS NULL
@@ -515,7 +530,7 @@ class Balance::ChartSeriesBuilder
            AND provider_snapshot.account_id = accounts.id
           LEFT JOIN account_securities sec ON sec.account_id = accounts.id
           LEFT JOIN LATERAL (
-            SELECT h.date, h.amount, h.qty, h.currency
+            SELECT h.date, h.amount, h.qty, h.currency, h.cost_basis
             FROM holdings h
             WHERE h.account_id = accounts.id
               AND h.security_id = sec.security_id

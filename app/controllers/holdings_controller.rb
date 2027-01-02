@@ -1,8 +1,10 @@
 class HoldingsController < ApplicationController
   include StreamExtensions
+  before_action :require_admin!, only: :import_snapshot
 
   before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
   before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  around_action :with_editable_holding, only: %i[update unlock_cost_basis destroy]
 
   def index
     @account = accessible_accounts.find(params[:account_id])
@@ -10,6 +12,30 @@ class HoldingsController < ApplicationController
     @current_holdings = @account.current_holdings.includes(:security).to_a
     Holding.preload_avg_costs(@current_holdings)
     @trade_republic_categories = trade_republic_categories_for(@account)
+    @can_import_snapshot = Current.user.admin? && @account.accountable_type == "Investment" &&
+      AccountPolicy.new(Current.user, @account).permits?(:write) &&
+      @account.account_providers.pluck(:provider_type) == [ "SimplefinAccount" ]
+  end
+
+  def import_snapshot
+    @account = accessible_accounts.find(params[:account_id])
+    return unless require_account_permission!(@account)
+
+    fields = params.require(:snapshot).permit(:file, :date, :total, :cash, :currency)
+    begin
+      Account::VerifiedInvestmentSnapshot.new(@account).import!(**fields.to_h.symbolize_keys)
+      flash[:notice] = t("verified_investment_snapshot.saved")
+    rescue ArgumentError, CSV::MalformedCSVError, ActiveRecord::RecordInvalid, ActiveRecord::RangeError => error
+      # Parser and validation messages can contain private statement values.
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", message: "SimpleFIN brokerage close import rejected",
+        source: self.class.name, provider_key: "simplefin", family: @account.family, account: @account,
+        account_provider: @account.account_providers.find_by(provider_type: "SimplefinAccount"),
+        metadata: { action: action_name, error_class: error.class.name }
+      )
+      flash[:alert] = t("verified_investment_snapshot.invalid")
+    end
+    redirect_to account_path(@account, tab: "holdings"), status: :see_other
   end
 
   def show
@@ -105,6 +131,8 @@ class HoldingsController < ApplicationController
     account = Account.find(@holding.account_id)
     begin
       account.with_lock do
+        next if refuse_verified_write(account)
+
         new_security.save!
         @holding.remap_security!(new_security)
         strategy = account.linked? ? :reverse : :forward
@@ -117,6 +145,8 @@ class HoldingsController < ApplicationController
       redirect_to_holdings_tab
       return
     end
+
+    return if performed?
 
     flash[:notice] = t(".success")
     redirect_to_holdings_tab
@@ -171,6 +201,8 @@ class HoldingsController < ApplicationController
     account = Account.find(@holding.account_id)
     begin
       account.with_lock do
+        next if refuse_verified_write(account)
+
         @holding.reset_security_to_provider!
         if reset
           strategy = account.linked? ? :reverse : :forward
@@ -184,6 +216,8 @@ class HoldingsController < ApplicationController
       redirect_to_holdings_tab
       return
     end
+
+    return if performed?
 
     flash[:notice] = t(".success")
     redirect_to_holdings_tab
@@ -215,11 +249,11 @@ class HoldingsController < ApplicationController
     # followed in that frame, which the account page doesn't have, so the
     # drawer shows "Content missing" and the flash never appears. A
     # turbo-stream request gets a redirect action, which visits the page.
-    def redirect_to_holdings_tab
+    def redirect_to_holdings_tab(status: :found)
       url = account_path(@holding.account, tab: "holdings")
 
       respond_to do |format|
-        format.html { redirect_to url }
+        format.html { redirect_to url, status: status }
         format.turbo_stream { render turbo_stream: turbo_stream.action(:redirect, url) }
       end
     end
@@ -232,7 +266,27 @@ class HoldingsController < ApplicationController
     end
 
     def require_holding_write_permission!
-      require_account_permission!(@holding.account)
+      account = @holding.account
+      require_account_permission!(account)
+      refuse_verified_write(account) unless performed?
+    end
+
+    def with_editable_holding
+      account = @holding.account
+      account.with_lock do
+        next if refuse_verified_write(account)
+
+        @holding.reload
+        yield
+      end
+    end
+
+    def refuse_verified_write(account)
+      return unless account.verified_investment_snapshot_date?
+
+      flash[:alert] = t("verified_investment_snapshot.read_only")
+      redirect_to_holdings_tab(status: :see_other)
+      true
     end
 
     def holding_params
