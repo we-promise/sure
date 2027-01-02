@@ -435,6 +435,49 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_not account.holdings.exists?(security: stale)
   end
 
+  test "a sync uses trade cost instead of offsetting market value after a provisional Plaid ledger is unlinked" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    account = feed.plaid_item.family.accounts.create!(
+      name: "Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new
+    )
+    security = Security.create!(ticker: "UNLINK", name: "Traded")
+    create_trade(security, account: account, qty: 2, date: 1.day.ago.to_date, price: 200)
+    Security::Price.create!(security: security, date: Date.current, price: 210)
+    account.account_providers.create!(provider: feed)
+    account.account_providers.load
+    assert_predicate account, :awaiting_plaid_investment_anchor?
+
+    # A separate request commits the unlink while the worker still has the link loaded.
+    Account.find(account.id).account_providers.destroy_all
+    assert_predicate account, :linked?
+    Account::MarketDataImporter.any_instance.stubs(:import_all)
+    Account::Syncer.new(account).perform_sync(account.syncs.create!)
+
+    assert_equal(-400, account.reload.cash_balance)
+    assert_equal 20, account.balance
+  end
+
+  test "a zero-total investment linked to Plaid still clears a deleted trade" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    account = feed.plaid_item.family.accounts.create!(
+      name: "Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new
+    )
+    create_valuation(account: account, amount: 0, date: 7.days.ago.to_date, kind: "opening_anchor")
+    security = Security.create!(ticker: "ZERO", name: "Traded")
+    create_trade(security, account: account, qty: 2, date: 1.day.ago.to_date, price: 200)
+    account.account_providers.create!(provider: feed)
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    assert account.reload.current_holdings.exists?
+    assert_equal 0, account.balance
+
+    account.trades.sole.entry.destroy!
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    assert_empty account.reload.current_holdings
+    assert_equal 0, account.cash_balance
+  end
+
   # Removing the last trade leaves the fallback with nothing to build: its
   # purge clears the derived position, so cash goes back to the provider's
   # whole balance rather than staying at the trade-adjusted figure.

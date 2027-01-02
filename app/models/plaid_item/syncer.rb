@@ -15,16 +15,28 @@ class PlaidItem::Syncer
 
     # Phase 1: Import data from Plaid API
     sync.update!(status_text: "Importing accounts from Plaid...") if sync.respond_to?(:status_text)
-    plaid_item.import_latest_plaid_data
+    holdings_found = plaid_item.import_latest_plaid_data
 
     # Phase 2: Process the raw Plaid data and create/update internal domain objects
     # This must happen before the linked/unlinked check because process_accounts
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    plaid_item.process_accounts(as_of: as_of)
+    results = []
+    plaid_item.process_accounts(as_of: as_of, schedule_syncs: false) { |result| results << result }
 
-    # Phase 3: Collect setup statistics (now that accounts have been processed)
+    # Schedule committed ledgers before setup statistics can fail.
+    processed = results.filter_map(&:ledger)
+    if processed.any? || plaid_item.accounts.any?
+      plaid_item.schedule_account_syncs(
+        processed: processed,
+        parent_sync: sync,
+        window_start_date: sync.window_start_date,
+        window_end_date: sync.window_end_date
+      )
+    end
+
+    # Collect setup statistics now that accounts have been processed.
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)
     plaid_item.plaid_accounts.reload
     collect_setup_stats(sync, provider_accounts: plaid_item.plaid_accounts)
@@ -38,26 +50,16 @@ class PlaidItem::Syncer
       plaid_item.update!(pending_account_setup: false) if plaid_item.respond_to?(:pending_account_setup=)
     end
 
-    # Phase 4: Schedule balance calculations for linked accounts
+    # Collect transaction and holdings statistics.
     linked_accounts = plaid_item.plaid_accounts.select { |pa| pa.current_account.present? }
-    if linked_accounts.any?
-      sync.update!(status_text: "Calculating balances...") if sync.respond_to?(:status_text)
-      plaid_item.schedule_account_syncs(
-        parent_sync: sync,
-        window_start_date: sync.window_start_date,
-        window_end_date: sync.window_end_date
-      )
-
-      # Phase 5: Collect transaction and holdings statistics
+    if linked_accounts.any? || processed.any?
       account_ids = linked_accounts.filter_map { |pa| pa.current_account&.id }
       collect_transaction_stats(sync, account_ids: account_ids, source: "plaid")
-      collect_holdings_stats(sync, holdings_count: count_holdings(linked_accounts), label: "processed")
     end
 
-    # Mark sync health
-    collect_health_stats(sync, errors: nil)
+    report_results(sync, holdings_found, results)
   rescue => e
-    collect_health_stats(sync, errors: [ { message: e.message, category: "sync_error" } ])
+    report_results(sync, holdings_found, results || [], failure: e)
     raise
   end
 
@@ -66,10 +68,17 @@ class PlaidItem::Syncer
   end
 
   private
-
-    def count_holdings(plaid_accounts)
-      plaid_accounts.sum do |pa|
-        pa.raw_holdings_payload&.dig("holdings")&.size || 0
+    def report_results(sync, holdings_found, results, failure: nil)
+      collect_holdings_stats(sync, holdings_count: holdings_found) unless holdings_found.nil?
+      collect_holdings_stats(sync, holdings_count: results.sum(&:holdings_processed), label: "processed")
+      errors = results.flat_map do |result|
+        messages = []
+        messages << { category: "holdings", message: "Plaid split holdings snapshot was not published" } if result.snapshot_rejected
+        messages << { category: "transactions", message: "Plaid Transactions feed was not fully applied" } unless result.transactions_applied
+        messages << { category: "investments", message: "Plaid Investments feed was not fully applied" } unless result.investments_applied
+        messages
       end
+      errors << { message: failure.message, category: "sync_error" } if failure
+      collect_health_stats(sync, errors: errors)
     end
 end

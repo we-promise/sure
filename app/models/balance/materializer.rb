@@ -1,4 +1,6 @@
 class Balance::Materializer
+  class Deferred < StandardError; end
+
   # Upsert in chunks so that the intermediate attribute-hash array doesn't sit
   # in memory alongside the full @balances array. Reduces peak RSS during sync
   # for accounts with multi-year history.
@@ -6,20 +8,30 @@ class Balance::Materializer
 
   attr_reader :account, :strategy, :security_ids
 
-  def initialize(account, strategy:, security_ids: nil, window_start_date: nil)
+  def initialize(account, strategy: nil, security_ids: nil, window_start_date: nil)
     @account = account
     @strategy = strategy
     @security_ids = security_ids
     @window_start_date = window_start_date
   end
 
-  def materialize_balances
+  def materialize_balances(required: false)
     Balance.transaction do
       # Every materialization of an account -- a sync, or a lot edit's
       # restatement -- locks the account row before writing anything, so two of
       # them serialise in one lock order rather than deadlocking on each other's
       # holding rows.
       account.lock!
+      # An unlink may have committed since the job loaded its account.
+      @strategy ||= account.linked? ? :reverse : :forward
+      Rails.logger.info("Processing balances (#{strategy})")
+      # An independent job may already be queued when the first snapshot fails.
+      if account.defer_plaid_materialization?
+        # An atomic security edit cannot commit without its restatement.
+        raise Deferred, "Waiting for a verified Plaid holdings snapshot" if required
+        next
+      end
+
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings

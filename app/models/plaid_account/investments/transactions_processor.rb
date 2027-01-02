@@ -49,18 +49,80 @@ class PlaidAccount::Investments::TransactionsProcessor
     @security_resolver = security_resolver
   end
 
-  def process
-    transactions.each do |transaction|
+  def needs_ledger?
+    transactions.any? { |transaction| transaction["investment_transaction_id"].present? }
+  end
+
+  def process(ledger: nil)
+    # Resolve securities before pinning the destination for the whole batch.
+    # A relink between individual commits must not strand later trades.
+    complete = true
+    rows = transactions.lazy.filter_map do |transaction|
+      next if transaction["investment_transaction_id"].blank?
+
       if cash_transaction?(transaction)
-        find_or_create_cash_entry(transaction)
+        [ transaction, nil ]
       else
-        find_or_create_trade_entry(transaction)
+        security = security_resolver.resolve(plaid_security_id: transaction["security_id"]).security
+        unless security
+          Sentry.capture_exception(SecurityNotFoundError.new("Could not find security for plaid trade")) do |scope|
+            scope.set_tags(plaid_account_id: plaid_account.id)
+          end
+          complete = false
+          next
+        end
+
+        [ transaction, security ]
+      end
+    rescue => error
+      raise unless ledger
+
+      complete = false
+      report_row_failure(error)
+      nil
+    end
+    rows = rows.to_a if ledger
+    return complete if ledger && rows.empty? && !block_given?
+
+    plaid_account.with_activity_ledger(ledger) do
+      yield if block_given?
+      rows.each do |transaction, security|
+        # Keep the destination locked but roll back only the rejected row.
+        if ledger
+          PlaidAccount.transaction(requires_new: true) { import_row(transaction, security) }
+        else
+          import_row(transaction, security)
+        end
+      rescue => error
+        raise unless ledger
+
+        complete = false
+        report_row_failure(error)
       end
     end
+    complete
   end
 
   private
     attr_reader :plaid_account, :security_resolver
+
+    def report_row_failure(error)
+      Sentry.capture_exception(error) { |scope| scope.set_tags(plaid_account_id: plaid_account.id) }
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Could not import a Plaid investment transaction", family: plaid_account.plaid_item.family,
+        account: account, account_provider: plaid_account.account_provider,
+        metadata: { plaid_account_id: plaid_account.id, error_class: error.class.name }
+      )
+    end
+
+    def import_row(transaction, security)
+      if security
+        find_or_create_trade_entry(transaction, security)
+      else
+        find_or_create_cash_entry(transaction)
+      end
+    end
 
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
@@ -74,23 +136,10 @@ class PlaidAccount::Investments::TransactionsProcessor
       %w[cash fee transfer contribution withdrawal].include?(transaction["type"])
     end
 
-    def find_or_create_trade_entry(transaction)
-      resolved_security_result = security_resolver.resolve(plaid_security_id: transaction["security_id"])
-
-      unless resolved_security_result.security.present?
-        Sentry.capture_exception(SecurityNotFoundError.new("Could not find security for plaid trade")) do |scope|
-          scope.set_tags(plaid_account_id: plaid_account.id)
-        end
-
-        return # We can't process a non-cash transaction without a security
-      end
-
-      external_id = transaction["investment_transaction_id"]
-      return if external_id.blank?
-
+    def find_or_create_trade_entry(transaction, security)
       import_adapter.import_trade(
-        external_id: external_id,
-        security: resolved_security_result.security,
+        external_id: transaction["investment_transaction_id"],
+        security: security,
         quantity: derived_qty(transaction),
         price: transaction["price"],
         amount: derived_qty(transaction) * transaction["price"],
@@ -103,11 +152,8 @@ class PlaidAccount::Investments::TransactionsProcessor
     end
 
     def find_or_create_cash_entry(transaction)
-      external_id = transaction["investment_transaction_id"]
-      return if external_id.blank?
-
       import_adapter.import_transaction(
-        external_id: external_id,
+        external_id: transaction["investment_transaction_id"],
         amount: transaction["amount"],
         currency: transaction["iso_currency_code"],
         date: transaction["date"],

@@ -29,7 +29,7 @@ class PlaidAccount::Investments::HoldingsProcessor
       # Compute amount using BigDecimal arithmetic to avoid floating point drift
       amount_bd = quantity_bd * price_bd
 
-      import_adapter.import_holding(
+      holding = import_adapter.import_holding(
         security: security,
         quantity: quantity_bd,
         amount: amount_bd,
@@ -40,9 +40,43 @@ class PlaidAccount::Investments::HoldingsProcessor
         source: "plaid",
         delete_future_holdings: false  # Plaid doesn't allow holdings deletion
       )
+      yield holding.id if block_given? && holding
     end
 
     retire_rows_after(snapshot_date)
+  end
+
+  # The account processor holds the account lock and commits these rows and
+  # the balance anchor together.
+  def import_reconciled_snapshot(snapshot, date:)
+    provider_id = plaid_account.account_provider.id
+    positions = snapshot.positions
+    scope = account.holdings.where(date: date)
+    if scope.where(security: positions.map(&:security), currency: @currency).where.not(account_provider_id: [ nil, provider_id ]).exists?
+      raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "existing_provider_collision"
+    end
+
+    rows = positions.map do |position|
+      row = import_adapter.import_holding(
+        security: position.security, quantity: position.quantity, amount: position.amount,
+        price: position.price, currency: @currency, date: date, account_provider_id: provider_id,
+        source: "plaid"
+      )
+      # A user remap can put a different provider position on this key.
+      if row.account_provider_id != provider_id || row.provider_security_id != position.security.id
+        raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "existing_security_collision"
+      end
+      row
+    end
+    if rows.map(&:id).uniq.size != positions.size
+      raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "existing_security_collision"
+    end
+
+    # A later same-day observation may omit a sold position. Zero the old row
+    # rather than retain a stale value or erase its user corrections.
+    scope.where(account_provider_id: provider_id).where.not(id: rows.map(&:id))
+      .where.not(qty: 0, amount: 0).update_all(qty: 0, amount: 0, updated_at: Time.current)
+    capture_unparseable_price_dates(date)
   end
 
   private

@@ -76,6 +76,24 @@ class HoldingLotsControllerTest < ActionDispatch::IntegrationTest
 
   # The new cost and the holdings restated from it are one change: a
   # restatement that fails leaves the lot as it was.
+  test "deferred Plaid restatement refuses both setting and clearing a lot cost" do
+    link = AccountProvider.create!(account: @account, provider: plaid_accounts(:one))
+    @account.holdings.find_by!(security: @security, date: Date.yesterday).update!(account_provider: link)
+    Account::ProviderImportAdapter.new(@account).import_trade(security: @security, quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "later", source: "plaid")
+    assert @account.reload.defer_plaid_materialization?
+
+    patch holding_lot_path(@holding, @lot), params: { holding_lot: { total_cost_basis: "600" } }
+    assert_nil @lot.reload.manual_total_cost
+    assert_predicate flash[:alert], :present?
+
+    @lot.set_manual_total_cost!(600)
+    post unlock_holding_lot_path(@holding, @lot)
+    assert_equal 600, @lot.reload.manual_total_cost
+    assert_predicate flash[:alert], :present?
+    assert_nil flash[:notice]
+  end
+
   test "an edit whose restatement fails leaves the lot's cost unchanged" do
     Balance::Materializer.any_instance.stubs(:materialize_balances).raises(RuntimeError, "restatement failed")
 

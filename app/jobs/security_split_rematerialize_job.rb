@@ -34,8 +34,7 @@ class SecuritySplitRematerializeJob < ApplicationJob
       zone = ActiveSupport::TimeZone[account.family.timezone.to_s] || Time.zone
 
       Time.use_zone(zone) do
-        strategy = account.linked? ? :reverse : :forward
-        Balance::Materializer.new(account, strategy: strategy, security_ids: [ security.id ]).materialize_balances
+        Balance::Materializer.new(account, security_ids: [ security.id ]).materialize_balances
         Account::Syncer.new(account).apply_provider_balance_overrides
       end
     end

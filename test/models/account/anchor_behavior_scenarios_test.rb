@@ -242,7 +242,7 @@ class AnchorBehaviorScenariosTest < ActiveSupport::TestCase
       end
 
       PlaidAccount::Transactions::Processor.stubs(:new).returns(importer)
-      PlaidAccount::Investments::TransactionsProcessor.any_instance.stubs(:process)
+      PlaidAccount::Investments::TransactionsProcessor.any_instance.stubs(:process).returns(true)
       PlaidAccount::Investments::HoldingsProcessor.any_instance.stubs(:process)
       PlaidAccount::Liabilities::CreditProcessor.any_instance.stubs(:process)
       PlaidAccount::Liabilities::MortgageProcessor.any_instance.stubs(:process)

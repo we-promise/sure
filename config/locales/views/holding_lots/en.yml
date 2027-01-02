@@ -1,6 +1,7 @@
 ---
 en:
   holding_lots:
+    deferred: Lot cost unchanged. Try again after Plaid supplies an updated holdings snapshot.
     provider_cost: Your provider supplies this position's cost, so its lot costs
       cannot be set.
     update:

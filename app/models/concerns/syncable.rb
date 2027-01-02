@@ -82,7 +82,9 @@ module Syncable
             window_end_date: window_end_date
           )
 
-          SyncJob.perform_later(sync)
+          # A caller that needs to observe delivery after commit can supply
+          # the enqueue operation. Joined jobs already have one.
+          block_given? ? yield(sync) : SyncJob.perform_later(sync)
         end
 
         sync

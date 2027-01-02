@@ -37,6 +37,11 @@ class PlaidAccount::Investments::SecurityResolver
     response
   end
 
+  def brokerage_cash_id?(id)
+    security = get_plaid_security(id)
+    security && brokerage_cash?(security)
+  end
+
   private
     attr_reader :plaid_account, :security_cache
 

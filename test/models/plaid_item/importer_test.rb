@@ -39,7 +39,7 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
 
     PlaidItem::AccountsSnapshot.any_instance.expects(:transactions_cursor).returns("test_cursor_1")
 
-    PlaidItem::AccountsSnapshot.any_instance.expects(:get_account_data).with("acc_1").once
+    PlaidItem::AccountsSnapshot.any_instance.expects(:get_account_data).with("acc_1").returns(OpenStruct.new(investments_data: nil))
 
     PlaidAccount::Importer.any_instance.expects(:import).once
 

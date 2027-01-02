@@ -84,7 +84,7 @@ class SnaptradeAccount::SplitSecurityRepair
         refuse_concurrent_change!(plans)
         Balance::Materializer.new(
           account, strategy: :reverse, security_ids: plans.map { |plan| plan[:result].target_id }
-        ).materialize_balances
+        ).materialize_balances(required: true)
       end
     rescue Refused
       raise
