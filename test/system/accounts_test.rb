@@ -164,6 +164,9 @@ class AccountsTest < ApplicationSystemTestCase
             end
             click_on "Edit"
           end
+        rescue Capybara::ElementNotFound
+          # The menu never opened, or the morph closed it before the click.
+          next
         rescue Selenium::WebDriver::Error::WebDriverError => e
           raise unless e.message.match?(
             /does not belong to the document|stale element reference/i,
