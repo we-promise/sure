@@ -146,6 +146,13 @@
                 </p>
               <% end %>
 
+              <% if data[:unvalued_count].to_i > 0 %>
+                <p class="text-xs text-secondary flex items-center gap-1" data-testid="unvalued-gains-note">
+                  <%= icon("info", size: "sm") %>
+                  <%= t("reports.investment_performance.unvalued_note", count: data[:unvalued_count]) %>
+                </p>
+              <% end %>
+
               <% if treatment == :taxable && data[:realized_gain].amount > 0 %>
                 <p class="text-xs text-warning flex items-center gap-1">
                   <%= icon("alert-triangle", size: "sm") %>

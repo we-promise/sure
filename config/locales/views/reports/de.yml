@@ -203,6 +203,9 @@ de:
       unconverted_note:
         one: "%{count} Gewinn ist nicht enthalten: kein Wechselkurs nach %{currency}"
         other: "%{count} Gewinne sind nicht enthalten: kein Wechselkurs nach %{currency}"
+      unvalued_note:
+        one: "%{count} Position ist nicht enthalten: sie hat keinen Wert"
+        other: "%{count} Positionen sind nicht enthalten: sie haben keinen Wert"
     investment_flows:
       title: Anlageflüsse
       description: Verfolge Geldflüsse in und aus deinen Anlagekonten
