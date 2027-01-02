@@ -216,18 +216,15 @@ class Oauth::LegacyMcpTokensControllerTest < ActionDispatch::IntegrationTest
     assert_equal "invalid_scope", response.parsed_body["error"]
   end
 
-  test "API refresh enforces the same legacy window as OAuth" do
+  test "mobile refresh never accepts a legacy MCP token, even before the cutoff" do
     [ -1, 0, 1 ].each do |offset|
       travel_to(@deadline + offset.seconds) do
         token = create_token(scopes: "read_write")
-        post "/api/v1/auth/refresh", params: { refresh_token: token.plaintext_refresh_token }
-        if offset.negative?
-          assert_response :success
-          assert_equal "read_write", Doorkeeper::AccessToken.by_token(response.parsed_body.fetch("access_token")).scopes.to_s
-        else
-          assert_response :unauthorized
-          assert_not token.reload.revoked?
+        assert_no_difference "Doorkeeper::AccessToken.count" do
+          post "/api/v1/auth/refresh", params: { refresh_token: token.plaintext_refresh_token }
         end
+        assert_response :unauthorized
+        assert_not token.reload.revoked?
       end
     end
   end

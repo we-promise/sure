@@ -18,9 +18,18 @@ class Settings::McpController < ApplicationController
   def revoke
     token = Doorkeeper::AccessToken.find_by( # pipelock:ignore
       id: params[:token_id],
-      resource_owner_id: Current.user.id
+      resource_owner_id: Current.user.id,
+      mobile_device_id: nil
     )
-    token&.revoke
+    # Refresh also locks the owner. A button on a stale page must disconnect
+    # the client even if the displayed token has already been replaced.
+    if token
+      Current.user.with_lock do
+        Doorkeeper::AccessToken.where(mobile_device_id: nil).scoping do
+          Doorkeeper::Application.revoke_tokens_and_grants_for(token.application_id, Current.user)
+        end
+      end
+    end
     redirect_to settings_mcp_path, notice: t(".revoked")
   end
 end

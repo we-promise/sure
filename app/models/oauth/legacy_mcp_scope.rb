@@ -13,8 +13,4 @@ class Oauth::LegacyMcpScope
     app = token.application
     app.present? && !app.confidential? && app.scopes.to_s == "mcp:read_write"
   end
-
-  def self.expired_refresh?(token)
-    restricted_refresh?(token) && !active?
-  end
 end

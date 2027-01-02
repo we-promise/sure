@@ -177,7 +177,7 @@ class McpController < ApplicationController
       # Presenting a refreshed token proves the client received it, so retire
       # the refresh token it replaced, as doorkeeper_authorize! would.
       access_token&.revoke_previous_refresh_token!
-      return :unauthorized unless access_token&.accessible?
+      return :unauthorized unless Oauth::AccessTokenLifetime.usable?(access_token)
       # Mobile tokens are API-only, even if their scopes permit MCP.
       return :unauthorized if MobileDevice.oauth_access_tokens.exists?(access_token.id)
 

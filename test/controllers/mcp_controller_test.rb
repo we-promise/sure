@@ -1,4 +1,5 @@
 require "test_helper"
+require Rails.root.join("db/migrate/20270101123755_cap_oauth_access_token_lifetimes")
 require Rails.root.join("db/migrate/20261209100000_remove_legacy_mobile_oauth_applications")
 
 class McpControllerTest < ActionDispatch::IntegrationTest
@@ -56,6 +57,29 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       assert_response :ok
       result = JSON.parse(response.body)["result"]
       assert_mcp_initialize_response(result)
+    end
+  end
+
+  # A replica still running a release with 1-year tokens can issue one during
+  # a rolling upgrade; it works only for the configured lifetime.
+  test "rejects a long-lived Doorkeeper token after the configured lifetime" do
+    app = Doorkeeper::Application.create!(
+      name: "Test MCP Client #{SecureRandom.hex(4)}",
+      redirect_uri: "https://claude.ai/callback",
+      confidential: false
+    )
+    token = Doorkeeper::AccessToken.create!( # pipelock:ignore
+      application: app,
+      resource_owner_id: @user.id,
+      scopes: "read_write",
+      expires_in: 1.year
+    )
+
+    travel 2.hours + 1.second do
+      post "/mcp", params: jsonrpc_request("initialize").to_json,
+           headers: mcp_headers(token.token)
+
+      assert_response :unauthorized
     end
   end
 
@@ -128,6 +152,9 @@ class McpControllerTest < ActionDispatch::IntegrationTest
         use_refresh_token: true
       )
 
+      travel 3.hours
+      ActiveRecord::Migration.suppress_messages { CapOauthAccessTokenLifetimes.new.up }
+      assert token.reload.expired?
       post "/oauth/token", params: {
         grant_type: "refresh_token",
         client_id: app.uid,
@@ -136,6 +163,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :ok
       token_response = JSON.parse(response.body)
+      assert_equal 2.hours.to_i, token_response["expires_in"]
       assert_equal "read_write", token_response["scope"]
 
       post "/mcp", params: jsonrpc_request("initialize").to_json,

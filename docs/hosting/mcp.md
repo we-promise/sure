@@ -25,6 +25,16 @@ This is the best option for Claude.ai and other MCP clients that support OAuth. 
 
 These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the MCP-only `mcp:read_write` scope.
 
+Access tokens issued this way expire after 2 hours. The token response also contains a refresh token, and clients renew access with the `refresh_token` grant at `/oauth/token` without asking you to sign in again. A client that does not support refresh tokens has to be re-authorized when its token expires. Refresh tokens do not expire on their own; each refresh replaces the previous one once the new access token is used. To disconnect a client, choose Revoke under Settings > MCP. This invalidates the client's outstanding grants and non-device tokens for your user, including tokens refreshed since the page loaded.
+
+> **Upgrading from one-year tokens**
+>
+> The migration shortens existing OAuth access tokens to at most 2 hours from issue. Older access tokens may expire immediately. Clients can still use their refresh tokens at `/oauth/token` during the 90-day MCP scope transition described below. A compromised refresh token also stays valid until rotated or revoked. Rolling back cannot restore the original lifetimes.
+>
+> If a client stops working after the upgrade, reconnect it. Some clients may not have saved their refresh token because earlier versions of Sure advertised only the `authorization_code` grant.
+>
+> During a rolling upgrade, API v1 and MCP enforce the same cap on tokens issued by older replicas. Device-bound Sure Mobile sessions keep their 30-day lifetime and use `/api/v1/auth/refresh`. The static `MCP_API_TOKEN` is unaffected.
+
 ### 2. Static bearer token via environment variables
 
 This is the simpler fallback for custom agents, scripts, and deployments where you want to pin the MCP server to a specific Sure user.
@@ -111,7 +121,7 @@ first run in the installation database. Restarts and migration retries do not
 extend this window. Fresh schema loads without the marker have no legacy window.
 
 Older public OAuth registrations do not identify whether they were created for
-MCP or the JSON API. Sure leaves their scopes, tokens and grants untouched.
+MCP or the JSON API. The scope transition preserves their scopes, refresh tokens and grants.
 Reauthorize with `mcp:read_write`. If your registration only supports
 `read_write`, remove and re-add the connector to register a new client.
 Clients can omit the scope on the new registration or request `mcp:read_write`
@@ -119,8 +129,9 @@ explicitly. Revoke obsolete authorizations separately to retire broad credential
 
 Before the cutoff, valid legacy `read_write` tokens can still access MCP. At
 the cutoff and afterward, `/mcp` returns HTTP 403 `insufficient_scope` for
-tokens without MCP access. Neither OAuth nor API refresh will renew a legacy
-`read_write` token for an MCP-only public application after the window closes.
+tokens without MCP access. OAuth refresh stops renewing legacy `read_write` tokens for
+MCP-only public applications when the window closes. The mobile refresh
+endpoint never accepts third-party OAuth tokens.
 The deadline does not extend token lifetimes, revoke JSON API permissions,
 or change refresh behavior for ordinary API applications or Sure Mobile.
 

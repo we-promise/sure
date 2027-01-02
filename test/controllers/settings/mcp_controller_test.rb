@@ -49,6 +49,38 @@ class Settings::McpControllerTest < ActionDispatch::IntegrationTest
     assert token.reload.revoked_at.present?
   end
 
+  test "revoking a replaced token disconnects only that user's client, including pending grants" do
+    app = Doorkeeper::Application.create!(name: "Client", redirect_uri: "https://client.example/callback")
+    other = Doorkeeper::Application.create!(name: "Other", redirect_uri: "https://other.example/callback")
+    old = Doorkeeper::AccessToken.create!(application: app, resource_owner_id: @user.id)
+    old.revoke
+    replacement = Doorkeeper::AccessToken.create!(application: app, resource_owner_id: @user.id)
+    grant = Doorkeeper::AccessGrant.create!(
+      application: app, resource_owner_id: @user.id, expires_in: 600, redirect_uri: app.redirect_uri
+    )
+    unrelated = Doorkeeper::AccessToken.create!(application: other, resource_owner_id: @user.id)
+    member = Doorkeeper::AccessToken.create!(application: app, resource_owner_id: users(:family_member).id)
+
+    delete revoke_token_settings_mcp_path(token_id: old.id)
+
+    assert replacement.reload.revoked?
+    assert grant.reload.revoked?
+    assert_not unrelated.reload.revoked?
+    assert_not member.reload.revoked?
+  end
+
+  test "revoking an unbound token leaves device sessions for the same application alone" do
+    device = @user.mobile_devices.create!(device_id: SecureRandom.uuid, device_name: "Phone", device_type: "ios")
+    app = MobileDevice.shared_oauth_application
+    unbound = Doorkeeper::AccessToken.create!(application: app, resource_owner_id: @user.id)
+    bound = Doorkeeper::AccessToken.create!(application: app, resource_owner_id: @user.id, mobile_device_id: device.id)
+
+    delete revoke_token_settings_mcp_path(token_id: unbound.id)
+
+    assert unbound.reload.revoked?
+    assert_not bound.reload.revoked?
+  end
+
   test "does not show mobile device tokens" do
     mobile_device = MobileDevice.create!(
       user: @user,
