@@ -200,7 +200,7 @@ pt-BR:
         disconnect_all_confirm: Isso remove todos os endereços acompanhados e as respectivas contas. Continuar?
         etherscan_api_key_label: Chave de API do Etherscan (opcional)
         etherscan_api_key_placeholder: Cole uma chave de API do Etherscan
-        etherscan_hint: As leituras do Ethereum funcionam sem chave. Adicionar uma chave do Etherscan apenas aumenta o limite de requisições para o Ethereum.
+        etherscan_hint: "A maioria das redes funciona sem chave. Com uma chave do Etherscan, Ethereum, Arbitrum e Polygon são lidas pelo Etherscan, e a Monad, que não tem nenhuma fonte sem chave, pode ser acompanhada."
         keep_etherscan_api_key: Deixe em branco para manter a chave atual
         manage_wallets: Gerenciar carteiras
         keyless_body: O Sure apenas lê dados públicos da blockchain. Nenhuma chave, frase-semente ou assinatura é usada, e nada pode ser gasto.

@@ -235,7 +235,7 @@ zh-CN:
         etherscan_api_key_label: Etherscan API 密钥（可选）
         etherscan_api_key_placeholder: 粘贴 Etherscan API 密钥
         keep_etherscan_api_key: 留空以保留现有密钥
-        etherscan_hint: 以太坊数据读取无需密钥即可使用。添加 Etherscan 密钥仅可提高以太坊的请求频率限制。
+        etherscan_hint: "大多数网络无需密钥即可使用。添加 Etherscan 密钥后，以太坊、Arbitrum 和 Polygon 将通过 Etherscan 读取，并且可以追踪没有免密钥数据源的 Monad。"
         save: 保存
       monobank_panel:
         step_1_html: 前往 %{link}，使用 Monobank 应用程序扫码登录并生成个人令牌。

@@ -22,6 +22,7 @@ es:
       address_required: Introduce una dirección de cartera.
       already_linked: Esa dirección ya se sigue en esta red. Usa Revisar tokens para cambiar qué activos se siguen.
       chain_unreachable: No se ha podido acceder al explorador público de esta red. Inténtalo de nuevo en un momento.
+      etherscan_key_required: "%{chain} solo se puede leer con una clave de API de Etherscan. Añade una en Avanzado, en los ajustes de los monederos on-chain."
       rate_limited: El explorador público está limitando las solicitudes. Inténtalo de nuevo en unos minutos.
       unexpected: Algo ha fallado al leer esta cartera. Se han guardado los detalles para soporte.
       unrecognized_address: No parece una dirección de ninguna red compatible.

@@ -198,7 +198,7 @@ id:
         disconnect_all_confirm: Tindakan ini menghapus setiap alamat yang dipantau beserta rekeningnya. Lanjutkan?
         etherscan_api_key_label: Kunci API Etherscan (opsional)
         etherscan_api_key_placeholder: Tempel kunci API Etherscan
-        etherscan_hint: Pembacaan Ethereum berfungsi tanpa kunci. Menambahkan kunci Etherscan hanya menaikkan batas laju untuk Ethereum.
+        etherscan_hint: "Sebagian besar jaringan berfungsi tanpa kunci. Dengan kunci Etherscan, Ethereum, Arbitrum, dan Polygon dibaca melalui Etherscan, dan Monad, yang tidak memiliki sumber tanpa kunci, dapat dilacak."
         keep_etherscan_api_key: Biarkan kosong untuk mempertahankan kunci yang ada
         manage_wallets: Kelola dompet
         keyless_body: Sure hanya pernah membaca data rantai publik. Tidak ada kunci, seed phrase, atau tanda tangan yang terlibat, dan tidak ada yang dapat dibelanjakan.

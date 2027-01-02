@@ -22,6 +22,7 @@ tr:
       address_required: Bir cüzdan adresi girin.
       already_linked: Bu adres bu ağda zaten takip ediliyor. Hangi varlıkların takip edileceğini değiştirmek için "Token'ları incele" seçeneğini kullanın.
       chain_unreachable: Bu ağın herkese açık blok gezginine ulaşılamadı. Biraz sonra tekrar deneyin.
+      etherscan_key_required: "%{chain} yalnızca bir Etherscan API anahtarıyla okunabilir. Zincir üstü cüzdan ayarlarında Gelişmiş bölümünden bir anahtar ekleyin."
       rate_limited: Herkese açık blok gezgini şu anda istekleri sınırlıyor. Birkaç dakika sonra tekrar deneyin.
       unexpected: Bu cüzdan okunurken bir sorun oluştu. Ayrıntılar destek için kaydedildi.
       unrecognized_address: Bu, desteklenen herhangi bir ağdaki bir adrese benzemiyor.

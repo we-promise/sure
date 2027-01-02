@@ -1,9 +1,10 @@
 # On-chain (self-custody) wallets
 
-Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
-Solana, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
-Neutron, dYdX and Celestia) — from their **public addresses only**. Nothing is signed, no key or seed
-phrase is ever entered, and no API key is required for any chain.
+Sure can track wallets you hold the keys to — Bitcoin, ten EVM networks,
+Solana, Polkadot and seven Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
+Neutron, dYdX, Celestia and Dymension) — from their **public addresses only**. Nothing is signed, no key or seed
+phrase is ever entered, and no API key is required for any chain except Monad,
+which needs a free Etherscan API key (see "Optional Etherscan key").
 
 This document covers where the data comes from, what needs configuring, the
 limits you will hit, and how to diagnose a wallet that looks wrong.
@@ -73,13 +74,16 @@ listed, so the cause is visible without having to reproduce it.
 | Network | Source | Key required | Override |
 |---|---|---|---|
 | Bitcoin | [mempool.space](https://mempool.space) REST API | No | `MEMPOOL_SPACE_URL` |
-| Ethereum | Blockscout (`eth.blockscout.com`) | No | `BLOCKSCOUT_ETHEREUM_URL` |
+| Ethereum | Blockscout (`eth.blockscout.com`), or Etherscan with a key | No | `BLOCKSCOUT_ETHEREUM_URL` |
 | Base | Blockscout (`base.blockscout.com`) | No | `BLOCKSCOUT_BASE_URL` |
-| Arbitrum | Blockscout (`arbitrum.blockscout.com`) | No | `BLOCKSCOUT_ARBITRUM_URL` |
+| Arbitrum | Blockscout (`arbitrum.blockscout.com`), or Etherscan with a key | No | `BLOCKSCOUT_ARBITRUM_URL` |
 | Optimism | Blockscout (`optimism.blockscout.com`) | No | `BLOCKSCOUT_OPTIMISM_URL` |
-| Polygon | Blockscout (`polygon.blockscout.com`) | No | `BLOCKSCOUT_POLYGON_URL` |
+| Polygon | Blockscout (`polygon.blockscout.com`), or Etherscan with a key | No | `BLOCKSCOUT_POLYGON_URL` |
 | Gnosis | Blockscout (`gnosis.blockscout.com`) | No | `BLOCKSCOUT_GNOSIS_URL` |
 | Avalanche C-Chain | Routescan (`api.routescan.io`) | No | `ROUTESCAN_AVALANCHE_URL` |
+| Mantle | Routescan (`api.routescan.io`) | No | `ROUTESCAN_MANTLE_URL` |
+| zkSync Era | zkSync's explorer API (`block-explorer-api.mainnet.zksync.io`) | No | `ZKSYNC_EXPLORER_ZKSYNC_URL` |
+| Monad | Etherscan API V2 (chain 143) | **Yes**, Etherscan | — |
 | Solana | Public JSON-RPC (`api.mainnet-beta.solana.com`) | No | `SOLANA_RPC_URL` |
 | Solana token names | Jupiter token search (`lite-api.jup.ag`) | No | `SOLANA_TOKEN_LIST_URL` |
 | Cosmos Hub | Public REST node (`cosmos-rest.publicnode.com`) | No | `COSMOS_REST_URL` |
@@ -88,6 +92,7 @@ listed, so the cause is visible without having to reproduce it.
 | Neutron | Polkachu's public REST node (`neutron-api.polkachu.com`) | No | `NEUTRON_REST_URL` |
 | dYdX | Public REST node (`dydx-rest.publicnode.com`) | No | `DYDX_REST_URL` |
 | Celestia | Public REST node (`celestia-rest.publicnode.com`) | No | `CELESTIA_REST_URL` |
+| Dymension | Lavender.Five's public REST node (`rest.lavenderfive.com/dymension`) | No | `DYMENSION_REST_URL` |
 | Polkadot | Parity's public Asset Hub Sidecar | No | `POLKADOT_SIDECAR_URL` (must be an Asset Hub Sidecar) |
 
 Every override expects the base URL of a compatible instance, without a trailing
@@ -96,18 +101,24 @@ limits you.
 
 ### Optional Etherscan key
 
-Ethereum, and only Ethereum, can be read through Etherscan instead of
-Blockscout. A key buys nothing except a higher rate limit. Add it under
-**Settings → Providers → On-chain wallets → Advanced**; it is stored encrypted,
-per family.
+Add a free [Etherscan API key](https://etherscan.io/apis) under **Settings →
+Providers → On-chain wallets → Advanced**; it is stored encrypted, per family.
+With it, Ethereum, Arbitrum and Polygon are read entirely through Etherscan's
+API V2 instead of Blockscout, whose public instances now refuse many requests
+made without a key. Monad has no keyless source at all, so it needs the key:
+without one it is left out of network detection, and picking it by hand says a
+key is required. Base, Optimism and Gnosis are on Etherscan's paid plan only,
+so they stay on Blockscout.
 
-A key only moves **transfer history** onto Etherscan. Balances and network
-detection always come from the keyless indexer, because Etherscan has no free
-endpoint that lists an address's tokens and summing transfer history would be
-wrong for a rebasing token — and wrong outright for anything older than the
-history cap. History is the paginated, rate-limited half of the work, so that is
-where a key actually helps. Leave the field empty unless you are being rate
-limited.
+Etherscan's free tier has no endpoint that lists an address's tokens, so Sure
+finds them in the token transfer history and reads each one's balance from the
+token contract itself. That balance is exact, rebasing tokens included. What the
+history cannot show is a token whose transfers lie beyond the history cap, so a
+capped history also marks the token list as capped, and at most 50 tokens are
+read per address: those the address received more of than it sent first, then
+the ones it moved most often. Etherscan reports no prices, so those tokens are
+priced by contract from DefiLlama's keyless coins API, which is also what
+decides whether a token counts as notable on the review screen.
 
 ## Rate limits and request cost
 
@@ -119,13 +130,14 @@ address, the cost is roughly:
 |---|---|
 | Bitcoin | 1 + up to 10 history pages |
 | EVM | 1 summary + up to 10 pages of transfers + up to 10 pages of token transfers |
-| Avalanche C-Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
+| Avalanche, Mantle, zkSync Era | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
+| EVM through Etherscan (with a key) | 1 balance + up to 10 pages of transfers + up to 10 pages of token transfers + 1 per token held (at most 50) + 1 price request |
 | Solana | ~4 + up to 25 transaction reads |
-| Cosmos SDK chains | 4, plus a page per extra 200 validators staked with |
+| Cosmos SDK chains | 4, plus a page per extra 200 validators staked with, plus one trace lookup per IBC token the first time it is seen |
 | Polkadot | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
-Bitcoin, 10 pages per EVM collection (Avalanche's token list included) — and at
+Bitcoin, 10 pages per EVM collection (the Avalanche, Mantle and zkSync Era token lists included) — and at
 25 transactions for Solana, which spends one request per transaction rather than
 per page. Wallets with more history than that keep their **current balance
 correct** — balances come from an address summary, never from history — but
@@ -157,8 +169,8 @@ surfaces at most **200 tokens** per address, settable with
 The native coin is never affected, and anything already tracked keeps syncing
 regardless. On EVM networks the tokens kept are ranked by the market cap the
 indexer reports, then by holding value where it reports a price but no market
-cap (Routescan, on Avalanche), so real assets survive the cap and airdrops fall
-off the end. Avalanche's token list is itself paginated: when it stops on the
+cap (Routescan and zkSync's explorer), so real assets survive the cap and airdrops fall
+off the end. The Avalanche, Mantle and zkSync Era token lists are themselves paginated: when it stops on the
 page cap, a tracked token missing from the pages read keeps its last known
 balance rather than being zeroed. Solana RPC offers no such signal, so there
 the order is by mint address — arbitrary, but identical between syncs, which is
@@ -166,11 +178,23 @@ what stops the cap from reshuffling a wallet every night. The cap is stated in t
 Manage wallets whenever it applies.
 
 Detecting which network an address belongs to costs **one request per candidate
-network**, and never reads history. Avalanche is the exception: when the address
-holds no AVAX, a second request asks whether it holds tokens, because Routescan
-has no single endpoint that answers both. If an explorer is down during
+network**, and never reads history. Avalanche, Mantle, zkSync Era and networks
+read through Etherscan are the exception: when the address holds no native coin,
+a second request asks whether it holds tokens, because their APIs have no single
+endpoint that answers both. If an explorer is down during
 detection, that network simply reports "nothing found" instead of failing the
 whole flow; you can still pick it by hand.
+
+### IBC tokens on Cosmos SDK chains
+
+Tokens bridged onto a Cosmos SDK chain over IBC show up as `ibc/<hash>` denoms
+that name nothing by themselves, and anyone can send one. Sure reads each one's
+trace from the chain's node (`denom_traces`, or the newer `denoms` endpoint on
+nodes that dropped it), caches it, and tracks the token only when the trace leads
+back to a base denom Sure can name and price. Today that is USDC (`uusdc`, 6
+decimals). USDC that arrived in one hop, as it does from Noble, is pre-ticked;
+USDC routed through other chains is listed unticked. Every other IBC token is
+left out.
 
 ## Linking a wallet
 
@@ -179,10 +203,10 @@ whole flow; you can still pick it by hand.
 1. Paste the public address. Leave the network on "Detect automatically" unless
    you know which one you want.
 2. If the address format belongs to several networks — every `0x` address is
-   valid on all six EVM networks, and Bitcoin's Base58 shape overlaps Solana's —
+   valid on every EVM network, and Bitcoin's Base58 shape overlaps Solana's —
    Sure probes each and asks you to choose, marking the ones where it found
    activity. Cosmos SDK addresses need no probe: their prefix (`cosmos1`,
-   `osmo1`, `inj1`, `neutron1`, `dydx1`, `celestia1`) names the chain.
+   `osmo1`, `inj1`, `neutron1`, `dydx1`, `celestia1`, `dym1`) names the chain.
 3. Pick the assets to track. The native coin and assets the data source treats
    as notable are ticked; everything else is listed unticked. "Notable" means a
    priced holding worth more than a dollar on EVM networks, or a place on
@@ -228,13 +252,15 @@ of zero while their quantities were tracked correctly.
 So: **a zero next to a token you know is worth something almost always means the
 provider does not list that token, not that the balance is wrong.** Check the
 quantity, which is read straight from the chain. Native coins (BTC, ETH, SOL,
-POL, XDAI, AVAX) and large-cap tokens are the well-covered case.
+POL, XDAI, AVAX, MNT) and large-cap tokens are the well-covered case.
 
 **Fallback on EVM networks: the indexer's own price.** The EVM indexer
-(Blockscout, or Routescan on Avalanche) reports a USD price per token. When
-neither the crypto price provider nor an imported price has ever quoted a token
-(stETH on Binance, for example), that price is stored as today's
-**provisional** price for the token and used to value the holding. Provider
+(Blockscout, or Routescan on Avalanche and Mantle) reports a USD price per
+token; zkSync's explorer reports none, so zkSync Era tokens rely on the price
+provider and DefiLlama's history. Etherscan reports none either, so tokens read
+through it carry today's DefiLlama price in its place. When neither the crypto price provider nor an
+imported price has ever quoted a token (stETH on Binance, for example), that
+price is stored as today's **provisional** price for the token and used to value the holding. Provider
 quotes always take precedence: provisional prices are the ones the price
 importer replaces as soon as the provider returns a real quote, so a token the
 provider starts listing switches to provider prices on its own, and a token it

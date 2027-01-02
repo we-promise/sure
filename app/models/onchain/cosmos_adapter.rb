@@ -1,14 +1,26 @@
 # frozen_string_literal: true
 
-# Any Cosmos SDK chain's native coin: spendable, staked, unbonding and unclaimed
-# staking rewards. What tells one chain from another — bech32 prefix, denom,
-# decimals, REST node — is data from Onchain::Chains::COSMOS_SDK. Public nodes do
-# not index transactions, so only the balance is read.
+# Any Cosmos SDK chain's native coin — spendable, staked, unbonding and
+# unclaimed staking rewards — and the IBC tokens in IBC_TOKENS. What tells one
+# chain from another — bech32 prefix, denom, decimals, REST node — is data from
+# Onchain::Chains::COSMOS_SDK. Public nodes do not index transactions, so only
+# balances are read.
 class Onchain::CosmosAdapter
   include Onchain::ChainAdapter
 
   # Bech32 data characters exclude 1, b, i and o.
   BECH32_DATA = "[ac-hj-np-z02-9]"
+
+  # IBC tokens worth tracking, by the base denom their trace leads back to. An
+  # ibc/<hash> denom names nothing until its trace is read, anyone can send one,
+  # and the node knows no symbol or decimals for it — so a token is included
+  # only when its base denom is one Sure can name and price.
+  IBC_TOKENS = {
+    "uusdc" => { symbol: "USDC", name: "USD Coin", decimals: 6 }
+  }.freeze
+  IBC_PREFIX = "ibc/"
+  # Traces never change, so each is read from the node once.
+  IBC_TRACE_CACHE_TTL = 30.days
 
   def initialize(chain:, prefix:, denom:, decimals:, rest_url:, rest_url_env:, credentials: {})
     @chain = chain
@@ -36,9 +48,12 @@ class Onchain::CosmosAdapter
     raise Onchain::Chains::Error, invalid_address_message unless valid_address?(address)
 
     wrap_provider_errors do
+      coins = provider.balances(address)
+
       Onchain::Snapshot.new(
-        assets: [ definition.native_asset(quantity: balance_of(address)) ],
-        movements: []
+        assets: [ definition.native_asset(quantity: balance_of(address, coins)), *ibc_assets(coins) ],
+        movements: [],
+        assets_truncated: @assets_truncated
       )
     rescue Provider::CosmosRest::InvalidAddressError
       raise Onchain::Chains::Error, invalid_address_message
@@ -64,14 +79,50 @@ class Onchain::CosmosAdapter
       @provider ||= Provider::CosmosRest.new(base_url: ENV[rest_url_env].presence || rest_url)
     end
 
-    def balance_of(address)
-      spendable = base_units(provider.balance(address, denom))
+    def balance_of(address, coins)
+      spendable = coins.sum { |coin| coin_of?(coin, denom) ? base_units(coin["amount"]) : 0.to_d }
       staked = provider.delegations(address).sum { |delegation| base_units(delegation.dig("balance", "amount")) }
       unbonding = provider.unbonding_delegations(address).sum do |validator|
         Array(validator["entries"]).sum { |entry| base_units(entry["balance"]) }
       end
 
       (spendable + staked + unbonding + unclaimed_rewards(address)) / base_units_per_coin
+    end
+
+    def coin_of?(coin, wanted)
+      coin.is_a?(Hash) && coin["denom"] == wanted
+    end
+
+    # Each IBC denom costs one trace lookup the first time it is seen, so only
+    # the asset budget's worth are looked up.
+    def ibc_assets(coins)
+      bridged = coins.select { |coin| coin.is_a?(Hash) && coin["denom"].to_s.start_with?(IBC_PREFIX) && base_units(coin["amount"]).positive? }
+      looked_up = bridged.sort_by { |coin| coin["denom"] }.first(Onchain::AssetBudget.tokens)
+      @assets_truncated = bridged.size > looked_up.size
+
+      looked_up.filter_map do |coin|
+        trace = ibc_trace(coin["denom"].delete_prefix(IBC_PREFIX))
+        token = IBC_TOKENS[trace&.dig(:base_denom)]
+        next if token.nil?
+
+        definition.token_asset(
+          symbol: token[:symbol],
+          name: token[:name],
+          decimals: token[:decimals],
+          quantity: base_units(coin["amount"]) / (10.to_d**token[:decimals]),
+          contract: coin["denom"],
+          # One hop is how a token arrives from the chain that issues it, as USDC
+          # does from Noble. A token routed through other chains is still
+          # listed, but left unticked.
+          notable: trace[:path].split("/").size == 2
+        )
+      end
+    end
+
+    def ibc_trace(hash)
+      Rails.cache.fetch([ "onchain_ibc_trace", chain, hash ], expires_in: IBC_TRACE_CACHE_TTL) do
+        provider.ibc_denom(hash)
+      end
     end
 
     # Rewards are claimable coins the holder owns, so they belong in the balance.

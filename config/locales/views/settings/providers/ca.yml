@@ -337,7 +337,7 @@ ca:
         disconnect_all_confirm: Això elimina totes les adreces seguides i els seus comptes. Vols continuar?
         etherscan_api_key_label: Clau API d'Etherscan (opcional)
         etherscan_api_key_placeholder: Enganxa una clau API d'Etherscan
-        etherscan_hint: Les lectures d'Ethereum funcionen sense clau. Afegir una clau d'Etherscan només augmenta el límit de sol·licituds per a Ethereum.
+        etherscan_hint: "La majoria de xarxes funcionen sense clau. Amb una clau d'Etherscan, Ethereum, Arbitrum i Polygon es llegeixen a través d'Etherscan, i es pot fer el seguiment de Monad, que no té cap font sense clau."
         keep_etherscan_api_key: Deixa-ho en blanc per mantenir la clau existent
         manage_wallets: Gestiona les carteres
         keyless_body: Sure només llegeix dades públiques de la cadena de blocs. No intervenen claus, frases de recuperació ni signatures, i no es pot gastar res.

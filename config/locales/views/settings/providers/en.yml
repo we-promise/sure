@@ -198,7 +198,7 @@ en:
         disconnect_all_confirm: This removes every tracked address and its accounts. Continue?
         etherscan_api_key_label: Etherscan API key (optional)
         etherscan_api_key_placeholder: Paste an Etherscan API key
-        etherscan_hint: Ethereum reads work without a key. Adding an Etherscan key only raises the rate limit for Ethereum.
+        etherscan_hint: "Most networks work without a key. With an Etherscan key, Ethereum, Arbitrum and Polygon are read through Etherscan, and Monad, which has no keyless source, can be tracked."
         keep_etherscan_api_key: Leave blank to keep the existing key
         manage_wallets: Manage wallets
         keyless_body: Sure only ever reads public chain data. No keys, seed phrases or signatures are involved, and nothing can be spent.

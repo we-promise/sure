@@ -198,7 +198,7 @@ nb:
         disconnect_all_confirm: "Dette fjerner alle adresser som følges, og kontoene deres. Vil du fortsette?"
         etherscan_api_key_label: "Etherscan-API-nøkkel (valgfritt)"
         etherscan_api_key_placeholder: "Lim inn en Etherscan-API-nøkkel"
-        etherscan_hint: "Ethereum-data kan leses uten nøkkel. En Etherscan-nøkkel øker bare forespørselsgrensen for Ethereum."
+        etherscan_hint: "De fleste nettverk fungerer uten nøkkel. Med en Etherscan-nøkkel leses Ethereum, Arbitrum og Polygon gjennom Etherscan, og Monad, som ikke har noen kilde uten nøkkel, kan spores."
         keep_etherscan_api_key: "La stå tomt for å beholde den eksisterende nøkkelen"
         manage_wallets: "Administrer lommebøker"
         keyless_body: "Sure leser bare offentlige blokkjededata. Ingen nøkler, gjenopprettingsfraser eller signaturer brukes, og ingenting kan brukes eller overføres."

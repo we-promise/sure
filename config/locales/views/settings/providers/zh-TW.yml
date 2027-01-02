@@ -198,7 +198,7 @@ zh-TW:
         disconnect_all_confirm: 這會移除每個追蹤中的地址及其帳戶。要繼續嗎？
         etherscan_api_key_label: Etherscan API 金鑰（選填）
         etherscan_api_key_placeholder: 貼上 Etherscan API 金鑰
-        etherscan_hint: 沒有金鑰也能讀取以太坊資料。加入 Etherscan 金鑰只會提高以太坊的速率限制。
+        etherscan_hint: "大多數網路不需金鑰即可使用。加入 Etherscan 金鑰後，以太坊、Arbitrum 和 Polygon 會透過 Etherscan 讀取，也能追蹤沒有免金鑰資料來源的 Monad。"
         keep_etherscan_api_key: 留白即保留現有的金鑰
         manage_wallets: 管理錢包
         keyless_body: Sure 只會讀取公開的鏈上資料。不涉及任何金鑰、助記詞或簽章，也無法花費任何資金。

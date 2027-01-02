@@ -25,7 +25,7 @@ class Onchain::EvmAdapter
 
   attr_reader :chain, :explorer_url, :etherscan_chain_id
 
-  def initialize(chain:, explorer_url:, etherscan_chain_id: nil, explorer_backend: nil, credentials: {})
+  def initialize(chain:, explorer_url: nil, etherscan_chain_id: nil, explorer_backend: nil, credentials: {})
     @chain = chain.to_s
     @explorer_url = explorer_url
     @etherscan_chain_id = etherscan_chain_id
@@ -43,13 +43,17 @@ class Onchain::EvmAdapter
     address.to_s.strip.downcase
   end
 
-  # Deliberately asks the keyless backend: its address summary reports token
-  # holdings as well as the coin balance, so a wallet holding only ERC-20 tokens
-  # is still found, and it costs exactly one request. An explorer being down
+  # A chain with no keyless explorer can only be read with the family's key.
+  def readable?
+    explorer_url.present? || etherscan_available?
+  end
+
+  # Every backend's answer counts token holdings as well as the coin balance, so
+  # a wallet holding only ERC-20 tokens is still found. An explorer being down
   # must not break the linking flow, so a failure means "not detected here"
   # rather than an error the user has to interpret.
   def has_activity?(address)
-    return false unless valid_address?(address)
+    return false unless valid_address?(address) && readable?
 
     detection_backend.has_activity?(address)
   rescue StandardError => e
@@ -62,6 +66,7 @@ class Onchain::EvmAdapter
 
   def fetch_snapshot(address)
     raise Onchain::Chains::Error, "Invalid EVM address" unless valid_address?(address)
+    raise Onchain::Chains::CredentialsRequiredError, "#{definition.label} needs an Etherscan API key" unless readable?
 
     wrap_provider_errors do
       tokens = token_assets(address)
@@ -70,7 +75,7 @@ class Onchain::EvmAdapter
       Onchain::Snapshot.new(
         assets: [ native_asset(address), *tokens ],
         movements: movements || [],
-        history_truncated: movements.nil? || history_backend.truncated,
+        history_truncated: movements.nil? || backend.truncated,
         assets_truncated: @assets_truncated
       )
     end
@@ -85,19 +90,10 @@ class Onchain::EvmAdapter
     ]
   end
 
-  # What an address currently holds always comes from the keyless indexer, even
-  # when a key is configured. Etherscan has no free endpoint that enumerates an
-  # address's tokens, so a keyed read would have to sum transfer history — which
-  # is wrong for a rebasing token and wrong outright once history is capped. The
-  # summary that answers this is one request either way, so there is nothing to
-  # buy here.
-  def balance_backend
-    keyless_backend
-  end
-
-  # History is where a key actually helps: it is the paginated, rate-limited
-  # half of the work.
-  def history_backend
+  # With the family's key, Etherscan reads the whole wallet on every chain it
+  # serves: keyless explorers throttle or refuse requests outright, and a wallet
+  # read from two sources can disagree with itself.
+  def backend
     etherscan_backend || keyless_backend
   end
 
@@ -108,11 +104,43 @@ class Onchain::EvmAdapter
       Onchain::Chains.find!(chain)
     end
 
+    # A backend without its own prices gets them from DefiLlama, by contract, so
+    # pricing and what the review screen pre-ticks work the same on every
+    # backend. Best effort: without a price a token is still listed, unticked.
+    def with_prices(tokens)
+      return tokens if backend.reports_prices? || definition.price_chain.blank? || tokens.empty?
+
+      prices = Provider::DefiLlama.new.current_usd_prices(chain: definition.price_chain, contracts: tokens.map { |token| token[:contract] })
+      tokens.map { |token| token.merge(rate: prices[token[:contract].to_s.downcase]) }
+    rescue Provider::DefiLlama::Error => e
+      Rails.logger.warn("Onchain::EvmAdapter(#{chain}) - token prices unavailable: #{e.class}")
+      tokens
+    end
+
     def keyless_backend_class
-      explorer_backend == "routescan" ? Provider::Routescan : Provider::Blockscout
+      case explorer_backend
+      when "routescan" then Provider::Routescan
+      when "zksync" then Provider::ZksyncExplorer
+      else Provider::Blockscout
+      end
+    end
+
+    # Detection asks every candidate network in turn on the request thread, so it
+    # reads with the detection budget rather than the sync's: one short attempt,
+    # no retry.
+    def detection_backend
+      detection_budget = { request_timeout: Onchain::DetectionBudget.timeout, max_retries: Onchain::DetectionBudget.retries }
+
+      @detection_backend ||= if etherscan_available?
+        Provider::Etherscan.new(api_key: credentials[:etherscan_api_key], chain_id: etherscan_chain_id, **detection_budget)
+      else
+        keyless_backend_class.new(chain: chain, base_url: explorer_url, **detection_budget)
+      end
     end
 
     def keyless_backend
+      return nil if explorer_url.blank?
+
       @keyless_backend ||= keyless_backend_class.new(
         chain: chain,
         base_url: explorer_url,
@@ -120,21 +148,12 @@ class Onchain::EvmAdapter
       )
     end
 
-    # Detection asks every candidate network in turn on the request thread, so it
-    # reads with the detection budget rather than the sync's: one short attempt,
-    # no retry.
-    def detection_backend
-      @detection_backend ||= keyless_backend_class.new(
-        chain: chain,
-        base_url: explorer_url,
-        request_timeout: Onchain::DetectionBudget.timeout,
-        max_retries: Onchain::DetectionBudget.retries
-      )
+    def etherscan_available?
+      etherscan_chain_id.present? && credentials[:etherscan_api_key].present?
     end
 
     def etherscan_backend
-      return nil if etherscan_chain_id.blank?
-      return nil if credentials[:etherscan_api_key].blank?
+      return nil unless etherscan_available?
 
       @etherscan_backend ||= Provider::Etherscan.new(
         api_key: credentials[:etherscan_api_key],
@@ -146,18 +165,19 @@ class Onchain::EvmAdapter
     # Always present, even at zero: the native coin is what the wallet is, and a
     # wallet that spent everything still has a history worth keeping.
     def native_asset(address)
-      definition.native_asset(quantity: scale(balance_backend.native_balance(address), NATIVE_DECIMALS))
+      definition.native_asset(quantity: scale(backend.native_balance(address), NATIVE_DECIMALS))
     end
 
     def token_assets(address)
-      held = balance_backend.token_balances(address).select do |token|
+      held = backend.token_balances(address).select do |token|
         scale(token[:raw_amount], token[:decimals]).positive?
       end
+      held = with_prices(held)
 
       surfaced = rank(held).first(Onchain::AssetBudget.tokens)
       # A token list the backend could not read to the end hides holdings just
       # as surely as the surface budget does.
-      @assets_truncated = held.size > surfaced.size || balance_backend.token_list_truncated
+      @assets_truncated = held.size > surfaced.size || backend.token_list_truncated
 
       surfaced.map do |token|
         definition.token_asset(
@@ -201,7 +221,7 @@ class Onchain::EvmAdapter
     end
 
     def movements(address)
-      history_backend.transfers(address).filter_map do |transfer|
+      backend.transfers(address).filter_map do |transfer|
         next if transfer[:timestamp].blank?
 
         amount = scale(transfer[:raw_amount], transfer[:decimals])

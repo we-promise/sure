@@ -199,7 +199,7 @@ es:
         disconnect_all_confirm: Se eliminarán todas las direcciones seguidas y sus cuentas. ¿Continuar?
         etherscan_api_key_label: Clave API de Etherscan (opcional)
         etherscan_api_key_placeholder: Pega una clave API de Etherscan
-        etherscan_hint: Ethereum se lee sin clave. Añadir una clave de Etherscan solo sube el límite de peticiones de Ethereum.
+        etherscan_hint: "La mayoría de redes funcionan sin clave. Con una clave de Etherscan, Ethereum, Arbitrum y Polygon se leen a través de Etherscan, y se puede seguir Monad, que no tiene ninguna fuente sin clave."
         keep_etherscan_api_key: Déjalo en blanco para conservar la clave actual
         manage_wallets: Gestionar carteras
         keyless_body: Sure solo lee datos públicos de la cadena. No intervienen claves, frases semilla ni firmas, y no se puede gastar nada.

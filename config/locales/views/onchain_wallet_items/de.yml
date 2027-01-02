@@ -22,6 +22,7 @@ de:
       address_required: Gib eine Wallet-Adresse ein.
       already_linked: Diese Adresse wird in diesem Netzwerk bereits verfolgt. Welche Vermögenswerte verfolgt werden, kannst du in der Wallet-Verwaltung ändern.
       chain_unreachable: Der öffentliche Explorer für dieses Netzwerk ist nicht erreichbar. Versuch es gleich noch einmal.
+      etherscan_key_required: "%{chain} lässt sich nur mit einem Etherscan-API-Schlüssel abrufen. Füge einen unter „Erweitert“ in den Wallet-Einstellungen hinzu."
       rate_limited: Der öffentliche Explorer begrenzt derzeit die Anzahl der Anfragen. Versuch es in ein paar Minuten erneut.
       unexpected: Beim Lesen dieser Wallet ist etwas schiefgelaufen. Die Details wurden für den Support erfasst.
       unrecognized_address: Diese Adresse scheint zu keinem unterstützten Netzwerk zu gehören.

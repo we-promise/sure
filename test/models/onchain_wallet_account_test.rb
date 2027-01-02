@@ -54,6 +54,20 @@ class OnchainWalletAccountTest < ActiveSupport::TestCase
     end
   end
 
+  test "an IBC token is stored once per denom on a Cosmos chain" do
+    attributes = {
+      chain: "osmosis", wallet_address: "osmo1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5lzv7xu", asset_kind: "ibc",
+      contract_address: "ibc/498A0751C798A0D9A389AA3691123DADA57DAA4FE165D5C75894505B876BA6E4",
+      symbol: "USDC", decimals: 6, quantity: 1, currency: "USD"
+    }
+
+    # Denom hashes are uppercase hex and kept exactly as the chain reports them.
+    assert_equal attributes[:contract_address], @item.onchain_wallet_accounts.create!(attributes).contract_address
+    assert_raises ActiveRecord::RecordNotUnique do
+      @item.onchain_wallet_accounts.new(attributes).save!(validate: false)
+    end
+  end
+
   test "the database rejects a token row with no contract address" do
     orphan = @item.onchain_wallet_accounts.new(
       chain: OnchainTestHelper::FAKE_CHAIN,
