@@ -281,16 +281,32 @@ module ApplicationHelper
     Chat.default_model
   end
 
+  # Custom Redcarpet renderer that wraps tables in a keyboard-accessible
+  # horizontal scroll container so wide tables scroll locally instead of
+  # pushing surrounding prose/flex containers out of the viewport.
+  class MarkdownRenderer < Redcarpet::Render::HTML
+    def initialize(table_label:, **options)
+      @table_label = table_label
+      super(options)
+    end
+
+    def table(header, body)
+      label = ERB::Util.html_escape(@table_label)
+      %(<div class="overflow-x-auto max-w-full focus-ring my-7 first:mt-0 last:mb-0 *:my-0" tabindex="0" role="region" aria-label="#{label}"><table><thead>#{header}</thead><tbody>#{body}</tbody></table></div>)
+    end
+  end
+
   # Renders Markdown text using Redcarpet
   def markdown(text)
     return "" if text.blank?
 
     # filter_html drops raw HTML present in the input. It is not redundant with
-    # the sanitize below: `div`, `span`, `class` and `style` have to stay on
-    # that allow-list for footnotes, code blocks and table alignment, so
-    # without this a chat message could ship `<div class="fixed inset-0">` and
-    # cover the app.
-    renderer = Redcarpet::Render::HTML.new(
+    # the sanitize below: `div`, `span`, `class`, `style`, `tabindex`, `role`
+    # and `aria-label` have to stay on that allow-list for footnotes, code
+    # blocks, table alignment and scrollable table wrappers, so without this a
+    # chat message could ship `<div class="fixed inset-0">` and cover the app.
+    renderer = MarkdownRenderer.new(
+      table_label: t("global.scrollable_table"),
       hard_wrap: true,
       filter_html: true,
       link_attributes: { target: "_blank", rel: "noopener noreferrer" }
@@ -313,11 +329,12 @@ module ApplicationHelper
     # link carries whatever scheme the author wrote, so `[x](javascript:...)`
     # survives filter_html and only the allow-list drops it (CWE-79). Every tag
     # the extensions above generate has to be on it: `u` (underline), `q`
-    # (quote), `mark`, `del`, `sup`, and `style` for table column alignment.
+    # (quote), `mark`, `del`, `sup`, `style` for table column alignment, and
+    # `tabindex`/`role`/`aria-label` for keyboard-scrollable table regions.
     sanitize(
       markdown.render(text),
       tags: %w[p br strong em u q a img ul ol li h1 h2 h3 h4 h5 h6 pre code blockquote table thead tbody tr th td span div sup sub del mark ins hr dl dt dd],
-      attributes: %w[href target rel class id src alt title style]
+      attributes: %w[href target rel class id src alt title style tabindex role aria-label]
     )
   end
 

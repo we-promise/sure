@@ -7,6 +7,7 @@ en:
       close: "Close"
   global:
     expand: "Expand"
+    scrollable_table: "Scrollable table"
   mcp:
     errors:
       insufficient_scope: "Remove and re-add this connector to restore MCP access. If it already supports mcp:read_write, you can reauthorize it with that scope instead."
