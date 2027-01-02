@@ -25,10 +25,6 @@ fr:
       generate_web_push_keys:
         success: "Clés de notification du navigateur générées. Ouvrez les Préférences, activez les fonctionnalités en préversion si nécessaire, puis choisissez « Activer cet appareil » pour recevoir les notifications."
         env_configured: "Les clés de notification du navigateur sont définies par des variables d'environnement. Supprimez-les pour générer les clés ici."
-      ai_local_chat_first_settings:
-        title: "Modèle local, un seul foyer"
-        env_configured_message: "Défini par la variable d'environnement AI_LOCAL_CHAT_FIRST."
-        description: "Pour un seul foyer faisant tourner un modèle local sur son propre matériel, avec un seul processus worker. Lit les PDF importés et indexe les documents avant de catégoriser les transactions ou détecter les commerçants, et laisse la discussion et les autres demandes en attente les interrompre sur le modèle local ; écrire dans la zone de discussion suspend ce travail pendant une minute. Laissez désactivé si de nombreuses familles ou utilisateurs partagent l'IA, pour que le travail de fond continue d'avancer."
       alpha_vantage_settings:
         description: Saisissez la clé API d'Alpha Vantage. Prend en charge les ETF de l'UE sur la Bourse de Londres, XETRA et d'autres places boursières.
         env_configured_message: Configuré avec succès via la variable d'environnement ALPHA_VANTAGE_API_KEY.

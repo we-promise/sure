@@ -78,25 +78,6 @@ zh-TW:
         title: 供應商選擇
         description: 選擇用於取得匯率和證券價格的服務。Yahoo Finance 是免費的且不需要 API 金鑰。Twelve Data 需要免費的 API 金鑰，但可能提供更廣的資料涵蓋範圍。
         securities_provider_label: 證券（股價）資料供應商
-      assistant_settings:
-        type_mcp_only: 應用程式內不啟用（透過 MCP 連結您自己的代理程式）
-        mcp_only_help: 此家庭所有成員的應用程式內助手都會關閉。帳單 AI 快捷功能與洞察中的「用 AI 深入了解」也會停止。MCP 與背景分類仍可使用；請在「設定 → MCP」中連結外部代理程式。
-        agent_discovery_configure_first: 儲存有效的端點網址與 API Token，以載入可用的代理程式。
-        external_agent_required: 儲存前請先選擇外部代理程式。
-        external_agent_invalid: 請選擇所設定端點回傳的代理程式。
-        external_agent_reselect: 端點已變更，先前選擇的代理程式在該處無法使用。請從新端點選擇代理程式。
-        agent_discovery_error: 無法載入代理程式：%{error}
-        external_info:
-          title: 外部 AI 設定
-          items:
-            - 輸入以 /v1/chat/completions 結尾的完整 OpenAI 相容端點 URL。
-            - 儲存端點與 Token 後，Sure 會從 /v1/models 探索可用代理。
-            - 外部服務決定每個代理背後的模型；Sure 只選取代理路由。
-            - 驗證、端點或代理錯誤由外部服務回傳。要求失敗時，請查看其記錄。
-      ai_local_chat_first_settings:
-        title: 本機模型，單一家庭
-        description: 適用於在自有硬體上執行本機模型、只有一個 worker 程序的單一家庭。會先讀取上傳的 PDF 並為文件建立索引，再分類交易或偵測商家，並讓對話與其他等待中的請求中斷本機模型上的這些工作；輸入訊息時，也會將這些工作延後一分鐘。當許多家庭或使用者共用 AI 時請保持關閉，讓背景工作持續進行。
-        env_configured_message: 由 AI_LOCAL_CHAT_FIRST 環境變數設定。
       brand_fetch_settings:
         description: 輸入 Brandfetch 提供的 Client ID
         env_configured_message: 您已透過 BRAND_FETCH_CLIENT_ID 環境變數成功設定 Brandfetch Client ID。
@@ -129,54 +110,6 @@ zh-TW:
         save_keys: 儲存瀏覽器通知設定
         subject_label: 聯絡 URI
         subject_placeholder: mailto:you@example.com 或 https://sure.example.com
-      categorization_provider_selector:
-        title: 交易分類
-        preview_pill: 預覽
-        description: 選擇由哪個供應商為此執行個體上的每個家庭分類交易。這與上方處理對話與 PDF 的 AI 供應商分開。
-        env_notice: 已透過環境變數設定為 %{type}。
-        provider_label: 分類供應商
-        provider_llm: AI 供應商（OpenAI 或 Anthropic）
-        provider_jev: Jev (TypeSafe)
-        provider_help: AI 供應商會讀取一批交易並寫回分類名稱。Jev 會從您的分類清單中挑選，並為每筆交易回傳校準後的信心水準。
-        jev_configured: 已設定 Jev API 金鑰。
-        jev_not_configured: 已選擇 Jev，但尚未設定 API 金鑰。在下方加入金鑰之前，分類會繼續使用 AI 供應商。
-        data_retention_heading: 資料分享
-        data_retention_direct: 交易描述、金額與您的分類名稱會傳送到 TypeSafe 進行分類。在真實資料上啟用之前，請先查看其資料保留政策。
-        data_retention_proxied: 交易描述、金額與您的分類名稱會傳送到 %{host}。它是否會再轉傳、以及轉傳給誰，取決於其營運者。在真實資料上啟用之前，請先查看該營運者的資料保留政策。
-        confidence_threshold_label: 最低信心水準（0–1）
-        confidence_threshold_help: 低於此信心水準時不會套用分類，交易會保持未分類，讓後續執行可以再試。沒有任何資料會被丟棄。設定為 0 可套用每個答案。
-        shadow_rate_label: 影子比較率（0–1）
-        shadow_rate_help: 在執行您選擇的供應商的同時，也執行您未選擇的供應商，記錄兩者不一致之處，但不變更任何分類。每次被抽樣到的分類執行，API 費用都會加倍。設定為 0 可關閉。
-        unsupported_env_endpoint: 此 Jev 端點不受支援，會被忽略（它必須以 /v1/systemone 或 /alpha/decisions 結尾）。修正之前，分類會繼續使用 AI 供應商。
-      categorization_shadow_results:
-        shadow_results_heading: 影子比較
-        shadow_results_empty: 尚未記錄任何比較。將影子比較率設定為大於 0 並執行分類，以收集一些資料。
-        shadow_results_summary: 在 %{count} 筆抽樣交易中，一致率為 %{agreement}%%。
-        shadow_disagreements_heading: 最近的不一致之處
-        shadow_disagreement_row: '%{applied_provider} 選了 %{applied_category}；%{shadow_provider} 選了 %{shadow_category}。'
-        shadow_disagreement_confidence: （信心水準 %{confidence}）
-        shadow_no_disagreements: 兩個供應商在每筆抽樣交易上都一致。
-        shadow_no_category: 無分類
-      jev_settings:
-        env_configured_message: 已透過環境變數成功設定。
-        api_key_label: API 金鑰
-        api_key_placeholder: 輸入您的 TypeSafe API 金鑰
-        endpoint_label: 端點（選填）
-        endpoint_placeholder: https://api.typesafe.ai/v1/systemone（預設）
-        model_label: 模型（選填）
-        model_placeholder: jev-latest（預設）
-        model_help: 預設直接連線到 TypeSafe。自行代管的伺服器也可以，只要其網址以 /v1/systemone 結尾。透過 OpenRouter 使用 Jev 時，網址為 https://openrouter.ai/api/alpha/decisions，並使用您的 OpenRouter 金鑰與模型 ~typesafe/jev-latest。
-      openai_settings:
-        model_function_calling_help: AI 助手透過函式呼叫讀取您的資料，因此請挑選供應商文件記載支援工具／函式呼叫的模型。不支援的模型會讓對話失敗，並出現難以理解的供應商錯誤。
-        model_function_calling_link: 檢查所設定的模型
-        timeout_heading: 逾時
-        timeout_description: 控制 OpenAI 相容模型呼叫在 Sure 放棄之前可以執行多久。如果您在速度較慢的硬體上執行本機模型，請提高這些值。
-        openai_request_timeout_label: 請求逾時秒數（選填）
-        openai_request_timeout_help: 預設值：60。適用於每個 OpenAI 相容的 HTTP 請求，包括自動分類、商家偵測、對話、PDF 處理與向量儲存區呼叫。OPENAI_REQUEST_TIMEOUT 會覆寫此欄位。
-        ai_response_timeout_label: 回應逾時秒數（選填）
-        ai_response_timeout_help: 預設值：90。僅適用於監控對話整輪回覆的時間，因此請以總和估算：（1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS）× 請求逾時，再加上工具執行時間。它從回覆開始時起算。AI_RESPONSE_TIMEOUT 會覆寫此欄位。
-        ai_health_probe_timeout_label: 健康檢查逾時秒數（選填）
-        ai_health_probe_timeout_help: 預設值：5。僅適用於「設定 → 系統狀態」下的即時 AI 檢查，絕不適用於真實的 AI 呼叫。如果使用雲端模型時 PDF 檢查回報逾時，請提高此值。AI_HEALTH_PROBE_TIMEOUT 會覆寫此欄位。
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance 提供免費的股票價格、匯率和金融資料存取，且不需要 API 金鑰。
@@ -299,9 +232,6 @@ zh-TW:
         invalid_page_cache_days: 保留快取頁面的天數必須是 %{minimum} 到 %{maximum} 之間的整數。
         invalid_page_cache_max_mb: 快取大小上限必須是 %{minimum} 到 %{maximum} 之間的整數 MB。
         invalid_page_cache_cooldown_minutes: 重新建置的間隔分鐘數必須是 %{minimum} 到 %{maximum} 之間的整數。
-        invalid_jev_endpoint: Jev 端點必須是 http 或 https 網址。http 僅可用於您自己網路上的伺服器。
-        unsupported_jev_endpoint: Jev 端點必須是以 /v1/systemone（TypeSafe，或使用其協定的伺服器）或 /alpha/decisions（透過 OpenRouter 使用 Jev）結尾的 http(s) 網址。
-        invalid_categorization_rate: '%{field} 必須是 0 到 1 之間的數字。'
         web_push_key_mismatch: 瀏覽器推播金鑰無法組成相符的配對。請貼上同一組配對的兩把金鑰。
         web_push_private_key_invalid: 瀏覽器推播私密金鑰無效。請貼上 VAPID 金鑰對中 URL 安全的 Base64 私密金鑰。
         web_push_subject_invalid: '瀏覽器推播聯絡 URI 必須是 mailto: 電子郵件地址或 https:// 網址。'
