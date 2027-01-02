@@ -17,6 +17,9 @@ class TradeRepublicAccount::ActivitiesProcessor
   SAVINGS_PLAN_INVOICE_EVENT_TYPE = "SAVINGS_PLAN_INVOICE_CREATED"
   SAVINGS_PLAN_EXECUTION_EVENT_TYPES = %w[TRADING_SAVINGSPLAN_EXECUTED SAVINGS_PLAN_EXECUTED].freeze
   SETTLEMENT_AMOUNT_TOLERANCE = BigDecimal("0.01")
+  # A parsed quantity is only trusted as a thousands-separator misread when a
+  # 1,000x (or 1,000,000x) rescale lands within 1% of the cash-implied quantity.
+  THOUSANDS_QUANTITY_TOLERANCE = BigDecimal("0.01")
   ACTIVITY_LABELS_BY_KEY = {
     "contribution" => "Contribution",
     "withdrawal" => "Withdrawal",
@@ -361,13 +364,38 @@ class TradeRepublicAccount::ActivitiesProcessor
       price = parse_decimal(detail[:price])
       price = nil if price&.zero?
       amount = parse_decimal(detail[:amount])
-      if (!amount || amount.zero?) && price
+      provider_booked_amount = amount.present? && !amount.zero?
+      if !provider_booked_amount && price
         gross = quantity.abs * price.abs
         # Costs increase buy cost and reduce sell proceeds (same as SnapTrade /
         # manual trades).
         amount = is_buy ? gross + costs : gross - costs
       end
       return false unless amount && !amount.zero?
+
+      # A thousands separator without decimals is ambiguous in display text:
+      # "1,500" (English) and "1.500" (German) both parse as 1.5, so an order
+      # of 1,500 shares imports 1,000x too small. The booked amount and share
+      # price imply the real quantity; if a 1,000x (or 1,000,000x) rescale of
+      # the parsed quantity matches it, the separator was a thousands
+      # separator. Only a rescale that fits is trusted, never the implied
+      # quantity itself, because the displayed price is often rounded.
+      #
+      # The price has to come from the detail itself (price_source set by
+      # the client). When no share price row exists, normalize_event_detail
+      # derives price as gross / quantity, and that derived price implies
+      # the parsed quantity by construction, so it can never repair a
+      # misread. Those rows keep the parsed quantity until the client's
+      # price backfill fetches a detail price, and rescale on that sync.
+      #
+      # The amount likewise has to be provider-booked. A synthesized
+      # amount is built from the parsed quantity, so cross-checking
+      # against it is circular: costs can make a genuine fractional
+      # quantity look like a thousands-separator misread.
+      if price && detail[:price_source].present? && provider_booked_amount
+        rescaled = thousands_rescaled_quantity(quantity, price, amount, costs, is_buy)
+        signed_quantity = quantity = rescaled if rescaled
+      end
 
       # Sure trade amounts are cash impact: buys spend cash, sells return it.
       signed_amount = is_buy ? amount.abs : -amount.abs
@@ -415,6 +443,29 @@ class TradeRepublicAccount::ActivitiesProcessor
       end
 
       true
+    end
+
+    # Display text like "1,500" or "1.500" parses as 1.5 when the thousands
+    # separator carries no decimals, so a 1,500-share order imports 1,000x too
+    # small. The booked amount and share price imply the real quantity: buy
+    # total = gross + costs, sell total = gross - costs. Returns the rescaled
+    # quantity when a 1,000x (or 1,000,000x) rescale lands within tolerance of
+    # the implied quantity, nil otherwise. The implied quantity itself is
+    # never returned: the displayed price is often rounded, so only a rescale
+    # that fits is trusted.
+    def thousands_rescaled_quantity(quantity, price, amount, costs, is_buy)
+      return nil if quantity.nil? || quantity.zero? || price.nil? || price.zero?
+      return nil if amount.nil? || amount.zero?
+
+      gross = is_buy ? amount.abs - costs : amount.abs + costs
+      return nil unless gross.positive?
+
+      implied = gross / price.abs
+      [ 1000, 1_000_000 ].each do |factor|
+        scaled = quantity * factor
+        return scaled if ((scaled.abs - implied).abs / implied) <= THOUSANDS_QUANTITY_TOLERANCE
+      end
+      nil
     end
 
     # The cash leg of an order. The detail total ("Total" / "Summe") is what
