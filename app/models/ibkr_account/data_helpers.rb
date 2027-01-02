@@ -63,6 +63,32 @@ module IbkrAccount::DataHelpers
       nil
     end
 
+    # { date => total } for the EquitySummaryByReportDateInBase rows that state
+    # the account's value in its base currency, in date order; the last row
+    # wins a repeated date. BASE_SUMMARY rows aggregate across currencies
+    # instead of stating a day's value, and a row with no currency is
+    # implicitly in base currency.
+    def nav_totals_by_date(rows, base_currency)
+      equity_summary_totals(rows, base_currency)
+        .filter_map { |(date, currency), total| [ date, total ] if currency == base_currency.to_s.upcase }
+        .sort_by(&:first)
+        .to_h
+    end
+
+    # { [date, currency] => total } for the rows with a date and a usable
+    # total. `default_currency` stands in on rows that carry none.
+    def equity_summary_totals(rows, default_currency)
+      Array(rows).each_with_object({}) do |row, totals|
+        next unless row.is_a?(Hash)
+
+        data = row.with_indifferent_access
+        currency = (data[:currency].presence || default_currency).to_s.upcase
+        date = parse_date(data[:report_date])
+        total = parse_decimal(data[:total])
+        totals[[ date, currency ]] = total if date && total&.finite? && currency != "BASE_SUMMARY"
+      end
+    end
+
     def parse_datetime(value)
       return nil if value.blank?
 

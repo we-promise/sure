@@ -157,28 +157,9 @@ class IbkrItem::ReportParser
     # equity summary begins after its positions has no NAV that can stand for
     # that date, and takes the fallback.
     #
-    # Rows are filtered as HistoricalBalancesSync filters them: BASE_SUMMARY
-    # aggregates across currencies instead of stating a day's value, and a row
-    # with no currency at all is implicitly in base currency.
+    # Rows are read as HistoricalBalancesSync reads them (#nav_totals_by_date).
     def extract_nav_balance(equity_rows, account_currency, report_date)
-      totals_by_date = equity_rows.each_with_object({}) do |row, totals|
-        next unless nav_row_in_currency?(row, account_currency)
-
-        date = parse_date(row["report_date"])
-        total = parse_decimal(row["total"])
-        next unless date && total
-
-        totals[date] = total
-      end
-
-      totals_by_date.select { |date, _| date <= report_date }.max_by(&:first)&.last
-    end
-
-    def nav_row_in_currency?(row, account_currency)
-      currency = row["currency"].presence&.upcase
-      return false if currency == "BASE_SUMMARY"
-
-      currency.blank? || currency == account_currency
+      nav_totals_by_date(equity_rows, account_currency).select { |date, _| date <= report_date }.values.last
     end
 
     def extract_total_balance(position_values, cash_rows, account_currency)

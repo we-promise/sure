@@ -722,22 +722,15 @@ class InvestmentStatement
       @series_cache ||= {}
       @series_cache[[ kind, period.start_date, period.end_date ]] ||= Rails.cache.fetch(series_cache_key(kind, period)) do
         series = yield(series_builder(period))
-        trimmed = Balance::LinkedInvestmentSeriesNormalizer.trim_to_supported_history(
-          series,
-          account_ids: historical_scope.account_ids,
-          history_start: series_history_start
+        start_date = Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_for(
+          historical_scope.account_ids, series_history_start, include_nav: kind.in?(%i[valued_balance value])
         )
-        trimmed.equal?(series) && before_supported_history?(series) ? empty_series(series) : trimmed
+        # #trim_before hands a series back untrimmed when none of its points
+        # reach the supported start.
+        next empty_series(series) if start_date && series.values.any? && series.values.last.date < start_date
+
+        Balance::LinkedInvestmentSeriesNormalizer.trim_before(series, start_date)
       end
-    end
-
-    # The trim hands a series back untrimmed when none of its points reach the
-    # supported start, as well as when it starts on or after it.
-    def before_supported_history?(series)
-      return false if series.values.empty?
-
-      start_date = Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_for(historical_scope.account_ids, series_history_start)
-      start_date.present? && series.values.last.date < start_date
     end
 
     def empty_series(series)
@@ -800,7 +793,9 @@ class InvestmentStatement
         # marks the empty series for a period before any history, which was
         # cached as zeros. "user-activity" marks the trim that keeps the
         # entries a user imported or entered before the provider's history.
-        "start-#{series_history_start}-own-history-empty-before-user-activity",
+        # "nav" marks the trim that counts a broker's reported NAV as history
+        # in the total-value series.
+        "start-#{series_history_start}-own-history-empty-before-user-activity-nav",
         ("accounts-#{Digest::MD5.hexdigest(account_scope.join(","))}" if account_scope),
         user&.id,
         ExchangeRate::CONVERSION_CACHE_VERSION,
