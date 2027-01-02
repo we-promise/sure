@@ -35,7 +35,6 @@ zh-TW:
       bill_configuration: 帳單目前的設定
       category_names: 您的分類名稱
       chat_messages: 您的對話訊息
-      depends_on_vector_store: 您上傳的文件，會以完整檔案傳送到向量儲存區，或以文字區塊傳送到嵌入模型
       looked_up_financial_data: 助手為了回答而查詢的財務資料
       merchant_names: 商家名稱
       search_query: 您的搜尋文字
