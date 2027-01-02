@@ -215,7 +215,7 @@ class Api::V1::TradesController < Api::V1::BaseController
       entry_params[:entryable_attributes].merge!(qty: signed_qty, price: price)
       cashless_transfer = @trade.cashless_transfer?
       ticker = @trade.security&.ticker
-      explicit_name = @trade.awaiting_trading212_classification? && (@entry.locked?(:name) || flat[:name].present?)
+      explicit_name = @trade.preserves_provider_edits? && (@entry.locked?(:name) || flat[:name].present?)
       if ticker.present? && !cashless_transfer && !explicit_name
         entry_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty, ticker)
       end

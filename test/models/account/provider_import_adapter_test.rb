@@ -876,6 +876,110 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal(-1, entry.trade.qty)
   end
 
+  test "ordinary Trading 212 replay preserves compatible cash and share corrections" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    [ -2, 2 ].each do |quantity|
+      attributes = { external_id: "cash_correction_#{quantity}", security: securities(:aapl), quantity: quantity,
+                     price: 100, amount: quantity * 100, currency: "USD", date: Date.current,
+                     source: Trading212Account::ActivitiesProcessor::SOURCE, cashless_transfer: false }
+      entry = adapter.import_trade(**attributes)
+      entry.update!(amount: quantity * 110)
+      entry.lock_attr!(:amount)
+      amount_lock = entry.locked_attributes["amount"]
+      entry.trade.update!(qty: quantity * 2)
+      entry.trade.lock_attr!(:qty)
+
+      2.times do
+        adapter.import_trade(**attributes.merge(date: Date.current.prev_day))
+        assert_equal quantity * 110, entry.reload.amount
+        assert_equal quantity * 2, entry.trade.reload.qty
+        assert_equal amount_lock, entry.locked_attributes["amount"]
+        assert_equal Date.current.prev_day, entry.date
+      end
+
+      [ { amount: -quantity * 100 }, { amount: quantity * 110, currency: "EUR" } ].each do |conflict|
+        assert_raises(ArgumentError) { adapter.import_trade(**attributes.merge(conflict)) }
+        assert_equal quantity * 110, entry.reload.amount
+        assert_equal quantity * 2, entry.trade.reload.qty
+        assert_equal "USD", entry.currency
+        assert_equal Date.current.prev_day, entry.date
+        assert_equal amount_lock, entry.locked_attributes["amount"]
+      end
+    end
+  end
+
+  test "provider replay preserves protected valuation context when the security changes" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    [ :price, :security_id, :qty ].each do |field|
+      attributes = { external_id: "security_context_#{field}", source: Trading212Account::ActivitiesProcessor::SOURCE,
+                     security: securities(:aapl), quantity: 2, price: 100, amount: 200,
+                     currency: "USD", date: Date.current, cashless_transfer: false }
+      entry = adapter.import_trade(**attributes)
+      entry.trade.update!(price: 110) if field == :price
+      entry.trade.lock_attr!(field)
+      entry_before = entry.reload.attributes
+      trade_before = entry.trade.reload.attributes
+      replay = attributes.merge(security: securities(:msft), price: 200, amount: 400)
+
+      assert_raises(ArgumentError) { adapter.import_trade(**replay) }
+      assert_equal entry_before, entry.reload.attributes
+      assert_equal trade_before, entry.trade.reload.attributes
+
+      entry.trade.unlock_attr!(field)
+      adapter.import_trade(**replay)
+      assert_equal securities(:msft), entry.trade.reload.security
+      assert_equal 200, entry.trade.price
+    end
+  end
+
+  test "provider replay preserves retained monetary values in their original currency" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    [ :extra, :fee, :unreported_rate, :unreported_fee ].each do |field|
+      attributes = { external_id: "currency_context_#{field}", source: Trading212Account::ActivitiesProcessor::SOURCE,
+                     security: securities(:aapl), quantity: 2, price: 100, amount: 200,
+                     currency: "EUR", date: Date.current, cashless_transfer: false }
+      entry = adapter.import_trade(**attributes)
+      entry.trade.update!([ :extra, :unreported_rate ].include?(field) ? { exchange_rate: 1.2 } : { fee: 5 })
+      entry.trade.lock_attr!(field) if [ :extra, :fee ].include?(field)
+      entry_before = entry.reload.attributes
+      trade_before = entry.trade.reload.attributes
+      replay = attributes.merge(currency: "GBP", price: 110, amount: 220, exchange_rate: 1.4)
+      replay.delete(:exchange_rate) if field == :unreported_rate
+
+      assert_raises(ArgumentError) { adapter.import_trade(**replay) }
+      assert_equal entry_before, entry.reload.attributes
+      assert_equal trade_before, entry.trade.reload.attributes
+
+      entry.trade.unlock_attr!(field)
+      adapter.import_trade(**replay.merge(fee: 10, exchange_rate: 1.4))
+      assert_equal "GBP", entry.reload.currency
+      assert_equal "GBP", entry.trade.currency
+      assert_equal 10, entry.trade.fee
+      assert_equal 1.4, entry.trade.exchange_rate
+    end
+  end
+
+  test "provider replay checks incoming monetary values against a retained currency" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    [ :fee, :exchange_rate ].each do |field|
+      attributes = { external_id: "retained_currency_#{field}", source: Trading212Account::ActivitiesProcessor::SOURCE,
+                     security: securities(:aapl), quantity: 2, price: 0, amount: 0,
+                     currency: "EUR", date: Date.current, cashless_transfer: true }
+      entry = adapter.import_trade(**attributes)
+      entry.trade.lock_attr!(:currency)
+      replay = attributes.merge(currency: "GBP", field => 1.2)
+
+      assert_raises(ArgumentError) { adapter.import_trade(**replay) }
+      assert_equal "EUR", entry.trade.reload.currency
+      assert_equal 0, entry.trade.fee
+      assert_nil entry.trade.exchange_rate
+
+      adapter.import_trade(**replay.merge(field => nil))
+      assert_equal "EUR", entry.trade.reload.currency
+      assert_equal "GBP", entry.reload.currency
+    end
+  end
+
   test "Trading 212 FOP replay preserves explicit label and direction corrections" do
     adapter = Account::ProviderImportAdapter.new(accounts(:investment))
     attributes = { security: securities(:aapl), quantity: -1, price: 100, amount: 0,
@@ -925,6 +1029,8 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     entry.trade.lock_attr!(:currency)
     adapter.import_trade(**attributes.merge(quantity: 2, price: 110, currency: "EUR"), external_id: "locked_pair")
     assert_equal [ BigDecimal("2"), BigDecimal("100"), "USD" ], entry.trade.reload.attributes.values_at("qty", "price", "currency")
+    assert_raises(ArgumentError) { adapter.import_trade(**attributes.merge(cashless_transfer: nil), external_id: "locked_pair") }
+    assert entry.trade.reload.provider_cashless_transfer?
   end
 
   test "a cash settlement correction refreshes a generated transfer label after a notes edit" do
@@ -955,7 +1061,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     attributes = { security: securities(:aapl), quantity: -2, price: 100, currency: "USD",
                    date: Date.current, source: "trading212" }
 
-    [ :amount, :entry_currency, :quantity, :trade_currency ].each do |field|
+    [ :amount, :entry_currency, :quantity, :quantity_magnitude, :trade_currency ].each do |field|
       entry = adapter.import_trade(**attributes, external_id: field.to_s, amount: 0,
                                    activity_label: "Transfer", cashless_transfer: true)
       case field
@@ -964,8 +1070,8 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       when :entry_currency
         entry.update!(currency: "GBP")
         entry.lock_attr!(:currency)
-      when :quantity
-        entry.trade.update!(qty: 2)
+      when :quantity, :quantity_magnitude
+        entry.trade.update!(qty: field == :quantity ? 2 : -3)
         entry.trade.lock_attr!(:qty)
       when :trade_currency
         entry.trade.update!(currency: "GBP")

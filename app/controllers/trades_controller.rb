@@ -190,7 +190,7 @@ class TradesController < ApplicationController
 
         # Update entry name to reflect Buy/Sell change
         ticker = @entry.trade&.security&.ticker
-        explicit_name = @entry.trade.awaiting_trading212_classification? && (@entry.locked?(:name) || update_params[:name].present?)
+        explicit_name = @entry.trade.preserves_provider_edits? && (@entry.locked?(:name) || update_params[:name].present?)
         if ticker.present? && !cashless_transfer && !explicit_name
           update_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty.abs, ticker)
         end

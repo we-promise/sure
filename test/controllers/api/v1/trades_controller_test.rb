@@ -366,25 +366,100 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a price edit before FOP classification does not block repair or lock a generated sale name" do
+  test "Trading 212 price edits leave derived cash unlocked for transfer repair" do
     adapter = Account::ProviderImportAdapter.new(@investment_account)
-    attributes = { external_id: "legacy_fop", security: securities(:aapl), quantity: -2, price: 100,
-                   amount: -200, currency: "USD", date: Date.current, source: "trading212" }
-    entry = adapter.import_trade(**attributes, name: "Imported execution")
+    [ nil, false ].each do |classification|
+      attributes = { external_id: "price_edit_fop_#{classification}", security: securities(:aapl), quantity: -2, price: 100,
+                     amount: -200, currency: "USD", date: Date.current, source: Trading212Account::ActivitiesProcessor::SOURCE }
+      entry = adapter.import_trade(**attributes, name: "Imported execution", cashless_transfer: classification)
 
-    patch api_v1_trade_url(entry.trade), params: { trade: { price: 110 } }, headers: api_headers(read_write_api_key)
+      patch api_v1_trade_url(entry.trade), params: { trade: { price: 110 } }, headers: api_headers(read_write_api_key)
+      assert_response :success
+      assert_equal(-220, entry.reload.amount)
+      assert_not entry.locked?(:amount)
+      assert_not entry.locked?(:name)
+      assert entry.trade.locked?(:price)
+
+      2.times { adapter.import_trade(**attributes.merge(amount: 0), activity_label: "Transfer", cashless_transfer: true) }
+
+      assert_equal 0, entry.reload.amount
+      assert_equal "Transfer", entry.trade.investment_activity_label
+      assert_equal Trade.build_name("transfer_out", 2, securities(:aapl).ticker), entry.name
+      assert_equal 110, entry.trade.price
+    end
+  end
+
+  test "classified Trading 212 price edits preserve explicit cash and name corrections" do
+    adapter = Account::ProviderImportAdapter.new(@investment_account)
+    entry = adapter.import_trade(external_id: "explicit_corrections", source: Trading212Account::ActivitiesProcessor::SOURCE,
+                                 security: securities(:aapl), quantity: -2, price: 100, amount: -200,
+                                 currency: "USD", date: Date.current, cashless_transfer: false)
+    key_headers = api_headers(read_write_api_key)
+    patch api_v1_trade_url(entry.trade), params: { trade: { amount: -205, name: "My correction", price: 105 } }, headers: key_headers
     assert_response :success
-    assert_equal(-220, entry.reload.amount)
-    assert_not entry.locked?(:amount)
-    assert_not entry.locked?(:name)
-    assert entry.trade.locked?(:price)
+    assert_equal(-205, entry.reload.amount)
+    assert_equal "My correction", entry.name
+    locks = entry.locked_attributes.slice("amount", "name")
 
-    2.times { adapter.import_trade(**attributes.merge(amount: 0), activity_label: "Transfer", cashless_transfer: true) }
+    patch api_v1_trade_url(entry.trade), params: { trade: { price: 110 } }, headers: key_headers
+    assert_response :success
+    assert_equal(-205, entry.reload.amount)
+    assert_equal "My correction", entry.name
+    assert_equal locks, entry.locked_attributes.slice("amount", "name")
+    assert_equal 110, entry.trade.reload.price
+  end
 
-    assert_equal 0, entry.reload.amount
-    assert_equal "Transfer", entry.trade.investment_activity_label
-    assert_equal Trade.build_name("transfer_out", 2, securities(:aapl).ticker), entry.name
-    assert_equal 110, entry.trade.price
+  test "other providers retain ordinary cash recalculation regardless of classification metadata" do
+    [ nil, false ].each do |classification|
+      entry = Account::ProviderImportAdapter.new(@investment_account).import_trade(
+        external_id: "other_provider_#{classification}", source: "plaid", security: securities(:aapl),
+        quantity: -2, price: 100, amount: -200, currency: "USD", date: Date.current, cashless_transfer: classification
+      )
+
+      patch api_v1_trade_url(entry.trade), params: { trade: { amount: -205, price: 110 } }, headers: api_headers(read_write_api_key)
+      assert_response :success
+      assert_equal(-220, entry.reload.amount)
+      assert entry.locked?(:amount)
+    end
+  end
+
+  test "untyped Trading 212 replay cannot overwrite corrections before transfer repair" do
+    adapter = Account::ProviderImportAdapter.new(@investment_account)
+    [ nil, false ].each do |classification|
+      attributes = { external_id: "untyped_correction_#{classification}", security: securities(:aapl), quantity: -2,
+                     price: 100, amount: -200, currency: "USD", date: Date.current, source: Trading212Account::ActivitiesProcessor::SOURCE }
+      entry = adapter.import_trade(**attributes, cashless_transfer: classification)
+      key_headers = api_headers(read_write_api_key)
+
+      patch api_v1_trade_url(entry.trade), params: { trade: { amount: 0 } }, headers: key_headers
+      assert_response :success
+      amount_lock = entry.reload.locked_attributes["amount"]
+      patch api_v1_trade_url(entry.trade), params: { trade: { price: 110 } }, headers: key_headers
+      assert_response :success
+      assert_equal 0, entry.reload.amount
+      assert_equal amount_lock, entry.locked_attributes["amount"]
+      assert entry.trade.reload.locked?(:price)
+
+      [ -200, 0 ].each do |amount|
+        assert_raises(ArgumentError) { adapter.import_trade(**attributes.merge(amount: amount)) }
+        assert_equal 0, entry.reload.amount
+        assert_equal 110, entry.trade.reload.price
+        assert_equal amount_lock, entry.locked_attributes["amount"]
+      end
+
+      corrected = attributes.merge(amount: 0, price: 110, date: Date.current.prev_day)
+      adapter.import_trade(**corrected)
+      assert_equal corrected[:date], entry.reload.date
+
+      2.times do
+        adapter.import_trade(**attributes.merge(amount: 0), activity_label: "Transfer", cashless_transfer: true)
+        assert_equal 0, entry.reload.amount
+        assert_equal 110, entry.trade.reload.price
+        assert_equal "Transfer", entry.trade.investment_activity_label
+        assert entry.trade.provider_cashless_transfer?
+        assert_equal amount_lock, entry.locked_attributes["amount"]
+      end
+    end
   end
 
   test "ordinary Trading 212 replay rejects a conflicting locked direction after a type edit" do
@@ -410,7 +485,6 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
         assert_equal(-quantity * 100, entry.reload.amount)
         assert_equal corrected_type.capitalize, entry.trade.investment_activity_label
         assert_equal corrected_name, entry.name
-        assert entry.trade.awaiting_trading212_classification?
       end
     end
   end
@@ -434,7 +508,6 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "USD", entry.trade.currency
     assert_equal 220, entry.reload.amount
     assert_equal "USD", entry.currency
-    assert entry.trade.awaiting_trading212_classification?
   end
 
   test "a legacy price edit keeps a previously supplied cash and name correction" do

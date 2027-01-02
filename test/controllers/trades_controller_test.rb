@@ -186,28 +186,39 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal(-285, @entry.reload.amount)
   end
 
-  test "a drawer price edit before FOP classification leaves derived cash unlocked" do
-    @entry.update!(source: "trading212", external_id: "drawer_legacy_fop", amount: -200, name: "Imported execution")
-    @entry.trade.update!(qty: -2, price: 100, fee: 0, investment_activity_label: "Sell")
+  test "drawer price edits preserve cash corrections through transfer repair" do
+    adapter = Account::ProviderImportAdapter.new(@entry.account)
+    [ nil, false ].each do |classification|
+      attributes = { external_id: "drawer_price_edit_#{classification}", source: Trading212Account::ActivitiesProcessor::SOURCE, security: @entry.trade.security,
+                     quantity: -2, price: 100, amount: -200, currency: @entry.currency, date: @entry.date }
+      entry = adapter.import_trade(**attributes, name: "Imported execution", cashless_transfer: classification)
 
-    patch trade_url(@entry), params: {
-      entry: { nature: "inflow", entryable_attributes: { id: @entry.entryable_id, qty: 2, price: 110 } }
-    }
+      patch trade_url(entry), params: {
+        entry: { nature: "inflow", entryable_attributes: { id: entry.entryable_id, qty: 2, price: 110 } }
+      }
 
-    assert_redirected_to account_url(@entry.account)
-    assert_equal(-220, @entry.reload.amount)
-    assert_not @entry.locked?(:amount)
-    assert_not @entry.locked?(:name)
+      assert_redirected_to account_url(entry.account)
+      assert_equal(-220, entry.reload.amount)
+      assert_not entry.locked?(:amount)
+      assert_not entry.locked?(:name)
 
-    Account::ProviderImportAdapter.new(@entry.account).import_trade(
-      external_id: @entry.external_id, source: "trading212", security: @entry.trade.security,
-      quantity: -2, price: 100, amount: 0, currency: @entry.currency,
-      date: @entry.date, activity_label: "Transfer", cashless_transfer: true
-    )
+      patch trade_url(entry), params: { entry: { amount: 0, name: "My correction" } }
+      assert_redirected_to account_url(entry.account)
+      locks = entry.reload.locked_attributes.slice("amount", "name")
+      patch trade_url(entry), params: {
+        entry: { nature: "inflow", entryable_attributes: { id: entry.entryable_id, qty: 2, price: 115 } }
+      }
+      assert_redirected_to account_url(entry.account)
+      assert_equal 0, entry.reload.amount
+      assert_equal "My correction", entry.name
+      assert_equal locks, entry.locked_attributes.slice("amount", "name")
 
-    assert_equal 0, @entry.reload.amount
-    assert_equal "Transfer", @entry.trade.investment_activity_label
-    assert_equal 110, @entry.trade.price
+      2.times { adapter.import_trade(**attributes.merge(amount: 0), activity_label: "Transfer", cashless_transfer: true) }
+
+      assert_equal 0, entry.reload.amount
+      assert_equal "Transfer", entry.trade.investment_activity_label
+      assert_equal 115, entry.trade.price
+    end
   end
 
   test "creates deposit entry" do

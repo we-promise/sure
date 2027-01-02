@@ -752,14 +752,14 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      trading212_order = source == "trading212"
-      if entry.persisted? && (trading212_order || !cashless_transfer.nil?)
+      preserve_provider_edits = Trade.preserves_provider_edits?(source)
+      if entry.persisted? && (preserve_provider_edits || !cashless_transfer.nil? || trade.provider_cashless_transfer?)
         # Match the lock order of nested edits so neither row can change while we check field locks.
         trade.lock!("FOR NO KEY UPDATE")
         entry.lock!("FOR NO KEY UPDATE")
         entry.entryable = trade
 
-        if trading212_order && cashless_transfer.nil? && trade.provider_cashless_transfer?
+        if cashless_transfer.nil? && trade.provider_cashless_transfer?
           raise ArgumentError, "Missing or unrecognized fill type for a confirmed cashless transfer"
         end
       end
@@ -767,8 +767,14 @@ class Account::ProviderImportAdapter
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
       existing_label = trade.investment_activity_label
       cash_settlement_correction = cashless_transfer == false && trade.provider_cashless_transfer?
-      cash_settled_replay = entry.persisted? && cashless_transfer == false && (trading212_order || cash_settlement_correction)
-      protect_fields = entry.persisted? && (cashless_transfer || cash_settled_replay)
+      cash_settled_replay = entry.persisted? && cashless_transfer == false && (preserve_provider_edits || cash_settlement_correction)
+      untyped_replay = entry.persisted? && preserve_provider_edits && cashless_transfer.nil?
+      compatible_cash_replay = cash_settled_replay && !cash_settlement_correction &&
+                               entry.currency == currency && (entry.amount <=> 0) == (amount.to_d <=> 0)
+      compatible_quantity_replay = cash_settled_replay && !cash_settlement_correction &&
+                                   trade.security_id == security.id && trade.currency == currency &&
+                                   (trade.qty <=> 0) == (quantity.to_d <=> 0)
+      protect_fields = entry.persisted? && (cashless_transfer || cash_settled_replay || untyped_replay)
       side_correction = (cashless_transfer && Trade::SIDE_LABELS.include?(existing_label)) ||
                         (cash_settlement_correction && existing_label == Trade::TRANSFER_LABEL)
       if entry.user_modified? && !side_correction
@@ -779,18 +785,15 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Locked amount conflicts with a cashless transfer. Set the amount to zero or unlock it before syncing."
       end
 
-      if cash_settled_replay &&
-          ((entry.locked?(:amount) && entry.amount != amount.to_d) ||
+      if (cash_settled_replay || untyped_replay) &&
+          ((entry.locked?(:amount) && !compatible_cash_replay && (entry.amount != amount.to_d || entry.currency != currency)) ||
            (entry.locked?(:currency) && entry.currency != currency) ||
-           (trade.locked?(:qty) && trade.qty != quantity) ||
-           (trade.locked?(:currency) && trade.currency != currency))
-        raise ArgumentError, "Locked cash, quantity, or currency conflicts with the corrected trade. Unlock the conflicting fields before syncing."
+           (trade.locked?(:qty) && trade.qty != quantity && !compatible_quantity_replay) ||
+           (trade.locked?(:currency) && trade.currency != currency) ||
+           (untyped_replay && trade.locked?(:price) && trade.price != price.to_d))
+        raise ArgumentError, "Provider replay conflicts with locked cash, quantity, price, or currency."
       end
 
-      if protect_fields && currency != trade.currency && trade.locked?(:price) != trade.locked?(:currency)
-        retained_price = trade.locked?(:price) ? trade.price : price.to_d
-        raise ArgumentError, "Locked valuation conflicts with provider currency" unless retained_price.zero?
-      end
       trade_attributes = {
         security: security,
         qty: quantity,
@@ -800,6 +803,10 @@ class Account::ProviderImportAdapter
       }
       trade_attributes[:exchange_rate] = exchange_rate if !exchange_rate.nil? || cashless_transfer || cash_settlement_correction
       trade_attributes[:fee] = fee unless fee.nil?
+
+      if protect_fields && trade.provider_replay_context_conflict?(trade_attributes)
+        raise ArgumentError, "Provider replay conflicts with retained valuation context"
+      end
 
       entry_attributes = {
         date: date,

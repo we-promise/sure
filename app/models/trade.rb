@@ -53,17 +53,34 @@ class Trade < ApplicationRecord
     reported = provider_cashless_classification
     return reported == true unless reported.nil?
 
-    investment_activity_label == TRANSFER_LABEL && entry&.source == "trading212" && entry.amount.zero?
+    investment_activity_label == TRANSFER_LABEL && entry&.source == Trading212Account::ActivitiesProcessor::SOURCE && entry.amount.zero?
   end
 
-  def awaiting_trading212_classification?
-    entry&.source == "trading212" && provider_cashless_classification.nil?
+  def preserves_provider_edits?
+    self.class.preserves_provider_edits?(entry&.source)
   end
 
-  # Until the fill is classified, a valuation edit can recalculate fields that
-  # the provider will need to repair. Only lock them if the user supplied them.
+  # Retained corrections must keep the asset and currency they describe.
+  def provider_replay_context_conflict?(attributes)
+    if attributes.fetch(:security).id != security_id &&
+        [ :security_id, :qty, :price ].any? { |attribute| locked?(attribute) }
+      return true
+    end
+
+    replay_currency = attributes.fetch(:currency)
+    resulting_currency = locked?(:currency) ? currency : replay_currency
+    [ :price, :fee, :exchange_rate ].any? do |attribute|
+      retained = locked?(attribute) || (attribute == :exchange_rate && locked?(:extra)) || !attributes.key?(attribute)
+      value = retained ? public_send(attribute) : attributes[attribute]
+      value_currency = retained ? currency : replay_currency
+      value.present? && !value.to_d.zero? && value_currency != resulting_currency
+    end
+  end
+
+  # A valuation edit can recalculate fields that the provider may need to repair.
+  # Only lock them if the user supplied them.
   def valuation_lock_exclusions(submitted_amount:, submitted_name:)
-    return [] unless awaiting_trading212_classification?
+    return [] unless preserves_provider_edits?
 
     { "amount" => submitted_amount, "name" => submitted_name }.select { |_, value| value.blank? }.keys
   end
@@ -71,9 +88,9 @@ class Trade < ApplicationRecord
   def amount_after_valuation(qty:, price:, fee:, submitted_amount:)
     return 0 if provider_cashless_transfer?
 
-    if awaiting_trading212_classification?
+    if preserves_provider_edits?
       return submitted_amount if submitted_amount.present?
-      return entry.amount if entry.locked?(:amount)
+      return entry.amount if entry&.locked?(:amount)
       return 0 if cashless_transfer?
     end
 
@@ -86,8 +103,9 @@ class Trade < ApplicationRecord
 
   def self.provider_cashless_transfer_condition(entry:, trade:)
     reported = Arel::Nodes::NamedFunction.new("jsonb_extract_path", [ trade[:extra], Arel::Nodes.build_quoted("cashless_transfer") ])
-    legacy_flag = Arel::Nodes::NamedFunction.new("jsonb_extract_path", [ trade[:extra], Arel::Nodes.build_quoted("trading212"), Arel::Nodes.build_quoted("fop") ])
-    legacy = Arel::Nodes::Case.new.when(entry[:source].eq("trading212")).then(legacy_flag)
+    legacy_source = Trading212Account::ActivitiesProcessor::SOURCE
+    legacy_flag = Arel::Nodes::NamedFunction.new("jsonb_extract_path", [ trade[:extra], Arel::Nodes.build_quoted(legacy_source), Arel::Nodes.build_quoted("fop") ])
+    legacy = Arel::Nodes::Case.new.when(entry[:source].eq(legacy_source)).then(legacy_flag)
     classification = Arel::Nodes::NamedFunction.new("COALESCE", [
       Arel::Nodes::NamedFunction.new("NULLIF", [ reported, Arel.sql("'null'::jsonb") ]),
       legacy,
@@ -188,6 +206,11 @@ class Trade < ApplicationRecord
   end
 
   class << self
+    # Provider edit policy is independent of a fill's cash classification.
+    def preserves_provider_edits?(source)
+      source == Trading212Account::ActivitiesProcessor::SOURCE
+    end
+
     def build_name(type, qty, ticker)
       prefix = NAME_PREFIXES.fetch(type, "Sell")
       "#{prefix} #{qty.to_d.abs} shares of #{ticker}"
@@ -410,11 +433,11 @@ class Trade < ApplicationRecord
       reported = extra["cashless_transfer"]
       return reported unless reported.nil?
 
-      legacy = extra["trading212"]
+      legacy = extra[Trading212Account::ActivitiesProcessor::SOURCE]
       return unless legacy.is_a?(Hash)
 
       legacy_flag = legacy["fop"]
-      legacy_flag if !legacy_flag.nil? && entry&.source == "trading212"
+      legacy_flag if !legacy_flag.nil? && entry&.source == Trading212Account::ActivitiesProcessor::SOURCE
     end
 
     # Acquisitions whose lot is now empty and was emptied before this sale:

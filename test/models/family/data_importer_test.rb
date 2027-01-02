@@ -4674,6 +4674,17 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     Family::DataImporter.new(target, cash_settled_backup, import_session: session).import!
     assert_equal(-200, restored.reload.entry.amount)
     assert restored.disposal?
+
+    fresh_target = Family.create!(name: "Fresh Transfer Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    fresh_session = fresh_target.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(fresh_target, cash_settled_backup, import_session: fresh_session).import!
+    fresh = fresh_target.accounts.find_by!(name: "Transfer Brokerage").trades.sole
+
+    [ restored, fresh ].each do |trade|
+      assert_equal(-220, trade.amount_after_valuation(qty: -2, price: 110, fee: 0, submitted_amount: -205))
+      assert_equal [ BigDecimal("-2"), BigDecimal("100"), BigDecimal("-200"), "USD" ],
+                   [ trade.qty, trade.price, trade.entry.amount, trade.currency ]
+    end
   end
 
   test "an unknown activity label imports as none" do

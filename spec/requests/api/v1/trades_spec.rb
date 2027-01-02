@@ -619,7 +619,7 @@ RSpec.describe 'API V1 Trades', type: :request do
               name: { type: :string },
               notes: { type: :string },
               currency: { type: :string },
-              amount: { type: :number, description: 'Cash amount in the entry currency. Quantity, price, type or nature edits ordinarily recompute this amount. Provider-confirmed cashless transfers remain cashless. For a Trading 212 fill awaiting classification, an explicit amount is kept, and recalculated cash remains unlocked.' },
+              amount: { type: :number, description: 'Cash amount in the entry currency. Valuation edits ordinarily recalculate cash. Confirmed cashless transfers stay cashless. Trading 212 edits preserve explicit cash corrections; calculated cash remains unlocked.' },
               investment_activity_label: { type: :string, description: 'A label-only edit preserves the stored cash amount and name. Provider-confirmed cashless transfers remain cashless when edited.' }
             }
           }

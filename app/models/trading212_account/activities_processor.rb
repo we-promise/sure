@@ -1,6 +1,8 @@
 class Trading212Account::ActivitiesProcessor
   include Trading212Account::DataHelpers
 
+  SOURCE = "trading212".freeze
+
   # T212 transaction types that map to cash flows
   DEPOSIT_TYPE = "DEPOSIT".freeze
   WITHDRAW_TYPE = "WITHDRAW".freeze
@@ -87,7 +89,7 @@ class Trading212Account::ActivitiesProcessor
 
       date           = parse_date(fill[:filledAt] || order[:createdAt]) || Date.current
       order_id       = (fill[:id] || order[:id]).to_s
-      external_id    = "trading212_order_#{order_id}"
+      external_id    = "#{SOURCE}_order_#{order_id}"
 
       import_adapter.import_trade(
         external_id:    external_id,
@@ -97,7 +99,7 @@ class Trading212Account::ActivitiesProcessor
         amount:         amount,
         currency:       instrument_ccy,
         date:           date,
-        source:         "trading212",
+        source:         SOURCE,
         activity_label: activity_label,
         cashless_transfer: transfer,
         exchange_rate:  exchange_rate
@@ -109,9 +111,9 @@ class Trading212Account::ActivitiesProcessor
         category: "sync",
         level: "error",
         message: "Trading212Account::ActivitiesProcessor - Failed to process order #{raw.dig(:order, :id)}: #{e.message}",
-        source: "trading212",
+        source: SOURCE,
         family: @trading212_account.trading212_item.family,
-        provider_key: "trading212",
+        provider_key: SOURCE,
         metadata: { order_id: raw.dig(:order, :id), fill_id: raw.dig(:fill, :id), trading212_account_id: @trading212_account.id }
       )
       false
@@ -131,16 +133,16 @@ class Trading212Account::ActivitiesProcessor
 
 
       import_adapter.import_transaction(
-        external_id: "trading212_dividend_#{reference}",
+        external_id: "#{SOURCE}_dividend_#{reference}",
         amount: -amount.abs,
         currency: dividend[:currency].presence || currency,
         date: date,
         name: build_dividend_name(security),
-        source: "trading212",
+        source: SOURCE,
         investment_activity_label: "Dividend",
         extra: {
           security_id: security&.id,
-          trading212: {
+          SOURCE => {
             reference: reference,
             ticker: t212_ticker,
             quantity: dividend[:quantity],
@@ -156,9 +158,9 @@ class Trading212Account::ActivitiesProcessor
         category: "sync",
         level: "error",
         message: "Trading212Account::ActivitiesProcessor - Failed to process dividend #{dividend[:reference]}: #{e.message}",
-        source: "trading212",
+        source: SOURCE,
         family: @trading212_account.trading212_item.family,
-        provider_key: "trading212",
+        provider_key: SOURCE,
         metadata: { reference: dividend[:reference], trading212_account_id: @trading212_account.id }
       )
       false
@@ -178,22 +180,22 @@ class Trading212Account::ActivitiesProcessor
       date = parse_date(transaction[:dateTime]) || Date.current
 
       import_adapter.import_transaction(
-        external_id: "trading212_transaction_#{reference}",
+        external_id: "#{SOURCE}_transaction_#{reference}",
         amount: signed_amount,
         currency: transaction[:currency].presence || currency,
         date: date,
         name: label,
-        source: "trading212",
+        source: SOURCE,
         investment_activity_label: label,
         extra: {
-          trading212: {
+          SOURCE => {
             reference: reference,
             type: type,
             amount: transaction[:amount],
             currency: transaction[:currency]
           }.compact
         },
-        replace_extra_namespaces: [ "trading212" ]
+        replace_extra_namespaces: [ SOURCE ]
       )
 
       true
@@ -202,9 +204,9 @@ class Trading212Account::ActivitiesProcessor
         category: "sync",
         level: "error",
         message: "Trading212Account::ActivitiesProcessor - Failed to process transaction #{transaction[:reference]}: #{e.message}",
-        source: "trading212",
+        source: SOURCE,
         family: @trading212_account.trading212_item.family,
-        provider_key: "trading212",
+        provider_key: SOURCE,
         metadata: { reference: transaction[:reference], trading212_account_id: @trading212_account.id }
       )
       false
