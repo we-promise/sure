@@ -64,6 +64,8 @@ id:
       cost_basis_methods:
         average: "Biaya rata-rata"
         fifo: "Masuk pertama, keluar pertama (FIFO)"
+        hifo: "Biaya tertinggi pertama (HIFO)"
+        lifo: "Masuk terakhir, keluar pertama (LIFO)"
       opening_balance_date_hint: "Masukkan saldo pada akhir tanggal tersebut. Hanya transaksi setelah tanggal tersebut yang mengubah saldo: pilih hari ini untuk saldo saat ini, atau sehari sebelum transaksi pertama yang akan Anda tambahkan."
     index:
       accounts: Rekening

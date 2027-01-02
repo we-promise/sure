@@ -166,6 +166,68 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     assert_equal [ [ "first", 50 ], [ "second", 30 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty ] }
   end
 
+  # A user's figure that covers part of an acquisition leaves it as two open
+  # lots of one source: here 5 at the user's $20 and 5 at the $10 paid.
+  %w[fifo hifo lifo].each do |method|
+    test "under #{method} a sale naming an acquisition held in two pieces takes both before another lot" do
+      { "named bought first" => %w[named other], "named bought second" => %w[other named] }.each do |label, order|
+        book = book_with_split_lot(method, order: order)
+
+        book.apply(BigDecimal("25"), -10, source_id: "sale", lot_source_id: "named")
+
+        assert_equal [ [ "named", 5, 10 ], [ "named", 5, 20 ] ],
+          book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }.sort, label
+        assert_equal [ [ "other", 5, 30 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty, lot.unit_cost ] }, label
+      end
+    end
+  end
+
+  test "a sale of part of a named acquisition takes its pieces in the method's order" do
+    { "fifo" => 20, "hifo" => 20, "lifo" => 10 }.each do |method, first_cost|
+      book = book_with_split_lot(method)
+      book.apply(BigDecimal("25"), -3, source_id: "small", lot_source_id: "named")
+      book.apply(BigDecimal("25"), -4, source_id: "across", lot_source_id: "named")
+
+      assert_equal [ [ "small", 3, first_cost ], [ "across", 2, first_cost ], [ "across", 2, 30 - first_cost ] ],
+        book.disposals.map { |d| [ d.sale_id, d.qty, d.unit_cost ] }, method
+      assert_equal [ [ "named", 3 ], [ "other", 5 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty ] }, method
+    end
+  end
+
+  test "a sale larger than every piece of a named acquisition goes on in the method's order" do
+    { "fifo" => "other", "hifo" => "dearest", "lifo" => "newest" }.each do |method, next_lot|
+      book = book_with_split_lot(method)
+      book.apply(BigDecimal("40"), 5, source_id: "dearest")
+      book.apply(BigDecimal("5"), 5, source_id: "newest")
+
+      book.apply(BigDecimal("25"), -12, source_id: "sale", lot_source_id: "named")
+
+      assert_equal [ [ "named", 5 ], [ "named", 5 ], [ next_lot, 2 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty ] }, method
+    end
+  end
+
+  test "a named lot in one piece is consumed first under every method" do
+    { "fifo" => 20, "hifo" => 20, "lifo" => 10 }.each do |method, next_cost|
+      book = book_with_split_lot(method)
+
+      book.apply(BigDecimal("25"), -7, source_id: "sale", lot_source_id: "other")
+
+      assert_equal [ [ "other", 5, 30 ], [ "named", 2, next_cost ] ],
+        book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }, method
+    end
+  end
+
+  # The opening lot has no source, so "no name" must not match it.
+  test "under lifo a sale naming no lot leaves the opening lot for last" do
+    book = Holding::LotBook.new(method: "lifo")
+    book.add_unknown(5)
+    book.apply(BigDecimal("12"), 5, source_id: "buy")
+
+    book.apply(BigDecimal("25"), -5, source_id: "sale")
+
+    assert_equal [ [ "buy", 5, 12 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }
+  end
+
   test "under average a named lot is ignored" do
     book = Holding::LotBook.new
     book.apply(BigDecimal("12"), 60, source_id: "first")
@@ -214,6 +276,37 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
       assert_equal 1750 - 1160, gain(sale), "40 x $20 named, then 30 x $12 oldest = $1,160"
       assert_equal 12, @account.holdings.find_by!(security: security, date: d(10)).avg_cost.amount
+    end
+  end
+
+  # 5 bought at $10 and their basis locked at $20, then the purchase edited to
+  # 10: the figure covers 5 units and the other 5 keep the $10. The other lot,
+  # 5 at $30, is entered afterwards, dated after the named purchase or before.
+  %w[fifo hifo lifo].each do |method|
+    test "under #{method} naming a purchase a locked cost covers in part sells all of it, whichever lot is older" do
+      travel_to TODAY do
+        [ 4, 2 ].each do |other_day|
+          setup_account(method: method)
+          @security = priced_security("NP#{method[0]}#{other_day}", 30)
+          named = trade(@security, 5, 10, 3)
+          materialize(:forward)
+          @account.holdings.find_by!(security: @security, date: d(3)).set_manual_cost_basis!(20)
+          travel 1.minute
+          named.entryable.update!(qty: 10)
+          other = trade(@security, 5, 30, other_day)
+          sale = trade(@security, -10, 25, 6)
+          name_lot(sale, named)
+
+          materialize(:forward)
+
+          label = "other lot bought on day #{other_day}"
+          assert_equal [ [ named.id, 5, 10 ], [ named.id, 5, 20 ] ],
+            HoldingLotDisposal.where(sale_entry: sale).order(:unit_cost).map { |d| [ d.lot_source_entry_id, d.qty, d.unit_cost ] }, label
+          assert_equal 250 - 150, gain(sale), label
+          assert_equal [ [ other.id, 5, 30 ] ],
+            @account.holding_lots.where("qty > 0").map { |lot| [ lot.source_entry_id, lot.qty, lot.unit_cost ] }, label
+        end
+      end
     end
   end
 
@@ -710,6 +803,39 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  test "a position no trade bought into takes no cost from its opening lot" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      link_account
+      @security = priced_security("HELD", 30)
+      [ [ 8, 10, 8 ], [ 10, 20, nil ] ].each do |day, qty, cost|
+        @account.holdings.create!(security: @security, date: d(day), qty: qty, price: 30, amount: qty * 30, currency: "USD",
+          account_provider: @account_provider, cost_basis: cost, cost_basis_source: ("provider" if cost))
+      end
+      materialize(:reverse)
+      assert_equal 8, HoldingLot.opening.where(account: @account).sole.unit_cost
+
+      assert_nil fallback_cost(current_row), "nothing knows what the other 10 cost"
+    end
+  end
+
+  test "a method change marks the lots of an account with only opening lots too" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      @account.update!(cost_basis_method: "hifo")
+      assert_not @account.reload.lots_outdated?, "nothing has been calculated"
+
+      link_account
+      @security = priced_security("OPEN", 30)
+      trade(@security, -10, 25, 6)
+      @account.holdings.create!(security: @security, date: d(10), qty: 10, price: 30, amount: 300, currency: "USD", account_provider: @account_provider)
+      materialize(:reverse)
+      @account.update!(cost_basis_method: "lifo")
+
+      assert_predicate @account.reload, :lots_outdated?
+    end
+  end
+
   test "a clamped fifo position stays unknown" do
     travel_to TODAY do
       setup_account(method: "fifo")
@@ -843,9 +969,479 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  # --- HIFO and LIFO -----------------------------------------------------------
+  # The worked example: 100 bought at $10, then 50 at $30; 120 sold at $25.
+
+  test "under hifo the book consumes the highest-cost lot first" do
+    book = Holding::LotBook.new(method: "hifo")
+    book.apply(BigDecimal("10"), 100, source_id: "cheap")
+    book.apply(BigDecimal("30"), 50, source_id: "dear")
+
+    book.apply(BigDecimal("25"), -120, source_id: "sale")
+
+    assert_equal [ [ "dear", 50, 30 ], [ "cheap", 70, 10 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }
+    assert_equal [ [ "cheap", 30 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty ] }
+    assert_equal 10, book.average_cost, "the open lot's cost, not the pool's"
+  end
+
+  test "under lifo the book consumes the newest lot first" do
+    orders = %w[fifo hifo lifo].to_h do |method|
+      book = Holding::LotBook.new(method: method)
+      book.apply(BigDecimal("10"), 100, source_id: "first")
+      book.apply(BigDecimal("30"), 50, source_id: "second")
+      book.apply(BigDecimal("5"), 20, source_id: "third")
+      book.apply(BigDecimal("25"), -120, source_id: "sale")
+      [ method, book.disposals.map { |d| [ d.lot_source_id, d.qty ] } ]
+    end
+
+    assert_equal [ [ "third", 20 ], [ "second", 50 ], [ "first", 50 ] ], orders["lifo"]
+    assert_equal [ [ "second", 50 ], [ "first", 70 ] ], orders["hifo"]
+    assert_equal [ [ "first", 100 ], [ "second", 20 ] ], orders["fifo"]
+  end
+
+  test "under hifo lots of equal cost are consumed oldest first" do
+    book = Holding::LotBook.new(method: "hifo")
+    book.apply(BigDecimal("20"), 10, source_id: "older")
+    book.apply(BigDecimal("20"), 10, source_id: "newer")
+
+    book.apply(BigDecimal("25"), -15, source_id: "sale")
+
+    assert_equal [ [ "older", 10 ], [ "newer", 5 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty ] }
+  end
+
+  test "under hifo a lot of unknown cost is consumed first, so the sale's cost is unknown" do
+    book = Holding::LotBook.new(method: "hifo")
+    book.add_unknown(10, source_id: "transfer")
+    book.apply(BigDecimal("12"), 10, source_id: "cheap")
+    book.apply(BigDecimal("30"), 10, source_id: "dear")
+
+    book.apply(BigDecimal("25"), -5, source_id: "first_sale")
+    assert_equal [ [ "transfer", 5, nil ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }
+    assert book.unknown_cost?, "5 of the transfer are still open"
+
+    book.apply(BigDecimal("25"), -10, source_id: "second_sale")
+    assert_equal [ [ "transfer", 5 ], [ "dear", 5 ] ],
+      book.disposals.select { |d| d.sale_id == "second_sale" }.map { |d| [ d.lot_source_id, d.qty ] }
+    assert_not book.unknown_cost?
+  end
+
+  test "under hifo a sale naming a lot consumes it first, then the highest cost" do
+    book = Holding::LotBook.new(method: "hifo")
+    book.apply(BigDecimal("12"), 60, source_id: "cheap")
+    book.apply(BigDecimal("20"), 40, source_id: "dear")
+    book.apply(BigDecimal("15"), 10, source_id: "middle")
+
+    book.apply(BigDecimal("25"), -70, source_id: "sale", lot_source_id: "cheap")
+
+    assert_equal [ [ "cheap", 60 ], [ "dear", 10 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty ] }
+  end
+
+  test "under hifo a sale beyond the open lots records the excess at an unknown cost" do
+    book = Holding::LotBook.new(method: "hifo")
+    book.apply(BigDecimal("12"), 5, source_id: "buy")
+
+    book.apply(nil, -8, source_id: "sale")
+
+    assert_equal [ [ "buy", 5, 12 ], [ nil, 3, nil ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }
+    assert_equal 3, book.shortfall
+  end
+
+  test "under hifo a split keeps an older shortfall ahead of a later sale's" do
+    book = Holding::LotBook.new(method: "hifo")
+    book.apply(nil, -2, source_id: "s1")
+    book.apply(nil, -2, source_id: "s2")
+    book.split(Rational(1, 3))
+    book.apply(BigDecimal("30"), 10, source_id: "cover")
+
+    book.apply(nil, -20, source_id: "s3")
+    book.apply(BigDecimal("10"), 20, source_id: "b2")
+
+    s3 = book.disposals.select { |d| d.sale_id == "s3" }
+    assert_equal %w[cover b2], s3.map(&:lot_source_id)
+    assert_equal 20, s3.sum(&:qty)
+  end
+
+  test "the worked example realizes $600 less under hifo than fifo, forward and reverse" do
+    travel_to TODAY do
+      %i[forward reverse].each do |strategy|
+        gains = %w[fifo hifo].to_h do |method|
+          setup_account(method: method)
+          @security = priced_security("HWE#{strategy.to_s[0]}#{method[0]}", 30)
+          cheap = trade(@security, 100, 10, 2)
+          dear = trade(@security, 50, 30, 3)
+          sale = trade(@security, -120, 25, 5)
+          if strategy == :reverse
+            link_account
+            @account.holdings.create!(security: @security, date: d(10), qty: 30, price: 30, amount: 900, currency: "USD",
+              account_provider: @account_provider)
+          end
+          materialize(strategy)
+          if method == "hifo"
+            assert_equal [ [ dear.id, 50, 30 ], [ cheap.id, 70, 10 ] ],
+              HoldingLotDisposal.where(sale_entry: sale).order(:unit_cost).reverse.map { |d| [ d.lot_source_entry_id, d.qty, d.unit_cost ] },
+              strategy
+            assert_equal 10, @account.holdings.find_by!(security: @security, date: d(9)).cost_basis, strategy
+          end
+          [ method, gain(sale) ]
+        end
+
+        assert_equal({ "fifo" => 1400, "hifo" => 800 }, gains, strategy)
+      end
+    end
+  end
+
+  test "lifo realizes the newest lot first through the calculators" do
+    travel_to TODAY do
+      gains = %w[fifo hifo lifo].to_h do |method|
+        setup_account(method: method)
+        @security = priced_security("LWE#{method[0]}", 30)
+        trade(@security, 100, 10, 2)
+        trade(@security, 50, 30, 3)
+        trade(@security, 20, 5, 4)
+        sale = trade(@security, -120, 25, 5)
+        materialize(:forward)
+        [ method, [ gain(sale), avg_cost_on(d(10)) ] ]
+      end
+
+      # Proceeds $3,000. fifo sells 100 x $10 + 20 x $30, leaving 30 x $30 and
+      # 20 x $5; hifo 50 x $30 + 70 x $10, leaving 30 x $10 and 20 x $5; lifo
+      # 20 x $5 + 50 x $30 + 50 x $10, leaving 50 x $10.
+      assert_equal({ "fifo" => [ 1400, 20 ], "hifo" => [ 800, 8 ], "lifo" => [ 900, 10 ] }, gains)
+    end
+  end
+
+  # 10 shares from before the history, 10 bought at $20, 10 sold. Fifo and hifo
+  # leave the ten bought, at $20; lifo leaves the ten from before, whose cost
+  # nothing knows, and average has no priced share left either.
+  test "switching to a method that leaves only the opening lot clears the cost, as a fresh calculation does" do
+    travel_to TODAY do
+      [ %w[fifo lifo], %w[hifo lifo], %w[fifo average], %w[hifo average] ].each do |from, to|
+        opening_position(method: from, sold: 10)
+        materialize(:reverse)
+        assert_equal [ 20, "calculated" ], stored_cost_on(d(9)), from
+
+        @account.update!(cost_basis_method: to)
+        materialize(:reverse)
+        switched = stored_costs
+
+        opening_position(method: to, sold: 10)
+        materialize(:reverse)
+        assert_equal stored_costs, switched, "#{from} to #{to}"
+        assert_equal [ nil, nil ], stored_cost_on(d(9)), to
+      end
+    end
+  end
+
+  # The figure covers the units from before the history as well as the bought ones.
+  test "an opening lot the user costed keeps that cost when it is all that is left" do
+    travel_to TODAY do
+      %w[lifo fifo].each do |method|
+        opening_position(method: "fifo", sold: 10)
+        materialize(:reverse)
+        @account.holdings.find_by!(security: @security, date: d(5)).set_manual_cost_basis!(12)
+        materialize(:reverse)
+
+        @account.update!(cost_basis_method: method)
+        2.times { materialize(:reverse) }
+
+        assert_equal [ 12, "calculated" ], stored_cost_on(d(9)), method
+        assert_equal 12, fallback_cost(current_row), "#{method}: the provider's row, which stores none"
+      end
+
+      @account.holdings.find_by!(security: @security, date: d(5)).set_manual_cost_basis!(0)
+      2.times { materialize(:reverse) }
+      assert_equal 0, fallback_cost(current_row), "a zero the user set is a cost"
+    end
+  end
+
+  test "a sale edited to leave only the opening lot clears the cost without a switch" do
+    travel_to TODAY do
+      %w[lifo average].each do |method|
+        sale = opening_position(method: method, sold: 5)
+        materialize(:reverse)
+        assert_equal [ 20, "calculated" ], stored_cost_on(d(9)), method
+
+        sale.entryable.update!(qty: -10)
+        @account.holdings.find_by!(security: @security, date: d(10)).update!(qty: 10, amount: 300)
+        materialize(:reverse)
+
+        assert_equal [ nil, nil ], stored_cost_on(d(9)), method
+      end
+    end
+  end
+
+  test "an opening lot beside a bought one leaves the bought lot's cost standing" do
+    travel_to TODAY do
+      %w[average fifo hifo lifo].each do |method|
+        opening_position(method: method, sold: 5)
+        2.times { materialize(:reverse) }
+
+        assert_equal [ 20, "calculated" ], stored_cost_on(d(9)), method
+      end
+    end
+  end
+
+  test "a position sold out has no cost, and is not marked as one of unknown cost" do
+    travel_to TODAY do
+      %w[average lifo].each do |method|
+        opening_position(method: method, sold: 20)
+        rows = Holding::Materializer.new(@account.reload, strategy: :reverse).materialize_holdings
+          .select { |row| row.security_id == @security.id && row.date >= d(6) }
+
+        assert_equal [ [ 0, nil, false ] ], rows.map { |row| [ row.qty, row.cost_basis, row.cost_basis_unknown ] }.uniq, method
+      end
+    end
+  end
+
+  # The old figure is never shown after the switch: the cost is unknown for one
+  # sync, then the figure an earlier provider snapshot gave stands in for it.
+  test "a provider's earlier cost replaces the cleared one at the next sync" do
+    travel_to TODAY do
+      opening_position(method: "fifo", sold: 10, provider_day: 8, provider_cost: 18)
+      materialize(:reverse)
+      assert_equal [ 20, "calculated" ], stored_cost_on(d(9))
+
+      @account.update!(cost_basis_method: "lifo")
+      seen = Array.new(2) { materialize(:reverse) && stored_cost_on(d(9)) }
+
+      assert_equal [ [ nil, nil ], [ 18, "provider" ] ], seen
+    end
+  end
+
+  # --- A method changed under a running sync ----------------------------------
+
+  test "a run that started on the old method leaves no disposals after a switch" do
+    travel_to TODAY do
+      sale = worked_example(method: "fifo")
+      running = Holding::Materializer.new(Account.find(@account.id), strategy: :forward)
+      account_id = @account.id
+      # Saved after the run has calculated, before it stores what it found.
+      running.define_singleton_method(:persist_lots) do
+        Account.find(account_id).update!(cost_basis_method: "hifo")
+        super()
+      end
+      running.materialize_holdings
+
+      assert_empty HoldingLotDisposal.where(account: @account)
+      assert_nil gain(sale), "unknown, not fifo's 1,400"
+
+      materialize(:forward)
+      assert_equal 800, gain(sale)
+    end
+  end
+
+  # The old method's lots say nothing about what is open under the new one.
+  test "a sale takes no new lot choice between a method change and the sync that recalculates" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("PEND", 30)
+      ten, thirty, twenty = trade(security, 2, 10, 2), trade(security, 3, 30, 3), trade(security, 2, 20, 4)
+      first = trade(security, -3, 25, 5)
+      sale = trade(security, -1, 25, 6)
+      recalculate
+      assert_equal [ thirty, twenty ], lot_choices(sale)
+
+      @account.update!(cost_basis_method: "hifo")
+      [ first, sale ].each { |entry| assert_empty lot_choices(entry) }
+      assert_not Trade.find(sale.entryable_id).update(lot_source_entry: thirty)
+
+      recalculate
+      assert_equal [ ten, thirty, twenty ], lot_choices(first)
+      assert_equal [ ten, twenty ], lot_choices(sale)
+      name_lot(sale, ten)
+      recalculate
+      assert_equal [ ten.id ], HoldingLotDisposal.where(sale_entry: sale).pluck(:lot_source_entry_id)
+    end
+  end
+
+  test "a choice saved before a method change is the only one until the sync" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("KEEP", 30)
+      trade(security, 2, 10, 2)
+      later = trade(security, 2, 20, 3)
+      sale = trade(security, -1, 25, 5)
+      name_lot(sale, later)
+      recalculate
+      assert_equal 2, lot_choices(sale).size
+
+      @account.update!(cost_basis_method: "hifo")
+
+      assert_equal [ later ], lot_choices(sale)
+    end
+  end
+
+  test "a sale after a transfer out waits for the sync too, and only after a method change" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("MOVE", 30)
+      first, second = trade(security, 10, 10, 2), trade(security, 10, 20, 3)
+      transfer_out(security, -10, 5)
+      sale = trade(security, -5, 25, 6)
+      assert_equal [ first, second ], lot_choices(sale), "not synced yet"
+      recalculate
+      assert_equal [ second ], lot_choices(sale)
+
+      @account.update!(cost_basis_method: "lifo")
+      assert_empty lot_choices(sale)
+
+      recalculate
+      assert_equal [ first ], lot_choices(sale)
+    end
+  end
+
+  test "a method changed and changed back still waits for the sync" do
+    travel_to TODAY do
+      sale = worked_example(method: "fifo")
+      recalculate
+
+      @account.update!(cost_basis_method: "hifo")
+      @account.update!(cost_basis_method: "fifo")
+      assert_empty lot_choices(sale)
+
+      recalculate
+      assert_equal 2, lot_choices(sale).size
+    end
+  end
+
+  test "recalculating one security does not end the wait" do
+    travel_to TODAY do
+      sale = worked_example(method: "fifo")
+      recalculate
+      @account.update!(cost_basis_method: "hifo")
+
+      Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ @security.id ]).materialize_balances
+
+      assert_empty lot_choices(sale)
+    end
+  end
+
+  test "a run keeps its disposals when only another field was saved under it" do
+    travel_to TODAY do
+      sale = worked_example(method: "fifo")
+      running = Holding::Materializer.new(Account.find(@account.id), strategy: :forward)
+      account_id = @account.id
+      running.define_singleton_method(:persist_lots) do
+        Account.find(account_id).update!(name: "Renamed")
+        super()
+      end
+      running.materialize_holdings
+
+      assert_equal 1400, gain(sale)
+    end
+  end
+
+  test "switching average to hifo and back restates the sale's gain" do
+    travel_to TODAY do
+      setup_account(method: "average")
+      @security = priced_security("HSW", 30)
+      trade(@security, 100, 10, 2)
+      trade(@security, 50, 30, 3)
+      sale = trade(@security, -120, 25, 5)
+
+      gains = %w[average hifo average].map do |method|
+        @account.update!(cost_basis_method: method)
+        materialize(:forward)
+        gain(sale)
+      end
+
+      # The average sale is priced off the stored average cost, $16.6667.
+      assert_equal [ BigDecimal("999.996"), 800, BigDecimal("999.996") ], gains
+    end
+  end
+
+  test "a transfer-in sold under hifo leaves the remaining position's basis known, forward and reverse" do
+    travel_to TODAY do
+      %i[forward reverse].each do |strategy|
+        setup_account(method: "hifo")
+        security = priced_security("HIFT#{strategy.to_s[0]}", 30)
+        trade(security, 10, 30, 2).entryable.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+        trade(security, 10, 12, 3)
+        trade(security, -10, 30, 5)
+        if strategy == :reverse
+          link_account
+          @account.holdings.create!(security: security, date: d(10), qty: 10, price: 30, amount: 300, currency: "USD", account_provider: @account_provider)
+        end
+        materialize(strategy)
+
+        assert_equal 12, @account.holdings.find_by!(security: security, date: d(9)).cost_basis, strategy
+      end
+    end
+  end
+
+  # A buy with no rate for its day is a lot of unknown cost, as a transfer-in
+  # is, while the pool stays unknown until the position closes.
+  test "a buy with no rate sold under hifo leaves the remaining position's basis known, forward and reverse" do
+    travel_to TODAY do
+      ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+      %i[forward reverse].each do |strategy|
+        setup_account(method: "hifo")
+        security = priced_security("HIFR#{strategy.to_s[0]}", 30)
+        create_trade(security, account: @account, qty: 10, price: 45, currency: "EUR", date: d(2))
+        trade(security, 10, 12, 3)
+        trade(security, -10, 30, 5)
+        if strategy == :reverse
+          link_account
+          @account.holdings.create!(security: security, date: d(10), qty: 10, price: 30, amount: 300, currency: "USD", account_provider: @account_provider)
+        end
+        materialize(strategy)
+
+        assert_equal 12, @account.holdings.find_by!(security: security, date: d(9)).cost_basis, strategy
+      end
+    end
+  end
+
+  test "a linked hifo account's current row falls back to the open lots" do
+    travel_to TODAY do
+      linked_example(method: "hifo")
+      assert_nil current_row.cost_basis, "the provider gives no cost, so the fallback answers"
+
+      # 60 at $12 and 40 at $20, 40 sold from the $20 lot: 60 at $12 are left.
+      assert_equal 12, fallback_cost(current_row)
+      Holding.preload_avg_costs([ fresh = Holding.find(current_row.id) ])
+      assert_equal 12, fresh.avg_cost.amount, "the batch answers as the holding does"
+    end
+  end
+
+  test "a hifo sale its lot records do not cover has an unknown gain" do
+    travel_to TODAY do
+      build_reverse_fixture(pre_history: 0, method: "hifo")
+      materialize(:reverse)
+      assert_equal 4 * 300 - 4 * 200, gain(@sale), "the $200 lot"
+
+      lot = HoldingLot.where(security: @security).where("qty >= 2").order(:id).first
+      lot.update_columns(qty: lot.qty - 2)
+      assert_nil gain(@sale), "not priced off the snapshot"
+    end
+  end
+
+  test "a sale in a hifo or lifo account can name an earlier acquisition" do
+    travel_to TODAY do
+      %w[hifo lifo].each do |method|
+        setup_account(method: method)
+        security = priced_security("NAMH#{method[0]}", 30)
+        earlier = trade(security, 40, 20, 4)
+        sale = Trade.find(trade(security, -10, 25, 6).entryable_id)
+
+        assert_equal [ earlier ], sale.lot_choices.to_a, method
+        assert sale.update(lot_source_entry: earlier), method
+      end
+    end
+  end
+
   private
     def d(day)
       Date.new(2024, 6, day)
+    end
+
+    # A book holding "named", 5 units at $20 and 5 at $10, and "other", 5 at
+    # $30 and entered later, bought in `order`.
+    def book_with_split_lot(method, order: %w[named other])
+      book = Holding::LotBook.new(method: method)
+      lots = { "named" => [ BigDecimal("10"), 10 ], "other" => [ BigDecimal("30"), 5 ] }
+      order.each { |source_id| book.apply(*lots.fetch(source_id), source_id: source_id) }
+      book.restate(BigDecimal("20"), held_qty: 15, covered_qty: 5) { |lot| lots.keys.index(lot.source_id) }
+      book
     end
 
     def setup_account(method: "average")
@@ -891,8 +1487,8 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
     # A linked fifo account holding `pre_history` units from before its first
     # imported trade: 10 bought at $100, 10 at $200, then 4 sold at $300.
-    def build_reverse_fixture(pre_history:)
-      setup_account(method: "fifo")
+    def build_reverse_fixture(pre_history:, method: "fifo")
+      setup_account(method: method)
       link_account
       @security = priced_security("FIFR", 30)
       @first = trade(@security, 10, 100, 3)
@@ -901,6 +1497,45 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
       qty = 16 + pre_history
       @account.holdings.create!(security: @security, date: d(10), qty: qty, price: 30, amount: qty * 30, currency: "USD",
         account_provider: @account_provider)
+    end
+
+    # A linked account with 10 units from before its history, 10 bought at $20
+    # and `sold` sold at $25. Returns the sale.
+    def opening_position(method:, sold:, provider_day: 10, provider_cost: nil)
+      setup_account(method: method)
+      link_account
+      @security = priced_security("OPN#{SecureRandom.hex(3)}", 30)
+      trade(@security, 10, 20, 4)
+      sale = trade(@security, -sold, 25, 6)
+      @account.holdings.create!(security: @security, date: d(provider_day), qty: 20 - sold, price: 30, amount: 30 * (20 - sold),
+        currency: "USD", account_provider: @account_provider, cost_basis: provider_cost, cost_basis_source: ("provider" if provider_cost))
+      sale
+    end
+
+    # 100 at $10, 50 at $30, then 120 sold at $25: 1,400 under fifo, 800 under hifo.
+    def worked_example(method:)
+      setup_account(method: method)
+      @security = priced_security("RUN#{SecureRandom.hex(3)}", 30)
+      trade(@security, 100, 10, 2)
+      trade(@security, 50, 30, 3)
+      trade(@security, -120, 25, 5)
+    end
+
+    def stored_costs
+      @account.holdings.where(security: @security).order(:date).pluck(:date, :cost_basis, :cost_basis_source)
+    end
+
+    def stored_cost_on(date)
+      stored_costs.assoc(date).drop(1)
+    end
+
+    # What an account sync does with the holdings and balances.
+    def recalculate
+      Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    end
+
+    def lot_choices(sale)
+      Trade.find(sale.entryable_id).lot_choices.to_a
     end
 
     def materialize(strategy)

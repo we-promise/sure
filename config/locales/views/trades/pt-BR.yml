@@ -61,7 +61,10 @@ pt-BR:
       delete: Excluir
       fee_label: Taxa de corretagem
       lot_label: Lote da venda
-      lot_oldest_first: Mais antigo primeiro
+      lot_default:
+        fifo: Mais antigo primeiro
+        hifo: Maior custo primeiro
+        lifo: Mais recente primeiro
       lot_option: "%{date} · %{qty} a %{price}"
       delete_subtitle: Esta ação não pode ser desfeita
       delete_title: Excluir Negociação

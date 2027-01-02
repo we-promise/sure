@@ -767,21 +767,23 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal queries_for.(1), queries_for.(3)
   end
 
-  # The account decides fifo, not the trades joined up to the holding's date:
+  # The account decides the lot method, not the trades joined up to the holding's date:
   # a provider's row can predate the trade behind lots it already holds.
-  test "the batch answers a fifo holding whose row predates its trades" do
-    @account.update!(cost_basis_method: "fifo")
-    security = create_security("FIFOE", prices: [ { date: Date.current, price: 30 } ])
-    buy = create_trade(security, account: @account, qty: 10, price: 20, date: Date.current)
-    HoldingLot.create!(account: @account, security: security, source_entry: buy, qty: 10, unit_cost: 20,
-                       currency: "USD", acquired_on: Date.current)
-    holding = @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 10, price: 30, amount: 300, currency: "USD")
+  test "the batch answers a lot-method holding whose row predates its trades" do
+    %w[fifo hifo lifo].each do |method|
+      @account.update!(cost_basis_method: method)
+      security = create_security("FIFOE#{method}", prices: [ { date: Date.current, price: 30 } ])
+      buy = create_trade(security, account: @account, qty: 10, price: 20, date: Date.current)
+      HoldingLot.create!(account: @account, security: security, source_entry: buy, qty: 10, unit_cost: 20,
+                         currency: "USD", acquired_on: Date.current)
+      holding = @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 10, price: 30, amount: 300, currency: "USD")
 
-    batch = [ Holding.find(holding.id) ]
-    Holding.preload_avg_costs(batch)
+      batch = [ Holding.find(holding.id) ]
+      Holding.preload_avg_costs(batch)
 
-    assert_equal BigDecimal("20"), Holding.find(holding.id).avg_cost&.amount, "#avg_cost"
-    assert_equal BigDecimal("20"), batch.first.avg_cost&.amount, "the batch's figure"
+      assert_equal BigDecimal("20"), Holding.find(holding.id).avg_cost&.amount, "#{method}: #avg_cost"
+      assert_equal BigDecimal("20"), batch.first.avg_cost&.amount, "#{method}: the batch's figure"
+    end
   end
 
   # The expected column pins #avg_cost_before itself, so a rule dropped from
@@ -910,22 +912,27 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal Money.new(450, "EUR"), trade.realized_gain_loss.previous
   end
 
-  # The open lots are the position as it stands, so under fifo they say
+  # The open lots are the position as it stands, so under a lot method they say
   # nothing about the cost just before an earlier sale, and the trades'
   # pooled average (15 here) is the average method's figure.
-  test "a fifo holding gives no cost just before a sale" do
-    @account.update!(cost_basis_method: "fifo")
-    security = create_security("FIFOB", prices: [ { date: Date.current, price: 30 } ])
-    create_trade(security, account: @account, qty: 10, price: 10, date: 3.days.ago.to_date)
-    create_trade(security, account: @account, qty: 10, price: 20, date: 2.days.ago.to_date)
-    sale = create_trade(security, account: @account, qty: -10, price: 30, date: 1.day.ago.to_date)
-    Holding::Materializer.new(@account.reload, strategy: :forward).materialize_holdings
-    holding = @account.holdings.where(security: security).order(:date).last
-    holding.update!(cost_basis: nil)
+  { "fifo" => 20, "hifo" => 10, "lifo" => 10 }.each do |method, open_cost|
+    test "a holding sold by #{method} gives no cost just before a sale" do
+      @account.update!(cost_basis_method: method)
+      security = create_security("LOTB", prices: [ { date: Date.current, price: 30 } ])
+      create_trade(security, account: @account, qty: 10, price: 10, date: 3.days.ago.to_date)
+      create_trade(security, account: @account, qty: 10, price: 20, date: 2.days.ago.to_date)
+      sale = create_trade(security, account: @account, qty: -10, price: 30, date: 1.day.ago.to_date)
+      Holding::Materializer.new(@account.reload, strategy: :forward).materialize_holdings
+      holding = @account.holdings.where(security: security).order(:date).last
+      @account.holdings.where(security: security).update_all(cost_basis: nil)
+      holding.reload
+      HoldingLotDisposal.where(sale_entry_id: sale.id).delete_all
 
-    assert_equal BigDecimal("20"), holding.avg_cost&.amount, "the open lots answer for the position as it stands"
-    assert_nil holding.avg_cost_before(sale)
-    assert_equal({ sale.id => nil }, Holding.avg_costs_before([ [ holding, sale ] ]))
+      assert_equal BigDecimal(open_cost), holding.avg_cost&.amount, "the open lots answer for the position as it stands"
+      assert_nil holding.avg_cost_before(sale)
+      assert_equal({ sale.id => nil }, Holding.avg_costs_before([ [ holding, sale ] ]))
+      assert_nil sale.entryable.replayed_basis_holding
+    end
   end
 
   # A provider can report a fifo holding in another currency than its lots.

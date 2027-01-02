@@ -96,7 +96,7 @@ class Holding::Materializer
       end
     end
 
-    # Recorded only under fifo, so an account sold by average keeps none; its
+    # Recorded only under a lot method, so an account sold by average keeps none;
     # disposal costs are in the account's currency, like its derived lots. The
     # calculators replay every security, so a scoped run keeps to its own.
     def persist_lot_disposals
