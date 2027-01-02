@@ -336,6 +336,7 @@ en:
       rejected_transfers: "Rejected Transfers"
       trades: "Trades"
       holdings: "Holdings"
+      equity_grants: "Equity grants"
       valuations: "Valuations"
       budgets: "Budgets"
       budget_categories: "Budget Categories"

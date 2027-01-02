@@ -10,6 +10,7 @@ en:
   mcp:
     errors:
       insufficient_scope: "Remove and re-add this connector to restore MCP access. If it already supports mcp:read_write, you can reauthorize it with that scope instead."
+      invalid_params: "Invalid params: params must be an object"
       invalid_session_id: "Invalid MCP session id"
       unsupported_protocol_version: "Unsupported MCP protocol version: %{version}"
   oauth:
