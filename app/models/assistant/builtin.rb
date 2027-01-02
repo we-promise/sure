@@ -2,18 +2,19 @@ class Assistant::Builtin < Assistant::Base
   include Assistant::Provided
   include Assistant::Configurable
 
-  attr_reader :instructions
+  attr_reader :instructions, :session_context
 
   class << self
     def for_chat(chat)
       config = config_for(chat)
-      new(chat, instructions: config[:instructions], functions: config[:functions])
+      new(chat, instructions: config[:instructions], session_context: config[:session_context], functions: config[:functions])
     end
   end
 
-  def initialize(chat, instructions: nil, functions: [])
+  def initialize(chat, instructions: nil, session_context: nil, functions: [])
     super(chat)
     @instructions = instructions
+    @session_context = session_context
     @functions = functions
   end
 
@@ -28,6 +29,7 @@ class Assistant::Builtin < Assistant::Base
     responder = Assistant::Responder.new(
       message: message,
       instructions: instructions,
+      session_context: session_context,
       function_tool_caller: function_tool_caller,
       llm: llm_provider,
       reply: assistant_message.gate_id

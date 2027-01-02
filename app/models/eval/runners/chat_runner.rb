@@ -28,7 +28,8 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
         response = provider.chat_response(
           prompt,
           model: model,
-          instructions: build_instructions,
+          instructions: Assistant::Configurable::STATIC_INSTRUCTIONS,
+          session_context: build_session_context,
           functions: build_function_definitions
         )
 
@@ -229,9 +230,8 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
     # measure the prompt users actually run. The previous hardcoded stand-in
     # (four fake permissive tool schemas, its own instructions) scored a
     # fiction that could pass while the shipped prompt regressed.
-    def build_instructions
+    def build_session_context
       <<~PROMPT
-        #{Assistant::Configurable::STATIC_INSTRUCTIONS}
         ## Session context
 
         - Today's date: #{Date.current}. For functions that require dates, use it as your reference point.

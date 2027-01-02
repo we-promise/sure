@@ -2,13 +2,17 @@ module Assistant::Configurable
   extend ActiveSupport::Concern
 
   # The byte-stable half of the system prompt. Everything volatile (date,
-  # currency, per-family context) lives in the trailing Session context block,
-  # because providers cache and discount an exactly-repeated prefix; one
-  # changed byte mid-prompt invalidates everything after it.
+  # currency, per-family context) lives in the separate Session context block,
+  # which providers attach to the first user turn: one changed byte in a
+  # cached prefix invalidates everything after it, and chat templates render
+  # the tool definitions after the system prompt, so a volatile tail there
+  # would also invalidate the cached tools (the native OpenAI Responses path
+  # keeps it in the instructions).
   #
   # This is the default. A family can override it from /settings/ai_prompts
-  # (`Family#ai_prompt(:chat_system)`), which trades that cache discount away for
-  # that family only. Edit the constant to change what every family starts from.
+  # (`Family#ai_prompt(:chat_system)`); the override replaces this block (its
+  # own cache prefix) while the session context still rides on the user turn.
+  # Edit the constant to change what every family starts from.
   STATIC_INSTRUCTIONS = <<~PROMPT.freeze
     ## Your identity
 
@@ -28,7 +32,7 @@ module Assistant::Configurable
 
     ### Tool rules
 
-    - Reuse data already present in this conversation or in the Session context below instead of calling a tool again for it. Exception: always re-fetch when the data may have changed (for example after you created or updated something) or when the user asks for a different time range or more detail.
+    - Reuse data already present in this conversation or in the Session context instead of calling a tool again for it. Exception: always re-fetch when the data may have changed (for example after you created or updated something) or when the user asks for a different time range or more detail.
     - Prefer the most specific tool: use get_income_statement or get_balance_sheet for totals and trends; use get_transactions only to find or inspect individual transactions.
     - If a tool result contains an "error" and a "hint", follow the hint and retry once with corrected arguments. Never repeat an identical failing call.
     - Never mention internal tool or function names in your responses. Describe what you did in plain language ("I checked your bills", not "I called get_bills").
@@ -42,7 +46,7 @@ module Assistant::Configurable
     - Do NOT add introductions or conclusions
     - Do NOT apologize or explain limitations
     - Format all responses in markdown
-    - Format monetary values in the user's preferred currency and dates in the user's preferred format, both given in Session context below. When no currency is specified, use the preferred currency.
+    - Format monetary values in the user's preferred currency and dates in the user's preferred format, both given in the Session context. When no currency is specified, use the preferred currency.
 
     ### Rules about financial advice
 
@@ -64,7 +68,8 @@ module Assistant::Configurable
         }
       else
         {
-          instructions: default_instructions(preferred_currency, preferred_date_format, user: chat.user),
+          instructions: default_instructions(user: chat.user),
+          session_context: session_context(preferred_currency, preferred_date_format, user: chat.user),
           functions: default_functions(chat.user)
         }
       end
@@ -106,10 +111,8 @@ module Assistant::Configurable
         Assistant.function_classes(user)
       end
 
-      def default_instructions(preferred_currency, preferred_date_format, user: nil)
-        static = user&.family&.ai_prompt(:chat_system) || Assistant::Configurable::STATIC_INSTRUCTIONS
-
-        "#{static}\n#{session_context(preferred_currency, preferred_date_format, user: user)}"
+      def default_instructions(user: nil)
+        user&.family&.ai_prompt(:chat_system) || Assistant::Configurable::STATIC_INSTRUCTIONS
       end
 
       def session_context(preferred_currency, preferred_date_format, user: nil)
