@@ -77,6 +77,24 @@ transaction is a payment that reduces debt. A sale's negative entry amount
 increases investment-account cash. Do not apply movement signs to an absolute
 valuation or confuse cash direction with asset/liability balance direction.
 
+## Caching figures
+
+Redis is shared with Sidekiq and evicts nothing by default, so a data change must
+replace a cached figure rather than leave it behind under an old key. In
+`Rails.cache.fetch(key, version: version) { ... }`:
+
+- The **key** names the result: family, user, accounts the user may see, currency,
+  dates, interval and filters. Anything that decides who may see it belongs here.
+- The **version** says how fresh it is: syncs, entries, accounts, exchange rates,
+  today's date. Build it with [CacheVersion](../../app/models/cache_version.rb) or
+  `Family#data_cache_version`, never by hand, and before loading what the figure is
+  built from.
+
+`IncomeStatement#fetch_cached` is the example to follow, and
+[CacheEntriesTestHelper](../../test/support/cache_entries_test_helper.rb) tests it
+against a real store. Older caches still put timestamps in the key through
+`Family#build_cache_key`; don't copy that for new ones.
+
 ## Transfers
 
 [Transfer](../../app/models/transfer.rb) pairs an inflow and outflow transaction

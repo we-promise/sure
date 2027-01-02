@@ -761,6 +761,12 @@ class Family < ApplicationRecord
     ].compact.join("_")
   end
 
+  # The freshness half of build_cache_key, for CacheVersion. `parts` adds
+  # whatever else the result is computed from.
+  def data_cache_version(**parts)
+    CacheVersion.build(synced_at: latest_sync_completed_at&.to_f, accounts: accounts_status_version, **parts)
+  end
+
   # Used for invalidating entry related aggregation queries
   def entries_cache_version
     count, max_at = entries_count_and_max_updated_at

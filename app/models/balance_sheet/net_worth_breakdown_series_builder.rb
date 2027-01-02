@@ -13,7 +13,10 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
   # value plus a per-account-group breakdown (grouped by accountable type)
   # split into assets and liabilities, for rendering in chart tooltips.
   def breakdown_series(period:)
-    Rails.cache.fetch(cache_key(period)) do
+    # Before the key, as in NetWorthSeriesBuilder.
+    version = cache_version
+
+    Rails.cache.fetch(cache_key(period), version: version) do
       net_series = series_for(historical_accounts, favorable_direction: "up", period: period)
       groups = group_series(period)
 
@@ -121,23 +124,20 @@ class BalanceSheet::NetWorthBreakdownSeriesBuilder
       @historical_accounts ||= BalanceSheet::HistoricalAccountScope.new(family, user: user).relation.to_a
     end
 
-    def cache_key(period)
-      shares_version = user ? AccountShare.where(user: user).maximum(:updated_at)&.to_i : nil
-      key = [
-        "balance_sheet_net_worth_breakdown_series",
-        CACHE_VERSION,
-        ExchangeRate::CONVERSION_CACHE_VERSION,
-        # A rate stored later can bring back an account the series left out.
-        ExchangeRate.updated_at_version,
-        user&.id,
-        shares_version,
-        period.start_date,
-        period.end_date
-      ].compact.join("_")
+    # Once per builder, as in NetWorthSeriesBuilder.
+    def cache_version
+      @cache_version ||= family.data_cache_version(rates: ExchangeRate.updated_at_version, today: Date.current)
+    end
 
-      family.build_cache_key(
-        key,
-        invalidate_on_data_updates: true
-      )
+    def cache_key(period)
+      [
+        "balance_sheet", "versioned", "net_worth_breakdown", CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION,
+        family.id, family.currency, user&.id, AccountShare.access_version(user), accounts_digest,
+        period.start_date, period.end_date, INTERVAL
+      ]
+    end
+
+    def accounts_digest
+      Digest::MD5.hexdigest(historical_accounts.map(&:id).sort.join(","))
     end
 end

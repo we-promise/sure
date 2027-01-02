@@ -64,26 +64,25 @@ class BalanceSheet::AccountTotals
       end
     end
 
-    # Returns the cache key for storing visible account IDs, invalidated on data updates.
+    # The ids are what is cached, so the shares' version stands for access.
     def cache_key
-      shares_version = user ? AccountShare.where(user: user).maximum(:updated_at)&.to_i : nil
-      family.build_cache_key(
-        [ "balance_sheet_account_ids", user&.id, shares_version ].compact.join("_"),
-        invalidate_on_data_updates: true
-      )
+      [ "balance_sheet", "versioned", "account_ids", family.id, family.currency, user&.id, AccountShare.access_version(user) ]
     end
 
     # Loads visible accounts, caching their IDs to speed up subsequent requests.
     # On cache miss, loads records once and writes IDs; on hit, filters by cached IDs.
     def accounts
       @accounts ||= begin
-        ids = Rails.cache.read(cache_key)
+        # Before loading, so an account changed meanwhile isn't stored as current.
+        key = cache_key
+        version = family.data_cache_version
+        ids = Rails.cache.read(key, version: version)
 
         if ids
           visible_accounts.where(id: ids).to_a
         else
           records = visible_accounts.to_a
-          Rails.cache.write(cache_key, records.map(&:id))
+          Rails.cache.write(key, records.map(&:id), version: version)
           records
         end
       end
