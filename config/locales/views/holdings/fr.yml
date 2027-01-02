@@ -62,6 +62,7 @@ fr:
       failed: "Impossible de réinitialiser le titre. Rien n'a été modifié, veuillez réessayer."
       success: Titre réinitialisé à la valeur du fournisseur.
     show:
+      price_source_label: "Source des cours"
       avg_cost_label: Coût moyen
       book_value_label: Valeur comptable
       cancel: Annuler
