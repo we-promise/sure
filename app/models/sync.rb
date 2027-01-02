@@ -477,10 +477,17 @@ class Sync < ApplicationRecord
       starts_inside && ends_inside
     end
 
+    # Walks the whole tree, one query per level. A finished sync can still have
+    # pending ones under it: SimpleFIN's completes right after it queues its
+    # accounts, and one that raises after queueing them is failed.
     def cancel_pending_descendants!
-      children.incomplete.find_each do |child|
-        child.with_lock { child.mark_stale! if child.pending? }
-        child.cancel_pending_descendants!
+      level = children.to_a
+
+      while level.any?
+        level.select(&:pending?).each do |sync|
+          sync.with_lock { sync.mark_stale! if sync.pending? }
+        end
+        level = Sync.where(parent_id: level.map(&:id)).to_a
       end
     end
 

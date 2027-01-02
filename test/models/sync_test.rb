@@ -547,6 +547,32 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "stale", family_sync.reload.status
   end
 
+  test "cancelling a tree stales pending syncs under children that already finished" do
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :syncing)
+    pending = %i[completed failed stale].map do |status|
+      finished = Sync.create!(syncable: plaid_items(:one), parent: family_sync, status: status)
+      Sync.create!(syncable: accounts(:connected), parent: finished, status: :pending)
+    end
+
+    assert family_sync.request_cancel!
+
+    assert_equal %w[stale stale stale], pending.map { |sync| sync.reload.status }
+  end
+
+  test "cancelling a tree looks up children once per level, not once per child" do
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :syncing)
+    3.times do
+      child = Sync.create!(syncable: plaid_items(:one), parent: family_sync, status: :syncing)
+      2.times { Sync.create!(syncable: accounts(:connected), parent: child, status: :pending) }
+    end
+
+    # Children, their children, and the empty level that ends the walk
+    assert_queries_match(/SELECT.*"syncs"."parent_id" (=|IN)/, count: 3) do
+      family_sync.send(:cancel_pending_descendants!)
+    end
+    assert_equal 6, Sync.stale.where(parent: family_sync.children).count
+  end
+
   test "cancel-requested syncs are not visible and do not swallow new sync requests" do
     account = accounts(:depository)
     Sync.where(syncable: account).destroy_all
