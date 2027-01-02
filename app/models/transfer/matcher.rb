@@ -101,7 +101,7 @@ class Transfer::Matcher
       txn_entry = txn.entry
       raise Error.new(:split_transaction, "Split transactions cannot be matched as transfers.") if txn_entry.split_parent? || txn_entry.split_child?
       raise Error.new(:excluded_transaction, "Excluded transactions cannot be matched as transfers.") if txn_entry.excluded?
-      raise Error.new(:already_linked, "The transaction is already part of a transfer.") if txn.transfer.present?
+      raise Error.new(:already_linked, "The transaction is already part of a transfer.") if txn.transfer.present? || txn.matched_transfer_fee?
     end
 
     # Two concurrent matches of one transaction (with different counterparts)

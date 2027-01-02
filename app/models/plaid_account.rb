@@ -45,11 +45,28 @@ class PlaidAccount < ApplicationRecord
   end
 
   def upsert_plaid_transactions_snapshot!(transactions_snapshot)
-    assign_attributes(
-      raw_transactions_payload: transactions_snapshot
-    )
+    # Plaid advances its cursor before processing. Carry a removal forward
+    # while its entry still exists (e.g. a linked statement fee). A newer
+    # posting for the same id supersedes the earlier removal.
+    previous = Array(raw_transactions_payload&.dig("removed"))
+    if previous.any? && current_account
+      snapshot = transactions_snapshot.as_json
+      incoming = snapshot.values_at("added", "modified", "removed").compact.flatten.pluck("transaction_id")
+      outstanding = previous.pluck("transaction_id").compact_blank - incoming
+      present_ids = removal_candidates(outstanding).pluck(:external_id, :plaid_id).flatten
+      deferred_ids = (outstanding & present_ids).to_set
+      snapshot["removed"] = Array(snapshot["removed"]) + previous.select { |row| deferred_ids.include?(row["transaction_id"]) }
+      transactions_snapshot = snapshot
+    end
 
-    save!
+    update!(raw_transactions_payload: transactions_snapshot)
+  end
+
+  # Legacy imports used plaid_id. The adapter keys entries by provider and external id.
+  def removal_candidates(ids)
+    entries = current_account.entries
+    entries.where(external_id: ids, source: PlaidEntry::Processor::SOURCE)
+           .or(entries.where(plaid_id: ids))
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)

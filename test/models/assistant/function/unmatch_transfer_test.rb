@@ -79,6 +79,26 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
     assert_equal "cc_payment", @transfer.outflow_transaction.reload.kind
   end
 
+  test "preview and unlink distinguish a retained statement fee from a deleted fee" do
+    debit = create_transaction(account: accounts(:depository), amount: 102)
+    credit = create_transaction(account: accounts(:connected), amount: -100)
+    fee = create_transaction(account: debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(debit, user: @user).find { |candidate| candidate.counterpart == credit }
+    transfer = match.confirm!(review: match.review_for(debit, existing: fee))
+
+    deletion = Assistant::Function::DeleteTransaction.new(@user).call("id" => fee.entryable_id)
+    assert_equal "matched_transfer_fee", deletion[:error]
+
+    [ true, false ].each do |preview|
+      result = @function.call("transfer_id" => transfer.id, "dry_run" => preview)
+      assert result[:success]
+      assert_empty result[:transfer][:deleted_fee_transactions]
+      assert_equal [ fee.entryable_id ], result[:transfer][:retained_fee_transactions].pluck(:id)
+      assert_equal preview, Transfer.exists?(transfer.id)
+      assert_equal 2, fee.reload.amount
+    end
+  end
+
   test "lists and deletes fee transactions, like the UI" do
     transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:investment), amount: 100)
     fee = create_transaction(account: accounts(:depository), name: "Transfer fee", amount: 2).entryable
@@ -89,6 +109,7 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
 
     assert result[:success]
     assert_equal [ fee.id ], result[:transfer][:deleted_fee_transactions].map { |t| t[:id] }
+    assert_empty result[:transfer][:retained_fee_transactions]
     assert_nil Transaction.find_by(id: fee.id)
     assert_nil Entry.find_by(id: fee_entry_id)
   end

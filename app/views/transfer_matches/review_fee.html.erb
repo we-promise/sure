@@ -1,0 +1,46 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: (@fee_match.cross_currency? ? t(".subtitle") : nil)) %>
+  <% dialog.with_body do %>
+    <%= styled_form_with url: transaction_transfer_match_path(@entry), scope: :transfer_match,
+          class: "space-y-4", data: { turbo_frame: :_top } do |f| %>
+      <%= f.hidden_field :method, value: "fee" %>
+      <%= f.hidden_field :matched_entry_id, value: @fee_match.counterpart.id %>
+
+      <dl class="space-y-2 text-sm">
+        <%= render DS::DetailRow.new(label: t(".sent"), value: fee_entry_label(@fee_match.debit), value_class: "privacy-sensitive") %>
+        <%= render DS::DetailRow.new(label: t(".received"), value: fee_entry_label(@fee_match.credit), value_class: "privacy-sensitive") %>
+      </dl>
+      <p class="text-sm text-secondary privacy-sensitive"><%= fee_comparison(@fee_match) %></p>
+
+      <% if @fee_match.existing_fees.any? %>
+        <%= render DS::Alert.new(variant: :warning, message: t(".existing_warning")) %>
+      <% end %>
+
+      <fieldset class="space-y-3">
+        <legend class="font-medium text-primary"><%= t(".choose") %></legend>
+        <% @fee_match.sides.each do |leg| %>
+          <% breakdown_id = dom_id(leg, :fee_breakdown) %>
+          <div class="space-y-2 rounded-lg border border-primary p-3 text-sm privacy-sensitive">
+            <p id="<%= breakdown_id %>" class="font-medium text-primary"><%= fee_breakdown(@fee_match, leg) %></p>
+            <% @fee_match.existing_fees_for(leg).each do |fee| %>
+              <%= render DS::RadioOption.new(
+                    form: f, field: :review, value: @fee_match.review_for(leg, existing: fee),
+                    label: t(".link", entry: fee_entry_label(fee)), id: dom_id(fee, :link),
+                    required: true, aria: { describedby: breakdown_id }
+                  ) %>
+            <% end %>
+            <%= render DS::RadioOption.new(
+                  form: f, field: :review, value: @fee_match.review_for(leg),
+                  label: t(".split"), id: dom_id(leg, :split),
+                  required: true, aria: { describedby: breakdown_id }
+                ) %>
+          </div>
+        <% end %>
+      </fieldset>
+      <div class="flex justify-end gap-2">
+        <%= render DS::Link.new(text: t(".back"), href: new_transaction_transfer_match_path(@entry), variant: :secondary, frame: :modal) %>
+        <%= render DS::Button.new(text: t(".confirm"), type: :submit) %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>
