@@ -236,6 +236,9 @@ es:
           exact_base_url_info: No añadas /v1 a la dirección.
           extra_headers: Cabeceras adicionales (JSON)
           extra_headers_info: "Escríbelas en JSON, por ejemplo {\"X-Organization-Id\": \"123\"}. Se envían con cada solicitud. Sus valores no se vuelven a mostrar."
+          all_requests_headers_info: "Escríbelas en JSON, por ejemplo {\"X-Title\": \"Sure\"}. Se envían con cada solicitud, también las que usan la clave propia de un hogar. Pon las cabeceras de tu propia clave o cuenta en la casilla siguiente. Sus valores no se vuelven a mostrar."
+          server_key_headers: Cabeceras solo para la clave del servidor (JSON)
+          server_key_headers_info: "Escríbelas en JSON, por ejemplo {\"X-Organization-Id\": \"123\"}. No se envían cuando un hogar usa su propia clave. Úsalas para Authorization o un ID de organización tuyo. Sus valores no se vuelven a mostrar."
           chat_headers_info: Indica al agente a qué chat pertenece un mensaje, para que cada chat conserve su propia memoria. {session_id} se convierte en el identificador del chat. Los valores no se vuelven a mostrar.
           extra_headers_set: 'Valores guardados: %{names}. Introduce nuevos para reemplazarlos.'
           extra_headers_not_saved: Las cabeceras que introdujiste no se guardaron. Introdúcelas de nuevo.
@@ -402,6 +405,9 @@ es:
           our_key_for: Nuestra clave para %{name}
           add: Añadir nuestra clave
           add_for: Añadir nuestra clave para %{name}
+          extra_headers_info: "Escríbelas en JSON, por ejemplo {\"X-Organization-Id\": \"123\"}. Se envían con las solicitudes de tu hogar que usan vuestra propia clave. Sus valores no se vuelven a mostrar."
+          save: Guardar
+          save_for: "Guardar nuestra clave para %{name}"
           replace: Reemplazar
           replace_for: Reemplazar nuestra clave para %{name}
           remove: Eliminar

@@ -236,6 +236,9 @@ fr:
           exact_base_url_info: N'ajoutez pas /v1 à l'adresse.
           extra_headers: En-têtes supplémentaires (JSON)
           extra_headers_info: "À saisir en JSON, par exemple {\"X-Organization-Id\": \"123\"}. Envoyés avec chaque requête. Leurs valeurs ne sont plus jamais affichées."
+          all_requests_headers_info: "À saisir en JSON, par exemple {\"X-Title\": \"Sure\"}. Envoyés avec chaque requête, y compris celles qui utilisent la clé d'un foyer. Mettez les en-têtes de votre propre clé ou compte dans le champ suivant. Leurs valeurs ne sont plus jamais affichées."
+          server_key_headers: En-têtes réservés à la clé du serveur (JSON)
+          server_key_headers_info: "À saisir en JSON, par exemple {\"X-Organization-Id\": \"123\"}. Non envoyés quand un foyer utilise sa propre clé. À utiliser pour Authorization ou un identifiant d'organisation qui vous appartient. Leurs valeurs ne sont plus jamais affichées."
           chat_headers_info: Indique à l'agent à quelle discussion appartient un message, pour que chaque discussion garde sa propre mémoire. {session_id} devient l'identifiant de la discussion. Les valeurs ne sont plus jamais affichées.
           extra_headers_set: "%{names} définis. Saisissez-en de nouveaux pour les remplacer."
           extra_headers_not_saved: Les en-têtes saisis n'ont pas été enregistrés. Saisissez-les à nouveau.
@@ -402,6 +405,9 @@ fr:
           our_key_for: Notre clé pour %{name}
           add: Ajouter notre clé
           add_for: Ajouter notre clé pour %{name}
+          extra_headers_info: "À saisir en JSON, par exemple {\"X-Organization-Id\": \"123\"}. Envoyés avec les requêtes de votre foyer qui utilisent votre propre clé. Leurs valeurs ne sont plus jamais affichées."
+          save: Enregistrer
+          save_for: "Enregistrer notre clé pour %{name}"
           replace: Remplacer
           replace_for: Remplacer notre clé pour %{name}
           remove: Retirer

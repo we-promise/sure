@@ -8,13 +8,22 @@ nl:
       ai_endpoint:
         base_url: URL
         extra_headers: Extra kopteksten
+        server_key_headers: Kopteksten alleen voor de sleutel van de server
         monthly_cost_cap: Maandelijkse uitgavenlimiet
+      ai_endpoint_credential:
+        extra_headers: Extra kopteksten
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: moet https gebruiken voor een cloud-endpoint; een server in je eigen netwerk kan als lokaal worden gemarkeerd
+            extra_headers:
+              invalid_json: 'moet een JSON-object zijn, zoals {"X-Title": "Sure"}'
+            server_key_headers:
+              invalid_json: 'moet een JSON-object zijn, zoals {"X-Title": "Sure"}'
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: 'moet een JSON-object zijn, zoals {"X-Title": "Sure"}'
         ai_route:

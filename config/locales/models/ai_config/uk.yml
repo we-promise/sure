@@ -7,14 +7,23 @@ uk:
         position: Позиція
       ai_endpoint:
         extra_headers: Додаткові заголовки
+        server_key_headers: Заголовки лише для ключа сервера
         base_url: URL
         monthly_cost_cap: Місячний ліміт витрат
+      ai_endpoint_credential:
+        extra_headers: Додаткові заголовки
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: потрібно використовувати https для хмарної кінцевої точки; сервер у вашій власній мережі можна позначити як локальний
+            extra_headers:
+              invalid_json: 'має бути об’єктом JSON, наприклад {"X-Title": "Sure"}'
+            server_key_headers:
+              invalid_json: 'має бути об’єктом JSON, наприклад {"X-Title": "Sure"}'
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: 'має бути об’єктом JSON, наприклад {"X-Title": "Sure"}'
         ai_route:

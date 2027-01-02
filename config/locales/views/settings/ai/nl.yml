@@ -236,6 +236,9 @@ nl:
           exact_base_url_info: Voeg geen /v1 toe aan het adres.
           extra_headers: Extra koppen (JSON)
           extra_headers_info: "Vul ze in als JSON, bijvoorbeeld {\"X-Organization-Id\": \"123\"}. Worden bij elk verzoek meegestuurd. De waarden worden nooit opnieuw getoond."
+          all_requests_headers_info: "Vul ze in als JSON, bijvoorbeeld {\"X-Title\": \"Sure\"}. Worden bij elk verzoek meegestuurd, ook bij verzoeken met de eigen sleutel van een huishouden. Zet kopteksten voor je eigen sleutel of account in het volgende vak. De waarden worden nooit opnieuw getoond."
+          server_key_headers: Kopteksten alleen voor de sleutel van de server (JSON)
+          server_key_headers_info: "Vul ze in als JSON, bijvoorbeeld {\"X-Organization-Id\": \"123\"}. Worden niet meegestuurd als een huishouden zijn eigen sleutel gebruikt. Bedoeld voor Authorization of een organisatie-ID van jou. De waarden worden nooit opnieuw getoond."
           chat_headers_info: Vertelt de agent bij welke chat een bericht hoort, zodat elke chat zijn eigen geheugen houdt. {session_id} wordt de id van de chat. Waarden worden nooit opnieuw getoond.
           extra_headers_set: "%{names} ingesteld. Voer nieuwe in om ze te vervangen."
           extra_headers_not_saved: De ingevoerde headers zijn niet opgeslagen. Voer ze opnieuw in.
@@ -402,6 +405,9 @@ nl:
           our_key_for: Onze sleutel voor %{name}
           add: Onze sleutel toevoegen
           add_for: Onze sleutel voor %{name} toevoegen
+          extra_headers_info: "Vul ze in als JSON, bijvoorbeeld {\"X-Organization-Id\": \"123\"}. Worden meegestuurd met de verzoeken van je huishouden op jullie eigen sleutel. De waarden worden nooit opnieuw getoond."
+          save: Opslaan
+          save_for: "Onze sleutel voor %{name} opslaan"
           replace: Vervangen
           replace_for: Onze sleutel voor %{name} vervangen
           remove: Verwijderen

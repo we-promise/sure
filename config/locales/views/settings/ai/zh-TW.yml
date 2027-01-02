@@ -236,6 +236,9 @@ zh-TW:
           exact_base_url_info: 不要在位址後加上 /v1。
           extra_headers: 額外標題 (JSON)
           extra_headers_info: "請以 JSON 格式輸入，例如 {\"X-Organization-Id\": \"123\"}。每則請求都會傳送。其值之後不會再顯示。"
+          all_requests_headers_info: "請以 JSON 格式輸入，例如 {\"X-Title\": \"Sure\"}。每則請求都會傳送，包括使用家庭自己金鑰的請求。請將您自己的金鑰或帳戶的標頭填在下一個欄位。其值之後不會再顯示。"
+          server_key_headers: 僅用於伺服器金鑰的標頭 (JSON)
+          server_key_headers_info: "請以 JSON 格式輸入，例如 {\"X-Organization-Id\": \"123\"}。家庭使用自己的金鑰時不會傳送。適用於 Authorization 或您自己的組織 ID。其值之後不會再顯示。"
           chat_headers_info: 告訴代理某則訊息屬於哪個對話，讓每個對話各自保有記憶。{session_id}會變成對話的 ID。其值之後不會再顯示。
           extra_headers_set: 已設定%{names}。輸入新值即可取代。
           extra_headers_not_saved: 您輸入的標頭未儲存，請重新輸入。
@@ -402,6 +405,9 @@ zh-TW:
           our_key_for: "%{name}的我們的金鑰"
           add: 新增我們的金鑰
           add_for: 為%{name}新增我們的金鑰
+          extra_headers_info: "請以 JSON 格式輸入，例如 {\"X-Organization-Id\": \"123\"}。您的家庭使用自己金鑰的請求都會傳送。其值之後不會再顯示。"
+          save: 儲存
+          save_for: "儲存我們的%{name}金鑰"
           replace: 取代
           replace_for: 取代%{name}的我們的金鑰
           remove: 消除

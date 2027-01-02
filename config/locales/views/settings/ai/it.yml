@@ -236,6 +236,9 @@ it:
           exact_base_url_info: Non aggiungere /v1 all'indirizzo.
           extra_headers: Header aggiuntivi (JSON)
           extra_headers_info: "Inseriscile in JSON, per esempio {\"X-Organization-Id\": \"123\"}. Inviate con ogni richiesta. I loro valori non vengono più mostrati."
+          all_requests_headers_info: "Inseriscile in JSON, per esempio {\"X-Title\": \"Sure\"}. Inviate con ogni richiesta, comprese quelle con la chiave di un nucleo familiare. Metti gli header della tua chiave o del tuo account nella casella successiva. I loro valori non vengono più mostrati."
+          server_key_headers: Header solo per la chiave del server (JSON)
+          server_key_headers_info: "Inseriscile in JSON, per esempio {\"X-Organization-Id\": \"123\"}. Non inviate quando un nucleo familiare usa la propria chiave. Usale per Authorization o per un ID organizzazione tuo. I loro valori non vengono più mostrati."
           chat_headers_info: Indica all'agente a quale chat appartiene un messaggio, così ogni chat mantiene la propria memoria. {session_id} diventa l'ID della chat. I valori non vengono più mostrati.
           extra_headers_set: 'Valori salvati: %{names}. Inseriscine di nuovi per sostituirli.'
           extra_headers_not_saved: Le intestazioni inserite non sono state salvate. Inseriscile di nuovo.
@@ -402,6 +405,9 @@ it:
           our_key_for: La nostra chiave per %{name}
           add: Aggiungi la nostra chiave
           add_for: Aggiungi la nostra chiave per %{name}
+          extra_headers_info: "Inseriscile in JSON, per esempio {\"X-Organization-Id\": \"123\"}. Inviate con le richieste del tuo nucleo familiare che usano la vostra chiave. I loro valori non vengono più mostrati."
+          save: Salva
+          save_for: "Salva la nostra chiave per %{name}"
           replace: Sostituisci
           replace_for: Sostituisci la nostra chiave per %{name}
           remove: Rimuovi

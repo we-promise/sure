@@ -236,6 +236,9 @@ pt-BR:
           exact_base_url_info: Não adicione /v1 ao endereço.
           extra_headers: Cabeçalhos extras (JSON)
           extra_headers_info: "Digite em JSON, por exemplo {\"X-Organization-Id\": \"123\"}. Enviados em cada requisição. Os valores nunca são mostrados de novo."
+          all_requests_headers_info: "Digite em JSON, por exemplo {\"X-Title\": \"Sure\"}. Enviados em cada requisição, inclusive nas que usam a chave própria de uma família. Coloque os cabeçalhos da sua própria chave ou conta no próximo campo. Os valores nunca são mostrados de novo."
+          server_key_headers: Cabeçalhos só para a chave do servidor (JSON)
+          server_key_headers_info: "Digite em JSON, por exemplo {\"X-Organization-Id\": \"123\"}. Não são enviados quando uma família usa a própria chave. Use para Authorization ou um ID de organização seu. Os valores nunca são mostrados de novo."
           chat_headers_info: Informa ao agente a qual chat uma mensagem pertence, para que cada chat mantenha a própria memória. {session_id} vira o id do chat. Os valores nunca são mostrados de novo.
           extra_headers_set: "%{names} definido(s). Informe novos para substituí-los."
           extra_headers_not_saved: Os cabeçalhos informados não foram salvos. Informe-os novamente.
@@ -402,6 +405,9 @@ pt-BR:
           our_key_for: Nossa chave para %{name}
           add: Adicionar nossa chave
           add_for: Adicionar nossa chave para %{name}
+          extra_headers_info: "Digite em JSON, por exemplo {\"X-Organization-Id\": \"123\"}. Enviados nas requisições da sua família que usam a chave de vocês. Os valores nunca são mostrados de novo."
+          save: Salvar
+          save_for: "Salvar nossa chave para %{name}"
           replace: Substituir
           replace_for: Substituir nossa chave para %{name}
           remove: Remover

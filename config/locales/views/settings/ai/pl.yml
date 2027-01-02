@@ -238,6 +238,9 @@ pl:
           exact_base_url_info: Nie dodawaj /v1 do adresu.
           extra_headers: Dodatkowe nagłówki (JSON)
           extra_headers_info: "Wpisz je jako JSON, na przykład {\"X-Organization-Id\": \"123\"}. Wysyłane z każdym żądaniem. Ich wartości nie są już pokazywane."
+          all_requests_headers_info: "Wpisz je jako JSON, na przykład {\"X-Title\": \"Sure\"}. Wysyłane z każdym żądaniem, także na własnym kluczu gospodarstwa. Nagłówki swojego klucza lub konta wpisz w następnym polu. Ich wartości nie są już pokazywane."
+          server_key_headers: Nagłówki tylko dla klucza serwera (JSON)
+          server_key_headers_info: "Wpisz je jako JSON, na przykład {\"X-Organization-Id\": \"123\"}. Niewysyłane, gdy gospodarstwo używa własnego klucza. Przeznaczone na Authorization lub identyfikator Twojej organizacji. Ich wartości nie są już pokazywane."
           chat_headers_info: Informuje agenta, do którego czatu należy wiadomość, dzięki czemu każdy czat ma własną pamięć. {session_id} zamienia się w identyfikator czatu. Wartości nie są już pokazywane.
           extra_headers_set: 'Ustawiono: %{names}. Wpisz nowe, aby je zastąpić.'
           extra_headers_not_saved: Wpisane nagłówki nie zostały zapisane. Wpisz je ponownie.
@@ -406,6 +409,9 @@ pl:
           our_key_for: 'Nasz klucz dla: %{name}'
           add: Dodaj nasz klucz
           add_for: 'Dodaj nasz klucz dla: %{name}'
+          extra_headers_info: "Wpisz je jako JSON, na przykład {\"X-Organization-Id\": \"123\"}. Wysyłane z żądaniami Twojego gospodarstwa na waszym własnym kluczu. Ich wartości nie są już pokazywane."
+          save: Zapisz
+          save_for: "Zapisz nasz klucz dla: %{name}"
           replace: Zastąp
           replace_for: 'Zastąp nasz klucz dla: %{name}'
           remove: Usuń

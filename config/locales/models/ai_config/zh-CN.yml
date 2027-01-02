@@ -8,13 +8,22 @@ zh-CN:
       ai_endpoint:
         base_url: URL
         extra_headers: 额外的请求头
+        server_key_headers: 仅用于服务器密钥的请求头
         monthly_cost_cap: 每月支出上限
+      ai_endpoint_credential:
+        extra_headers: 额外的请求头
     errors:
       models:
         ai_endpoint:
           attributes:
             base_url:
               https_required: 云端端点必须使用 https；你自己网络中的服务器可以标记为本地
+            extra_headers:
+              invalid_json: '必须是 JSON 对象，例如 {"X-Title": "Sure"}'
+            server_key_headers:
+              invalid_json: '必须是 JSON 对象，例如 {"X-Title": "Sure"}'
+        ai_endpoint_credential:
+          attributes:
             extra_headers:
               invalid_json: '必须是 JSON 对象，例如 {"X-Title": "Sure"}'
         ai_route:

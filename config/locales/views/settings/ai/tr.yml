@@ -236,6 +236,9 @@ tr:
           exact_base_url_info: Adrese /v1 eklemeyin.
           extra_headers: Ekstra başlıklar (JSON)
           extra_headers_info: "JSON olarak girin, örneğin {\"X-Organization-Id\": \"123\"}. Her istekle birlikte gönderilir. Değerleri bir daha gösterilmez."
+          all_requests_headers_info: "JSON olarak girin, örneğin {\"X-Title\": \"Sure\"}. Bir hanenin kendi anahtarıyla yapılanlar dahil, her istekle birlikte gönderilir. Kendi anahtarınızın veya hesabınızın başlıklarını sonraki kutuya yazın. Değerleri bir daha gösterilmez."
+          server_key_headers: Yalnızca sunucunun anahtarı için başlıklar (JSON)
+          server_key_headers_info: "JSON olarak girin, örneğin {\"X-Organization-Id\": \"123\"}. Bir hane kendi anahtarını kullandığında gönderilmez. Authorization veya size ait bir kuruluş kimliği için kullanın. Değerleri bir daha gösterilmez."
           chat_headers_info: Bir mesajın hangi sohbete ait olduğunu ajana bildirir; böylece her sohbet kendi belleğini korur. {session_id} sohbetin kimliğine dönüşür. Değerler bir daha gösterilmez.
           extra_headers_set: "%{names} ayarlandı. Değiştirmek için yenilerini girin."
           extra_headers_not_saved: Girdiğiniz başlıklar kaydedilmedi. Yeniden girin.
@@ -402,6 +405,9 @@ tr:
           our_key_for: "%{name} için bizim anahtarımız"
           add: Bizim anahtarımızı ekle
           add_for: "%{name} için bizim anahtarımızı ekle"
+          extra_headers_info: "JSON olarak girin, örneğin {\"X-Organization-Id\": \"123\"}. Hanenizin kendi anahtarınızla yaptığı isteklerle birlikte gönderilir. Değerleri bir daha gösterilmez."
+          save: Kaydet
+          save_for: "%{name} için bizim anahtarımızı kaydet"
           replace: Değiştir
           replace_for: "%{name} için bizim anahtarımızı değiştir"
           remove: Kaldırmak
