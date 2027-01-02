@@ -275,6 +275,27 @@ class Settings::PlaidCredentialsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "secret-rotated", plaid_credential.secret
   end
 
+  # Guests aren't offered as owners, but a set keeps an owner who was made a
+  # guest later. Without their option the form would send "No owner".
+  test "renaming a set keeps an owner who has since been made a guest" do
+    plaid_credential = create_plaid_credential(owner: @member)
+    @member.update!(role: "guest")
+
+    get new_settings_plaid_credential_url
+    assert_select "option[value=?]", @member.id, count: 0
+
+    get edit_settings_plaid_credential_url(plaid_credential)
+    assert_select "select[name=?]", "plaid_credential[owner_id]" do
+      assert_select "option[selected][value=?]", @member.id
+    end
+
+    patch settings_plaid_credential_url(plaid_credential), params: { plaid_credential: { name: "Renamed Team", owner_id: @member.id } }
+
+    assert_redirected_to settings_plaid_credentials_path
+    assert_equal "Renamed Team", plaid_credential.reload.name
+    assert_equal @member, plaid_credential.owner
+  end
+
   test "a member may not add a set" do
     sign_in @member
 

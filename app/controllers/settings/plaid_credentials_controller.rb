@@ -104,7 +104,13 @@ class Settings::PlaidCredentialsController < ApplicationController
       # keys an item's access token is bound to.
       @in_use = @plaid_credential&.in_use?
 
-      @owner_options = Current.family.users.where(role: %w[member admin super_admin]).order(:created_at).map do |user|
+      # A saved set's owner stays on the list after being made a guest.
+      # Otherwise the select would fall back to "No owner", and saving the set
+      # for another reason would clear the owner, so the set would no longer
+      # move with them to another family.
+      owners = Current.family.users.where(role: %w[member admin super_admin])
+      owners = owners.or(Current.family.users.where(id: @plaid_credential.owner_id)) if @plaid_credential&.owner_id
+      @owner_options = owners.order(:created_at).map do |user|
         [ user.display_name, user.id ]
       end
 
