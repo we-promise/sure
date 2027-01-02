@@ -2,7 +2,6 @@
 fr:
   chat:
     errors:
-      timed_out: "L'assistant a mis trop de temps à répondre. Veuillez réessayer."
       default: Échec de la génération d'une réponse. Veuillez réessayer.
       misconfigured: Le fournisseur AI n’est pas configuré correctement. Veuillez contacter votre administrateur.
       timed_out: L'assistant a mis trop de temps à répondre. Une action qu'il avait déjà lancée peut encore se terminer. Veuillez réessayer.
