@@ -763,7 +763,7 @@ class Account::ProviderImportAdapter
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
       label = entry.entryable.investment_activity_label if entry.user_modified? && entry.entryable.investment_activity_label.present?
       trade_attributes = {
-        security: security,
+        security: remapped_security_for(security),
         qty: quantity,
         price: price,
         currency: currency,
@@ -1217,6 +1217,16 @@ class Account::ProviderImportAdapter
         existing.update!(merge_attrs)
       end
       existing
+    end
+
+    # The listing the user moved this position to, or the reported one. A remap
+    # and a price provider switch move the trades along with the holding, so an
+    # import of the same trades must not put them back.
+    def remapped_security_for(security)
+      account.holdings
+             .where(provider_security_id: security.id, security_locked: true)
+             .order(date: :desc)
+             .first&.security || security
     end
 
     # The user's corrections a row holds: a remapped security and a locked

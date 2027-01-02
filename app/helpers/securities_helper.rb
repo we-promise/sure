@@ -1,4 +1,9 @@
 module SecuritiesHelper
+  # A provider's display name, e.g. "EODHD" for "eodhd".
+  def price_provider_name(key)
+    t("securities.providers.#{key}", default: key.to_s.humanize)
+  end
+
   # The security's current price in `currency`, the currency the trade or
   # position beside it is carried in, with the quote in its listing currency
   # in brackets so it compares with the purchase price and value next to it.

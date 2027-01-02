@@ -1174,6 +1174,29 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 2, account.holdings.where(security: chosen).count
   end
 
+  test "a re-imported trade stays on the security its holding was moved to" do
+    account, adapter, account_provider = provider_holding_setup
+    reported = Security.create!(ticker: "RPTD", name: "Reported Fund")
+    chosen = Security.create!(ticker: "CHSN", name: "Chosen Fund")
+    import = ->(external_id) do
+      adapter.import_trade(security: reported, quantity: 10, price: 100, amount: 1000, currency: "USD",
+        date: 20.days.ago.to_date, external_id: external_id, source: "plaid").entryable
+    end
+
+    trade = import.call("trade_1")
+    holding = import_daily_holding(adapter, account_provider, reported, 20.days.ago.to_date)
+    assert_equal reported, trade.security
+
+    holding.remap_security!(chosen)
+    import.call("trade_1")
+    assert_equal chosen, trade.reload.security
+    assert_equal chosen, import.call("trade_2").security
+
+    holding.reload.reset_security_to_provider!
+    import.call("trade_1")
+    assert_equal reported, trade.reload.security
+  end
+
   test "carries a locked cost basis forward to the next day's holding" do
     _account, adapter, account_provider = provider_holding_setup
     security = Security.create!(ticker: "LCKD", name: "Locked Basis Fund")

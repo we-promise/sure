@@ -54,6 +54,12 @@ module Provider::SecurityConcept
   # asked, so it is not fetched again on every sync.
   UNREADABLE_CONSTITUENTS = :unreadable
 
+  # The provider's own code for an exchange, nil when it has none. Two exchanges
+  # with the same code are one listing to this provider.
+  def exchange_code(exchange_operating_mic)
+    nil
+  end
+
   def search_securities(symbol, country_code: nil, exchange_operating_mic: nil)
     raise NotImplementedError, "Subclasses must implement #search_securities"
   end

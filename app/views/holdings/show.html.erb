@@ -185,7 +185,7 @@
         </div>
       </div>
     <% end %>
-    <% if @holding.cost_basis_locked? || (@holding.security_remapped? && @holding.account.linked?) || @holding.account.can_delete_holdings? || !@holding.security.offline? || @holding.security.provider_status == :provider_unavailable %>
+    <% if @holding.cost_basis_locked? || (@holding.security_remapped? && @holding.account.linked?) || @holding.account.can_delete_holdings? || !@holding.security.offline? || @holding.security.provider_status == :provider_unavailable || @can_switch_price_provider %>
       <% dialog.with_section(title: t(".settings"), open: true) do %>
         <div class="pb-4">
           <% if @holding.security.provider_status == :provider_unavailable %>
@@ -227,6 +227,20 @@
                     )
                   ) %>
             </div>
+          <% end %>
+          <% if @can_switch_price_provider %>
+            <%= render DS::SettingRow.new(
+                  label: t(".price_provider_label"),
+                  hint: @price_provider_key ? t(".price_provider_description", provider: price_provider_name(@price_provider_key)) : t(".price_provider_none"),
+                  class: "p-3 border-b border-tertiary"
+                ) do %>
+              <%= render DS::Link.new(
+                    text: t(".change_price_provider"),
+                    variant: :secondary,
+                    href: edit_holding_price_provider_path(@holding),
+                    frame: :modal
+                  ) %>
+            <% end %>
           <% end %>
           <% unless @holding.security.offline? %>
             <div id="<%= dom_id(@holding, :market_data_section) %>" class="flex items-center justify-between gap-2 p-3 border-b border-tertiary">
