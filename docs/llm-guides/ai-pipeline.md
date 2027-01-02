@@ -438,6 +438,22 @@ flowchart LR
   Wrong, unusable or missing answers stay in the accuracy. A sample with no answer says how much
   of its batch the model answered; one the generation never sent, because the endpoint failed
   part-way through the batch, counts as an outage.
+- A run asks its samples on one date: `EVAL_REFERENCE_DATE=2026-10-15`, else the day it was created.
+  Chat instructions name that date, and no tool description may depend on today's, so the same date
+  sends the same chat request in any month. Set it to compare chat runs made on different days. A
+  value that isn't a full date stops the run.
+- A run records what it measured, and `evals:show_run` prints it:
+
+  | Field | What it holds |
+  |---|---|
+  | `provider_config["reference_date"]` | the date above |
+  | `dataset_version`, `dataset_digest` | the dataset when the run was created. The digest covers every sample's content, and changes when an import edits a sample without a new version |
+  | `reasoning_effort` | the effort asked for; nil is the model's default |
+  | `reasoning_effort_sent` | the effort on each call's last request: nil when a retry dropped it, or a list such as `low, default` when calls differed |
+  | `answering_models` | the models the answers named, which a gateway can route elsewhere than asked; empty when none was named |
+
+  The last three come from each call's `.ai` event (`reasoning_effort`, `answering_models`), so a
+  failed run keeps them. Runs from before have none.
 - `evals:ci_regression` fails a drop of more than 5 points from `EVAL_BASELINE`, or, without it,
   from the model's last completed run in the database.
 - A live run through an OpenAI-compatible gateway, here Kilo. The eval tasks use the AI config

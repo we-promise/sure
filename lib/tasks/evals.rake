@@ -89,12 +89,11 @@ namespace :evals do
     puts "  Run Name: #{run_name}"
     puts
 
-    eval_run = Eval::Run.create!(
+    eval_run = Eval::Run.prepare!(
       dataset: dataset,
       provider: provider,
       model: model,
       name: run_name,
-      status: "pending",
       provider_config: split_config
     )
 
@@ -160,15 +159,16 @@ namespace :evals do
     puts "  Models: #{models.join(', ')}"
     puts
 
+    reference_date = Eval::Run.reference_date   # one for every model, even past midnight
     runs = models.map do |model|
       puts "Running evaluation for #{model}..."
 
-      eval_run = Eval::Run.create!(
+      eval_run = Eval::Run.prepare!(
         dataset: dataset,
         provider: provider,
         model: model,
         name: "compare_#{model}_#{Time.current.to_i}",
-        status: "pending"
+        reference_date:
       )
 
       runner = dataset.runner_class.new(eval_run)
@@ -488,12 +488,11 @@ namespace :evals do
       end
 
     # Run new evaluation
-    eval_run = Eval::Run.create!(
+    eval_run = Eval::Run.prepare!(
       dataset: dataset,
       provider: "openai",
       model: model,
-      name: "ci_regression_#{Time.current.to_i}",
-      status: "pending"
+      name: "ci_regression_#{Time.current.to_i}"
     )
 
     runner = dataset.runner_class.new(eval_run)
@@ -596,7 +595,12 @@ namespace :evals do
     puts "Run ID: #{run.id}"
     puts "Name: #{run.name}"
     puts "Dataset: #{run.dataset.name}"
+    puts "Dataset version: #{run.dataset_version || "not recorded"}"
+    puts "Dataset digest: #{run.dataset_digest || "not recorded"}"
+    puts "Reference date: #{run.reference_date || "not recorded"}"
     puts "Model: #{run.model}"
+    puts "Answering models: #{run.answering_models.join(", ").presence || "not reported"}"
+    puts "Reasoning effort: #{run.reasoning_effort || "default"} (sent: #{run.reasoning_effort_sent || "default"})" if run.dataset_digest
     puts "Provider: #{run.provider}"
     puts "Status: #{run.status}"
     puts "Created: #{run.created_at}"
@@ -626,7 +630,7 @@ namespace :evals do
       puts
       puts "Sample Incorrect Results (#{run.results.incorrect.count} total):"
       incorrect.each do |result|
-        puts "  Sample: #{result.sample_id[0..7]}"
+        puts "  Sample: #{result.eval_sample_id[0..7]}"
         puts "    Expected: #{result.sample.expected_output}"
         puts "    Actual: #{result.actual_output}"
         puts

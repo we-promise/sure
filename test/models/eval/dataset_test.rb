@@ -106,6 +106,39 @@ class Eval::DatasetTest < ActiveSupport::TestCase
     assert_not_equal digest, dataset.recording_digest
   end
 
+  test "the content digest survives a reimport and another order, and follows every sample's content" do
+    file_path = Rails.root.join("db/eval_data/categorization_golden_v1_light.yml")
+    digest = Eval::Dataset.import_from_yaml(file_path).content_digest
+    dataset = Eval::Dataset.import_from_yaml(file_path)
+    assert_equal digest, dataset.content_digest
+
+    first, last = dataset.samples.order(:id).to_a.values_at(0, -1)
+    content = %w[input_data expected_output context_data difficulty tags metadata]
+    first_content, last_content = first.attributes.slice(*content), last.attributes.slice(*content)
+    first.update!(last_content)
+    last.update!(first_content)
+    assert_equal digest, dataset.content_digest
+
+    { input_data: { "description" => "Edited" }, expected_output: { "category_name" => "Edited" }, context_data: { "categories" => [] },
+      difficulty: "manual", tags: [ "edited" ], metadata: { "note" => "edited" } }.each do |field, value|
+      original = first.public_send(field)
+      first.update!(field => value)
+      assert_not_equal digest, dataset.content_digest, "#{field} isn't in the digest"
+      first.update!(field => original)
+    end
+    assert_equal digest, dataset.content_digest
+  end
+
+  test "the content digest ignores the order of a sample's keys" do
+    forward, backward = [ { "a" => 1, "b" => { "c" => 2, "d" => 3 } }, { "b" => { "d" => 3, "c" => 2 }, "a" => 1 } ].map do |input|
+      dataset = Eval::Dataset.new
+      dataset.stubs(:samples).returns(stub(order: stub(pluck: [ [ input, {}, {}, "easy", [], {} ] ])))
+      dataset.content_digest
+    end
+
+    assert_equal forward, backward
+  end
+
   test "statistics returns sample breakdown" do
     dataset = Eval::Dataset.create!(name: "stats_test", eval_type: "categorization")
 

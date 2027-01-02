@@ -9,7 +9,7 @@ class Eval::Runners::Base
     eval_run.start!
 
     begin
-      process_samples
+      recording_requests { process_samples }
       metrics = calculate_metrics
       # Kept with its metrics, but failed: an outage is no score, nor a baseline for a later run,
       # so no reader sees it completed.
@@ -78,6 +78,22 @@ class Eval::Runners::Base
     end
 
   private
+
+    # Notes on the run what each of its model calls asked for and got, failed calls included.
+    # Calls that sent different efforts are listed, "default" being none. Saved as the run ends.
+    def recording_requests(&)
+      sent = []
+      record = lambda do |event|
+        payload = event.payload
+        sent |= [ payload[:reasoning_effort] ]
+        eval_run.assign_attributes(
+          reasoning_effort: payload.dig(:request, :reasoning_effort),
+          reasoning_effort_sent: (sent.map { _1 || "default" }.join(", ") if sent.any?),
+          answering_models: eval_run.answering_models | Array(payload[:answering_models])
+        )
+      end
+      ActiveSupport::Notifications.subscribed(record, /\.ai\z/, &)
+    end
 
     def build_provider
       Eval::ProviderFactory.build(

@@ -83,6 +83,61 @@ class EvalsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "an EVAL_REFERENCE_DATE that isn't a date stops every task that runs evals before it runs" do
+    finish_run_with(status: "completed", metrics: { "accuracy" => 90.0 })
+    Eval::Runners::MerchantEnhancementRunner.any_instance.expects(:run).never
+
+    with_env_overrides("EVAL_DATASET" => @dataset.name, "DATASET" => @dataset.name, "EVAL_REFERENCE_DATE" => "someday") do
+      %w[evals:run evals:compare evals:ci_regression].each do |task|
+        RakeTaskTestHelper.prepare(task)
+        assert_no_difference -> { Eval::Run.count }, task do
+          capture_io { assert_raises(ArgumentError) { Rake::Task[task].invoke } }
+        end
+      end
+    end
+  end
+
+  test "every task that runs evals gives its run the reference date, dataset version and digest" do
+    finish_run_with(status: "completed", metrics: { "accuracy" => 90.0 })
+
+    with_env_overrides("EVAL_DATASET" => @dataset.name, "DATASET" => @dataset.name, "MODELS" => "a,b", "SPLIT_ROLE" => "test",
+                       "EVAL_REFERENCE_DATE" => "2026-10-15") do
+      { "evals:run" => 1, "evals:compare" => 2, "evals:ci_regression" => 1 }.each do |task, count|
+        RakeTaskTestHelper.prepare(task)
+        assert_difference -> { @dataset.runs.where(dataset_version: "1.0", dataset_digest: @dataset.content_digest).count }, count, task do
+          capture_io { Rake::Task[task].invoke }
+        end
+      end
+    end
+
+    created = @dataset.runs.where.not(dataset_digest: nil)
+    assert_equal [ "2026-10-15" ], created.map(&:reference_date).uniq
+    assert_equal [ "test" ], created.filter_map { _1.provider_config["split_role"] }
+  end
+
+  test "show_run prints what was measured, and still shows a run from before it was recorded" do
+    finish_run_with(status: "completed", metrics: { "accuracy" => 90.0 })
+    new = Eval::Run.prepare!(dataset: @dataset, provider: "openai", model: "asked-for", name: "new", reference_date: Date.new(2026, 10, 15),
+                             reasoning_effort: "low", answering_models: %w[vendor/small vendor/large])
+
+    out = show_run(new)
+    assert_match "Dataset version: 1.0\nDataset digest: #{@dataset.content_digest}\nReference date: 2026-10-15", out
+    assert_match "Answering models: vendor/small, vendor/large\nReasoning effort: low (sent: default)", out
+
+    old = show_run(@dataset.runs.find_by!(name: "finished"))
+    assert_match "Dataset version: not recorded\nDataset digest: not recorded\nReference date: not recorded", old
+    assert_match "accuracy: 90.0", old
+  end
+
+  test "show_run lists a run's wrong answers" do
+    finish_run_with(status: "completed", metrics: { "accuracy" => 0.0 })
+    sample = @dataset.samples.create!(input_data: { "name" => "Netflix" }, expected_output: { "business_url" => "netflix.com" }, difficulty: "easy")
+    run = @dataset.runs.find_by!(name: "finished")
+    run.results.create!(sample:, actual_output: { "business_url" => "netflix.de" }, correct: false)
+
+    assert_match(/Sample: #{sample.id.first(8)}\n    Expected: .*netflix\.com/, show_run(run))
+  end
+
   test "the recorder's OpenAI organization and project are redacted in any header case" do
     headers = { "openai-organization" => [ "org-real" ], "Openai-Project" => [ "proj_real" ], "X-Request-Id" => [ "req_1" ] }
 
@@ -114,6 +169,12 @@ class EvalsRakeTest < ActiveSupport::TestCase
   end
 
   private
+    def show_run(run)
+      RakeTaskTestHelper.prepare("evals:show_run")
+      out, = capture_io { Rake::Task["evals:show_run"].invoke(run.id) }
+      out
+    end
+
     def assert_gate_fails
       error = assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke }
       assert_equal 1, error.status

@@ -58,6 +58,13 @@ class Eval::Dataset < ApplicationRecord
   # runner sends them. Expected answers aren't included, since the model never sees them.
   def recording_digest = Digest::SHA256.hexdigest(samples.order(:id).pluck(:input_data, :context_data).to_json).first(12)
 
+  # What a run was scored on: every sample's content, whatever its id or order. An import replaces
+  # the samples without needing a new version, so the version alone doesn't say.
+  def content_digest
+    contents = samples.order(:id).pluck(:input_data, :expected_output, :context_data, :difficulty, :tags, :metadata)
+    Digest::SHA256.hexdigest(contents.map { sorted_keys(_1).to_json }.sort.to_json)
+  end
+
   # The same id for a dataset's nth sample on every import, so the ids sent to a model, the
   # batches and the train/test split match a recording (the recorded evals replay by them).
   def self.sample_id(dataset_name, index) = Digest::UUID.uuid_v5(Digest::UUID::URL_NAMESPACE, "sure:eval:#{dataset_name}:#{index}")
@@ -124,4 +131,13 @@ class Eval::Dataset < ApplicationRecord
       raise "Unknown eval_type: #{eval_type}"
     end
   end
+
+  private
+    def sorted_keys(value)
+      case value
+      when Hash then value.sort.to_h { |key, item| [ key, sorted_keys(item) ] }
+      when Array then value.map { sorted_keys(_1) }
+      else value
+      end
+    end
 end

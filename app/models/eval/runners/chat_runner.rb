@@ -9,7 +9,9 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
       # the default one: stop before any sample rather than record that.
       raise ArgumentError, "EVAL_PROMPT doesn't apply to chat evals" if ENV["EVAL_PROMPT"].present?
 
-      reference_user # a setup failure, not every sample's wrong answer
+      # Both here, so a setup failure isn't every sample's wrong answer.
+      reference_user
+      @instructions = build_instructions
       all_samples = samples.to_a
       log_progress("Processing #{all_samples.size} chat samples")
 
@@ -27,7 +29,7 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
 
     def process_sample(sample)
       start_time = Time.current
-      response = provider.chat(sample.chat_prompt, instructions: build_instructions, functions: build_functions)
+      response = provider.chat(sample.chat_prompt, instructions: @instructions, functions: build_functions)
       latency_ms = ((Time.current - start_time) * 1000).to_i
 
       if response.success?
@@ -199,7 +201,7 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
         #{RubyLLM.render_prompt("chat_system/instructions")}
         ## Session context
 
-        - Today's date: #{Date.current}. For functions that require dates, use it as your reference point.
+        - Today's date: #{eval_run.provider_config.fetch("reference_date")}. For functions that require dates, use it as your reference point.
         - Date format: %m-%d-%Y
         - Preferred currency: USD (symbol $, precision 2, format %u%n, separator ".", delimiter ",")
       PROMPT
