@@ -2539,6 +2539,7 @@ components:
           - MintImport
           - ActualImport
           - YnabImport
+          - MediolanumImport
           - CategoryImport
           - RuleImport
           - MerchantImport
@@ -2629,6 +2630,7 @@ components:
           - MintImport
           - ActualImport
           - YnabImport
+          - MediolanumImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -2688,6 +2690,7 @@ components:
           - MintImport
           - ActualImport
           - YnabImport
+          - MediolanumImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -8491,6 +8494,7 @@ paths:
           - MintImport
           - ActualImport
           - YnabImport
+          - MediolanumImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -8571,6 +8575,7 @@ paths:
                   - MintImport
                   - ActualImport
                   - YnabImport
+                  - MediolanumImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -8696,6 +8701,7 @@ paths:
                   - MintImport
                   - ActualImport
                   - YnabImport
+                  - MediolanumImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -8963,6 +8969,7 @@ paths:
                   - MintImport
                   - ActualImport
                   - YnabImport
+                  - MediolanumImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -9077,6 +9084,7 @@ paths:
                   - MintImport
                   - ActualImport
                   - YnabImport
+                  - MediolanumImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
