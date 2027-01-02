@@ -11,6 +11,7 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "turbo-frame#transaction-filters" do
       assert_select "#transaction-filters-menu"
+      assert_select "input[type=date][max='9999-12-31']", count: 2
     end
   end
 

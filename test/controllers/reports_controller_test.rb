@@ -404,6 +404,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
       end_date: Date.current.to_s
     )
     assert_response :ok
+    assert_select "input[type=date][max='9999-12-31']", count: 2
   end
 
   test "a body warmed outside a request is what the page serves" do
